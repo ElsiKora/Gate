@@ -147,7 +147,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-119 | next | The generated `changes` job survives a force push: an unknown base selects every project; no listing step when no job lists `projects` | open | none |
 | T-120 | next | Every action pin of the generated workflow comes from `gate.toml`, and `gate sync` takes a pin moved in the generated file into it | open | T-119 |
 | T-121 | next nestjs | `nestjs/field-inventory` admits the code kind `UPPER_ALNUM`, `^[A-Z0-9]+$` | merged | none |
-| T-122 | next nestjs | `nestjs/process-clock`: every read of the process clock lies below a registered owner, a new rule in no preset | in progress | none |
+| T-122 | next nestjs | `nestjs/process-clock`: every read of the process clock lies below a registered owner, a new rule in no preset | in review | none |
 
 ## Open after rc.1
 

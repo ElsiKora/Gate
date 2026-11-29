@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress (proposed by the first consumer; no date asked) |
+| Status | in review (proposed by the first consumer; no date asked) |
 | Release | the next `nestjs` release, with T-121 |
 | Writer | a writer session, branch `task/T-122-nestjs-process-clock`, cut from T-121's head `f3b53fa9` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
@@ -91,10 +91,26 @@ Before writing code, send the lead a short design covering:
   `globalThis` key, `Intl.DateTimeFormat().format()`, library clocks, and files outside the
   source root, `.d.ts` and skipped folders.
 
+## Lane round
+
+On `2e4f1d74` (T-121's merge `6d9ff473` included), `one-gate.sh` in Gate's lane, in this branch's
+worktree, from 2026-11-29T12:03:23+00:00 to 2026-11-29T12:46:38+00:00. The log's first line is
+`git rev-parse HEAD`, `2e4f1d74`, and the tree was clean. Each code is cargo's own status, echoed
+on the line right after its call, with no pipe.
+
+| Command | Exit |
+| --- | --- |
+| `cargo test --locked -j 4 -p gate-plugin-nestjs --test process_clock --test notification_egress --test presets` | 0 (8, 7 and 1 passed) |
+| `cargo fmt --all --check` | 0 |
+| `cargo clippy --locked --all-targets -j 4 -- -D warnings` | 0 |
+| `cargo test --locked -j 4 --no-fail-fast` | 0 (1731 passed, 0 failed, 7 ignored) |
+| `cargo deny --locked check` | 0 |
+| `cargo build --release --locked -j 4` | 0 |
+
+The `notification_egress` tests are unedited, so the move of the global test and the deepest-root
+lookup into `crate::shared` is behaviour-neutral.
+
 ## Resume point
 
-Written and green on its own tests: one lane job on `95b4e94f` (2026-11-29T11:34:09+00:00 to
-11:37:15+00:00), `cargo test --locked -j 4 -p gate-plugin-nestjs --test process_clock --test
-notification_egress --test presets` exit 0 (8, 7 and 1 passed; the `notification_egress` tests
-unedited), `cargo clippy --locked -j 4 -p gate-plugin-nestjs --all-targets -- -D warnings` exit 0.
-Next: merge `origin/main` (T-121 merged as `6d9ff473`), then the full lane round.
+In review: the full lane round on `2e4f1d74` is green (above). Next: the reviewer's round; one fix
+round, then the lead decides.
