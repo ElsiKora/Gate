@@ -139,6 +139,16 @@ fn a_shadowed_date_a_date_from_a_value_and_other_members_are_no_reads() {
             "export const a = (Date: DateConstructor) => Date.now() + new Date().valueOf();\n",
         ),
         (
+            "src/modules/user/bindings.ts",
+            "export const a = (values: DateConstructor[]) => { const [Date] = values; return Date.now(); };\n\
+             export const b = () => { try { return 0; } catch (Date) { return Date.now(); } };\n",
+        ),
+        (
+            "src/modules/user/global_this.ts",
+            "const globalThis = { Date: { now: () => 0 } };\n\
+             export const a = () => globalThis.Date.now();\n",
+        ),
+        (
             "src/modules/user/values.ts",
             "export const a = (value: string) => new Date(value);\n\
              export const b = new Date(0);\n\
@@ -153,6 +163,65 @@ fn a_shadowed_date_a_date_from_a_value_and_other_members_are_no_reads() {
     ]);
 
     assert_eq!(check(RULE, OPTIONS, &files), []);
+}
+
+#[test]
+fn a_binding_in_one_scope_shadows_no_other() {
+    let path = "src/modules/user/sibling.ts";
+    let mut files = clean();
+    files.push((
+        path,
+        "function f(Date: DateConstructor) { return Date.now(); }\n\
+         export const g = () => Date.now() + f(Date);\n",
+    ));
+
+    assert_eq!(check(RULE, OPTIONS, &files), [unowned(path, 2, "Date.now")]);
+}
+
+#[test]
+fn writes_deletes_and_typeof_of_date_now_count_as_reads() {
+    let path = "src/modules/user/stub.ts";
+    let mut files = clean();
+    files.push((
+        path,
+        "Date.now = () => 0;\n\
+         delete (Date as { now?: unknown }).now;\n\
+         export const a = typeof Date.now === \"function\";\n",
+    ));
+
+    assert_eq!(
+        check(RULE, OPTIONS, &files),
+        [
+            unowned(path, 1, "Date.now"),
+            unowned(path, 2, "Date.now"),
+            unowned(path, 3, "Date.now"),
+        ]
+    );
+}
+
+#[test]
+fn test_files_are_exempt_by_default_and_exempt_takes_any_globs() {
+    let text = "export const stamp = () => Date.now();\n";
+    let spec = "src/modules/user/user.service.spec.ts";
+    let test = "src/modules/user/user.test.ts";
+    let fixture = "src/modules/user/fixtures/clock.ts";
+    let mut files = clean();
+    files.extend([(spec, text), (test, text)]);
+
+    assert_eq!(check(RULE, OPTIONS, &files), []);
+
+    let everything = OPTIONS.replacen('{', "{ \"exempt\": [],", 1);
+    assert_eq!(
+        check(RULE, &everything, &files),
+        [unowned(spec, 1, "Date.now"), unowned(test, 1, "Date.now")]
+    );
+
+    files.push((fixture, text));
+    let custom = OPTIONS.replacen('{', "{ \"exempt\": [\"src/**/fixtures/*.ts\"],", 1);
+    assert_eq!(
+        check(RULE, &custom, &files),
+        [unowned(spec, 1, "Date.now"), unowned(test, 1, "Date.now")]
+    );
 }
 
 #[test]
@@ -272,6 +341,27 @@ fn malformed_options_and_unaccepted_decisions_stop_the_run() {
         ),
         &clean(),
         "the root \"src/infrastructure/clock/\" is not a unique src/ directory",
+    );
+    failure(
+        &OPTIONS.replace(
+            "\"src/infrastructure/clock/scheduler/\"",
+            "\"src/infrastructure/clock/scheduler\"",
+        ),
+        &clean(),
+        "the root \"src/infrastructure/clock/scheduler\" is not a unique src/ directory ending with \
+         a slash",
+    );
+    for exempt in [r#"[""]"#, r#"["**/*.spec.ts", "**/*.spec.ts"]"#] {
+        failure(
+            &OPTIONS.replacen('{', &format!("{{ \"exempt\": {exempt},"), 1),
+            &clean(),
+            "`exempt` must list each glob once, none empty",
+        );
+    }
+    failure(
+        &OPTIONS.replacen('{', "{ \"exempt\": [\"src/[x\"],", 1),
+        &clean(),
+        "the exempt glob \"src/[x\" is not valid",
     );
     failure(
         &OPTIONS.replace("[\"SCHEDULER\"]", "[]"),

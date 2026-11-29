@@ -7,6 +7,7 @@ use gate_typescript::SourceFile;
 use gate_typescript::owners::{Sources, unwrap};
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::Expression;
+use globset::GlobSet;
 
 use super::Options;
 use crate::shared::globals;
@@ -20,10 +21,12 @@ pub(super) type Reads = BTreeMap<String, Vec<(u32, String)>>;
 pub(super) struct Scan<'s, 'a> {
     pub(super) sources: &'s Sources<'a>,
     pub(super) options: &'s Options,
+    /// The files the rule does not scan.
+    pub(super) exempt: &'s GlobSet,
 }
 
 impl Scan<'_, '_> {
-    /// The reads of every file that has any, by path.
+    /// The reads of every file that has any and matches no glob of `exempt`, by path.
     pub(super) fn reads(&self) -> Reads {
         let paths: Vec<Vec<&str>> = self
             .options
@@ -34,6 +37,7 @@ impl Scan<'_, '_> {
 
         self.sources
             .iter()
+            .filter(|source| !self.exempt.is_match(&source.path))
             .map(|source| (source.path.clone(), file_reads(&source.file, &paths)))
             .filter(|(_, reads)| !reads.is_empty())
             .collect()

@@ -1,6 +1,7 @@
 //! `nestjs/process-clock`: every read of the process clock lies below a registered clock owner.
 //!
-//! A read in a `.ts` file below the source root (not `.d.ts`, outside the skipped folders) is a
+//! A read in a `.ts` file below the source root (not `.d.ts`, outside the skipped folders, matching
+//! no glob of `exempt`) is a
 //! reference to the member `now` of the global `Date`, called or not; `new Date` with no argument;
 //! a call of the global `Date`, with any arguments; or a reference to one of the global paths of
 //! `reads`. The global `Date` is the name no binding in scope shadows, read as a value, bare or as
@@ -17,6 +18,7 @@ use std::collections::BTreeSet;
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Rule, Run};
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
 use self::scan::Scan;
 use crate::layout::{PluginOptions, folder_prefix};
@@ -46,6 +48,16 @@ pub struct Options {
     /// The decision index; without it every decision counts as accepted.
     #[serde(default)]
     pub decisions: Option<String>,
+    /// Globs of the files the rule does not scan, relative to the project root, whose `*` does
+    /// not cross `/`. By default the test files beside the sources, which do not run in the
+    /// product; an empty list scans every file.
+    #[serde(default = "default_exempt")]
+    #[schemars(extend("uniqueItems" = true))]
+    pub exempt: Vec<String>,
+}
+
+fn default_exempt() -> Vec<String> {
+    vec!["**/*.spec.ts".to_owned(), "**/*.test.ts".to_owned()]
 }
 
 /// One owner of the process clock.
@@ -92,6 +104,7 @@ impl Rule<crate::Nest> for ProcessClock {
                 None => None,
             };
             validate(options, &layout.source_root, decisions.as_ref(), &label)?;
+            let exempt = exempt_globs(&options.exempt, &label)?;
 
             let (located, text) = match &options_file {
                 Some(file) => (file.clone(), shared.text(file).unwrap_or_default()),
@@ -103,6 +116,7 @@ impl Rule<crate::Nest> for ProcessClock {
             let scan = Scan {
                 sources: &sources,
                 options,
+                exempt: &exempt,
             };
             let reads = scan.reads();
             scan.unknown_classes((&located, &owner_lines), &mut findings);
@@ -140,6 +154,41 @@ fn help(aspect: &str) -> &'static str {
 
 fn invalid(label: &str, message: &str) -> gate_sdk::Error {
     gate_sdk::Error::config(format!("{label}: {message}"))
+}
+
+/// The globs of `exempt`, whose `*` does not cross `/`. An empty or repeated glob, or one that
+/// does not parse, stops the run.
+fn exempt_globs(patterns: &[String], label: &str) -> gate_sdk::Result<GlobSet> {
+    let mut seen = BTreeSet::new();
+    let mut builder = GlobSetBuilder::new();
+
+    for pattern in patterns {
+        if pattern.trim().is_empty() || !seen.insert(pattern.as_str()) {
+            return Err(invalid(
+                label,
+                "`exempt` must list each glob once, none empty",
+            ));
+        }
+
+        builder.add(
+            GlobBuilder::new(pattern)
+                .literal_separator(true)
+                .build()
+                .map_err(|error| {
+                    invalid(
+                        label,
+                        &format!(
+                            "the exempt glob {pattern:?} is not valid: {error}; write a glob \
+                             relative to the project root, such as \"**/*.spec.ts\""
+                        ),
+                    )
+                })?,
+        );
+    }
+
+    builder
+        .build()
+        .map_err(|error| invalid(label, &format!("the exempt globs do not build: {error}")))
 }
 
 /// Stops the run on an empty or repeated owner class, a root that is not a unique folder below

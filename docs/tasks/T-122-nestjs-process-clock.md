@@ -7,7 +7,7 @@
 | Writer | a writer session, branch `task/T-122-nestjs-process-clock`, cut from T-121's head `f3b53fa9` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
 | Depends on | T-121 (`task/T-121-field-inventory-upper-alnum`); the lead merges T-121 first |
-| Touches | `plugins/nestjs/` (a new rule under `src/rules/`, its page, `src/lib.rs`, `CHANGELOG.md`, tests), `docs/guide/plugins.md`, `docs/plan.md`, this task file |
+| Touches | `plugins/nestjs/` (a new rule under `src/rules/`, its page, `src/rules/structure/mod.rs`, `Cargo.toml`, `CHANGELOG.md`, tests), `Cargo.lock`, `docs/guide/plugins.md`, `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -46,6 +46,11 @@ proposed a structural rule in the form of `nestjs/notification-egress`:
    - an aspect for an unknown class.
 5. **The interface stays `gate:plugin@0.3.0`.** If the work needs a change to it, stop and report
    to the lead before writing code.
+6. **Test files are exempt by default** (at review). Test files beside the sources do not run in
+   the product, and one exception per read in specs is noise. The option `exempt`, globs relative
+   to the project, defaults to `["**/*.spec.ts", "**/*.test.ts"]`; a file matching a glob is not
+   scanned, and an empty list scans everything. An empty or repeated entry, or a glob that does
+   not parse, stops the run.
 
 ## First step: the design, to the lead
 

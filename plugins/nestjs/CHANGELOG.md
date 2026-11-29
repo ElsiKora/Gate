@@ -21,8 +21,10 @@ an existing rule changes.
   `owner-classes` and the decision that admits it. A read is the member `now` of the unshadowed
   global `Date`, called or not; `new Date` with no argument; a call of `Date` with any
   arguments; and each global path of `reads`, such as `performance.now`, off by default. Aspects
-  `unknown-class`, `unowned-read` and `unused-owner`; options `owner-classes`, `owners`, `reads`
-  and `decisions`. Turn it on in `[rules]` with its options:
+  `unknown-class`, `unowned-read` and `unused-owner`; options `owner-classes`, `owners`, `reads`,
+  `exempt` and `decisions`. `exempt` lists the globs of the files the rule does not scan, by default
+  `**/*.spec.ts` and `**/*.test.ts`, the test files beside the sources; `[]` scans every file. Turn
+  it on in `[rules]` with its options:
   `"nestjs/process-clock" = { level = "error", options-file = "gate/options/nestjs/process-clock.json" }`.
 
 ## [0.3.3](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.2...plugin-nestjs-v0.3.3) (2026-11-28)

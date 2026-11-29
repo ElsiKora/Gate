@@ -11,8 +11,10 @@ it. A new read anywhere else fails, so taking the time from the process is a rev
 habit of a call site.
 
 The sources are the `.ts` files below `layout.source-root` (not `.d.ts`), outside the folders of
-`[languages.typescript] skip-folders`. A file belongs to the owner with the deepest root that
-contains it; roots may nest.
+`[languages.typescript] skip-folders`, that match no glob of `exempt`. By default `exempt` holds
+`**/*.spec.ts` and `**/*.test.ts`: test files beside the sources do not run in the product, and one
+exception per read in them would be noise. An empty `exempt` scans every file. A file belongs to the
+owner with the deepest root that contains it; roots may nest.
 
 The global `Date` is the name `Date` that no binding in scope shadows (no class, import, parameter,
 variable or function of that name), read as a value, bare or as the member `Date` of the unshadowed
@@ -28,8 +30,10 @@ variable or function of that name), read as a value, bare or as the member `Date
 - a reference to a global path of `reads`, called or not, matched the same way: its first segment
   the global, each further segment a member, static or by a string key, a last `*` any member.
 
-A held reference and a call of `Date` with arguments count because both read the clock; when one
-is meant, move it under an owner root.
+A held reference and a call of `Date` with arguments count because both read the clock. A write,
+a `delete` and a `typeof` of `Date.now` count as reads too: `Date.now = () => 0`, `delete Date.now`
+and `typeof Date.now === "function"` each touch the clock, and the rule fails closed. When one is
+meant, move it under an owner root, or into a file that `exempt` matches.
 
 These are no reads: `new Date(value)`, `new Date(0)`, `Date.parse(...)`, `Date.UTC(...)`, a
 local or imported `Date`, `Date` in a type (`: Date`, `typeof Date.now` in a type), and a member
@@ -49,7 +53,8 @@ The aspects:
 The run stops on options that contradict themselves: an empty or repeated owner class, an owner
 with no class or a repeated one, a root that is not a unique folder below the source root ending
 with `/`, a `reads` entry that is no dotted path of a global, is repeated or starts with `Date` (its
-reads are built in) or `globalThis` (the `globalThis` form of every read counts already), a
+reads are built in) or `globalThis` (the `globalThis` form of every read counts already), an empty,
+repeated or invalid glob of `exempt`, a
 `decisions` index that is not tracked, or a decision that the index does not list as `accepted`.
 
 A file that cannot be parsed is skipped; `typescript/parse` reports it.
@@ -58,8 +63,13 @@ A file that cannot be parsed is skipped; `typescript/parse` reports it.
 
 - A clock read through a value that holds `Date` or one of its members under another name:
   `const D = Date; new D()`, `const { now } = Date; now()`, a parameter that is passed the global.
+- A local binding named `Date` that holds the global: `const { Date } = globalThis` or
+  `const Date = globalThis.Date`, and then `Date.now()` or `new Date()`. The binding shadows the
+  global, so its reads are no reads.
 - A subclass: `class Clock extends Date {}` and then `new Clock()`.
-- Indirect construction: `Reflect.construct(Date, [])`, `new Date(...[])`.
+- Indirect construction and calls: `Reflect.construct(Date, [])`, `new Date(...[])`,
+  `Date.call(null)`, `Date.apply(null, [])`, `Reflect.apply(Date, null, [])` and `(0, Date)()`.
+- A member reached by a template-literal key: ``Date[`now`]``, ``globalThis[`Date`]``.
 - The global reached other than bare or through `globalThis`: `global.Date`, `window.Date`,
   `self.Date`, `globalThis[key]` with a computed key; code in `eval` or `Function` strings.
 - APIs that read the clock without naming it: `new Intl.DateTimeFormat().format()` with no
@@ -67,8 +77,9 @@ A file that cannot be parsed is skipped; `typescript/parse` reports it.
   and `Temporal.Now.*` are off by default).
 - Library clocks (`dayjs()`, `DateTime.now()` of luxon): imported bindings, not globals, which
   `reads` does not cover.
-- Files the rule does not scan: outside `layout.source-root` (tests, scripts), `.d.ts`, `.js`,
-  skipped folders and dependencies.
+- Files the rule does not scan: outside `layout.source-root` (a test or script folder there, for
+  example), `.d.ts`, `.js`, skipped folders and dependencies; and below the source root, the files
+  `exempt` matches, by default the specs and tests (`*.spec.ts`, `*.test.ts`).
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `unknown-class`,
 `unowned-read`, `unused-owner`. Findings carry no target. The rule is in no preset; a project
@@ -81,6 +92,7 @@ enables it with its own options.
 | `owner-classes` | list of strings | required | The closed set of owner classes, each once. |
 | `owners` | list of `{ root, classes, decision }` | required | The clock owners: a root folder ending with `/`, its classes and the decision that admits it. |
 | `reads` | list of strings | `[]` | Further reads, each a dotted path of a global: `performance.now`, `process.hrtime`, `Temporal.Now.*`. |
+| `exempt` | list of globs | `["**/*.spec.ts", "**/*.test.ts"]` | Files the rule does not scan, relative to the project root; `*` does not cross `/`. `[]` scans every file. |
 | `decisions` | path | none | A Markdown decision index; without it every decision counts as accepted. Rows start with ``| `D-`` and have at least four cells, the status in the second. |
 
 ```toml
