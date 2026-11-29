@@ -4,6 +4,7 @@
 
 pub mod github;
 pub mod hooks;
+pub mod pins;
 pub mod yaml;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -570,10 +571,20 @@ pub fn check(workspace: &Workspace, outputs: &[Output], owned: &[Owned]) -> Resu
     for output in outputs.iter().filter(|output| !output.seed) {
         let message = match snapshot.read(&output.path)? {
             None => Some("is missing; run gate sync, then git add it".to_owned()),
-            Some(contents) if *contents != *output.contents => Some(
-                "differs from what gate sync writes (edited by hand, or gate.toml changed); run gate sync"
-                    .to_owned(),
-            ),
+            Some(contents) if *contents != *output.contents => {
+                Some(match moved_workflow_pins(workspace, output, &contents) {
+                    Some(Ok(moved)) if !moved.is_empty() => format!(
+                        "differs from what gate sync writes only in pins of actions gate.toml names ({}); take them into gate.toml with gate sync --take-pins, or run gate sync to keep gate.toml's",
+                        moved
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join("; ")
+                    ),
+                    _ => "differs from what gate sync writes (edited by hand, or gate.toml changed); run gate sync"
+                        .to_owned(),
+                })
+            }
             Some(_) if output.executable && !modes.contains(output.path.as_str()) => {
                 Some(if matches!(snapshot.source(), Source::WorkTree) {
                     "is not executable; run gate sync".to_owned()
@@ -603,6 +614,32 @@ pub fn check(workspace: &Workspace, outputs: &[Output], owned: &[Owned]) -> Resu
 
     findings.sort();
     Ok(findings)
+}
+
+/// The pins `committed`, the text at the workflow output's path, moved against the output: `None`
+/// for any other output, or without `[ci.github]`; an error saying why, when the difference is no
+/// pin move ([`pins::moved_pins`]).
+#[must_use]
+pub fn moved_workflow_pins(
+    workspace: &Workspace,
+    output: &Output,
+    committed: &[u8],
+) -> Option<std::result::Result<Vec<pins::MovedPin>, String>> {
+    if output.item != "ci" {
+        return None;
+    }
+    let github = workspace
+        .root_config()
+        .file()
+        .ci
+        .as_ref()?
+        .github
+        .as_ref()?;
+    let generated = String::from_utf8_lossy(&output.contents);
+    let Ok(committed) = std::str::from_utf8(committed) else {
+        return Some(Err("it is not UTF-8".to_owned()));
+    };
+    Some(pins::moved_pins(github, &generated, committed))
 }
 
 fn drift(item: &str, path: &str, message: &str) -> Finding {

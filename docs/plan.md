@@ -145,7 +145,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-117 | v0.3.5 | Version 0.3.5 for the core and 0.3.3 for `nestjs`, with their changelogs | done (gates green on `0dcae0d2`, 1722 tests passed; nestjs changes bytes from code, typescript, cdk and frontend only through gate-typescript and keep their versions; merged, tagged `v0.3.5` and `plugin-nestjs-v0.3.3`) | T-113, T-114, T-115 |
 | T-118 | - | Gate checks itself with the released 0.3.5: `[gate] version = "0.3.5"`, the core's pins in `gate.lock`; the four plugin pins stay at 0.3.0 | done (lock, sync and check exit 0; sync writes nothing) | T-117 |
 | T-119 | next | The generated `changes` job survives a force push: an unknown base selects every project; no listing step when no job lists `projects` | in review (branch `task/T-119-changes-job-unknown-base`) | none |
-| T-120 | next | Every action pin of the generated workflow comes from `gate.toml`, and `gate sync` takes a pin moved in the generated file into it | open | T-119 |
+| T-120 | next | Every action pin of the generated workflow comes from `gate.toml`, and `gate sync` takes a pin moved in the generated file into it | in progress (branch `task/T-120-action-pins-in-config`) | T-119 |
 | T-121 | next nestjs | `nestjs/field-inventory` admits the code kind `UPPER_ALNUM`, `^[A-Z0-9]+$` | open | none |
 | T-122 | next nestjs | `nestjs/process-clock`: every read of the process clock lies below a registered owner, a new rule in no preset | open | none |
 

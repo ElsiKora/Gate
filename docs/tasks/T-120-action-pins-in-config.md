@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | open (asked by the first consumer for two products; no date asked) |
+| Status | in progress |
 | Release | the next core release, with T-119 |
-| Writer | not assigned |
+| Writer | a writer session on `task/T-120-action-pins-in-config` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
 | Depends on | T-119 merged (both change `crates/gate-host/src/sync/github.rs`) |
 | Touches | `crates/gate-host/src/sync/` and the configuration of `[ci.github]`, the `gate sync` command, their tests, `docs/guide/configuration.md`, `CHANGELOG.md`, `docs/plan.md`, this task file |
@@ -58,4 +58,35 @@ Before writing code, send the lead a short design covering:
 
 ## Resume point
 
-Not started.
+The design below was accepted by the lead on 2026-11-29, with three additions (2, 3 and 4 of its
+answer, folded in). The code, tests, guide and CHANGELOG entry are written on the branch, which
+starts at T-119's head; not yet built. Next: the focused lane run, then the full round and the
+report.
+
+Design, as built:
+
+- **Options.** `[ci.github] cache-restore` and `cache-save`, in the form of `checkout`, checked by
+  the same `check_pinned`; they need `cache = true` and default to the pins the core shipped
+  before. `gate sync --take-pins`, refused together with `--check`.
+- **A pin difference.** The committed workflow and the generated one have the same lines but
+  `uses:` lines with the same indent and action, each holding in the generated text a pin
+  `gate.toml` names or defaults (`checkout`, `cache-restore`, `cache-save`, a `uses` of `setup`, of a
+  job's `steps` or `after`); each such pin moves to one value, at every line that holds it. The new
+  value is the `uses:` value with its trailing comment as the file holds it, normalized to
+  `<pin> # <release>`, and admitted only when `check_pinned` admits it. Anything else is no pin move.
+- **Where it is said.** `gate sync --check` (the `gate/sync#ci` finding) names each moved pin and
+  `--take-pins` on a pin move; any other difference keeps its message. A plain `gate sync` writes
+  from `gate.toml` as before and prints one line on stderr per pin it put back, naming both pins and
+  `--take-pins`.
+- **Editing `gate.toml` in place.** No new dependency: the root `gate.toml` is read again with
+  `toml::Spanned` for the byte span of each pin value, and every value holding a moved pin is
+  replaced by the new one as a basic string; no other byte changes. A cache pin `gate.toml` only
+  defaults gets a key line after the `checkout` line, with that line's key prefix; with no such line
+  to anchor on, at the end of the `[ci.github]` table, before the next header or the end of the
+  file. An inline table, or a place a dotted key makes ambiguous, stops it: the error names the key
+  and value to add by hand. The edited file must load, or it is put back.
+- **Refusals.** Not a pin move, no place for a key, no `[ci.github]`, a missing workflow, and
+  `--check` with `--take-pins`: each writes nothing and says what to do in one line.
+- **The guide** (`configuration.md`, "Pin Updates of the Generated Workflow"): on a Dependabot pull
+  request on the generated workflow, check out its branch, run `bin/gate sync --take-pins` and
+  commit `gate.toml`; to keep the old pin, close it.

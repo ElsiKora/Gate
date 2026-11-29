@@ -57,12 +57,26 @@ fn concurrency_group(path: &str) -> String {
 pub const CANCEL_IN_PROGRESS: &str =
     "${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}";
 
-/// The action that restores the Gate cache, pinned by commit with its release.
+/// The action that restores the Gate cache, pinned by commit with its release: the default of
+/// `[ci.github] cache-restore`.
 pub const CACHE_RESTORE: &str =
     "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0";
 
-/// The action that saves the Gate cache: the same commit as [`CACHE_RESTORE`].
+/// The action that saves the Gate cache, the same commit as [`CACHE_RESTORE`]: the default of
+/// `[ci.github] cache-save`.
 pub const CACHE_SAVE: &str = "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0";
+
+/// The restore action of the Gate cache: `[ci.github] cache-restore`, else [`CACHE_RESTORE`].
+#[must_use]
+pub fn restore_pin(github: &CiGithub) -> &str {
+    github.cache_restore.as_deref().unwrap_or(CACHE_RESTORE)
+}
+
+/// The save action of the Gate cache: `[ci.github] cache-save`, else [`CACHE_SAVE`].
+#[must_use]
+pub fn save_pin(github: &CiGithub) -> &str {
+    github.cache_save.as_deref().unwrap_or(CACHE_SAVE)
+}
 
 /// The Gate cache of a job with `[ci.github] cache`, given to its `bin/gate` steps as
 /// `GATE_CACHE_DIR`. `runner.temp` is emptied at the start and end of every job, so the directory
@@ -183,7 +197,7 @@ fn changes_value(github: &CiGithub, runner: &str) -> Value {
 
     let mut steps = vec![checkout(github, Some(0))];
     if cached {
-        steps.push(cache_restore(CHANGES_JOB));
+        steps.push(cache_restore(github, CHANGES_JOB));
     }
     let mut check = Map::new();
     if cached && !listed {
@@ -204,7 +218,7 @@ fn changes_value(github: &CiGithub, runner: &str) -> Value {
         }));
     }
     if cached {
-        steps.extend(cache_end(CHANGES_JOB, CHANGES_JOB));
+        steps.extend(cache_end(github, CHANGES_JOB, CHANGES_JOB));
     }
 
     let mut job = Map::new();
@@ -265,12 +279,12 @@ pub fn cache_paths() -> String {
 /// a plugin's download by its sha256, which the run takes from the current `gate.lock` and hashes
 /// again on every read; its declaration and results by that sha256 and the core's version. A part
 /// written for a pin that moved is never looked up, so it is unused, never wrong.
-fn cache_restore(id: &str) -> Value {
+fn cache_restore(github: &CiGithub, id: &str) -> Value {
     let job = format!("{CACHE_KEY_PREFIX}{id}/");
     json!({
         "id": CACHE_STEP_ID,
         "name": "Restore the Gate cache",
-        "uses": CACHE_RESTORE,
+        "uses": restore_pin(github),
         "with": {
             "path": cache_paths(),
             "key": format!("{job}{CACHE_KEY_LOCK}${{{{ github.sha }}}}"),
@@ -300,7 +314,7 @@ pub const CACHE_PRUNE_DAYS: u64 = 30;
 /// step adds the CI fix, deleting the job's entries.
 ///
 /// The save stores the cache under the key the restore step tried.
-fn cache_end(job: &str, last: &str) -> [Value; 2] {
+fn cache_end(github: &CiGithub, job: &str, last: &str) -> [Value; 2] {
     let condition = cache_saved(last);
     [
         json!({
@@ -314,7 +328,7 @@ fn cache_end(job: &str, last: &str) -> [Value; 2] {
         json!({
             "name": "Save the Gate cache",
             "if": condition,
-            "uses": CACHE_SAVE,
+            "uses": save_pin(github),
             "with": {
                 "path": cache_paths(),
                 "key": format!("${{{{ steps.{CACHE_STEP_ID}.outputs.cache-primary-key }}}}"),
@@ -479,7 +493,7 @@ fn job_value(
     let directory = job.working_directory.as_ref().map(RelativePath::as_str);
     let mut steps = vec![checkout(github, depth)];
     if github.cache {
-        steps.push(cache_restore(id));
+        steps.push(cache_restore(github, id));
     }
     steps.extend(github.setup.iter().map(|step| step_value(step, None)));
     steps.extend(job.steps.iter().map(|step| step_value(step, directory)));
@@ -500,7 +514,7 @@ fn job_value(
     }
     steps.extend(job.after.iter().map(|step| step_value(step, directory)));
     if github.cache {
-        steps.extend(cache_end(id, LAST_GATE_STEP_ID));
+        steps.extend(cache_end(github, id, LAST_GATE_STEP_ID));
     }
     value.insert("steps".to_owned(), Value::Array(steps));
 

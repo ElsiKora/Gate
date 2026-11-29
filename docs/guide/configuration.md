@@ -732,6 +732,8 @@ run = ["run reports"]
 | `aggregate` | the id of one more generated job that needs every other job, always runs, and fails unless each of them succeeded or was skipped: the single check branch protection requires |
 | `aggregate-name` | the aggregate job's display name, which is the check name branch protection requires; defaults to the `aggregate` id, and needs `aggregate` |
 | `cache` | `true` keeps the Gate cache between runs with `actions/cache` (see [The Gate cache in CI](#the-gate-cache-in-ci)); defaults to `false` |
+| `cache-restore` | the action that restores the Gate cache, pinned as `checkout` is; needs `cache`; defaults to `actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0` |
+| `cache-save` | the action that saves the Gate cache, pinned the same way; needs `cache`; defaults to `actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0` |
 
 A job keeps the id and the `name` you give it and takes `run` (the gate commands: `check ...`,
 `run <step or suite> [--staged | --push]` or `sync --check`), `timeout-minutes` (required: the job's
@@ -818,6 +820,32 @@ checkout is a detached `HEAD`), and with `cache = true` `GATE_CACHE_DIR`. Set th
 plugins. Actions and other steps get neither, and a `[steps]` command gets no `GATE_GITHUB_TOKEN` or
 `GITHUB_TOKEN` unless its `env` sets one.
 
+### Pin Updates of the Generated Workflow
+
+Every action pin of the generated workflow comes from `gate.toml`: `checkout`, `cache-restore`,
+`cache-save` (or their defaults), and the `uses` of `setup` and of each job's `steps` and `after`.
+Dependabot updates action pins in `.github/workflows/`, the generated workflow included, so its pull
+request moves a pin there and not in `gate.toml`. `gate sync --check`, which the `changes` job runs,
+then fails and names each moved pin:
+
+```text
+error[gate/sync#ci] .github/workflows/gate.yml: .github/workflows/gate.yml differs from what gate sync writes only in pins of actions gate.toml names (actions/checkout@<old> # v7.0.1 -> actions/checkout@<new> # v7.1.0); take them into gate.toml with gate sync --take-pins, or run gate sync to keep gate.toml's
+```
+
+To take the update, check out the pull request's branch, run `bin/gate sync --take-pins`, and commit
+`gate.toml` to the branch. It writes each moved pin, its release comment included, into `gate.toml`
+in place: only those values change, and a cache pin `gate.toml` only defaulted gets a key line of its
+own, after the `checkout` line. The workflow then matches what `gate sync` writes, and the check
+passes. A taken pin is checked as any other: pinned by a full commit with its release after ` # `.
+To keep the old pin instead, close the pull request.
+
+`--take-pins` takes a pin update only. It refuses, writing nothing, when the workflow differs in
+anything else (another line, an action replaced, a pin moved in some jobs and not in others, a pin
+moved to a tag), when a key it must add has no unambiguous place (an inline `[ci.github]` table: it
+names the line to add by hand), and together with `--check`. A plain `gate sync` writes the workflow
+from `gate.toml` as always, and on a pin update it says on stderr which pin it put back and that
+`--take-pins` takes the new one.
+
 ### The Gate Cache in CI
 
 Without `cache`, every generated job starts on an empty Gate cache: it downloads the core and the
@@ -825,7 +853,7 @@ plugins, compiles the plugins and runs every rule again. `cache = true` keeps th
 Each job that runs `bin/gate` (`changes` and each job of `[ci.github.jobs]`; not the aggregate job)
 restores it right after the checkout, with `actions/cache/restore`, and ends with two steps: it prunes
 it with `bin/gate cache prune --yes --older-than 30`, then saves it with `actions/cache/save`. Both
-actions are pinned by commit:
+actions are pinned by commit, by `cache-restore` and `cache-save` or their defaults:
 
 ```yaml
 - id: gate-cache

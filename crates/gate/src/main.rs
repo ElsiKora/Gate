@@ -135,6 +135,10 @@ struct SyncArgs {
     /// Write nothing: report every generated file that differs from gate.toml, and exit 1 if any.
     #[arg(long)]
     check: bool,
+    /// Take the action pins a pin update (Dependabot's, say) moved in the committed workflow into
+    /// gate.toml, then write every generated file. Any other difference is refused.
+    #[arg(long)]
+    take_pins: bool,
     /// Replace one pinned plugin with a local build for this run: <name>=<path.wasm>. Repeatable.
     #[arg(long = "plugin", value_name = "NAME=PATH", value_parser = PluginOverride::parse)]
     plugins: Vec<PluginOverride>,
@@ -582,7 +586,77 @@ fn schema(arguments: &SchemaArgs) -> Result<u8, Error> {
     Ok(0)
 }
 
+/// `gate sync --take-pins`: the pins the committed workflow moved, written into `gate.toml` in
+/// place. Writes nothing when the workflow differs in anything else, when a key has no place, or
+/// when the edited `gate.toml` does not load (it is put back then).
+fn take_pins(plugins: &[PluginOverride]) -> Result<Vec<sync::pins::MovedPin>, Error> {
+    let workspace = Workspace::open(Path::new("."), Source::WorkTree)?;
+    if workspace
+        .root_config()
+        .file()
+        .ci
+        .as_ref()
+        .and_then(|ci| ci.github.as_ref())
+        .is_none()
+    {
+        return Err(Error::config(
+            "--take-pins takes pins of the [ci.github] workflow, and gate.toml has no [ci.github]; run gate sync without it",
+        ));
+    }
+    let generators = gate_host::PluginGenerators::load(&workspace, plugins)?;
+    let outputs = sync::core_outputs(&workspace, &generators)?;
+    let Some(output) = outputs.iter().find(|output| output.item == "ci") else {
+        return Ok(Vec::new());
+    };
+    let path = &output.path;
+    let Some(committed) = workspace.snapshot().read(path)? else {
+        return Err(Error::config(format!(
+            "--take-pins: {path} is missing, so it holds no pin to take; run gate sync without --take-pins"
+        )));
+    };
+    let moved = match sync::moved_workflow_pins(&workspace, output, &committed) {
+        Some(Ok(moved)) => moved,
+        Some(Err(reason)) => {
+            return Err(Error::config(format!(
+                "--take-pins: {path} differs from what gate sync writes in more than pins of actions gate.toml names ({reason}); change gate.toml instead, then run gate sync"
+            )));
+        }
+        None => Vec::new(),
+    };
+    if moved.is_empty() {
+        return Ok(moved);
+    }
+
+    let file = workspace.snapshot().git().root().join("gate.toml");
+    let original = std::fs::read_to_string(&file)
+        .map_err(|error| Error::environment(format!("cannot read {}: {error}", file.display())))?;
+    let edited = sync::pins::take(&original, &moved)
+        .map_err(|message| Error::config(format!("--take-pins: {message}")))?;
+    drop(generators);
+    drop(workspace);
+    std::fs::write(&file, &edited)
+        .map_err(|error| Error::environment(format!("cannot write {}: {error}", file.display())))?;
+    if let Err(error) = Workspace::open(Path::new("."), Source::WorkTree) {
+        let _ = std::fs::write(&file, &original);
+        return Err(Error::config(format!(
+            "--take-pins: gate.toml with the taken pins does not load, so it was put back: {}",
+            error.message()
+        )));
+    }
+    Ok(moved)
+}
+
 fn sync(arguments: &SyncArgs) -> Result<u8, Error> {
+    if arguments.check && arguments.take_pins {
+        return Err(Error::config(
+            "--take-pins writes gate.toml and --check writes nothing; drop one of the two",
+        ));
+    }
+    let taken = if arguments.take_pins {
+        take_pins(&arguments.plugins)?
+    } else {
+        Vec::new()
+    };
     let workspace = Workspace::open(Path::new("."), Source::WorkTree)?;
     let generators = gate_host::PluginGenerators::load(&workspace, &arguments.plugins)?;
     let outputs = sync::plan(&workspace, &generators)?;
@@ -620,8 +694,27 @@ fn sync(arguments: &SyncArgs) -> Result<u8, Error> {
         return Ok(u8::from(!findings.is_empty()));
     }
 
+    // A pin update in the workflow that this sync puts back: each pin is named after the write.
+    let mut reverted = Vec::new();
+    for output in &outputs {
+        if let Some(committed) = workspace.snapshot().read(&output.path)?
+            && let Some(Ok(moved)) = sync::moved_workflow_pins(&workspace, output, &committed)
+        {
+            reverted.extend(moved.into_iter().map(|pin| (output.path.clone(), pin)));
+        }
+    }
+
     let synced = sync::write(&workspace, &outputs, &owned)?;
+    for (path, pin) in &reverted {
+        eprintln!(
+            "gate: {path}: wrote {} where it held {}, since gate.toml names the first; to take the second, restore {path} and run gate sync --take-pins",
+            pin.from, pin.to
+        );
+    }
     let mut text = reported.iter().map(render_finding).collect::<String>();
+    for pin in &taken {
+        let _ = writeln!(text, "took {pin} into gate.toml");
+    }
     for path in &synced.written {
         let _ = writeln!(text, "wrote {path}");
     }

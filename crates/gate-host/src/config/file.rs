@@ -745,6 +745,13 @@ pub struct CiGithub {
     /// modules and answers are trusted as they are, and any job of the branch can write them.
     #[serde(default)]
     pub cache: bool,
+    /// The action that restores the Gate cache, pinned by commit with its release after ` # `, as
+    /// `checkout`; needs `cache`. Defaults to the pin this core ships
+    /// ([`crate::sync::github::CACHE_RESTORE`]).
+    pub cache_restore: Option<String>,
+    /// The action that saves the Gate cache, pinned as `cache-restore`; needs `cache`. Defaults to
+    /// the pin this core ships ([`crate::sync::github::CACHE_SAVE`]).
+    pub cache_save: Option<String>,
 }
 
 /// A job of the generated workflow.
