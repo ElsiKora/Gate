@@ -45,7 +45,10 @@ the listing step can only fail the run.
 - Full lane round on `6bdb59c8`: fmt, clippy, deny and the release build exit 0; `cargo test`
   exit 101, 1724 passed and 1 failed: `sync::a_job_checks_out_the_history_when_a_command_runs_a_rule_that_reads_it`
   counted the listing step among the `bin/gate` steps of a configuration where no job lists
-  `projects`. The count is 5 now; the round runs again on the head that carries this line.
+  `projects`. That listing step, which T-119 removes there, was the only cause: the five steps
+  left are the `changes` job's `sync --check` and one per job. The test now asserts that the
+  workflow has no listing step and no `projects` output, then counts 5; its history-checkout
+  assertions are unchanged. The round runs again on the head that carries this line.
 - `bin/gate sync` on this repository: state what it writes.
 - All cargo runs go through the lane, and each exit code is read from cargo's own status.
 
