@@ -42,6 +42,10 @@ the listing step can only fail the run.
 - A test that a base which is not a commit-ish at all still fails as today.
 - Generator tests: with no job listing `projects`, there is no listing step and no output, and the
   workflow is otherwise unchanged. With one, the workflow is byte for byte as today.
+- Full lane round on `6bdb59c8`: fmt, clippy, deny and the release build exit 0; `cargo test`
+  exit 101, 1724 passed and 1 failed: `sync::a_job_checks_out_the_history_when_a_command_runs_a_rule_that_reads_it`
+  counted the listing step among the `bin/gate` steps of a configuration where no job lists
+  `projects`. The count is 5 now; the round runs again on the head that carries this line.
 - `bin/gate sync` on this repository: state what it writes.
 - All cargo runs go through the lane, and each exit code is read from cargo's own status.
 
