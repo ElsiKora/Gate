@@ -48,14 +48,17 @@ the listing step can only fail the run.
   `projects`. That listing step, which T-119 removes there, was the only cause: the five steps
   left are the `changes` job's `sync --check` and one per job. The test now asserts that the
   workflow has no listing step and no `projects` output, then counts 5; its history-checkout
-  assertions are unchanged. The round runs again on the head that carries this line.
+  assertions are unchanged.
+- Full lane round on `97fa4596`, each code read from cargo's own `$?` on the line after it
+  (`EXIT $? : <command>`): `cargo fmt --all --check` 0, `cargo clippy --locked --all-targets -j 4 -- -D warnings`
+  0, `cargo test --locked -j 4 --no-fail-fast` 0 (1725 passed, 0 failed), `cargo deny --locked check`
+  0, `cargo build --release --locked -j 4` 0. Review next.
 - `bin/gate sync` on this repository: state what it writes.
 - All cargo runs go through the lane, and each exit code is read from cargo's own status.
 
 ## Resume point
 
-Written and pushed; the full lane round runs on the head that carries this line, then the report
-to the lead and the review.
+Written, pushed and green; in review.
 
 - Focused lane run on `04110568`: `cargo test --locked -j 4 -p gate-host --test host changes`
   exit 0 (14 passed); `cargo test --locked -j 4 -p gate --test cli` exit 0 (66 passed).
