@@ -203,24 +203,24 @@ fn writes_deletes_and_typeof_of_date_now_count_as_reads() {
 fn test_files_are_exempt_by_default_and_exempt_takes_any_globs() {
     let text = "export const stamp = () => Date.now();\n";
     let spec = "src/modules/user/user.service.spec.ts";
-    let test = "src/modules/user/user.test.ts";
+    let unit = "src/modules/user/user.test.ts";
     let fixture = "src/modules/user/fixtures/clock.ts";
     let mut files = clean();
-    files.extend([(spec, text), (test, text)]);
+    files.extend([(spec, text), (unit, text)]);
 
     assert_eq!(check(RULE, OPTIONS, &files), []);
 
     let everything = OPTIONS.replacen('{', "{ \"exempt\": [],", 1);
     assert_eq!(
         check(RULE, &everything, &files),
-        [unowned(spec, 1, "Date.now"), unowned(test, 1, "Date.now")]
+        [unowned(spec, 1, "Date.now"), unowned(unit, 1, "Date.now")]
     );
 
     files.push((fixture, text));
     let custom = OPTIONS.replacen('{', "{ \"exempt\": [\"src/**/fixtures/*.ts\"],", 1);
     assert_eq!(
         check(RULE, &custom, &files),
-        [unowned(spec, 1, "Date.now"), unowned(test, 1, "Date.now")]
+        [unowned(spec, 1, "Date.now"), unowned(unit, 1, "Date.now")]
     );
 }
 
@@ -351,18 +351,6 @@ fn malformed_options_and_unaccepted_decisions_stop_the_run() {
         "the root \"src/infrastructure/clock/scheduler\" is not a unique src/ directory ending with \
          a slash",
     );
-    for exempt in [r#"[""]"#, r#"["**/*.spec.ts", "**/*.spec.ts"]"#] {
-        failure(
-            &OPTIONS.replacen('{', &format!("{{ \"exempt\": {exempt},"), 1),
-            &clean(),
-            "`exempt` must list each glob once, none empty",
-        );
-    }
-    failure(
-        &OPTIONS.replacen('{', "{ \"exempt\": [\"src/[x\"],", 1),
-        &clean(),
-        "the exempt glob \"src/[x\" is not valid",
-    );
     failure(
         &OPTIONS.replace("[\"SCHEDULER\"]", "[]"),
         &clean(),
@@ -411,6 +399,22 @@ fn malformed_options_and_unaccepted_decisions_stop_the_run() {
         &clean(),
         "unknown field `clock-label`",
     );
+}
+
+#[test]
+fn empty_repeated_and_invalid_exempt_globs_stop_the_run() {
+    for (exempt, expected) in [
+        (r#"[""]"#, "`exempt` must list each glob once, none empty"),
+        (
+            r#"["**/*.spec.ts", "**/*.spec.ts"]"#,
+            "`exempt` must list each glob once, none empty",
+        ),
+        (r#"["src/[x"]"#, "the exempt glob \"src/[x\" is not valid"),
+    ] {
+        let options = OPTIONS.replacen('{', &format!("{{ \"exempt\": {exempt},"), 1);
+        let message = error(RULE, &options, &clean());
+        assert!(message.contains(expected), "{message}");
+    }
 }
 
 #[test]
