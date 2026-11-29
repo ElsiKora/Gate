@@ -335,6 +335,42 @@ fn codes_keep_their_pattern_stay_unchanged_and_unique() {
 }
 
 #[test]
+fn upper_alphanumeric_codes_keep_their_grammar() {
+    let fields = FIELDS.replace("\"kind\": \"STABLE_KEY\"", "\"kind\": \"UPPER_ALNUM\"");
+    let with = |pattern: &str| {
+        let mut owned = clean();
+        owned[0].1 = entity("@Unique([\"code\"])", &format!(", pattern: \"{pattern}\""));
+        check(RULE, &fields, &files(&owned))
+    };
+
+    assert_eq!(with("/^[A-Z0-9]+$/"), []);
+
+    // A lower-case letter, an underscore, a hyphen and an empty value each pass a pattern that
+    // is not the kind's grammar, so each such pattern is the same `code-format` finding.
+    for pattern in [
+        "/^[A-Za-z0-9]+$/",
+        "/^[A-Z0-9_]+$/",
+        "/^[A-Z0-9-]+$/",
+        "/^[A-Z0-9]*$/",
+        "/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/",
+    ] {
+        assert_eq!(
+            with(pattern),
+            [at(
+                "code-format",
+                ENTITY,
+                7,
+                &format!(
+                    "UserEntity.code is a code of kind UPPER_ALNUM that has the Automator \
+                     pattern {pattern}, not /^[A-Z0-9]+$/"
+                )
+            )],
+            "{pattern}"
+        );
+    }
+}
+
+#[test]
 fn configuration_keys_name_their_contracts() {
     let options = |reference: &str| {
         FIELDS.replace(

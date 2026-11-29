@@ -3,6 +3,19 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+Built for the plugin interface `gate:plugin@0.3.0`. No rule id, aspect, option or message of an
+existing rule changes.
+
+### Features
+
+- `nestjs/field-inventory` has a ninth code kind, `UPPER_ALNUM`, with the grammar `^[A-Z0-9]+$`:
+  upper-case letters and digits only, with no separator, such as a code a user types in. A `CODE`
+  entry of this kind passes when the field's Automator `pattern` is `/^[A-Z0-9]+$/`; any other
+  pattern is a `#code-format` finding with the existing message. The page lists the grammar of
+  every kind.
+
 ## [0.3.3](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.2...plugin-nestjs-v0.3.3) (2026-11-28)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.5. Two

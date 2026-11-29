@@ -71,6 +71,8 @@ impl Class {
 #[schemars(crate = "gate_sdk::schemars")]
 pub(crate) enum CodeKind {
     UpperSnake,
+    /// Upper-case letters and digits only, with no separator, such as a code a user types in.
+    UpperAlnum,
     Kebab,
     #[serde(rename = "ISO_4217")]
     Iso4217,
@@ -92,6 +94,7 @@ impl CodeKind {
     pub(crate) fn grammar(self) -> &'static str {
         match self {
             Self::UpperSnake => "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$",
+            Self::UpperAlnum => "^[A-Z0-9]+$",
             Self::Kebab | Self::ConfigKey | Self::StableKey => "^[a-z0-9]+(-[a-z0-9]+)*$",
             Self::Iso4217 | Self::MarketTicker => "^[A-Z]{3,5}$",
             Self::Iso3166Alpha2 => "^[A-Z]{2}$",
@@ -102,6 +105,7 @@ impl CodeKind {
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::UpperSnake => "UPPER_SNAKE",
+            Self::UpperAlnum => "UPPER_ALNUM",
             Self::Kebab => "KEBAB",
             Self::Iso4217 => "ISO_4217",
             Self::MarketTicker => "MARKET_TICKER",

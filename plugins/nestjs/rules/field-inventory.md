@@ -88,13 +88,24 @@ An entry of `fields` (a key the table does not list is a configuration error; th
 | `class` | yes | `PROPER_NAME`, `AUTHORED_CONTENT`, `PLAYER_CONTENT`, `PERSONAL_DATA`, `STAFF_NOTE`, `THIRD_PARTY`, `CODE` or `MACHINE`. |
 | `decision` | yes | The accepted decision that owns the classification. |
 | `exposure` | yes | The planes: `INTEGRATION`, `INTERNAL`, `PUBLIC`. |
-| `kind` | for `CODE` | `UPPER_SNAKE`, `KEBAB`, `ISO_4217`, `MARKET_TICKER`, `ISO_3166_ALPHA2`, `ISO_639_1`, `CONFIG_KEY` or `STABLE_KEY`. |
+| `kind` | for `CODE` | `UPPER_SNAKE`, `UPPER_ALNUM`, `KEBAB`, `ISO_4217`, `MARKET_TICKER`, `ISO_3166_ALPHA2`, `ISO_639_1`, `CONFIG_KEY` or `STABLE_KEY`; the grammar of each is in the table below. |
 | `reason` | for `MACHINE` | Why the value is no text. |
 | `exposing-decision` | no | The accepted decision that exposes a `STAFF_NOTE` or `THIRD_PARTY` field beyond `INTERNAL`. |
 | `alternative` | no | Another class the owner may still choose. |
 | `reference` | for `CONFIG_KEY` | The contracts that reference the key: `[{ source, decision, reason }]`, all three required. |
 | `role` | for an entity `CODE` | `IDENTITY` or `REFERENCE`. |
 | `scope` | for `IDENTITY` | The other columns of its unique constraint. |
+
+The grammar of each code kind, which a `CODE` field's Automator `pattern` must be exactly:
+
+| Kind | Grammar |
+| --- | --- |
+| `UPPER_SNAKE` | `^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$` |
+| `UPPER_ALNUM` | `^[A-Z0-9]+$`: upper-case letters and digits only, such as a code a user types in |
+| `KEBAB`, `CONFIG_KEY`, `STABLE_KEY` | `^[a-z0-9]+(-[a-z0-9]+)*$` |
+| `ISO_4217`, `MARKET_TICKER` | `^[A-Z]{3,5}$` |
+| `ISO_3166_ALPHA2` | `^[A-Z]{2}$` |
+| `ISO_639_1` | `^[a-z]{2}$` |
 
 ```toml
 [rules]
