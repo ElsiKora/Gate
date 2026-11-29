@@ -1018,7 +1018,10 @@ fn a_force_pushed_range_whose_base_the_clone_lacks_selects_every_project() {
 fn a_pushed_base_that_is_no_commit_id_or_no_commit_still_stops() {
     let repo = two_projects();
     let tree = git_in(repo.path(), &["rev-parse", "HEAD^{tree}"]);
-    for base in ["origin/nowhere", "1234abc", tree.as_str()] {
+    // A SHA-256 length id in this SHA-1 repository: git cannot even look it up, which is no
+    // absent commit.
+    let long = "ab".repeat(32);
+    for base in ["origin/nowhere", "1234abc", tree.as_str(), long.as_str()] {
         let range = format!("{base}..HEAD");
         let output = repo.gate(&["check", "--list-changed-projects", "--push", &range]);
         assert_eq!(output.status.code(), Some(2), "{base}: {}", stdout(&output));
@@ -1030,6 +1033,29 @@ fn a_pushed_base_that_is_no_commit_id_or_no_commit_still_stops() {
             stderr(&output)
         );
     }
+}
+
+#[test]
+fn a_run_on_a_pushed_range_whose_base_the_clone_lacks_runs_every_project() {
+    let repo = with_root(STEPS);
+    let missing = "9".repeat(40);
+    let range = format!("{missing}..HEAD");
+    let output = repo.gate(&["run", "first", "--push", &range]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains(&format!(
+            "gate: --push {range}: the base {missing} is no commit of this clone (a force push replaced it, or it was never fetched); every project counts as changed\n"
+        )),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        stdout(&output).contains(&format!(
+            "gate run first (push {range}): 1 step, 0 failed; projects: ran gen, server, shared, web; skipped none\n"
+        )),
+        "{}",
+        stdout(&output)
+    );
 }
 
 const STEPS: &str = r#"
@@ -2181,7 +2207,7 @@ fn an_aggregate_id_that_another_job_has_is_a_configuration_error() {
         ),
         (
             "changes",
-            "[ci.github] aggregate = \"changes\": the id is the generated job that lists the changed projects; choose another id",
+            "[ci.github] aggregate = \"changes\": the id is the generated changes job's; choose another id",
         ),
         ("All Jobs", "\"All Jobs\" is not a valid job id"),
         (
@@ -2872,7 +2898,7 @@ fn a_needs_or_when_that_cannot_hold_is_a_configuration_error() {
         ),
         (
             job("reports", "needs = [\"changes\"]\nwhen = \"completed\"\n"),
-            "[ci.github] jobs.reports: needs names \"changes\", the generated job that lists the changed projects; list projects instead",
+            "[ci.github] jobs.reports: needs names \"changes\", the generated changes job; list projects instead",
         ),
         (
             job("reports", "needs = [\"gate\"]\nwhen = \"completed\"\n"),

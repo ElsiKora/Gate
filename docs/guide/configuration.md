@@ -755,8 +755,8 @@ some job lists `projects`, it then lists the projects the change touches into it
 which those jobs' conditions read; when no job lists `projects`, nothing reads that list, so the job
 has no listing step and no output. The range it lists starts at the pull request's base or the
 push's previous tip. After a force push, the previous tip is a commit the clone does not hold: every
-project then counts as changed, and the step says so in one line, so a rerun passes instead of
-stopping on a base it cannot reach.
+project then counts as changed, and the step says so in one line instead of stopping on a base it
+cannot reach.
 
 The generated `needs:` holds `changes` first when the job lists `projects`, then the named jobs as
 written; with `projects`, the condition starts with the job's projects condition instead of the
@@ -793,8 +793,8 @@ a job that writes `contents`, `deployments`, `id-token` or `packages` without an
 such as `lint_rust` (`ci/names#job-id`); a moving `runs-on` label, such as `ubuntu-latest`
 (`ci/runner-pinned`).
 
-The generated first job, `changes`, runs `gate sync --check` and lists the projects the change touches;
-a job that lists `projects` is skipped when none of them changed. Generated `check` commands get
+The generated first job, `changes`, runs `gate sync --check` and, when a job lists `projects`, lists
+the projects the change touches; a job that lists `projects` is skipped when none of them changed. Generated `check` commands get
 `--no-overrides` and the thresholds of the job's `budget`, exactly as set: a job with only
 `warn-after` never fails on time. `gate sync` writes
 the workflow; `gate sync --check` reports drift. Root file only.

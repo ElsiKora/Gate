@@ -58,7 +58,32 @@ the listing step can only fail the run.
 
 ## Resume point
 
-Written, pushed and green; in review.
+Reviewed at `cb78453f` by a session that did not write it: one fix round. The fix round is written, and
+its full lane round runs on the head that carries this line.
+
+Fix round:
+
+- **M1.** `Git::has_object` reads `git cat-file -e` by exit code: 0 present, 1 absent, any other
+  code an error with git's stderr, which stops the run with "names no commit". Before the fix, the
+  test `a_pushed_base_that_is_no_commit_id_or_no_commit_still_stops` with a 64-hex base
+  (`"ab".repeat(32)`) in a SHA-1 repository failed on `cb78453f`, through the lane:
+  `cargo test --locked -j 4 -p gate --test cli a_pushed_base_that_is_no_commit_id_or_no_commit_still_stops`
+  EXIT 101, `left: Some(0)` `right: Some(2)`: the run selected every path instead of stopping.
+- **Zero base.** A base of 64 zeros, the SHA-256 form, is a new branch as 40 zeros are; nothing else
+  changes in which bases are accepted.
+- **L2.** The guide (`configuration.md`, `monorepo.md`), `README.md` and `docs/architecture.md` say
+  the first job lists the projects only when a job lists `projects`. The three configuration errors
+  that named `changes` "the generated job that lists the changed projects" name it "the generated
+  changes job", and the two tests that assert them follow.
+- **L3.** A CLI test runs `gate run first --push <missing>..HEAD`: exit 0, the notice on stderr,
+  every project ran. A host test shows a missing base gives the plugins the same range as a new
+  branch (no base), with the notice; the zero base, 40 or 64, gives none.
+- **Nit.** The guide no longer says "so a rerun passes", since the first run passes too.
+- **Known limit (L1, no code).** An object fan-out directory git cannot read (`objects/xx/` at mode
+  000) makes `cat-file -e` exit 1 as for an absent object, so such a base selects every project with
+  the notice; exit codes cannot tell the two apart, and the run errs toward checking everything.
+
+Before the review:
 
 - Focused lane run on `04110568`: `cargo test --locked -j 4 -p gate-host --test host changes`
   exit 0 (14 passed); `cargo test --locked -j 4 -p gate --test cli` exit 0 (66 passed).
