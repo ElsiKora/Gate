@@ -146,6 +146,16 @@ impl Git {
         }
     }
 
+    /// Whether the object database holds the object `oid`, a full object id, of any type.
+    ///
+    /// # Errors
+    /// Fails when git cannot start.
+    pub fn has_object(&self, oid: &str) -> Result<bool> {
+        Ok(self
+            .try_text(&["cat-file", "-e", "--end-of-options", oid])?
+            .is_some())
+    }
+
     /// The full object id of the commit `revision` names, or `None` when it names no commit.
     ///
     /// # Errors

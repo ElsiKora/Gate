@@ -6,7 +6,7 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::error::{Error, Result};
-use crate::git::{Git, ZERO_OID};
+use crate::git::{Git, ZERO_OID, is_object_id};
 use crate::projects::Projects;
 use crate::snapshot::Source;
 use crate::workspace::Inputs;
@@ -18,8 +18,13 @@ pub struct ChangeSet {
     pub description: String,
     /// The changed paths (added, modified, deleted; renames as both paths), sorted.
     pub paths: BTreeSet<String>,
-    /// Every path counts as changed: a pushed branch with no common history with its remote.
+    /// Every path counts as changed: a new branch, a pushed branch with no common history with its
+    /// remote, or a pushed base the clone does not hold.
     pub everything: bool,
+    /// One line the command prints on stderr about how the change was taken: why every path
+    /// counts as changed when the pushed base is a commit id the clone does not hold.
+    #[serde(skip)]
+    pub notice: Option<String>,
 }
 
 /// A `--push <base>..<tip>` range, resolved: the plugin interface's `commit-range`.
@@ -48,6 +53,7 @@ impl ChangeSet {
             description: "staged".to_owned(),
             paths: git.paths(&arguments)?.into_iter().collect(),
             everything: false,
+            notice: None,
         })
     }
 
@@ -76,6 +82,7 @@ impl ChangeSet {
                 description,
                 paths: BTreeSet::new(),
                 everything: true,
+                notice: None,
             });
         };
 
@@ -96,15 +103,19 @@ impl ChangeSet {
             description,
             paths: git.paths(&arguments)?.into_iter().collect(),
             everything: false,
+            notice: None,
         })
     }
 
     /// The paths a push of `range` changes: `<base>..<tip>`, or `<base>` alone for `<base>..HEAD`.
-    /// A base of all zeros is a new branch: every path counts as changed. `target_ref`, the remote
-    /// ref pushed to, is carried into the range.
+    /// A base of all zeros is a new branch: every path counts as changed. So does a base that is a
+    /// full commit id the clone does not hold, such as the replaced tip of a force push: the range
+    /// has no base, as for a new branch, and [`ChangeSet::notice`] says why. Selecting everything
+    /// never skips a check. `target_ref`, the remote ref pushed to, is carried into the range.
     ///
     /// # Errors
-    /// Fails when the range is symmetric (`...`), a side names no commit, or git fails.
+    /// Fails when the range is symmetric (`...`), the tip names no commit, the base is a name or an
+    /// object that names no commit, or git fails.
     pub fn push(git: &Git, range: &str, target_ref: Option<&str>) -> Result<(Self, PushRange)> {
         if range.contains("...") {
             return Err(Error::config(format!(
@@ -118,26 +129,35 @@ impl ChangeSet {
             .resolve_commit(tip)?
             .ok_or_else(|| Error::environment(format!("--push {range}: {tip} names no commit")))?;
 
-        if base.is_empty() || base == ZERO_OID {
-            return Ok((
+        let everything = |notice: Option<String>| {
+            (
                 Self {
-                    description,
+                    description: description.clone(),
                     paths: BTreeSet::new(),
                     everything: true,
+                    notice,
                 },
                 PushRange {
                     base: None,
-                    tip: tip_commit,
+                    tip: tip_commit.clone(),
                     target_ref: target_ref.map(str::to_owned),
                 },
-            ));
+            )
+        };
+        if base.is_empty() || base == ZERO_OID {
+            return Ok(everything(None));
         }
 
-        let base_commit = git.resolve_commit(base)?.ok_or_else(|| {
-            Error::environment(format!(
+        let Some(base_commit) = git.resolve_commit(base)? else {
+            if is_object_id(base) && !git.has_object(base)? {
+                return Ok(everything(Some(format!(
+                    "--push {range}: the base {base} is no commit of this clone (a force push replaced it, or it was never fetched); every project counts as changed"
+                ))));
+            }
+            return Err(Error::environment(format!(
                 "--push {range}: {base} names no commit; fetch the remote branch first"
-            ))
-        })?;
+            )));
+        };
         let range_value = PushRange {
             base: Some(base_commit.clone()),
             tip: tip_commit.clone(),
@@ -150,6 +170,7 @@ impl ChangeSet {
                     description,
                     paths: BTreeSet::new(),
                     everything: true,
+                    notice: None,
                 },
                 range_value,
             ));
@@ -171,6 +192,7 @@ impl ChangeSet {
                 description,
                 paths,
                 everything: false,
+                notice: None,
             },
             range_value,
         ))

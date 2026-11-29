@@ -936,6 +936,102 @@ fn the_workflow_skips_the_heavy_job_when_only_docs_changed() {
     assert_eq!(stdout(&output), "projects=[\"site\"]\nrepository=true\n");
 }
 
+/// The output of git run in `directory`, trimmed.
+fn git_in(directory: &Path, arguments: &[&str]) -> String {
+    let output = isolated(Command::new("git").arg("-C").arg(directory).args(arguments))
+        .output()
+        .expect("git");
+    assert!(
+        output.status.success(),
+        "git {arguments:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    stdout(&output).trim().to_owned()
+}
+
+#[test]
+fn a_force_pushed_range_whose_base_the_clone_lacks_selects_every_project() {
+    // A branch is pushed, then force-pushed over its tip; a fresh clone, as CI makes one, holds
+    // only the new tip, and the push event's `before` is the replaced one.
+    let work = two_projects();
+    let remote = tempfile::tempdir().expect("remote");
+    git_in(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
+    let url = format!("file://{}", remote.path().display());
+    work.git(&["remote", "add", "origin", &url]);
+    work.write("apps/api/main.ts", "export const api = 2;\n");
+    work.commit("api");
+    work.git(&["push", "-q", "origin", "main"]);
+    let replaced = git_in(work.path(), &["rev-parse", "HEAD"]);
+    work.write("apps/api/main.ts", "export const api = 3;\n");
+    work.git(&["add", "-A"]);
+    work.git(&["commit", "-q", "--amend", "-m", "api, again"]);
+    work.git(&["push", "-q", "--force", "origin", "main"]);
+    let tip = git_in(work.path(), &["rev-parse", "HEAD"]);
+
+    let clone = Repo {
+        directory: tempfile::tempdir().expect("clone"),
+        cache: tempfile::tempdir().expect("clone cache"),
+    };
+    git_in(clone.path(), &["clone", "-q", &url, "."]);
+    assert_eq!(git_in(clone.path(), &["rev-parse", "HEAD"]), tip);
+    let lacks = isolated(Command::new("git").args(["cat-file", "-e", &replaced]))
+        .current_dir(clone.path())
+        .output()
+        .expect("git");
+    assert!(!lacks.status.success(), "the clone holds no replaced tip");
+
+    let range = format!("{replaced}..{tip}");
+    let output = clone.gate(&[
+        "check",
+        "--list-changed-projects",
+        "--format",
+        "github-output",
+        "--push",
+        &range,
+        "--target-ref",
+        "refs/heads/main",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        "projects=[\".\",\"api\",\"site\"]\nrepository=true\n",
+        "every project"
+    );
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "gate: --push {range}: the base {replaced} is no commit of this clone (a force push replaced it, or it was never fetched); every project counts as changed\n"
+        )
+    );
+
+    // The pre-push hook's command takes the same range the same way.
+    let output = clone.gate(&["check", "--push", &range, "--target-ref", "refs/heads/main"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains(&format!("the base {replaced} is no commit of this clone")),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_pushed_base_that_is_no_commit_id_or_no_commit_still_stops() {
+    let repo = two_projects();
+    let tree = git_in(repo.path(), &["rev-parse", "HEAD^{tree}"]);
+    for base in ["origin/nowhere", "1234abc", tree.as_str()] {
+        let range = format!("{base}..HEAD");
+        let output = repo.gate(&["check", "--list-changed-projects", "--push", &range]);
+        assert_eq!(output.status.code(), Some(2), "{base}: {}", stdout(&output));
+        assert!(
+            stderr(&output).contains(&format!(
+                "--push {range}: {base} names no commit; fetch the remote branch first"
+            )),
+            "{base}: {}",
+            stderr(&output)
+        );
+    }
+}
+
 const STEPS: &str = r#"
 [steps]
 first = { run = "echo first" }
@@ -3075,6 +3171,95 @@ fn a_configuration_without_the_new_keys_generates_the_0_3_0_workflow_but_its_can
         workflow == workflow_0_3_0_now(),
         "the workflow differs from the one 0.3.0 wrote, beyond cancel-in-progress:\n{workflow}"
     );
+}
+
+/// The listing step of the `changes` job, and its `projects` output, as [`WORKFLOW_0_3_0`] has them.
+const LISTING_OUTPUT: &str =
+    "    outputs:\n      projects: ${{ steps.changes.outputs.projects }}\n";
+const LISTING_STEP: &str = r#"      - id: changes
+        name: List the changed projects
+        run: bin/gate check --list-changed-projects --format github-output --push "$GATE_RANGE" --target-ref "$GATE_TARGET_REF" >> "$GITHUB_OUTPUT"
+        env:
+          GATE_BRANCH: ${{ github.head_ref || github.ref_name }}
+          GATE_GITHUB_TOKEN: ${{ secrets.GATE_GITHUB_TOKEN || github.token }}
+          GATE_RANGE: ${{ github.event.pull_request.base.sha || github.event.before || '0000000000000000000000000000000000000000' }}..${{ github.sha }}
+          GATE_TARGET_REF: ${{ github.base_ref && format('refs/heads/{0}', github.base_ref) || github.ref }}
+"#;
+
+/// `text` with `from`, which it holds exactly once, replaced by `to`.
+fn replace_once(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "{from}\nin\n{text}");
+    text.replacen(from, to, 1)
+}
+
+#[test]
+fn with_no_job_listing_projects_the_changes_job_only_checks_the_generated_files() {
+    // The 0.3.0 configuration with `projects` taken out of its two jobs: nothing reads the
+    // `projects` output any more.
+    let root = replace_once(
+        &replace_once(WORKFLOW_0_3_0_ROOT, "projects = [\"api\", \"site\"]\n", ""),
+        "projects = [\"api\"]\n",
+        "",
+    );
+    // What this core wrote for it before: the jobs without `needs` and `if`, the changes job as
+    // in 0.3.0. Now the listing step and the output are gone, and nothing else moves.
+    let before = replace_once(
+        &replace_once(
+            &workflow_0_3_0_now(),
+            "    needs:\n      - changes\n    if: ${{ !cancelled() && (needs.changes.result != 'success' || contains(fromJSON(needs.changes.outputs.projects), 'api')) }}\n",
+            "",
+        ),
+        "    needs:\n      - changes\n    if: ${{ !cancelled() && (needs.changes.result != 'success' || contains(fromJSON(needs.changes.outputs.projects), 'api') || contains(fromJSON(needs.changes.outputs.projects), 'site')) }}\n",
+        "",
+    );
+    let expected = replace_once(&replace_once(&before, LISTING_OUTPUT, ""), LISTING_STEP, "");
+
+    for cache in [false, true] {
+        let repo = Repo::new();
+        let mut text = root.replace("{VERSION}", VERSION);
+        if cache {
+            text = replace_once(
+                &text,
+                "aggregate = \"gate-passed\"\n",
+                "aggregate = \"gate-passed\"\ncache = true\n",
+            );
+        }
+        repo.write("gate.toml", &text)
+            .write("apps/api/gate.toml", "[project]\nname = \"api\"\n")
+            .write("apps/api/main.ts", "export const api = 1;\n")
+            .write("apps/site/gate.toml", "[project]\nname = \"site\"\n")
+            .write("apps/site/index.ts", "export const site = 1;\n");
+        repo.commit("no job lists projects");
+        let output = repo.gate(&["sync"]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let workflow = repo.read(".github/workflows/gate.yml");
+        assert!(!workflow.contains("list-changed-projects"), "{workflow}");
+        assert!(!workflow.contains("outputs:"), "{workflow}");
+        if cache {
+            // The check of the generated files is the job's last bin/gate step, which the save
+            // reads, so it carries the id.
+            let changes = job(&workflow, "changes");
+            assert!(
+                changes.contains(
+                    "      - id: changes\n        name: Check the generated files\n        run: bin/gate sync --check\n"
+                ),
+                "{changes}"
+            );
+            let stripped = uncached(&workflow, &["changes", "check", "publish", "unit"]).replace(
+                "      - id: changes\n        name: Check the generated files\n",
+                "      - name: Check the generated files\n",
+            );
+            assert!(
+                stripped == expected,
+                "beyond the cache, the workflow differs:\n{stripped}"
+            );
+        } else {
+            assert!(
+                workflow == expected,
+                "the workflow differs beyond the listing step and its output:\n{workflow}"
+            );
+        }
+    }
 }
 
 /// The cache of a job with `[ci.github] cache = true`: what it restores, under which keys.

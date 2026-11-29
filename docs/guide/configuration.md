@@ -631,6 +631,11 @@ remote ref and the remote's object id. The hook reads them all first and checks 
 - A local object id of zeros is a deleted ref: nothing is pushed, so the hook skips it. A remote
   object id of zeros is a new branch: the range is passed as it is, and the core takes a base of
   zeros as a new branch, where every path counts as changed.
+- A remote object id the clone does not hold (the remote branch moved since the last fetch, or was
+  force-pushed) is taken the same way: every path counts as changed, the history rules check every
+  commit the branch has that the main branch lacks, and the check says so in one line on stderr.
+  Selecting everything never skips a check. A base that is not a full object id, such as a branch
+  name that names nothing, still stops the check.
 - `</dev/null` keeps each check off the loop's standard input, which holds the refs still to check.
 
 `--hook` says that a git hook started the run. Rules that apply only while a developer works read
@@ -744,6 +749,14 @@ job, `--push` takes no value: the job passes the pull request's or the push's ra
 | --- | --- | --- |
 | `"succeeded"` | only when every job in `needs` succeeded | `${{ !cancelled() && needs.gate.result == 'success' && needs.unit.result == 'success' }}` |
 | `"completed"` | whenever they finished, whatever their result, unless the run was cancelled | `${{ !cancelled() }}` |
+
+The generated first job, `changes`, checks the generated files with `bin/gate sync --check`. When
+some job lists `projects`, it then lists the projects the change touches into its `projects` output,
+which those jobs' conditions read; when no job lists `projects`, nothing reads that list, so the job
+has no listing step and no output. The range it lists starts at the pull request's base or the
+push's previous tip. After a force push, the previous tip is a commit the clone does not hold: every
+project then counts as changed, and the step says so in one line, so a rerun passes instead of
+stopping on a base it cannot reach.
 
 The generated `needs:` holds `changes` first when the job lists `projects`, then the named jobs as
 written; with `projects`, the condition starts with the job's projects condition instead of the
@@ -871,7 +884,8 @@ A cache the prune cannot handle fails the step. The core says what is wrong and 
 machine, and the step adds the CI fix: delete the job's entries.
 
 The job's last `bin/gate` step gets the id `gate-run` for the condition of the prune and the save
-(`changes` in the `changes` job). Each entry counts against the
+(`changes` in the `changes` job: its listing step, or its check of the generated files when no job
+lists `projects`). Each entry counts against the
 repository's GitHub cache limit (10 GB by default), where GitHub evicts the least recently used entries
 and those unused for 7 days, including other caches of the repository. Gate never deletes GitHub's
 entries: the prune works on the job's own copy of the cache, before the save.

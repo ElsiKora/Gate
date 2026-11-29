@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | open (reported by the first consumer; no date asked) |
+| Status | in progress |
 | Release | the next core release |
-| Writer | not assigned |
+| Writer | a writer session on `task/T-119-changes-job-unknown-base` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
 | Depends on | `main` at `fd293b8` |
 | Touches | `crates/gate-host/src/changes.rs`, `crates/gate-host/src/sync/github.rs`, their tests, `docs/guide/` where the pushed range and the `changes` job are described, `CHANGELOG.md`, `docs/plan.md`, this task file |
@@ -47,4 +47,5 @@ the listing step can only fail the run.
 
 ## Resume point
 
-Not started.
+Code, tests, guide and CHANGELOG written, not yet built. Next: the focused tests through the lane,
+then the full lane round, then the report to the lead.

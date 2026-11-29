@@ -8,6 +8,25 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+When no job of `[ci.github] jobs` lists `projects`, `gate sync` writes a `changes` job without its
+listing step and its `projects` output: run `gate sync` and commit the workflow to take it.
+
+### Bug Fixes
+
+- **host:** a pushed range whose base is a full commit id the clone does not hold selects every
+  project instead of stopping. After a force push, the push event's `before` is the replaced tip,
+  which a fresh clone lacks, so the generated `changes` job stopped with "names no commit" (exit 2),
+  and a rerun could not pass. Now `check --push`, `run --push` and the pre-push hook take such a base
+  as a new branch: every path counts as changed, the history rules see no base, and one line on
+  stderr says why. A base that is not a full commit id, or an object that is not a commit, still
+  stops.
+- **host:** the generated `changes` job lists the changed projects only when a job lists `projects`,
+  the only reader of its `projects` output. Without such a job it keeps only the check of the
+  generated files, so the listing step can no longer fail a run that nothing needs it for. With such
+  a job, the workflow is byte for byte as before.
+
 ## [0.3.5](https://github.com/ElsiKora/Gate/compare/v0.3.4...v0.3.5) (2026-11-28)
 
 The plugin interface stays `gate:plugin@0.3.0`, so no plugin needs a rebuild. `nestjs` is released
