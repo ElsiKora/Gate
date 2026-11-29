@@ -2,11 +2,11 @@
 
 | Field | Value |
 | --- | --- |
-| Status | open (proposed by the first consumer; no date asked) |
+| Status | in progress (proposed by the first consumer; no date asked) |
 | Release | the next `nestjs` release, with T-121 |
-| Writer | not assigned |
+| Writer | a writer session, branch `task/T-122-nestjs-process-clock`, cut from T-121's head `f3b53fa9` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
-| Depends on | `main` at `fd293b8` |
+| Depends on | T-121 (`task/T-121-field-inventory-upper-alnum`); the lead merges T-121 first |
 | Touches | `plugins/nestjs/` (a new rule under `src/rules/`, its page, `src/lib.rs`, `CHANGELOG.md`, tests), `docs/guide/plugins.md`, `docs/plan.md`, this task file |
 
 ## Goal
@@ -32,10 +32,12 @@ proposed a structural rule in the form of `nestjs/notification-egress`:
    Each counts only when no local binding shadows `Date`, read directly or through `globalThis`.
    An option, `reads`, may add further reads: `performance.now` or `Temporal.Now.*`, for example.
    Those are off by default.
-3. **Owners.** Their form follows `notification-egress`:
+3. **Owners** (amended at design). Their form follows `notification-egress`:
    - roots, which may nest, the deepest root owning a file;
    - classes from a closed set given in the options;
-   - a decision per owner, judged by `ledger` the way other decisions are.
+   - a decision per owner, judged against the `decisions` index exactly as `notification-egress`
+     judges its decisions: a decision the index does not list as `accepted` stops the run, and
+     without `decisions` every decision counts as accepted. There is no finding for it.
 
    No owner, class or decision of any consumer is written into Gate.
 4. **Aspects:**
@@ -61,6 +63,38 @@ Before writing code, send the lead a short design covering:
 - No consumer's product, folder, owner or decision id appears anywhere in the repository.
 - All cargo runs go through the lane, and each exit code is read from cargo's own status.
 
+## Design (accepted by the lead)
+
+- **Options:** `owner-classes` (required, the closed set); `owners`, `[{ root, classes, decision }]`
+  (required; roots nest, the deepest owns a file); `reads`, further dotted globals such as
+  `performance.now` or `Temporal.Now.*`, default `[]`; `decisions`, the index path.
+- **A read:** the member `now` of the global `Date`, called or not, so `const c = Date.now`
+  counts (fails closed); `new Date` with no argument; a call `Date(...)` with any arguments (it
+  returns the current time either way); a reference to a `reads` path. The global `Date` is an
+  oxc reference with no symbol, read as a value, bare or as `globalThis.Date` /
+  `globalThis["Date"]`, so a local or imported `Date`, a parameter or a type position is no read.
+  The page says plainly that the held reference and `Date(value)` count, with the way out: move
+  the read under an owner.
+- **Aspects:** `unowned-read`, one finding per read at the read, keyed by form and count
+  (`Date.now#2`); `unused-owner`, at the owner's line in the options; `unknown-class`, at the
+  owner's line, the owner still owning its root. Unlike `notification-egress`, an unknown class
+  is a finding, not a stop; the page says so.
+- **Stops the run:** an empty or repeated owner class; an owner with no or a repeated class; a
+  root that is not a unique folder below the source root ending with `/`; a malformed, repeated,
+  `Date` or `globalThis` `reads` entry; an untracked index; an unaccepted decision.
+- **Reuse:** the unbound-global and `globalThis` test moved from `notification-egress` into
+  `crate::shared::globals`, and the deepest-root lookup into `crate::shared::roots`; both rules
+  call them. The move is behaviour-neutral: `notification-egress`'s code paths, messages and keys
+  are unchanged and its tests pass unedited.
+- **False negatives** (on the page): aliases (`const D = Date`, `const { now } = Date`),
+  subclasses, `Reflect.construct`, `new Date(...[])`, `global.Date` / `window.Date`, a computed
+  `globalThis` key, `Intl.DateTimeFormat().format()`, library clocks, and files outside the
+  source root, `.d.ts` and skipped folders.
+
 ## Resume point
 
-Not started.
+Written and green on its own tests: one lane job on `95b4e94f` (2026-11-29T11:34:09+00:00 to
+11:37:15+00:00), `cargo test --locked -j 4 -p gate-plugin-nestjs --test process_clock --test
+notification_egress --test presets` exit 0 (8, 7 and 1 passed; the `notification_egress` tests
+unedited), `cargo clippy --locked -j 4 -p gate-plugin-nestjs --all-targets -- -D warnings` exit 0.
+Next: merge `origin/main` (T-121 merged as `6d9ff473`), then the full lane round.

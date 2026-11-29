@@ -18,6 +18,7 @@ pub mod import_direction;
 pub mod kind_imports;
 pub mod notification_egress;
 pub mod package_pins;
+pub mod process_clock;
 pub mod raw_config_access;
 pub mod runtime_factory;
 
@@ -47,6 +48,7 @@ macro_rules! structure_rules {
                 $crate::rules::structure::kind_imports::KindImports,
                 $crate::rules::structure::notification_egress::NotificationEgress,
                 $crate::rules::structure::package_pins::PackagePins,
+                $crate::rules::structure::process_clock::ProcessClock,
                 $crate::rules::structure::raw_config_access::RawConfigAccess,
                 $crate::rules::structure::runtime_factory::RuntimeFactory,
             ]
