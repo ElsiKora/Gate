@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in review (asked by the first consumer for two products; no date asked) |
+| Status | done (reviewed, no finding; gates green on `f3b53fa9`; merged) |
 | Release | the next `nestjs` release |
 | Writer | a writer session, branch `task/T-121-field-inventory-upper-alnum` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
