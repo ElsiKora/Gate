@@ -58,8 +58,11 @@ the listing step can only fail the run.
 
 ## Resume point
 
-Reviewed at `cb78453f` by a session that did not write it: one fix round. The fix round is written, and
-its full lane round runs on the head that carries this line.
+Reviewed at `cb78453f` by a session that did not write it: one fix round. The fix round is green
+on `385de406`, each code read from cargo's own `$?` on the line after it: `cargo fmt --all --check`
+0, `cargo clippy --locked --all-targets -j 4 -- -D warnings` 0, `cargo test --locked -j 4 --no-fail-fast`
+0 (1727 passed, 0 failed), `cargo deny --locked check` 0, `cargo build --release --locked -j 4` 0.
+The lead decides next.
 
 Fix round:
 
