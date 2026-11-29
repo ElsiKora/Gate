@@ -951,6 +951,7 @@ version = "0.3.3"
 dependencies = [
  "gate-sdk",
  "gate-typescript",
+ "globset",
  "pulldown-cmark",
  "regex-automata",
  "rustc-hash",

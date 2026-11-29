@@ -326,7 +326,7 @@ Every rule reads the shared `layout` block of `[plugins.nestjs] options`
 ([its page](../../plugins/nestjs/rules/layout.md)); each rule's page is under
 [plugins/nestjs/rules](../../plugins/nestjs/rules).
 
-Presets: `nestjs/recommended` turns on every rule but the fourteen below at `error`, and
+Presets: `nestjs/recommended` turns on every rule but the fifteen below at `error`, and
 `nestjs/adoption` the same at `warning`. Each of these takes something only the project can give;
 turn it on in `[rules]` with its options:
 
@@ -335,6 +335,7 @@ turn it on in `[rules]` with its options:
 | `nestjs/advisory-lock-boundary` | `executor` has no default |
 | `nestjs/import-direction`, `nestjs/runtime-factory` | `contracts` has no default |
 | `nestjs/notification-egress` | `owner-classes`, `egress.modules` and `owners` have no default |
+| `nestjs/process-clock` | `owner-classes` and `owners` have no default |
 | `nestjs/owner-boundaries` | the owner roots, owners and routes have no default |
 | `nestjs/owner-roots` | `required-roots` has no default |
 | `nestjs/raw-config-access` | `raw-imports` has no default |

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in review |
+| Status | done (reviewed, one fix round; gates green on `385de406`; merged) |
 | Release | the next core release |
 | Writer | a writer session on `task/T-119-changes-job-unknown-base` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |

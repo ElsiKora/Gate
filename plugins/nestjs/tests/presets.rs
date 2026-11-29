@@ -37,6 +37,10 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ),
     ("owner-roots", "`required-roots` has no default"),
     ("package-pins", "the `artifacts` list is the project's own"),
+    (
+        "process-clock",
+        "`owner-classes` and `owners` have no default",
+    ),
     ("raw-config-access", "`raw-imports` has no default"),
     ("runtime-factory", "`contracts` has no default"),
     ("typeorm-lock-owner", "`owner` has no default"),
