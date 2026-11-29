@@ -31,8 +31,9 @@ listing step and its `projects` output: run `gate sync` and commit the workflow 
   which a fresh clone lacks, so the generated `changes` job stopped with "names no commit" (exit 2),
   and a rerun could not pass. Now `check --push`, `run --push` and the pre-push hook take such a base
   as a new branch: every path counts as changed, the history rules see no base, and one line on
-  stderr says why. A base that is not a full commit id, or an object that is not a commit, still
-  stops.
+  stderr says why. A base that is not a full commit id, an id git cannot look up (one of another
+  length than the repository's), or an object that is not a commit still stops. A base of 64 zeros
+  is a new branch, as one of 40 zeros is.
 - **host:** the generated `changes` job lists the changed projects only when a job lists `projects`,
   the only reader of its `projects` output. Without such a job it keeps only the check of the
   generated files, so the listing step can no longer fail a run that nothing needs it for. With such

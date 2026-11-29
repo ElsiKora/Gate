@@ -959,8 +959,7 @@ impl Config {
         }
         if github.jobs.keys().any(|id| id.as_str() == CHANGES_JOB) {
             return Err(fail(
-                "jobs.changes: the id is the generated job that lists the changed projects; choose another id"
-                    .to_owned(),
+                "jobs.changes: the id is the generated changes job's; choose another id".to_owned(),
             ));
         }
         check_aggregate(github).map_err(fail)?;
@@ -1391,7 +1390,7 @@ fn check_aggregate(github: &CiGithub) -> std::result::Result<(), String> {
     }
     if aggregate.as_str() == CHANGES_JOB {
         return Err(format!(
-            "aggregate = \"{aggregate}\": the id is the generated job that lists the changed projects; choose another id"
+            "aggregate = \"{aggregate}\": the id is the generated changes job's; choose another id"
         ));
     }
     if github.jobs.contains_key(aggregate) {
@@ -1424,7 +1423,7 @@ fn check_job_needs(id: &JobId, job: &CiJob, github: &CiGithub) -> std::result::R
     for need in &job.needs {
         if need.as_str() == CHANGES_JOB {
             return Err(format!(
-                "needs names \"{need}\", the generated job that lists the changed projects; list projects instead"
+                "needs names \"{need}\", the generated changes job; list projects instead"
             ));
         }
         if github.aggregate.as_ref() == Some(need) {

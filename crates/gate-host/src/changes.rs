@@ -108,7 +108,8 @@ impl ChangeSet {
     }
 
     /// The paths a push of `range` changes: `<base>..<tip>`, or `<base>` alone for `<base>..HEAD`.
-    /// A base of all zeros is a new branch: every path counts as changed. So does a base that is a
+    /// A base of all zeros (40, or 64 in a SHA-256 repository) is a new branch: every path counts
+    /// as changed. So does a base that is a
     /// full commit id the clone does not hold, such as the replaced tip of a force push: the range
     /// has no base, as for a new branch, and [`ChangeSet::notice`] says why. Selecting everything
     /// never skips a check. `target_ref`, the remote ref pushed to, is carried into the range.
@@ -144,19 +145,32 @@ impl ChangeSet {
                 },
             )
         };
-        if base.is_empty() || base == ZERO_OID {
+        let zeros =
+            base == ZERO_OID || (is_object_id(base) && base.bytes().all(|byte| byte == b'0'));
+        if base.is_empty() || zeros {
             return Ok(everything(None));
         }
 
         let Some(base_commit) = git.resolve_commit(base)? else {
-            if is_object_id(base) && !git.has_object(base)? {
-                return Ok(everything(Some(format!(
-                    "--push {range}: the base {base} is no commit of this clone (a force push replaced it, or it was never fetched); every project counts as changed"
-                ))));
+            let stop = |detail: String| {
+                Error::environment(format!(
+                    "--push {range}: {base} names no commit; fetch the remote branch first{detail}"
+                ))
+            };
+            // Only an id git looks up and does not find is a missing commit; an id it cannot
+            // look up (of another length than the repository's, say) stops as any other base.
+            if is_object_id(base) {
+                match git.has_object(base) {
+                    Ok(false) => {
+                        return Ok(everything(Some(format!(
+                            "--push {range}: the base {base} is no commit of this clone (a force push replaced it, or it was never fetched); every project counts as changed"
+                        ))));
+                    }
+                    Ok(true) => {}
+                    Err(error) => return Err(stop(format!(" ({})", error.message()))),
+                }
             }
-            return Err(Error::environment(format!(
-                "--push {range}: {base} names no commit; fetch the remote branch first"
-            )));
+            return Err(stop(String::new()));
         };
         let range_value = PushRange {
             base: Some(base_commit.clone()),
