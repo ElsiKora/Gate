@@ -80,7 +80,7 @@ pub fn moved_pins(
     github: &CiGithub,
     generated: &str,
     committed: &str,
-) -> std::result::Result<Vec<MovedPin>, String> {
+) -> Result<Vec<MovedPin>, String> {
     let pins = configured(github);
     let generated_lines: Vec<&str> = generated.split('\n').collect();
     let committed_lines: Vec<&str> = committed.split('\n').collect();
@@ -276,7 +276,7 @@ fn insertion(text: &str, checkout: &Range<usize>) -> Option<(usize, String)> {
 /// # Errors
 /// When the file cannot be read for its pins, no key holds a moved pin, or a key to add has no
 /// unambiguous place: one sentence that says what to do, with the key and value to add by hand.
-pub fn take(text: &str, moved: &[MovedPin]) -> std::result::Result<String, String> {
+pub fn take(text: &str, moved: &[MovedPin]) -> Result<String, String> {
     let root: Root = toml::from_str(text)
         .map_err(|error| format!("cannot read the pins of gate.toml: {}", error.message()))?;
     let github = root
