@@ -6,17 +6,18 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use gate_typescript::SourceFile;
 use gate_typescript::modules::{is_type_only_import, module_loads};
 use gate_typescript::owners::{
-    Owner, SourceContext, Sources, class_declaration, export_name, top_level, unwrap,
+    Owner, SourceContext, Sources, class_declaration, export_name, top_level,
 };
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
-    Expression, IdentifierReference, ImportDeclaration, ImportDeclarationSpecifier,
-    ImportOrExportKind, Statement,
+    ImportDeclaration, ImportDeclarationSpecifier, ImportOrExportKind, Statement,
 };
 
 use super::{Options, Transport};
+use crate::shared::globals;
 use crate::shared::json_lines::text_line;
 use crate::shared::report::Findings;
+use crate::shared::roots;
 
 /// One egress use of a file.
 #[derive(Debug)]
@@ -367,13 +368,10 @@ impl<'a> Scan<'_, 'a> {
 
     /// The owner with the deepest root containing `path`.
     fn owner_of(&self, path: &str) -> Option<usize> {
-        self.options
-            .owners
-            .iter()
-            .enumerate()
-            .filter(|(_, owner)| under(path, &owner.root))
-            .max_by_key(|(_, owner)| owner.root.len())
-            .map(|(index, _)| index)
+        roots::deepest(
+            path,
+            self.options.owners.iter().map(|owner| owner.root.as_str()),
+        )
     }
 
     /// The owner of `path` when its classes include the notification class.
@@ -642,36 +640,8 @@ fn global_egress<'n>(
     kind: AstKind<'_>,
     names: &'n [String],
 ) -> Option<(u32, &'n str)> {
-    let global = |name: &str, identifier: &IdentifierReference<'_>| {
-        identifier.name == name
-            && identifier.reference_id.get().is_some_and(|reference| {
-                let reference = file.semantic().scoping().get_reference(reference);
-
-                reference.symbol_id().is_none() && reference.is_value()
-            })
-    };
-    let global_this = |object: &Expression<'_>| matches!(unwrap(object), Expression::Identifier(object) if global("globalThis", object));
-
     names.iter().find_map(|name| {
-        let start = match kind {
-            AstKind::IdentifierReference(identifier) if global(name, identifier) => {
-                identifier.span.start
-            }
-            AstKind::StaticMemberExpression(member)
-                if member.property.name == name.as_str() && global_this(&member.object) =>
-            {
-                member.span.start
-            }
-            AstKind::ComputedMemberExpression(member)
-                if matches!(unwrap(&member.expression), Expression::StringLiteral(key) if key.value == name.as_str())
-                    && global_this(&member.object) =>
-            {
-                member.span.start
-            }
-            _ => return None,
-        };
-
-        Some((start, name.as_str()))
+        globals::reference_start(file, kind, name).map(|start| (start, name.as_str()))
     })
 }
 
