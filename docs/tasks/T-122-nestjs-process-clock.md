@@ -115,7 +115,35 @@ on the line right after its call, with no pipe.
 The `notification_egress` tests are unedited, so the move of the global test and the deepest-root
 lookup into `crate::shared` is behaviour-neutral.
 
+## Fix round (at review)
+
+The review found nothing High or Medium. The lead took one round:
+
+- L1: Decision 6, the option `exempt`;
+- L2 and L3: page text;
+- L4: four tests;
+- N1: the page's unseen forms;
+- N2: the Touches row.
+
+The first lane job on `afdbeeb5` passed `cargo test --locked -j 4 -p gate-plugin-nestjs` (exit 0, 441
+passed), but `cargo clippy --locked -j 4 -p gate-plugin-nestjs --all-targets -- -D warnings` exited
+101 on two test lints, which `40411692` fixes.
+
+On `40411692`, `one-gate.sh` in Gate's lane, in this branch's worktree, from
+2026-11-29T13:27:37+00:00 to 2026-11-29T14:04:11+00:00. The log's first line is
+`git rev-parse HEAD`, `40411692`, and the tree was clean. Each code is cargo's own status, echoed on
+the line right after its call.
+
+| Command | Exit |
+| --- | --- |
+| `cargo test --locked -j 4 -p gate-plugin-nestjs --test process_clock --test notification_egress --test presets` | 0 (12, 7 and 1 passed) |
+| `cargo fmt --all --check` | 0 |
+| `cargo clippy --locked --all-targets -j 4 -- -D warnings` | 0 |
+| `cargo test --locked -j 4 --no-fail-fast` | 0 (1735 passed, 0 failed, 7 ignored) |
+| `cargo deny --locked check` | 0 |
+| `cargo build --release --locked -j 4` | 0 |
+
 ## Resume point
 
-In review: the full lane round on `2e4f1d74` is green (above). Next: the reviewer's round; one fix
-round, then the lead decides.
+The fix round is done and its full lane round on `40411692` is green (above). Next: the lead
+decides. A finding left after this round goes to the backlog, not a second round.
