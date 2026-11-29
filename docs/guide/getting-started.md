@@ -189,7 +189,8 @@ git commit -m "chore(gate): add the workflow"
 `gate sync` writes the workflow file, and the commit adds it. `checkout` pins the checkout action by
 its full commit id, with the release after ` # `, which the workflow keeps as a comment.
 `timeout-minutes` is the job's time limit; every job needs one. The workflow's generated first job runs `gate sync --check`, which fails when
-the hooks or the workflow drift from `gate.toml`, and lists the projects the change touches. In a
+the hooks or the workflow drift from `gate.toml`, and, when a job lists `projects`, lists the
+projects the change touches. In a
 job, `--push` takes no value: the job passes the pull request's or the push's range. Generated
 `check` commands run with `--no-overrides`, so no plugin can be swapped in CI, and, when the job
 sets `budget = { warn-after = <seconds>, fail-after = <seconds> }`, with those thresholds: a run

@@ -321,6 +321,9 @@ fn check(arguments: &CheckArgs) -> Result<u8, Error> {
             }
         };
         let checked = gate_host::check(Path::new("."), &request)?;
+        if let Some(notice) = &checked.notice {
+            eprintln!("gate: {notice}");
+        }
         write_out(&render_selection(&checked.report.selection, format)?)?;
         return Ok(0);
     }
@@ -339,6 +342,9 @@ fn check(arguments: &CheckArgs) -> Result<u8, Error> {
 
     let checked = gate_host::check(Path::new("."), &request)?;
 
+    if let Some(notice) = &checked.notice {
+        eprintln!("gate: {notice}");
+    }
     if let Some(warning) = &checked.cache_warning {
         eprintln!("gate: warning: {warning}");
     }

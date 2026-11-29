@@ -17,13 +17,14 @@ pub const WORKFLOW_MARKER: &str =
 /// The runner when the configuration names none.
 pub const DEFAULT_RUNNER: &str = "ubuntu-24.04";
 
-/// The id of the generated first job, which lists the changed projects.
+/// The id of the generated first job, which checks the generated files and, when a job lists
+/// `projects`, lists the changed projects.
 pub const CHANGES_JOB: &str = "changes";
 
 /// The display name of the `changes` job.
 pub const CHANGES_NAME: &str = "Changes";
 
-/// The time limit of the `changes` job, in minutes: it checks the generated files and lists the
+/// The time limit of the `changes` job, in minutes: it checks the generated files and may list the
 /// changed projects, which fetches the plugins on a cold cache.
 pub const CHANGES_TIMEOUT_MINUTES: u64 = 15;
 
@@ -34,7 +35,8 @@ pub const AGGREGATE_TIMEOUT_MINUTES: u64 = 5;
 pub const CHECKOUT_STEP: &str = "Check out the repository";
 
 /// The pushed range the `changes` job compares: the pull request's base or the push's previous tip
-/// (zeros, which select every project, when there is neither), to the commit under test.
+/// (zeros, which select every project, when there is neither), to the commit under test. A
+/// previous tip the clone does not hold, after a force push, selects every project too.
 const RANGE: &str = "${{ github.event.pull_request.base.sha || github.event.before || '0000000000000000000000000000000000000000' }}..${{ github.sha }}";
 
 /// The remote ref a pushed range goes to, always a full ref: `refs/heads/<base branch>` for a pull
@@ -79,7 +81,7 @@ pub const CACHED: [&str; 5] = ["blobs", "modules", "results", "declarations", "g
 const CACHE_STEP_ID: &str = "gate-cache";
 
 /// The id of a job's last `bin/gate` step with `[ci.github] cache`, whose outcome the save step
-/// reads; the `changes` job's is `changes`.
+/// reads; the `changes` job's is [`CHANGES_JOB`].
 const LAST_GATE_STEP_ID: &str = "gate-run";
 
 /// The start of every key of the Gate cache: `/` separates the parts, since no job id holds one.
@@ -131,42 +133,9 @@ pub fn workflow(
         github.branches.iter().map(String::as_str).collect()
     };
     let runner = github.runs_on.as_deref().unwrap_or(DEFAULT_RUNNER);
-    let cached = github.cache;
 
-    let mut steps = vec![checkout(github, Some(0))];
-    if cached {
-        steps.push(cache_restore(CHANGES_JOB));
-    }
-    steps.extend([
-        json!({
-            "name": "Check the generated files",
-            "run": format!("{LAUNCHER} sync --check"),
-            "env": gate_env(cached, false),
-        }),
-        json!({
-            "id": "changes",
-            "name": "List the changed projects",
-            "run": format!(
-                "{LAUNCHER} check --list-changed-projects --format github-output --push \"$GATE_RANGE\" --target-ref \"$GATE_TARGET_REF\" >> \"$GITHUB_OUTPUT\""
-            ),
-            "env": gate_env(cached, true),
-        }),
-    ]);
-    if cached {
-        steps.extend(cache_end(CHANGES_JOB, CHANGES_JOB));
-    }
     let mut jobs = Map::new();
-    jobs.insert(
-        CHANGES_JOB.to_owned(),
-        json!({
-            "name": CHANGES_NAME,
-            "runs-on": runner,
-            "timeout-minutes": CHANGES_TIMEOUT_MINUTES,
-            "permissions": { "contents": "read" },
-            "outputs": { "projects": "${{ steps.changes.outputs.projects }}" },
-            "steps": steps,
-        }),
-    );
+    jobs.insert(CHANGES_JOB.to_owned(), changes_value(github, runner));
 
     for (id, job) in &github.jobs {
         let depth = job
@@ -202,6 +171,55 @@ pub fn workflow(
     });
 
     Ok(format!("{WORKFLOW_MARKER}\n{}", to_yaml(&document)))
+}
+
+/// The `changes` job: it checks the generated files, and when a job lists `projects`, lists the
+/// changed projects into its `projects` output, which those jobs' conditions read. When no job
+/// lists `projects`, nothing reads the output, so the job has no listing step and no output, and
+/// its check of the generated files is its last `bin/gate` step (the one the cache save reads).
+fn changes_value(github: &CiGithub, runner: &str) -> Value {
+    let cached = github.cache;
+    let listed = github.jobs.values().any(|job| !job.projects.is_empty());
+
+    let mut steps = vec![checkout(github, Some(0))];
+    if cached {
+        steps.push(cache_restore(CHANGES_JOB));
+    }
+    let mut check = Map::new();
+    if cached && !listed {
+        check.insert("id".to_owned(), json!(CHANGES_JOB));
+    }
+    check.insert("name".to_owned(), json!("Check the generated files"));
+    check.insert("run".to_owned(), json!(format!("{LAUNCHER} sync --check")));
+    check.insert("env".to_owned(), gate_env(cached, false));
+    steps.push(Value::Object(check));
+    if listed {
+        steps.push(json!({
+            "id": CHANGES_JOB,
+            "name": "List the changed projects",
+            "run": format!(
+                "{LAUNCHER} check --list-changed-projects --format github-output --push \"$GATE_RANGE\" --target-ref \"$GATE_TARGET_REF\" >> \"$GITHUB_OUTPUT\""
+            ),
+            "env": gate_env(cached, true),
+        }));
+    }
+    if cached {
+        steps.extend(cache_end(CHANGES_JOB, CHANGES_JOB));
+    }
+
+    let mut job = Map::new();
+    job.insert("name".to_owned(), json!(CHANGES_NAME));
+    job.insert("runs-on".to_owned(), json!(runner));
+    job.insert("timeout-minutes".to_owned(), json!(CHANGES_TIMEOUT_MINUTES));
+    job.insert("permissions".to_owned(), json!({ "contents": "read" }));
+    if listed {
+        job.insert(
+            "outputs".to_owned(),
+            json!({ "projects": format!("${{{{ steps.{CHANGES_JOB}.outputs.projects }}}}") }),
+        );
+    }
+    job.insert("steps".to_owned(), Value::Array(steps));
+    Value::Object(job)
 }
 
 /// The aggregate job's command: with `toJSON(needs)` in `NEEDS`, it prints each needed job whose
@@ -334,7 +352,7 @@ fn checkout(github: &CiGithub, depth: Option<u64>) -> Value {
 }
 
 /// The condition of a job that needs some projects, without `${{ }}`: it runs when one of them
-/// changed, and also when the `changes` job did not succeed (a base the clone cannot reach, say),
+/// changed, and also when the `changes` job did not succeed (a hand-edited generated file, say),
 /// since then nobody knows what changed; a job skipped for that would count as passing.
 fn projects_terms(projects: &[String]) -> String {
     let changed = projects

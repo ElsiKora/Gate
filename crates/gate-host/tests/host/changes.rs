@@ -163,6 +163,7 @@ fn push_range_and_a_new_branch() {
         ChangeSet::push(&git, &format!("{zero}..{tip}"), None).expect("new branch");
     assert!(changes.everything);
     assert_eq!(range.base, None);
+    assert_eq!(changes.notice, None, "a new branch needs no word");
     let selection = select(&repo, &changes);
     assert_eq!(selection.ran.len(), 3);
     assert!(
@@ -280,6 +281,40 @@ fn a_change_to_a_profiles_options_file_or_a_plugins_reads_selects_its_projects()
     let (ran, skipped) = changed_since_head(&repo);
     assert_eq!(ran, ["server: input docs/guide.md changed"]);
     assert_eq!(skipped, ["@acme/shared: no change", "web: no change"]);
+}
+
+#[test]
+fn a_pushed_base_the_clone_lacks_reaches_the_plugins_as_a_new_branch_does() {
+    let repo = monorepo();
+    let tip = repo.git(&["rev-parse", "HEAD"]);
+    let git = Git::discover(repo.path()).expect("git");
+    let target = Some("refs/heads/main");
+
+    let (new_branch, new_range) =
+        ChangeSet::push(&git, &format!("{}..{tip}", "0".repeat(40)), target).expect("new");
+    let missing = "9".repeat(40);
+    let (changes, range) =
+        ChangeSet::push(&git, &format!("{missing}..{tip}"), target).expect("missing base");
+    // The range the plugins get (`commit-range`) has no base, exactly as for a new branch, so a
+    // history rule judges what the branch has that main lacks.
+    assert_eq!(range, new_range);
+    assert_eq!(range.base, None);
+    assert!(changes.everything);
+    assert_eq!(changes.paths, new_branch.paths);
+    assert!(
+        changes.notice.as_deref().is_some_and(
+            |notice| notice.contains(&format!("the base {missing} is no commit of this clone"))
+        ),
+        "{:?}",
+        changes.notice
+    );
+
+    // A base of 64 zeros, the SHA-256 form, is a new branch too.
+    let (changes, range) =
+        ChangeSet::push(&git, &format!("{}..{tip}", "0".repeat(64)), target).expect("zeros");
+    assert_eq!(range, new_range);
+    assert!(changes.everything);
+    assert_eq!(changes.notice, None);
 }
 
 #[test]

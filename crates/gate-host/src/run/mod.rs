@@ -215,7 +215,11 @@ pub fn run(
             Some(ChangeSet::since(git, base, workspace.snapshot().source())?)
         }
         ChangeRequest::Push { range, target_ref } => {
-            Some(ChangeSet::push(git, range, target_ref.as_deref())?.0)
+            let set = ChangeSet::push(git, range, target_ref.as_deref())?.0;
+            if let Some(notice) = &set.notice {
+                progress(&format!("gate: {notice}"));
+            }
+            Some(set)
         }
     };
     let selection = match &changes {

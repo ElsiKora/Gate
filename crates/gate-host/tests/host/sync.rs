@@ -100,8 +100,15 @@ policy = {{ run = "bin/gate check --rule=history/commits" }}
     // A repository secret of that name reads private plugin releases, else the job's token; and
     // the branch under test, which a pull request's detached checkout does not name. Both only on
     // the bin/gate steps: not on the workflow, actions or other steps.
+    // The changes job's check of the generated files and one step per job. No job lists
+    // projects, so nothing reads a list of the changed projects and the changes job has no
+    // listing step.
+    assert!(
+        !workflow.contains("--list-changed-projects") && !workflow.contains("outputs:"),
+        "no listing step and no projects output: {workflow}"
+    );
     let gate_steps = workflow.matches("        run: bin/gate ").count();
-    assert_eq!(gate_steps, 6, "{workflow}");
+    assert_eq!(gate_steps, 5, "{workflow}");
     for line in [
         "          GATE_GITHUB_TOKEN: ${{ secrets.GATE_GITHUB_TOKEN || github.token }}\n",
         "          GATE_BRANCH: ${{ github.head_ref || github.ref_name }}\n",

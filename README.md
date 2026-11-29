@@ -422,7 +422,8 @@ run = ["check --push"]
 
 `gate sync` writes the hooks, sets `core.hooksPath` once per clone (every worktree shares it) and
 writes the workflow. The workflow's generated first job runs `gate sync --check`, which reports drift
-between the generated files and `gate.toml`, and lists the projects the change touches. The hooks
+between the generated files and `gate.toml`, and, when a job lists `projects`, lists the projects the
+change touches. The hooks
 never skip themselves on an environment variable. In a hook or a job, `--push` takes no value: the
 hook passes each pushed range, the job the pull request's or the push's range. Generated `check`
 commands get `--no-overrides` and the thresholds of the job's `budget`, exactly as set; a

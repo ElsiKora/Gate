@@ -177,6 +177,9 @@ pub struct Checked {
     pub workspace: Workspace,
     /// The report.
     pub report: Report,
+    /// One line about how the change was taken, for stderr: a pushed base the clone does not
+    /// hold, so every project counts as changed.
+    pub notice: Option<String>,
     /// The time of each phase.
     pub timings: Vec<Timing>,
     /// What each plugin call read, with repository paths: the read-set record of the result
@@ -240,6 +243,7 @@ pub fn check(start: &Path, request: &CheckRequest) -> Result<Checked> {
     Ok(Checked {
         workspace,
         report,
+        notice: run.notice,
         timings,
         reads: run.ran.reads,
         sync_states: run.ran.sync_states,
@@ -410,6 +414,7 @@ struct Run {
     findings: Findings,
     ran: plugins::Ran,
     mode: String,
+    notice: Option<String>,
     overrides: Vec<String>,
     timings: Vec<Timing>,
 }
@@ -521,6 +526,7 @@ fn run(start: &Path, request: &CheckRequest) -> Result<Run> {
         findings,
         ran,
         mode,
+        notice: changes.and_then(|set| set.notice),
         overrides,
         timings,
     })

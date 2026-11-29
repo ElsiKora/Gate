@@ -720,9 +720,9 @@ The first readers raised these points; each is settled:
   including `run <step>`, so commit message and branch linters and staged formatting stay steps until
   `git/*` rules replace them. `[hooks] budget` gives hook runs `--warn-after` and `--fail-after`.
 - **CI jobs** carry `runs-on`, `services`, setup steps, `permissions` and pinned actions (by commit) as
-  configuration, and keep the names the configuration gives. A generated first job lists the projects
-  a change touches; heavy jobs declare the projects they need and are skipped at job level when none
-  changed. The workflow's `branches` are globs passed through as written (default `["main"]`); a job
+  configuration, and keep the names the configuration gives. When a job lists `projects`, a generated
+  first job lists the projects a change touches; such jobs declare the projects they need and are
+  skipped at job level when none changed. The workflow's `branches` are globs passed through as written (default `["main"]`); a job
   and each of its steps may set `working-directory`; steps run `before` or `after` the gate commands,
   and an `after` step may carry an `if:` (for example to upload reports on failure); a job that runs a
   history rule checks out the full history, and any job may set `fetch-depth`. Every generated

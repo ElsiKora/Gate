@@ -146,6 +146,27 @@ impl Git {
         }
     }
 
+    /// Whether the object database holds the object `oid`, a full object id, of any type: `git
+    /// cat-file -e` exits 0 when it does and 1 when it does not.
+    ///
+    /// # Errors
+    /// Fails when git cannot start, or exits with another code (an id of another length than the
+    /// repository's, say), with what git said.
+    pub fn has_object(&self, oid: &str) -> Result<bool> {
+        let output = self
+            .command()
+            .args(["cat-file", "-e", "--end-of-options", oid])
+            .output()?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err(Error::environment(format!(
+                "git cat-file -e {oid} failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ))),
+        }
+    }
+
     /// The full object id of the commit `revision` names, or `None` when it names no commit.
     ///
     /// # Errors

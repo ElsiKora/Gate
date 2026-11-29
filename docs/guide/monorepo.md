@@ -181,8 +181,9 @@ See [configuration.md](configuration.md#steps-and-suites).
 The hooks are generated once, at the root, and run only the projects a commit or a push touches.
 `core.hooksPath` is set once per clone, so every worktree of the clone uses the same hooks.
 
-In CI, a generated first job runs `gate sync --check` and lists the projects the change touches; jobs
-that need particular projects declare them and are skipped when none of them changed:
+In CI, a generated first job runs `gate sync --check` and, when a job lists `projects`, lists the
+projects the change touches; jobs that need particular projects declare them and are skipped when none
+of them changed:
 
 ```toml
 [ci.github]
