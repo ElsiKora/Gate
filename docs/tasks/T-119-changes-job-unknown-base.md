@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | in review |
 | Release | the next core release |
 | Writer | a writer session on `task/T-119-changes-job-unknown-base` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
@@ -47,5 +47,13 @@ the listing step can only fail the run.
 
 ## Resume point
 
-Code, tests, guide and CHANGELOG written, not yet built. Next: the focused tests through the lane,
-then the full lane round, then the report to the lead.
+Written and pushed; the full lane round runs on the head that carries this line, then the report
+to the lead and the review.
+
+- Focused lane run on `04110568`: `cargo test --locked -j 4 -p gate-host --test host changes`
+  exit 0 (14 passed); `cargo test --locked -j 4 -p gate --test cli` exit 0 (66 passed).
+- `bin/gate sync` on this repository (the released 0.3.5 core): `4 generated, 0 written`, exit 0.
+- The core of this branch, `gate sync` on an export of this repository's tree: one file written,
+  `.github/workflows/gate.yml`, 10 lines removed (the `projects` output and the listing step, since
+  no job here lists `projects`), nothing else. The committed workflow keeps them until Gate checks
+  itself with the release that carries this change.
