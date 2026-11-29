@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | open (asked by the first consumer for two products; no date asked) |
+| Status | in progress (asked by the first consumer for two products; no date asked) |
 | Release | the next `nestjs` release |
-| Writer | not assigned |
+| Writer | a writer session, branch `task/T-121-field-inventory-upper-alnum` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
 | Depends on | `main` at `fd293b8` |
 | Touches | `plugins/nestjs/src/rules/structure/field_inventory/`, its page, its tests, `plugins/nestjs/CHANGELOG.md`, `docs/plan.md`, this task file |
@@ -33,4 +33,6 @@ changes. The consumer's field takes this name.
 
 ## Resume point
 
-Not started.
+The kind, its tests (`upper_alphanumeric_codes_keep_their_grammar` in
+`plugins/nestjs/tests/field_inventory.rs`), the page's grammar table and the CHANGELOG entry are
+committed. Next: the lane round on the pushed tip, then the report to the lead.
