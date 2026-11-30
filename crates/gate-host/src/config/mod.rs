@@ -922,6 +922,18 @@ impl Config {
             |message: String| self.error(self.section_at("ci"), format!("[ci.github] {message}"));
 
         check_pinned(&github.checkout).map_err(|message| fail(format!("checkout: {message}")))?;
+        for (key, pin) in [
+            ("cache-restore", &github.cache_restore),
+            ("cache-save", &github.cache_save),
+        ] {
+            let Some(pin) = pin else { continue };
+            if !github.cache {
+                return Err(fail(format!(
+                    "{key} is set without cache = true; set cache = true, or remove {key}"
+                )));
+            }
+            check_pinned(pin).map_err(|message| fail(format!("{key}: {message}")))?;
+        }
         if let Some(name) = &github.name
             && name.trim().is_empty()
         {
@@ -1313,7 +1325,7 @@ const SHELL_SYNTAX: &[char] = &[
 
 /// Checks an action reference: pinned by commit, optionally followed by ` # ` and the release the
 /// commit is, which the workflow carries as a comment.
-fn check_pinned(uses: &str) -> std::result::Result<(), String> {
+pub(crate) fn check_pinned(uses: &str) -> std::result::Result<(), String> {
     let (pin, release) = uses
         .split_once(" # ")
         .map_or((uses, None), |(pin, release)| (pin, Some(release)));
