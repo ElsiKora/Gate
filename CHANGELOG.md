@@ -8,10 +8,16 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
-## Unreleased
+## [0.3.6](https://github.com/ElsiKora/Gate/compare/v0.3.5...v0.3.6) (unreleased)
 
-When no job of `[ci.github] jobs` lists `projects`, `gate sync` writes a `changes` job without its
-listing step and its `projects` output: run `gate sync` and commit the workflow to take it.
+The plugin interface stays `gate:plugin@0.3.0`, so no plugin needs a rebuild. `nestjs` is released
+at 0.3.4 with a new code kind and a new rule; the other twelve plugins keep their versions, and every
+plugin loads in core 0.3.6 as in 0.3.5.
+
+To upgrade, set `[gate] version = "0.3.6"` and run `gate lock`, then run `gate sync` and commit the
+workflow. When no job of `[ci.github] jobs` lists `projects`, that sync writes the `changes` job
+without its listing step and its `projects` output; with such a job, the workflow is byte for byte
+as before.
 
 ### Features
 
@@ -24,7 +30,7 @@ listing step and its `projects` output: run `gate sync` and commit the workflow 
   values change; with `cache = true`, a defaulted cache pin gets its own key line) and syncs, once
   the edited `gate.toml` generates the committed workflow byte for byte; otherwise `gate.toml` is put
   back. Any other difference is refused as before, and a plain `gate sync` names each pin it puts
-  back.
+  back. ([0dce341](https://github.com/ElsiKora/Gate/commit/0dce3416284f86c25bc49ae27feec11b352a1a96))
 
 ### Bug Fixes
 
@@ -35,11 +41,11 @@ listing step and its `projects` output: run `gate sync` and commit the workflow 
   as a new branch: every path counts as changed, the history rules see no base, and one line on
   stderr says why. A base that is not a full commit id, an id git cannot look up (one of another
   length than the repository's), or an object that is not a commit still stops. A base of 64 zeros
-  is a new branch, as one of 40 zeros is.
+  is a new branch, as one of 40 zeros is. ([6054244](https://github.com/ElsiKora/Gate/commit/6054244c440cdd2cf845e45de9f6c1dc3a901fbd))
 - **host:** the generated `changes` job lists the changed projects only when a job lists `projects`,
   the only reader of its `projects` output. Without such a job it keeps only the check of the
   generated files, so the listing step can no longer fail a run that nothing needs it for. With such
-  a job, the workflow is byte for byte as before.
+  a job, the workflow is byte for byte as before. ([6054244](https://github.com/ElsiKora/Gate/commit/6054244c440cdd2cf845e45de9f6c1dc3a901fbd))
 
 ## [0.3.5](https://github.com/ElsiKora/Gate/compare/v0.3.4...v0.3.5) (2026-11-28)
 

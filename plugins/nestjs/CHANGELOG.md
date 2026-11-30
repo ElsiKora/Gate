@@ -3,11 +3,14 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.3.4](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.3...plugin-nestjs-v0.3.4) (unreleased)
 
-Built for the plugin interface `gate:plugin@0.3.0`. One new rule, in no preset, so a project that
-does not turn it on gets the same findings as from 0.3.3; no rule id, aspect, option or message of
-an existing rule changes.
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.6. One
+new rule, in no preset, so a project that does not turn it on gets the same findings as from 0.3.3;
+no rule id, aspect, option or message of an existing rule changes.
+
+- Turn `nestjs/process-clock` on in `[rules]` with its options, its owners and decisions among them:
+  `"nestjs/process-clock" = { level = "error", options-file = "gate/options/nestjs/process-clock.json" }`.
 
 ### Features
 
@@ -15,7 +18,7 @@ an existing rule changes.
   upper-case letters and digits only, with no separator, such as a code a user types in. A `CODE`
   entry of this kind passes when the field's Automator `pattern` is `/^[A-Z0-9]+$/`; any other
   pattern is a `#code-format` finding with the existing message. The page lists the grammar of
-  every kind.
+  every kind. ([6d9ff47](https://github.com/ElsiKora/Gate/commit/6d9ff4737f3b3b5979dc8bd2233b1cef593fb00f))
 - `nestjs/process-clock`, a new rule in no preset: every read of the process clock below the
   source root lies below a registered clock owner, a root with its classes from the closed
   `owner-classes` and the decision that admits it. A read is the member `now` of the unshadowed
@@ -23,9 +26,8 @@ an existing rule changes.
   arguments; and each global path of `reads`, such as `performance.now`, off by default. Aspects
   `unknown-class`, `unowned-read` and `unused-owner`; options `owner-classes`, `owners`, `reads`,
   `exempt` and `decisions`. `exempt` lists the globs of the files the rule does not scan, by default
-  `**/*.spec.ts` and `**/*.test.ts`, the test files beside the sources; `[]` scans every file. Turn
-  it on in `[rules]` with its options:
-  `"nestjs/process-clock" = { level = "error", options-file = "gate/options/nestjs/process-clock.json" }`.
+  `**/*.spec.ts` and `**/*.test.ts`, the test files beside the sources; `[]` scans every file.
+  ([8d0a2eb](https://github.com/ElsiKora/Gate/commit/8d0a2eb192edfbbd2edf7c1ded377019d3e0b737))
 
 ## [0.3.3](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.2...plugin-nestjs-v0.3.3) (2026-11-28)
 
