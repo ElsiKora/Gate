@@ -358,10 +358,7 @@ pub fn take(text: &str, moved: &[MovedPin]) -> Result<String, String> {
             .map(|(key, to)| format!("{prefix}{key} = {}", basic_string(to)))
             .collect::<Vec<_>>();
         let (at, lines) = match at {
-            Some(at) => (
-                at,
-                lines.iter().map(|line| format!("{line}{eol}")).collect(),
-            ),
+            Some(at) => (at, format!("{}{eol}", lines.join(eol))),
             None => (text.len(), format!("{eol}{}", lines.join(eol))),
         };
         edits.push((at..at, lines));
