@@ -148,6 +148,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-120 | next | Every action pin of the generated workflow comes from `gate.toml`, and `gate sync` takes a pin moved in the generated file into it | open | T-119 |
 | T-121 | next nestjs | `nestjs/field-inventory` admits the code kind `UPPER_ALNUM`, `^[A-Z0-9]+$` | merged | none |
 | T-122 | next nestjs | `nestjs/process-clock`: every read of the process clock lies below a registered owner, a new rule in no preset | merged | none |
+| T-123 | v0.3.6 | Version 0.3.6 and `nestjs` 0.3.4, with their changelogs | open (starts when T-120 is merged) | T-119, T-120, T-121, T-122 |
 
 ## Open after rc.1
 
