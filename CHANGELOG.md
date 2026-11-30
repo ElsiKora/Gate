@@ -21,8 +21,10 @@ listing step and its `projects` output: run `gate sync` and commit the workflow 
   update of the generated workflow had no way through `gate/sync` but a hand edit of `gate.toml` or a
   Gate release. Now `gate sync --check` tells a pin update from any other difference and names each
   moved pin, and `gate sync --take-pins` writes those pins into `gate.toml` in place (only the pin
-  values change; a defaulted cache pin gets its own key line) and syncs. Any other difference is
-  refused as before, and a plain `gate sync` names each pin it puts back.
+  values change; with `cache = true`, a defaulted cache pin gets its own key line) and syncs, once
+  the edited `gate.toml` generates the committed workflow byte for byte; otherwise `gate.toml` is put
+  back. Any other difference is refused as before, and a plain `gate sync` names each pin it puts
+  back.
 
 ### Bug Fixes
 

@@ -586,9 +586,29 @@ fn schema(arguments: &SchemaArgs) -> Result<u8, Error> {
     Ok(0)
 }
 
+/// The first line, counted from 1, where `generated` and `committed` differ, with each one's text
+/// of it (empty past its end).
+fn first_difference<'text>(
+    generated: &'text str,
+    committed: &'text str,
+) -> (usize, &'text str, &'text str) {
+    let mut generated_lines = generated.split('\n');
+    let mut committed_lines = committed.split('\n');
+    let mut number = 1;
+    loop {
+        match (generated_lines.next(), committed_lines.next()) {
+            (Some(left), Some(right)) if left == right => number += 1,
+            (left, right) => {
+                return (number, left.unwrap_or_default(), right.unwrap_or_default());
+            }
+        }
+    }
+}
+
 /// `gate sync --take-pins`: the pins the committed workflow moved, written into `gate.toml` in
-/// place. Writes nothing when the workflow differs in anything else, when a key has no place, or
-/// when the edited `gate.toml` does not load (it is put back then).
+/// place. Writes nothing when the workflow differs in anything else or when a key has no place.
+/// `gate.toml` is put back when the edited file does not load or does not generate the committed
+/// workflow byte for byte.
 fn take_pins(plugins: &[PluginOverride]) -> Result<Vec<sync::pins::MovedPin>, Error> {
     let workspace = Workspace::open(Path::new("."), Source::WorkTree)?;
     if workspace
@@ -632,16 +652,65 @@ fn take_pins(plugins: &[PluginOverride]) -> Result<Vec<sync::pins::MovedPin>, Er
         .map_err(|error| Error::environment(format!("cannot read {}: {error}", file.display())))?;
     let edited = sync::pins::take(&original, &moved)
         .map_err(|message| Error::config(format!("--take-pins: {message}")))?;
+    let path = path.clone();
     drop(generators);
     drop(workspace);
-    std::fs::write(&file, &edited)
-        .map_err(|error| Error::environment(format!("cannot write {}: {error}", file.display())))?;
-    if let Err(error) = Workspace::open(Path::new("."), Source::WorkTree) {
-        let _ = std::fs::write(&file, &original);
-        return Err(Error::config(format!(
-            "--take-pins: gate.toml with the taken pins does not load, so it was put back: {}",
+    gate_host::files::replace(&file, edited.as_bytes())?;
+
+    // `why` and what to do, once gate.toml is put back; a failed put-back is said as such.
+    let put_back = |why: String, then: &str| match gate_host::files::replace(
+        &file,
+        original.as_bytes(),
+    ) {
+        Ok(()) => Error::config(format!(
+            "--take-pins: {why}, so gate.toml was put back as it was; {then}"
+        )),
+        Err(error) => Error::environment(format!(
+            "--take-pins: {why}, and gate.toml could not be put back, so it still holds the taken pins: {}: {}",
+            file.display(),
             error.message()
-        )));
+        )),
+    };
+    let regenerated = Workspace::open(Path::new("."), Source::WorkTree)
+        .map_err(|error| {
+            format!(
+                "gate.toml with the taken pins does not load ({})",
+                error.message()
+            )
+        })
+        .and_then(|workspace| {
+            let outputs = gate_host::PluginGenerators::load(&workspace, plugins)
+                .and_then(|generators| sync::core_outputs(&workspace, &generators));
+            outputs.map_err(|error| {
+                format!(
+                    "gate.toml with the taken pins generates nothing ({})",
+                    error.message()
+                )
+            })
+        });
+    let outputs = match regenerated {
+        Ok(outputs) => outputs,
+        Err(why) => {
+            return Err(put_back(
+                why,
+                "set the pins in gate.toml by hand, then run gate sync",
+            ));
+        }
+    };
+    let generated = outputs
+        .iter()
+        .find(|output| output.item == "ci" && output.path == path)
+        .map(|output| output.contents.as_slice());
+    if generated != Some(&committed[..]) {
+        let generated = String::from_utf8_lossy(generated.unwrap_or_default());
+        let committed = String::from_utf8_lossy(&committed);
+        let (number, generated, committed) = first_difference(&generated, &committed);
+        return Err(put_back(
+            format!(
+                "gate.toml with the taken pins writes line {number} of {path} as {generated:?} where it holds {committed:?}"
+            ),
+            "write that line as gate sync writes it, or set the pins in gate.toml by hand, then run gate sync",
+        ));
     }
     Ok(moved)
 }

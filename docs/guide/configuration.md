@@ -834,15 +834,22 @@ error[gate/sync#ci] .github/workflows/gate.yml: .github/workflows/gate.yml diffe
 
 To take the update, check out the pull request's branch, run `bin/gate sync --take-pins`, and commit
 `gate.toml` to the branch. It writes each moved pin, its release comment included, into `gate.toml`
-in place: only those values change, and a cache pin `gate.toml` only defaulted gets a key line of its
-own, after the `checkout` line. The workflow then matches what `gate sync` writes, and the check
-passes. A taken pin is checked as any other: pinned by a full commit with its release after ` # `.
-To keep the old pin instead, close the pull request.
+in place: only those values change. With `cache = true`, a cache pin `gate.toml` only defaulted gets
+a key line of its own, after the line of `checkout`, or after the line of `cache` when the
+`checkout` line is not one bare key and its value alone; the new line takes that line's key prefix
+(`github.` under `[ci]`) and its line ending. `gate.toml` must then generate the committed workflow
+byte for byte; when it does not (a pull request that wrote `@<commit>#v7.1.0` with no space before
+the `#`, say), `gate.toml` is put back as it was and the first line that differs is named. The
+workflow then matches what `gate sync` writes, and the check passes. A taken pin is checked as any
+other: pinned by a full commit with its release after ` # `. To keep the old pin instead, close the
+pull request.
 
 `--take-pins` takes a pin update only. It refuses, writing nothing, when the workflow differs in
-anything else (another line, an action replaced, a pin moved in some jobs and not in others, a pin
-moved to a tag), when a key it must add has no unambiguous place (an inline `[ci.github]` table: it
-names the line to add by hand), and together with `--check`. A plain `gate sync` writes the workflow
+anything else (another line, an action replaced, a pin moved in some jobs and not in others or to
+two values, a pin moved to a tag), when the workflow is missing, when a key it must add has no
+unambiguous place (an inline `[ci]` or `[ci.github]` table in any layout: it names every key and
+value to add by hand, after which `gate sync --take-pins` takes the rest), and together with
+`--check`. A plain `gate sync` writes the workflow
 from `gate.toml` as always, and on a pin update it says on stderr which pin it put back and that
 `--take-pins` takes the new one.
 

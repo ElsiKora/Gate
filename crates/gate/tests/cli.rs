@@ -3683,6 +3683,7 @@ fn an_aggregate_name_without_an_aggregate_or_empty_is_a_configuration_error() {
 const CHECKOUT_FROM: &str = "actions/checkout@0123456789abcdef0123456789abcdef01234567 # v4.2.2";
 const CHECKOUT_TO: &str = "actions/checkout@89abcdef0123456789abcdef0123456789abcdef # v4.3.0";
 const RESTORE_TO: &str = "actions/cache/restore@fedcba9876543210fedcba9876543210fedcba98 # v6.2.0";
+const SAVE_TO: &str = "actions/cache/save@fedcba9876543210fedcba9876543210fedcba98 # v6.2.0";
 const NODE_FROM: &str = "actions/setup-node@0123456789abcdef0123456789abcdef01234567 # v4.4.0";
 const NODE_TO: &str = "actions/setup-node@00112233445566778899aabbccddeeff00112233 # v4.5.0";
 const WORKFLOW_PATH: &str = ".github/workflows/gate.yml";
@@ -3867,7 +3868,7 @@ fn any_other_difference_is_refused_and_takes_nothing() {
 }
 
 #[test]
-fn a_defaulted_pin_with_no_place_in_gate_toml_is_refused_with_the_line_to_add() {
+fn defaulted_pins_with_no_place_in_gate_toml_are_refused_with_every_line_to_add() {
     let repo = Repo::new();
     repo.write(
         "gate.toml",
@@ -3879,15 +3880,87 @@ fn a_defaulted_pin_with_no_place_in_gate_toml_is_refused_with_the_line_to_add() 
     let output = repo.gate(&["sync"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     repo.commit("the workflow");
-    let workflow = repo.read(WORKFLOW_PATH).replace(CACHE_RESTORE, RESTORE_TO);
+    // Dependabot moves both cache actions, which share a repository and a commit.
+    let workflow = repo
+        .read(WORKFLOW_PATH)
+        .replace(CACHE_RESTORE, RESTORE_TO)
+        .replace(CACHE_SAVE, SAVE_TO);
     repo.write(WORKFLOW_PATH, &workflow);
     repo.commit("a pin update");
     refused(
         &repo,
         &format!(
-            "gate: configuration error: --take-pins: gate.toml has no unambiguous place for cache-restore; add cache-restore = \"{RESTORE_TO}\" to [ci.github] by hand, then run gate sync"
+            "gate: configuration error: --take-pins: gate.toml has no unambiguous place for cache-restore and cache-save; add cache-restore = \"{RESTORE_TO}\" and cache-save = \"{SAVE_TO}\" to [ci.github] by hand, then run gate sync --take-pins"
         ),
     );
+}
+
+#[test]
+fn a_pin_moved_two_ways_or_a_missing_workflow_is_refused() {
+    let other = "actions/checkout@00112233445566778899aabbccddeeff00112233 # v4.3.1";
+    let (repo, _, _) = pin_update(|workflow| {
+        workflow
+            .replacen(CHECKOUT_FROM, CHECKOUT_TO, 1)
+            .replace(CHECKOUT_FROM, other)
+    });
+    refused(
+        &repo,
+        &format!("{CHECKOUT_FROM} moved to {CHECKOUT_TO} at line "),
+    );
+
+    refused(
+        &workflow_0_3_0_repo(""),
+        &format!(
+            "gate: configuration error: --take-pins: {WORKFLOW_PATH} is missing, so it holds no pin to take; run gate sync without --take-pins"
+        ),
+    );
+}
+
+#[test]
+fn a_taken_pin_that_does_not_generate_the_committed_workflow_puts_gate_toml_back() {
+    // YAML reads `#` with no space before it as part of the ref: gate.toml can take the pin, but
+    // gate sync then writes `@<commit> # v4.3.0`, not the line the pull request holds.
+    let squeezed = CHECKOUT_TO.replace(" # ", "#");
+    let (repo, _, _) = pin_update(|workflow| workflow.replace(CHECKOUT_FROM, &squeezed));
+    refused(
+        &repo,
+        "gate: configuration error: --take-pins: gate.toml with the taken pins writes line ",
+    );
+    let output = repo.gate(&["sync", "--take-pins"]);
+    assert!(
+        stderr(&output).contains(&format!(
+            "uses: {CHECKOUT_TO}\" where it holds \""
+        )) && stderr(&output).contains(&format!(
+            "uses: {squeezed}\", so gate.toml was put back as it was; write that line as gate sync writes it, or set the pins in gate.toml by hand, then run gate sync\n"
+        )),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn without_the_cache_a_step_holding_the_cache_default_takes_only_its_own_pin() {
+    let upload = "actions/upload-artifact@0123456789abcdef0123456789abcdef01234567 # v4.6.2";
+    let repo = workflow_0_3_0_repo("");
+    let gate_toml = repo.read("gate.toml").replace(upload, CACHE_SAVE);
+    repo.write("gate.toml", &gate_toml);
+    repo.commit("an after step on the cache's save pin");
+    let output = repo.gate(&["sync"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    repo.commit("the workflow");
+    let workflow = repo.read(WORKFLOW_PATH);
+    assert_eq!(workflow.matches(CACHE_SAVE).count(), 1);
+    repo.write(WORKFLOW_PATH, &workflow.replace(CACHE_SAVE, SAVE_TO));
+    repo.commit("a pin update");
+
+    let output = repo.gate(&["sync", "--take-pins"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        repo.read("gate.toml"),
+        gate_toml.replace(CACHE_SAVE, SAVE_TO)
+    );
+    let output = repo.gate(&["sync", "--check"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
 }
 
 #[test]

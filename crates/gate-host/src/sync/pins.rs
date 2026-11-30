@@ -154,21 +154,23 @@ pub fn moved_pins(
     Ok(taken)
 }
 
-/// The pin strings of the root `gate.toml`, with their byte spans.
+/// The pin strings of the root `gate.toml`, with their byte spans, and the spans of the `[ci]` and
+/// `[ci.github]` tables: an inline table's starts at its `{`.
 #[derive(Deserialize)]
 struct Root {
-    ci: Option<Ci>,
+    ci: Option<Spanned<Ci>>,
 }
 
 #[derive(Deserialize)]
 struct Ci {
-    github: Option<Github>,
+    github: Option<Spanned<Github>>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "kebab-case")]
 struct Github {
     checkout: Option<Spanned<String>>,
+    cache: Option<Spanned<bool>>,
     cache_restore: Option<Spanned<String>>,
     cache_save: Option<Spanned<String>>,
     #[serde(default)]
@@ -207,82 +209,80 @@ fn basic_string(text: &str) -> String {
     quoted
 }
 
-/// The span of a string value's literal, its quotes included.
-fn literal(text: &str, span: Range<usize>) -> Range<usize> {
-    let quoted = |at: usize| matches!(text.as_bytes().get(at), Some(b'"' | b'\''));
-    if quoted(span.start) || span.start == 0 || !quoted(span.start - 1) {
-        span
-    } else {
-        span.start - 1..span.end + 1
-    }
+/// Whether the table whose span is `span` is an inline table, in any layout.
+fn inline(text: &str, span: &Range<usize>) -> bool {
+    text.as_bytes().get(span.start) == Some(&b'{')
 }
 
-/// Where a key `[ci.github]` lacks goes, with the key prefix to write before it: after the line of
-/// `checkout` (its span `checkout`), with the prefix written before `checkout` there, when that
-/// line holds the key alone; else at the end of the `[ci.github]` table, before the next header or
-/// the end of the file, with none. `None` when neither is a place: an inline table, say.
-fn insertion(text: &str, checkout: &Range<usize>) -> Option<(usize, String)> {
-    let line_start = text[..checkout.start].rfind('\n').map_or(0, |at| at + 1);
-    let line_end = text[checkout.end..]
-        .find('\n')
-        .map_or(text.len(), |at| checkout.end + at);
-    let tail = text[checkout.end..line_end].trim();
-    let key = text[line_start..checkout.start]
+/// Where key lines go after the line of `key`, whose value spans `value`: the offset of the next
+/// line (`None` at the end of a file with no final line break), the key prefix written before
+/// `key` there (indentation and dotted keys, as `github.`), and the line ending. `None` unless that
+/// line holds `<prefix><key> = <value>` alone, a comment at most after it, with the value on that
+/// one line and the key and its prefix bare keys.
+fn anchor<'text>(
+    text: &'text str,
+    key: &str,
+    value: &Range<usize>,
+) -> Option<(Option<usize>, &'text str, &'static str)> {
+    if text[value.clone()].contains('\n') {
+        return None;
+    }
+    let line_start = text[..value.start].rfind('\n').map_or(0, |at| at + 1);
+    let line_end = text[value.end..].find('\n').map(|at| value.end + at);
+    let tail = text[value.end..line_end.unwrap_or(text.len())].trim();
+    if !tail.is_empty() && !tail.starts_with('#') {
+        return None;
+    }
+    let prefix = text[line_start..value.start]
         .trim_end()
-        .strip_suffix('=')
-        .map(str::trim_end);
-    let prefix = key.and_then(|key| {
-        ["checkout", "\"checkout\"", "'checkout'"]
-            .iter()
-            .find_map(|name| key.strip_suffix(name))
-    });
-    if let Some(prefix) = prefix
-        && (tail.is_empty() || tail.starts_with('#'))
-        && !prefix.contains(['{', '[', ',', '"', '\''])
+        .strip_suffix('=')?
+        .trim_end()
+        .strip_suffix(key)?;
+    let bare = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    };
+    let dotted = prefix.trim();
+    if !dotted.is_empty()
+        && !dotted
+            .strip_suffix('.')
+            .is_some_and(|parts| parts.split('.').all(|part| bare(part.trim())))
     {
-        let at = (line_end + 1).min(text.len());
-        return Some((at, prefix.to_owned()));
+        return None;
     }
-
-    let mut offset = 0;
-    let mut end = None;
-    for line in text.split_inclusive('\n') {
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') {
-            if end.is_some() {
-                break;
-            }
-            let header = trimmed
-                .split('#')
-                .next()
-                .unwrap_or_default()
-                .replace(' ', "");
-            if header == "[ci.github]" {
-                end = Some(offset + line.len());
-            }
-        } else if end.is_some() && !trimmed.is_empty() && !trimmed.starts_with('#') {
-            end = Some(offset + line.len());
-        }
-        offset += line.len();
-    }
-    end.map(|at| (at, String::new()))
+    let crlf = match line_end {
+        Some(at) => text[..at].ends_with('\r'),
+        None => text.contains("\r\n"),
+    };
+    Some((
+        line_end.map(|at| at + 1),
+        prefix,
+        if crlf { "\r\n" } else { "\n" },
+    ))
 }
 
 /// `text`, the root `gate.toml`, with each pin of `moved` in place of the one it moved from: every
 /// pin value (`checkout`, `cache-restore`, `cache-save`, a `uses` of `setup` or of a job's `steps`
 /// or `after`) that holds `from` becomes `to`, written as a basic string; no other byte of the
-/// file changes. A cache pin that `gate.toml` only defaults gets a key line of its own.
+/// file changes. With `cache = true`, a cache pin that `gate.toml` only defaults gets a key line of
+/// its own, after the line of `checkout`, else after the line of `cache` ([`anchor`]).
 ///
 /// # Errors
-/// When the file cannot be read for its pins, no key holds a moved pin, or a key to add has no
-/// unambiguous place: one sentence that says what to do, with the key and value to add by hand.
+/// When the file cannot be read for its pins, no key holds a moved pin, or the keys to add have no
+/// unambiguous place (an inline table, say): one sentence that says what to do, with every key and
+/// value to add by hand.
 pub fn take(text: &str, moved: &[MovedPin]) -> Result<String, String> {
     let root: Root = toml::from_str(text)
         .map_err(|error| format!("cannot read the pins of gate.toml: {}", error.message()))?;
-    let github = root
-        .ci
-        .and_then(|ci| ci.github)
-        .ok_or_else(|| "gate.toml has no [ci.github] table".to_owned())?;
+    let no_table = || "gate.toml has no [ci.github] table".to_owned();
+    let ci = root.ci.ok_or_else(no_table)?;
+    let ci_inline = inline(text, &ci.span());
+    let github = ci.into_inner().github.ok_or_else(no_table)?;
+    let inline_table = ci_inline || inline(text, &github.span());
+    let github = github.into_inner();
+    let cache = github.cache.as_ref().is_some_and(|cache| *cache.get_ref());
 
     let steps = github.setup.iter().chain(
         github
@@ -304,14 +304,16 @@ pub fn take(text: &str, moved: &[MovedPin]) -> Result<String, String> {
         let mut found = false;
         for value in &values {
             if value.get_ref() == &pin.from {
-                edits.push((literal(text, value.span()), basic_string(&pin.to)));
+                edits.push((value.span(), basic_string(&pin.to)));
                 found = true;
             }
         }
-        for (key, set, default) in [
+        // Without the cache, a pin equal to a cache default is no pin of a cache key.
+        let defaults = [
             ("cache-restore", &github.cache_restore, CACHE_RESTORE),
             ("cache-save", &github.cache_save, CACHE_SAVE),
-        ] {
+        ];
+        for (key, set, default) in defaults.into_iter().filter(|_| cache) {
             if set.is_none() && pin.from == default {
                 added.push((key, &pin.to));
                 found = true;
@@ -319,30 +321,49 @@ pub fn take(text: &str, moved: &[MovedPin]) -> Result<String, String> {
         }
         if !found {
             return Err(format!(
-                "no key of [ci.github] in gate.toml holds {}; set the pin there by hand, then run gate sync",
-                pin.from
+                "no key of [ci.github] in gate.toml holds {}; set it to {} there by hand, then run gate sync --take-pins",
+                pin.from,
+                basic_string(&pin.to)
             ));
         }
     }
 
-    if let Some((key, to)) = added.first() {
-        let place = github
-            .checkout
-            .as_ref()
-            .and_then(|value| insertion(text, &literal(text, value.span())));
-        let Some((at, prefix)) = place else {
+    if !added.is_empty() {
+        let place = if inline_table {
+            None
+        } else {
+            let after = |key: &str, value: Option<Range<usize>>| {
+                value.and_then(|value| anchor(text, key, &value))
+            };
+            after("checkout", github.checkout.as_ref().map(Spanned::span))
+                .or_else(|| after("cache", github.cache.as_ref().map(Spanned::span)))
+        };
+        let Some((at, prefix, eol)) = place else {
+            let names = added
+                .iter()
+                .map(|(key, _)| *key)
+                .collect::<Vec<_>>()
+                .join(" and ");
+            let lines = added
+                .iter()
+                .map(|(key, to)| format!("{key} = {}", basic_string(to)))
+                .collect::<Vec<_>>()
+                .join(" and ");
             return Err(format!(
-                "gate.toml has no unambiguous place for {key}; add {key} = {} to [ci.github] by hand, then run gate sync",
-                basic_string(to)
+                "gate.toml has no unambiguous place for {names}; add {lines} to [ci.github] by hand, then run gate sync --take-pins"
             ));
         };
-        let mut lines = String::new();
-        if !text[..at].ends_with('\n') && at > 0 {
-            lines.push('\n');
-        }
-        for (key, to) in &added {
-            let _ = writeln!(lines, "{prefix}{key} = {}", basic_string(to));
-        }
+        let lines = added
+            .iter()
+            .map(|(key, to)| format!("{prefix}{key} = {}", basic_string(to)))
+            .collect::<Vec<_>>();
+        let (at, lines) = match at {
+            Some(at) => (
+                at,
+                lines.iter().map(|line| format!("{line}{eol}")).collect(),
+            ),
+            None => (text.len(), format!("{eol}{}", lines.join(eol))),
+        };
         edits.push((at..at, lines));
     }
 
@@ -394,12 +415,22 @@ mod tests {
         );
     }
 
+    /// [`CACHE_RESTORE`] and [`CACHE_SAVE`] moved to the commit `3333...`.
+    fn cache_moved() -> (String, String) {
+        let commit = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9";
+        (
+            CACHE_RESTORE.replace(commit, &"3".repeat(40)),
+            CACHE_SAVE.replace(commit, &"3".repeat(40)),
+        )
+    }
+
     #[test]
-    fn a_defaulted_cache_pin_with_no_checkout_line_goes_at_the_end_of_the_table() {
-        let to = CACHE_SAVE.replace("55cc8345863c7cc4c66a329aec7e433d2d1c52a9", &"4".repeat(40));
-        // A key written with an escape is still `checkout`, but its line is no anchor.
+    fn with_no_checkout_line_a_defaulted_cache_pin_goes_after_the_cache_line() {
+        let (_, to) = cache_moved();
+        // A key written with an escape is still `checkout`, but its line is no anchor; a
+        // multi-line string after `cache` does not take the new key in.
         let text = format!(
-            "[ci.github]\nworkflow = \"w.yml\"\n\"check\\u006Fut\" = \"{OLD}\"\ncache = true\n\n# the jobs\n[ci.github.jobs.a]\nname = \"A\"\n"
+            "[ci.github]\nworkflow = \"w.yml\"\n\"check\\u006Fut\" = \"{OLD}\"\ncache = true\nname = \"\"\"Gate\n#\"\"\"\n\n# the jobs\n[ci.github.jobs.a]\nname = \"A\"\n"
         );
         assert_eq!(
             take(&text, &moved(CACHE_SAVE, &to)).expect("take"),
@@ -411,15 +442,104 @@ mod tests {
     }
 
     #[test]
-    fn an_inline_ci_github_table_has_no_place_for_a_new_key() {
-        let to = CACHE_RESTORE.replace("55cc8345863c7cc4c66a329aec7e433d2d1c52a9", &"3".repeat(40));
+    fn a_key_line_added_at_the_end_of_a_file_with_no_final_line_break_keeps_it_so() {
+        let (to, _) = cache_moved();
+        let text = format!("[ci.github]\ncache = true\ncheckout = \"{OLD}\"");
+        assert_eq!(
+            take(&text, &moved(CACHE_RESTORE, &to)).expect("take"),
+            format!("{text}\ncache-restore = \"{to}\"")
+        );
+    }
+
+    #[test]
+    fn an_inline_table_in_any_layout_or_no_bare_key_line_has_no_place_for_a_new_key() {
+        let (restore, save) = cache_moved();
+        let refusal = |names: &str, lines: &str| {
+            format!(
+                "gate.toml has no unambiguous place for {names}; add {lines} to [ci.github] by hand, then run gate sync --take-pins"
+            )
+        };
+        for text in [
+            format!(
+                "[ci]\ngithub = {{ workflow = \"w.yml\", checkout = \"{OLD}\", cache = true }}\n"
+            ),
+            // TOML 1.1: an inline table over several lines, `checkout` last.
+            format!(
+                "[ci]\ngithub = {{\n  workflow = \"w.yml\",\n  cache = true,\n  checkout = \"{OLD}\"\n}}\n"
+            ),
+            // `[ci.github]` dotted inside an inline `[ci]` over several lines.
+            format!("ci = {{\n  github.checkout = \"{OLD}\",\n  github.cache = true\n}}\n"),
+            // `checkout` over two lines and `cache` quoted: no line holds a bare key alone.
+            format!("[ci.github]\ncheckout = \"\"\"\n{OLD}\"\"\"\n\"cache\" = true\n"),
+        ] {
+            assert_eq!(
+                take(&text, &moved(CACHE_RESTORE, &restore)).expect_err(&text),
+                refusal("cache-restore", &format!("cache-restore = \"{restore}\"")),
+                "{text}"
+            );
+        }
+
+        // Dependabot moves both cache actions in one update: the refusal names both keys.
+        let text = format!("[ci]\ngithub = {{ checkout = \"{OLD}\", cache = true }}\n");
+        let both = [
+            MovedPin {
+                from: CACHE_RESTORE.to_owned(),
+                to: restore.clone(),
+            },
+            MovedPin {
+                from: CACHE_SAVE.to_owned(),
+                to: save.clone(),
+            },
+        ];
+        assert_eq!(
+            take(&text, &both).expect_err("both"),
+            refusal(
+                "cache-restore and cache-save",
+                &format!("cache-restore = \"{restore}\" and cache-save = \"{save}\"")
+            )
+        );
+    }
+
+    #[test]
+    fn without_the_cache_a_cache_default_in_a_step_is_taken_as_that_step_pin_alone() {
+        let (_, to) = cache_moved();
         let text = format!(
-            "[ci]\ngithub = {{ workflow = \"w.yml\", checkout = \"{OLD}\", cache = true }}\n"
+            "[ci.github]\ncheckout = \"{OLD}\"\n\n[ci.github.jobs.a]\nafter = [{{ uses = \"{CACHE_SAVE}\" }}]\n"
         );
         assert_eq!(
-            take(&text, &moved(CACHE_RESTORE, &to)).expect_err("inline"),
+            take(&text, &moved(CACHE_SAVE, &to)).expect("take"),
+            text.replace(CACHE_SAVE, &to)
+        );
+        let text = format!("[ci.github]\ncheckout = \"{OLD}\"\ncache = false\n");
+        assert_eq!(
+            take(&text, &moved(CACHE_SAVE, &to)).expect_err("no key"),
             format!(
-                "gate.toml has no unambiguous place for cache-restore; add cache-restore = \"{to}\" to [ci.github] by hand, then run gate sync"
+                "no key of [ci.github] in gate.toml holds {CACHE_SAVE}; set it to \"{to}\" there by hand, then run gate sync --take-pins"
+            )
+        );
+    }
+
+    #[test]
+    fn a_crlf_file_with_escaped_and_multi_line_values_keeps_its_line_endings() {
+        let (to, _) = cache_moved();
+        let escaped = OLD.replace('/', "\\u002F");
+        let text = format!(
+            "[ci.github]\r\ncheckout = \"{escaped}\"\r\ncache = true\r\nsetup = [\r\n  {{ uses = \"\"\"\r\n{OLD}\"\"\" }},\r\n  {{ uses = '''{OLD}''' }},\r\n]\r\n"
+        );
+        let both = [
+            MovedPin {
+                from: OLD.to_owned(),
+                to: NEW.to_owned(),
+            },
+            MovedPin {
+                from: CACHE_RESTORE.to_owned(),
+                to: to.clone(),
+            },
+        ];
+        assert_eq!(
+            take(&text, &both).expect("take"),
+            format!(
+                "[ci.github]\r\ncheckout = \"{NEW}\"\r\ncache-restore = \"{to}\"\r\ncache = true\r\nsetup = [\r\n  {{ uses = \"{NEW}\" }},\r\n  {{ uses = \"{NEW}\" }},\r\n]\r\n"
             )
         );
     }
