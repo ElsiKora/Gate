@@ -18,8 +18,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    outputs:
-      projects: ${{ steps.changes.outputs.projects }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,14 +29,6 @@ jobs:
         env:
           GATE_BRANCH: ${{ github.head_ref || github.ref_name }}
           GATE_GITHUB_TOKEN: ${{ secrets.GATE_GITHUB_TOKEN || github.token }}
-      - id: changes
-        name: List the changed projects
-        run: bin/gate check --list-changed-projects --format github-output --push "$GATE_RANGE" --target-ref "$GATE_TARGET_REF" >> "$GITHUB_OUTPUT"
-        env:
-          GATE_BRANCH: ${{ github.head_ref || github.ref_name }}
-          GATE_GITHUB_TOKEN: ${{ secrets.GATE_GITHUB_TOKEN || github.token }}
-          GATE_RANGE: ${{ github.event.pull_request.base.sha || github.event.before || '0000000000000000000000000000000000000000' }}..${{ github.sha }}
-          GATE_TARGET_REF: ${{ github.base_ref && format('refs/heads/{0}', github.base_ref) || github.ref }}
   gate:
     name: Gate
     runs-on: ubuntu-24.04
