@@ -59,9 +59,24 @@ Before writing code, send the lead a short design covering:
 ## Resume point
 
 The design below was accepted by the lead on 2026-11-29, with three additions (2, 3 and 4 of its
-answer, folded in). The code, tests, guide and CHANGELOG entry are written on the branch, which
-starts at T-119's head; not yet built. Next: the focused lane run, then the full round and the
-report.
+answer, folded in). The code, tests, guide and CHANGELOG entry are written on the branch. It
+holds main after T-119, T-121 and T-122 merged (merge `96535d31`), as the lead asked.
+
+Focused lane run on `96535d31` (clippy and the sync, host and CLI tests of `gate-host` and
+`gate`): `cargo clippy` EXIT 101, two `unused_qualifications` errors in `sync/pins.rs`;
+`cargo test ... --lib sync::` EXIT 0, `--test host` EXIT 0 (192 passed), `--test cli` EXIT 0
+(72 passed, the five T-120 tests among them). Fixed in `06cf94e8`.
+
+Full lane round on `06cf94e8` (2026-11-29T14:40:57+00:00 to 15:34:52+00:00), each exit code from
+cargo's own `$?`: `cargo fmt --all --check` EXIT 0; `cargo clippy --locked --all-targets -j 4 --
+-D warnings` EXIT 101, `clippy::manual_assert_eq` at an `assert!` with `==` in the cache-pin CLI
+test; `cargo test --locked -j 4 --no-fail-fast` EXIT 0 (1750 passed, 0 failed); `cargo deny
+--locked check` EXIT 0; `cargo build --release --locked -j 4` EXIT 0. Fixed in `2f682fa3` with
+`assert_eq!`. Since the fix is one assertion in a test file, the lead asked for two commands on
+`2f682fa3` (2026-11-30T12:45:31+00:00 to 12:46:39+00:00): `cargo clippy --locked --all-targets -j 4
+-- -D warnings` EXIT 0; `cargo test --locked -j 4 -p gate --test cli` EXIT 0 (72 passed, 0 failed).
+
+Next: the lead's independent review of `06cf94e8`; one fix round if it finds anything.
 
 Design, as built:
 
