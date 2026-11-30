@@ -105,7 +105,16 @@ Left as they are, by the lead's decision:
 - A `gate.toml` pin that `check_pinned` admits but the YAML writer trims (`"a/b@<sha> # v1 "`)
   differs from the generated value, so its update is refused as a pin gate.toml does not name.
 
-Next: the full lane round on the fix round's head, then the report.
+The fix round is `fb34e8a6`. Its focused lane run had `cargo clippy` EXIT 101
+(`clippy::format_collect` in `sync/pins.rs`, fixed in `b213ebb2`) and the sync, host and CLI tests
+EXIT 0 (9, 192 and 75 passed).
+
+Full lane round on `b213ebb2`, a clean tree (2026-11-30T13:01:32+00:00 to 13:20:41+00:00), each exit
+code from cargo's own `$?`: `cargo fmt --all --check` EXIT 0; `cargo clippy --locked --all-targets
+-j 4 -- -D warnings` EXIT 0; `cargo test --locked -j 4 --no-fail-fast` EXIT 0 (1756 passed,
+0 failed); `cargo deny --locked check` EXIT 0; `cargo build --release --locked -j 4` EXIT 0.
+
+Next: the lead decides on the fix round and merges; anything left goes to the backlog.
 
 Design, as built:
 
