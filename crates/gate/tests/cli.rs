@@ -3911,7 +3911,7 @@ fn the_cache_pins_need_the_cache_and_their_defaults_change_nothing() {
         let output = repo.gate(&["sync"]);
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     }
-    assert!(defaults.read(WORKFLOW_PATH) == plain.read(WORKFLOW_PATH));
+    assert_eq!(defaults.read(WORKFLOW_PATH), plain.read(WORKFLOW_PATH));
 
     let unpinned =
         workflow_0_3_0_repo("cache = true\ncache-restore = \"actions/cache/restore@v6\"\n");
