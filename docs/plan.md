@@ -150,6 +150,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-122 | next nestjs | `nestjs/process-clock`: every read of the process clock lies below a registered owner, a new rule in no preset | merged | none |
 | T-123 | v0.3.6 | Version 0.3.6 and `nestjs` 0.3.4, with their changelogs | done (gates and the 13 components green on `87eb41f2`, 1756 tests passed; tagged `v0.3.6` and `plugin-nestjs-v0.3.4`) | T-119, T-120, T-121, T-122 |
 | T-124 | - | Gate checks itself with the released 0.3.6: `[gate] version = "0.3.6"`, the core's pins in `gate.lock`, and the workflow without the listing step | done (lock, sync and check exit 0; sync writes the workflow only) | T-123 |
+| T-125 | v0.3.7 | `serde_json` 1.0.157 out of RUSTSEC-2026-0649, -0650 and -0659; version 0.3.7 and a patch release of each plugin the move rebuilds | planned | T-124 |
 
 ## Open after rc.1
 
