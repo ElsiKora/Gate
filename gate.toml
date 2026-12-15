@@ -1,16 +1,16 @@
 [gate]
-version = "0.3.6"
+version = "0.3.7"
 
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.0"
+source = "ElsiKora/Gate:git@0.3.1"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]
 
 [plugins]
-agents = { source = "ElsiKora/Gate:agents@0.3.0" }
-markdown = { source = "ElsiKora/Gate:markdown@0.3.0" }
-ci = { source = "ElsiKora/Gate:ci@0.3.0" }
+agents = { source = "ElsiKora/Gate:agents@0.3.1" }
+markdown = { source = "ElsiKora/Gate:markdown@0.3.1" }
+ci = { source = "ElsiKora/Gate:ci@0.3.1" }
 
 [rules]
 "git/commit-message" = { level = "error", levels = { header-min-length = "warning", scope-max-length = "warning", header-case = "off", subject-case = "off", body-full-stop = "off" }, options = { types = ["feat", "fix", "test", "docs", "ci", "chore", "refactor", "perf", "style", "revert"], subject-max-length = 0, ignores = ['^Merge (task|lead)/'], prohibited-trailers = [
