@@ -38,6 +38,8 @@ later. Until then its lock holds `serde_json` 1.0.154, which `cargo deny` and `c
   RUSTSEC-2026-0640, RUSTSEC-2026-0641, RUSTSEC-2026-0642, RUSTSEC-2026-0643, RUSTSEC-2026-0644,
   RUSTSEC-2026-0646, RUSTSEC-2026-0647 and RUSTSEC-2026-0648. `wasmtime` runs the plugins inside the
   core, so this move changes the core binary only: no plugin depends on it. ([240a3a0](https://github.com/ElsiKora/Gate/commit/240a3a080eb53fc0836b52249c768c69642e6239))
+- **deps:** `serde` moves from 1.0.229 to 1.0.230, because 1.0.229 was yanked. A plugin of your own
+  that builds on `gate-sdk` takes `serde` 1.0.230 with `v0.3.7`. ([049f667](https://github.com/ElsiKora/Gate/commit/049f667458b62160d8cc38b3893b404ca3f21368))
 
 ## [0.3.6](https://github.com/ElsiKora/Gate/compare/v0.3.5...v0.3.6) (2026-11-30)
 

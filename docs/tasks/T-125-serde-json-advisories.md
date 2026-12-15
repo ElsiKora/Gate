@@ -178,6 +178,32 @@ lead on 2026-12-15.
   plugin's bytes change from it, and no plugin changelog names it.
 - After this move, `cargo deny check advisories` names none of the 18 advisories.
 
+## The yanked releases
+
+Commit `049f6674`, `fix(deps): serde 1.0.230 and pin-project-lite 0.2.19, off yanked releases`,
+approved by the lead on 2026-12-15.
+
+After the `wasmtime` move, `cargo deny --offline --locked check advisories` still exited 1. The
+failures were not advisories but `error[yanked]`, which `deny.toml` turns into errors with
+`yanked = "deny"`. `main` has the same four crates. The earlier runs did not show them because the
+local crates.io index cache was older; the online `cargo update` of the `wasmtime` move refreshed it.
+
+- The workspace `serde` pin moves from `=1.0.229` to `=1.0.230`.
+- `cargo update -p serde -p pin-project-lite` (one lane job, 2026-12-15T19:29:39+00:00, exit 0)
+  moved four crates and nothing else:
+
+  | Crate | From | To | Reason |
+  | --- | --- | --- | --- |
+  | `serde` | 1.0.229 | 1.0.230 | 1.0.229 is yanked; `yanked = "deny"` |
+  | `serde_core` | 1.0.229 | 1.0.230 | 1.0.229 is yanked; `yanked = "deny"`; follows `serde` |
+  | `serde_derive` | 1.0.229 | 1.0.230 | 1.0.229 is yanked; `yanked = "deny"`; follows `serde` |
+  | `pin-project-lite` | 0.2.17 | 0.2.19 | 0.2.14 to 0.2.18 are yanked; `yanked = "deny"` |
+
+- The same job then ran `cargo deny --offline --locked check`: exit 0, with advisories, bans,
+  licenses and sources all ok, and `ignore = []` unchanged.
+- No plugin's own `Cargo.toml` names `serde`; each takes the workspace pin. So only the core
+  changelog names this move.
+
 ## What changes in `serde_json` from 1.0.154 to 1.0.157
 
 Read from the published sources of both versions (`diff -ru` of the two crates as cargo
@@ -282,8 +308,6 @@ The kept plugins: none.
 
 ## Resume point
 
-2026-12-15T19:31:00+00:00: the `wasmtime` move `240a3a08` pushed; the 18 advisories are gone. `cargo
-deny check advisories` still fails on four yanked crates (`serde`, `serde_core`, `serde_derive`
-1.0.229 and `pin-project-lite` 0.2.17). The lead has been asked whether `serde` moves to 1.0.230
-and `pin-project-lite` to 0.2.19 (a dry run: four patch moves, then `cargo deny check` exits 0).
-Next: the lead's answer, then the lane round.
+2026-12-15T19:31:00+00:00: every dependency commit is pushed: `66ca3fc0` (`serde_json`),
+`240a3a08` (`wasmtime`) and `049f6674` (`serde`, `pin-project-lite`). `cargo deny --offline
+--locked check` exits 0. Next: the lane round on the pushed tip, then report to the lead.
