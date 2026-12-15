@@ -186,7 +186,8 @@ approved by the lead on 2026-12-15.
 After the `wasmtime` move, `cargo deny --offline --locked check advisories` still exited 1. The
 failures were not advisories but `error[yanked]`, which `deny.toml` turns into errors with
 `yanked = "deny"`. `main` has the same four crates. The earlier runs did not show them because the
-local crates.io index cache was older; the online `cargo update` of the `wasmtime` move refreshed it.
+local crates.io index cache was older; the online `cargo update` of the `wasmtime` move refreshed
+it.
 
 - The workspace `serde` pin moves from `=1.0.229` to `=1.0.230`.
 - `cargo update -p serde -p pin-project-lite` (one lane job, 2026-12-15T19:29:39+00:00, exit 0)
@@ -239,24 +240,24 @@ unpacks them).
 Every plugin built as released (`scripts/build-component.sh <package> wasm32-wasip2`, one cargo run
 each, each exit code read from its own `$?`) on this machine (macOS host), `shasum -a 256` of each
 wasm. `main` is `4c4dc908` (one lane job, 2026-12-15T19:17:45+00:00 to 19:20:34+00:00); the
-dependency commit is `66ca3fc0` (one lane job, 19:20:55+00:00 to 19:22:20+00:00). All 26 builds
-exited 0.
+dependency commit is `66ca3fc0` (one lane job, 19:20:55+00:00 to 19:22:20+00:00); the tip is `e6b858c8`, the
+lane round below. All 39 builds exited 0.
 
-| Plugin | `main` `4c4dc908` | dependency commit `66ca3fc0` | Size in bytes |
-| --- | --- | --- | --- |
-| agents | `981d4b0c4a728cd80af13998864524634b5899bd58936b441d45f9eab221e1ed` | `1f5536a8bebdee4336e32110787ce82f27562c6c27f8311f327568c595ae8edb` | 2213094 to 2222495 |
-| cdk | `63df71e452df45138b9e34c5865b2812ea21251d29e5df8441f1578a424d6f28` | `544f44b858af1f00d950f3be619fb499a9c17e316dcfa58a2467f840febe2135` | 1994656 to 2004012 |
-| ci | `70c073ccadcbca708e352bb29a43d417bd11b3d2cdf0a4321484cdea15266daf` | `d4c0d1ce6363dc2a207a23b91b3670366492df58ca86a15a86dd2dbdee91558b` | 1802692 to 1812029 |
-| docker | `8c8121303d1c45a511666ca881c8333b01d2f98528b3dd6cac01cbd744e5387d` | `0976a86a32c0b61c7475e98ee76ef725bb4224144b1708d1e4a6834a091ec699` | 553622 to 563023 |
-| docs | `0fafab859781a7832fc2262f41ab455f5614cd3c34f13c98053ea8a337f78058` | `9e7fab08b976436c9938cbd11efd9d4fb608cd00313ae34fcdc8818c2b56a7fa` | 639235 to 648636 |
-| frontend | `33839111dcb615517f33ec5a8c734b138ee2e28ef73a2d15e57a78c4a9a77ee6` | `7c1597f9d74c684da1ea5f696f12df148d52b58405c6c296909fef48ba05dd62` | 3304403 to 3313759 |
-| git | `cbd478915f4ac2fd4fb493ee17c5a8c11c0a96728121477cab346e76fa5bc69c` | `4a9b6f7f060710326cc27a75fb41addfcf082a2ca6a707d396779c15d774762b` | 2512881 to 2522290 |
-| ledger | `61196f1691a1919af1b2dcf27c46c32ad96b324ed96d3caaeabec3262c6103e6` | `d63629c770ef0249294af4a01293b175349372c4d5671944a502ff8ed1bf10a8` | 2229867 to 2239345 |
-| markdown | `6bdbcc3e675181453edd054980f6015f430ace8a9b67edab779bcfd83ffe9348` | `cdcd1820d624d657195146913466970a64c564cb7dc0738006e6a7ff28b4df35` | 1789754 to 1799091 |
-| nestjs | `83bb50560739fa96fd3c45c81bcca68d0e9428a7ac9f1074a24d382872d658f3` | `8f21e9dc2c50366b8ad17c2c92330a2701f649277fd5b427f11cb01bb4fe37d7` | 7066885 to 7076305 |
-| node | `135e30f2dfc5f2faae8a1eed7b8407aaf260c0b288e247a2a72edb2e1755f32f` | `6b87855b9c86cb5ac14cc97119e740869c121f517087eb5729ca7b730836ccfa` | 1470925 to 1480326 |
-| repository | `3885ec2607a59cde0b6759d9f9df000cadf1ce0c38a995dc7b5888a255af1baa` | `a835bc9059aa20c257aa3a6a48af8231ba3743bbbe3882f7fc05640887f1c12a` | 1505410 to 1514824 |
-| typescript | `b8f10224612c8fd900a054aa505141f9a35ea9d49c5ee32724b76140a270f43d` | `98328e3dedadcbf20604d6aaffbff736d99ea39cfd2857e8e479fb5f3f634181` | 2767986 to 2777406 |
+| Plugin | `main` `4c4dc908` | dependency commit `66ca3fc0` | tip `e6b858c8` | Size in bytes, `main` to `66ca3fc0` |
+| --- | --- | --- | --- | --- |
+| agents | `981d4b0c4a728cd80af13998864524634b5899bd58936b441d45f9eab221e1ed` | `1f5536a8bebdee4336e32110787ce82f27562c6c27f8311f327568c595ae8edb` | `1388dbf509a686afd3d267e2114f1ac702a855feaeec7a12535571fa7dea93ae` | 2213094 to 2222495 |
+| cdk | `63df71e452df45138b9e34c5865b2812ea21251d29e5df8441f1578a424d6f28` | `544f44b858af1f00d950f3be619fb499a9c17e316dcfa58a2467f840febe2135` | `4eb5eecb812ae0aff968e1dd39b72dadfa503f2e6f46fe1dcafe170dcfed800e` | 1994656 to 2004012 |
+| ci | `70c073ccadcbca708e352bb29a43d417bd11b3d2cdf0a4321484cdea15266daf` | `d4c0d1ce6363dc2a207a23b91b3670366492df58ca86a15a86dd2dbdee91558b` | `65a9d90ec2901a59a7aa37026142e7a3b8d15cb570ddb69b3849a3e1d59fd4fb` | 1802692 to 1812029 |
+| docker | `8c8121303d1c45a511666ca881c8333b01d2f98528b3dd6cac01cbd744e5387d` | `0976a86a32c0b61c7475e98ee76ef725bb4224144b1708d1e4a6834a091ec699` | `f563274b13204687bdb5507c0f887680d290cf792e9adcf71685c419cb3e51e0` | 553622 to 563023 |
+| docs | `0fafab859781a7832fc2262f41ab455f5614cd3c34f13c98053ea8a337f78058` | `9e7fab08b976436c9938cbd11efd9d4fb608cd00313ae34fcdc8818c2b56a7fa` | `da2dbd41b258919d5a4c4a17217f50bb406268e0bd36feadf88b094607b0404a` | 639235 to 648636 |
+| frontend | `33839111dcb615517f33ec5a8c734b138ee2e28ef73a2d15e57a78c4a9a77ee6` | `7c1597f9d74c684da1ea5f696f12df148d52b58405c6c296909fef48ba05dd62` | `8a9d0accbc3b9c0c74e65f278bb357b7226cd020249713daa1900542e4a5a1fb` | 3304403 to 3313759 |
+| git | `cbd478915f4ac2fd4fb493ee17c5a8c11c0a96728121477cab346e76fa5bc69c` | `4a9b6f7f060710326cc27a75fb41addfcf082a2ca6a707d396779c15d774762b` | `f7b5b0e4211b4cbc8b2f851eca5ba52caf95f770f63f7a68b55b3e3f0ade9dab` | 2512881 to 2522290 |
+| ledger | `61196f1691a1919af1b2dcf27c46c32ad96b324ed96d3caaeabec3262c6103e6` | `d63629c770ef0249294af4a01293b175349372c4d5671944a502ff8ed1bf10a8` | `9e0b43fc0d0fed69887ff6e468f4e6e5197ab3b343446256ae401df560045312` | 2229867 to 2239345 |
+| markdown | `6bdbcc3e675181453edd054980f6015f430ace8a9b67edab779bcfd83ffe9348` | `cdcd1820d624d657195146913466970a64c564cb7dc0738006e6a7ff28b4df35` | `c124332ab6898ed7640a88d928aab3be7d850268066f63d7500a2dfeac37ef69` | 1789754 to 1799091 |
+| nestjs | `83bb50560739fa96fd3c45c81bcca68d0e9428a7ac9f1074a24d382872d658f3` | `8f21e9dc2c50366b8ad17c2c92330a2701f649277fd5b427f11cb01bb4fe37d7` | `6730b85e56c6182a6b8a8e02ff04484ceac6602bf32f07cb0f6feb589426b446` | 7066885 to 7076305 |
+| node | `135e30f2dfc5f2faae8a1eed7b8407aaf260c0b288e247a2a72edb2e1755f32f` | `6b87855b9c86cb5ac14cc97119e740869c121f517087eb5729ca7b730836ccfa` | `e7df5986bfd468ae44164e60b7e58402f06aa98570343114b84ee080b8b1d8dd` | 1470925 to 1480326 |
+| repository | `3885ec2607a59cde0b6759d9f9df000cadf1ce0c38a995dc7b5888a255af1baa` | `a835bc9059aa20c257aa3a6a48af8231ba3743bbbe3882f7fc05640887f1c12a` | `d191bef71991f0ad94e5659d032e098f5886a30d482c5b2e9f607548fb7aabdb` | 1505410 to 1514824 |
+| typescript | `b8f10224612c8fd900a054aa505141f9a35ea9d49c5ee32724b76140a270f43d` | `98328e3dedadcbf20604d6aaffbff736d99ea39cfd2857e8e479fb5f3f634181` | `9dac41859a492fe86753fc94df9b58c0cb7764287ba82e5843e197401624ee1c` | 2767986 to 2777406 |
 
 - **`serde_json` 1.0.157 changes the bytes of all 13 plugins**, so every plugin is rebuilt and
   takes a patch release; none keeps its version. Each grows by 9,337 to 9,478 bytes.
@@ -271,6 +272,9 @@ exited 0.
   `cdk`, `frontend` and `typescript` also take the TypeScript language library as T-114 reshaped
   it, which T-117 measured as a byte change they did not release. Their changelogs say so;
   `typescript`'s takes the line kept in T-117 word for word.
+
+The tip's bytes differ from the dependency commit's for all 13 plugins: the tip also has the version
+bump and `serde` 1.0.230.
 
 ## Rebuilt plugins and versions
 
@@ -306,8 +310,24 @@ The kept plugins: none.
   each plugin's changelog at its new version. Each stays "(unreleased)" and links the dependency
   commit `66ca3fc`.
 
+## Lane round
+
+Lane round on `e6b858c8`, `one-gate.sh` in Gate's lane, from 2026-12-15T19:30:30+00:00 to
+20:27:55+00:00. The job's first line is `git rev-parse HEAD`, `e6b858c8`, and the tree was clean. Each
+code is cargo's own status, echoed on the line right after its call.
+
+| Command | Exit |
+| --- | --- |
+| `cargo fmt --all --check` | 0 |
+| `cargo clippy --offline --locked --workspace --all-targets --keep-going -j 4 -- -D warnings` | 0 |
+| `cargo test --offline --locked --workspace -j 4 --no-fail-fast -- --test-threads=4` | 0 (1756 passed, 0 failed, 7 ignored) |
+| `cargo deny --offline --locked check` | 0 (advisories, bans, licenses and sources ok; `ignore = []`) |
+| `cargo build --release --offline --locked -j 4` | 0 |
+| `scripts/build-component.sh <package> wasm32-wasip2`, for each of the 13 plugins | 0 each |
+
 ## Resume point
 
-2026-12-15T19:31:00+00:00: every dependency commit is pushed: `66ca3fc0` (`serde_json`),
-`240a3a08` (`wasmtime`) and `049f6674` (`serde`, `pin-project-lite`). `cargo deny --offline
---locked check` exits 0. Next: the lane round on the pushed tip, then report to the lead.
+2026-12-15T21:26:09+00:00: every gate and the 13 components green on `e6b858c8`; the commit that records this changes
+only this file. Next: the independent review of `e6b858c8`, then the lead reviews the versions and
+changelogs, merges, dates the 14 sections and tags. The writer changes nothing until the review's
+findings arrive.
