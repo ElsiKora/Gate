@@ -10,8 +10,8 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
 
 ## [0.3.4](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.3...plugin-ledger-v0.3.4) (unreleased)
 
-Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.7.
-No rule id, aspect, option or finding message changes, and no rule changes behaviour.
+Built for the plugin interface `gate:plugin@0.3.0`; ledger 0.3.4 needs core 0.3.4 or later, as
+0.3.3 does. No rule id, aspect, option or finding message changes, and no rule changes behaviour.
 
 ### Security
 

@@ -17,8 +17,8 @@ that version:
 | Advisory | Title | Patched |
 | --- | --- | --- |
 | RUSTSEC-2026-0649 | Deserializing `RawValue` from `Map` skips JSON validation | `>= 1.0.157` |
-| RUSTSEC-2026-0650 | Parsing `Value` from untrusted input can overflow the stack | `>= 1.0.157` |
-| RUSTSEC-2026-0659 | Deserialization of `bool` in a map key can produce a non-UTF-8 error message | `>= 1.0.156` |
+| RUSTSEC-2026-0650 | Parsing `Value` from untrusted input can overflow stack | `>= 1.0.157` |
+| RUSTSEC-2026-0659 | Deserialization of `bool` in a map key can produce non-UTF-8 error message | `>= 1.0.156` |
 
 So:
 
@@ -69,8 +69,8 @@ changes behaviour.
    - Each section has one `Security` entry. It names the three advisories, says the pin moved from
      1.0.154 to 1.0.157, and says that no rule changes behaviour. Link the dependency commit.
    - The core section also tells consumers who build their own plugin on `gate-sdk`,
-     `gate-typescript` or `gate-test` to move those to tag `v0.3.7` and their own `serde_json` pin
-     to 1.0.157 or later.
+     `gate-typescript` or `gate-test` to move those to tag `v0.3.7`, and that their own
+     `serde_json` requirement must allow 1.0.157 (`1.0.157` or `=1.0.157`), which the crates pin.
    - Leave each date as "(unreleased)"; the lead dates it on merge.
 5. Every place that names the current core says `0.3.7`, and every pin of a rebuilt plugin names
    its new version.
@@ -124,11 +124,15 @@ database (it holds the serde_json advisories and, since 2026-12-07, the wasmtime
   - the three `serde_json` 1.0.154 advisories of the goal: RUSTSEC-2026-0649, -0650 and -0659;
   - 15 against `wasmtime` 50.0.3, each patched in 50.0.4: RUSTSEC-2026-0633 to RUSTSEC-2026-0648,
     except -0645, which affects only 51.0.0.
+
+  It also fails on four yanked crates, `error[yanked]`: `serde`, `serde_core` and `serde_derive`
+  1.0.229, and `pin-project-lite` 0.2.17.
 - The dependency commit `66ca3fc0` (2026-12-15T19:20:54+00:00): exit 1, `advisories FAILED`. The
-  three `serde_json` advisories are gone; it names only the same 15 `wasmtime` 50.0.3 advisories.
+  three `serde_json` advisories are gone; the same 15 `wasmtime` 50.0.3 advisories and the same four
+  yanked crates remain.
 
 So the `serde_json` move alone does not make `cargo deny check` pass on the tip: the `wasmtime`
-advisories remain. The lead approved a second dependency commit.
+advisories and the yanked crates remain. The lead approved a commit for each.
 
 ## The `wasmtime` move
 
@@ -143,40 +147,87 @@ lead on 2026-12-15.
 
   | Crate | From | To |
   | --- | --- | --- |
-  | `Updating` | cranelift-assembler-x64 | -> |
-  | `Updating` | cranelift-assembler-x64-meta | -> |
-  | `Updating` | cranelift-bforest | -> |
-  | `Updating` | cranelift-bitset | -> |
-  | `Updating` | cranelift-codegen | -> |
-  | `Updating` | cranelift-codegen-meta | -> |
-  | `Updating` | cranelift-codegen-shared | -> |
-  | `Updating` | cranelift-control | -> |
-  | `Updating` | cranelift-entity | -> |
-  | `Updating` | cranelift-frontend | -> |
-  | `Updating` | cranelift-isle | -> |
-  | `Updating` | cranelift-native | -> |
-  | `Updating` | cranelift-srcgen | -> |
-  | `Updating` | pulley-interpreter | -> |
-  | `Updating` | pulley-macros | -> |
-  | `Updating` | wasmtime | -> |
-  | `Updating` | wasmtime-environ | -> |
-  | `Updating` | wasmtime-internal-cache | -> |
-  | `Updating` | wasmtime-internal-component-macro | -> |
-  | `Updating` | wasmtime-internal-component-util | -> |
-  | `Updating` | wasmtime-internal-core | -> |
-  | `Updating` | wasmtime-internal-cranelift | -> |
-  | `Updating` | wasmtime-internal-fiber | -> |
-  | `Updating` | wasmtime-internal-jit-debug | -> |
-  | `Updating` | wasmtime-internal-jit-icache-coherence | -> |
-  | `Updating` | wasmtime-internal-unwinder | -> |
-  | `Updating` | wasmtime-internal-versioned-export-macros | -> |
-  | `Updating` | wasmtime-internal-wit-bindgen | -> |
-  | `Updating` | wasmtime-wasi | -> |
-  | `Updating` | wasmtime-wasi-io | -> |
+  | `cranelift-assembler-x64` | 0.137.3 | 0.137.4 |
+  | `cranelift-assembler-x64-meta` | 0.137.3 | 0.137.4 |
+  | `cranelift-bforest` | 0.137.3 | 0.137.4 |
+  | `cranelift-bitset` | 0.137.3 | 0.137.4 |
+  | `cranelift-codegen` | 0.137.3 | 0.137.4 |
+  | `cranelift-codegen-meta` | 0.137.3 | 0.137.4 |
+  | `cranelift-codegen-shared` | 0.137.3 | 0.137.4 |
+  | `cranelift-control` | 0.137.3 | 0.137.4 |
+  | `cranelift-entity` | 0.137.3 | 0.137.4 |
+  | `cranelift-frontend` | 0.137.3 | 0.137.4 |
+  | `cranelift-isle` | 0.137.3 | 0.137.4 |
+  | `cranelift-native` | 0.137.3 | 0.137.4 |
+  | `cranelift-srcgen` | 0.137.3 | 0.137.4 |
+  | `pulley-interpreter` | 50.0.3 | 50.0.4 |
+  | `pulley-macros` | 50.0.3 | 50.0.4 |
+  | `wasmtime` | 50.0.3 | 50.0.4 |
+  | `wasmtime-environ` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-cache` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-component-macro` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-component-util` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-core` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-cranelift` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-fiber` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-jit-debug` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-jit-icache-coherence` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-unwinder` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-versioned-export-macros` | 50.0.3 | 50.0.4 |
+  | `wasmtime-internal-wit-bindgen` | 50.0.3 | 50.0.4 |
+  | `wasmtime-wasi` | 50.0.3 | 50.0.4 |
+  | `wasmtime-wasi-io` | 50.0.3 | 50.0.4 |
 
 - `wasmtime` is a dependency of the core only (`gate-runtime`). No plugin depends on it, so no
   plugin's bytes change from it, and no plugin changelog names it.
 - After this move, `cargo deny check advisories` names none of the 18 advisories.
+
+## The speed of plugins under `wasmtime` 50.0.4
+
+The fix of RUSTSEC-2026-0638 turns off loop-invariant code motion when fuel is counted:
+`set_tunables` in `wasmtime-internal-cranelift` 50.0.4 sets `enable_licm` to `false` under
+`consume_fuel`, and 50.0.3 has no such line. Gate always counts fuel, so every plugin now runs
+without that optimisation.
+
+Measured on 2026-12-15T21:37:27+00:00 to 21:41:01+00:00, one lane job, exit 0: the released 0.3.6
+binary against the release build of `e6b858c8`.
+
+- Trees: this repository at `e6b858c8` with its own `gate.toml` (4 plugins, 7 rules); the synthetic
+  tree of `crates/gate-runtime/tests/measure.rs`, 2,000 TypeScript files of 300 lines, with
+  `typescript/parse`; and that tree with 400 files more and planted faults, with the three rules of
+  `typescript` 0.3.1. The two copies of each tree differ only in the core version that `gate.toml`
+  and `gate.lock` name, since a core refuses a tree that pins another.
+- Runs: 11 for each core and tree, the two cores alternating and taking turns to go first, after one
+  run that filled the cache of compiled modules. Before each run `results/` and `git/` were removed
+  from that core's own cache directory. Every run compiled 0 modules and ran every plugin call.
+- Command: `GATE_CACHE_DIR=<cache> /usr/bin/time -l <gate> check --timings --format json`. User
+  time, cycles and instructions are those of the whole process; plugin time is the calls' time less
+  the host calls in them, from `--timings`.
+
+| Tree | Median of 11 | 0.3.6 | tip | Change |
+| --- | --- | --- | --- | --- |
+| this repository | CPU cycles | 528 M | 523 M | -1.0 % |
+| | instructions | 1,255 M | 1,245 M | -0.7 % |
+| | user time | 190 ms | 200 ms | one 10 ms step |
+| | plugin time (wall) | 53 ms | 56 ms | +5.7 % |
+| `typescript/parse` | CPU cycles | 1,638 M | 1,622 M | -1.0 % |
+| | instructions | 4,120 M | 4,048 M | -1.7 % |
+| | user time | 480 ms | 480 ms | 0 % |
+| | plugin time (wall) | 1,097 ms | 794 ms | -27.6 % |
+| three rules, with findings | CPU cycles | 3,615 M | 3,611 M | -0.1 % |
+| | instructions | 10,296 M | 10,197 M | -1.0 % |
+| | user time | 1,160 ms | 1,160 ms | 0 % |
+| | plugin time (wall) | 4,121 ms | 3,977 ms | -3.5 % |
+
+- **No slowdown shows.** The machine was shared (load 33 to 77), so wall times swing too far to
+  compare: the plugin time of one core and tree varies by a factor of 2.8 to 9.5 between its own
+  runs. Cycles, instructions and user time are steady, and no median of cycles moves by more than
+  1.0 %.
+- **The findings are identical.** For each tree the 22 JSON outputs are the same bytes: 0, 0 and
+  1,440 findings. The fuel is the same too: 311,854,169, 2,319,764,699 and 6,450,153,917 units.
+- The "about 355 s for 10^12 units" of `docs/architecture.md` came from `typescript/parse` over such
+  synthetic trees. The same fuel takes the same CPU time under both cores, so this move gives no
+  reason to change it.
 
 ## The yanked releases
 
@@ -185,9 +236,9 @@ approved by the lead on 2026-12-15.
 
 After the `wasmtime` move, `cargo deny --offline --locked check advisories` still exited 1. The
 failures were not advisories but `error[yanked]`, which `deny.toml` turns into errors with
-`yanked = "deny"`. `main` has the same four crates. The earlier runs did not show them because the
-local crates.io index cache was older; the online `cargo update` of the `wasmtime` move refreshed
-it.
+`yanked = "deny"`. They are not new: the first run on `main` and the one on `66ca3fc0` already show
+the same four (`grep -c 'error\[yanked\]'` gives 4 in each log). The writer missed them there,
+having filtered those logs for advisory ids only.
 
 - The workspace `serde` pin moves from `=1.0.229` to `=1.0.230`.
 - `cargo update -p serde -p pin-project-lite` (one lane job, 2026-12-15T19:29:39+00:00, exit 0)
@@ -198,12 +249,14 @@ it.
   | `serde` | 1.0.229 | 1.0.230 | 1.0.229 is yanked; `yanked = "deny"` |
   | `serde_core` | 1.0.229 | 1.0.230 | 1.0.229 is yanked; `yanked = "deny"`; follows `serde` |
   | `serde_derive` | 1.0.229 | 1.0.230 | 1.0.229 is yanked; `yanked = "deny"`; follows `serde` |
-  | `pin-project-lite` | 0.2.17 | 0.2.19 | 0.2.14 to 0.2.18 are yanked; `yanked = "deny"` |
+  | `pin-project-lite` | 0.2.17 | 0.2.19 | 0.2.7 to 0.2.18 are yanked; `yanked = "deny"` |
 
 - The same job then ran `cargo deny --offline --locked check`: exit 0, with advisories, bans,
   licenses and sources all ok, and `ignore = []` unchanged.
-- No plugin's own `Cargo.toml` names `serde`; each takes the workspace pin. So only the core
-  changelog names this move.
+- The move reaches the plugins too (`cargo tree --offline --locked -e normal --target wasm32-wasip2
+  -p <package>`): `serde_core` is in all 13, and `pin-project-lite` in `cdk`, `frontend`,
+  `nestjs` and `typescript`. No plugin's own `Cargo.toml` pins either, so, as the lead decided, one
+  sentence in the core changelog covers both.
 
 ## What changes in `serde_json` from 1.0.154 to 1.0.157
 
@@ -327,7 +380,6 @@ code is cargo's own status, echoed on the line right after its call.
 
 ## Resume point
 
-2026-12-15T21:26:09+00:00: every gate and the 13 components green on `e6b858c8`; the commit that records this changes
-only this file. Next: the independent review of `e6b858c8`, then the lead reviews the versions and
-changelogs, merges, dates the 14 sections and tags. The writer changes nothing until the review's
-findings arrive.
+2026-12-15T21:42:23+00:00: the fix round of the independent review of `e6b858c8` is done (no
+blocking finding, six to fix). It changes `.md` files only, so the lane round on `e6b858c8` still
+covers the code. Next: the lead merges, dates the 14 sections and tags.
