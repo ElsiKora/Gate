@@ -8,6 +8,31 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (unreleased)
+
+The plugin interface stays `gate:plugin@0.3.0`. This release moves `serde_json` out of three
+RustSec advisories. Every plugin is released one patch up, built with the fixed `serde_json`:
+`agents`, `ci`, `docker`, `docs`, `git`, `markdown`, `node` and `repository` at 0.3.1, `cdk`,
+`frontend` and `typescript` at 0.3.2, `ledger` at 0.3.4 and `nestjs` at 0.3.5.
+No rule changes behaviour, and every earlier plugin release still loads in core 0.3.7.
+
+To upgrade, set `[gate] version = "0.3.7"`, move each plugin's pin to its new version, and run
+`gate lock`.
+
+A plugin of your own that builds on `gate-sdk`, `gate-typescript` or `gate-test` from a Gate tag
+moves those dependencies to tag `v0.3.7`, and its own `serde_json` pin, if it has one, to 1.0.157 or
+later. Until then its lock holds `serde_json` 1.0.154, which `cargo deny` and `cargo audit` reject.
+
+### Security
+
+- **deps:** `serde_json` moves from 1.0.154 to 1.0.157, out of RUSTSEC-2026-0649 (deserializing
+  `RawValue` from a `Map` skips JSON validation), RUSTSEC-2026-0650 (parsing a `Value` from
+  untrusted input can overflow the stack) and RUSTSEC-2026-0659 (deserializing a `bool` map key can
+  produce a non-UTF-8 error message). None of the three reaches the core or a plugin:
+  RUSTSEC-2026-0649 and RUSTSEC-2026-0650 need `serde_json`'s `raw_value` feature, which no crate of
+  Gate enables, and RUSTSEC-2026-0659 needs a map with `bool` keys, which Gate does not read. No
+  rule changes behaviour. ([66ca3fc](https://github.com/ElsiKora/Gate/commit/66ca3fc0ea9ec37a63398f8699704ee7e479afb1))
+
 ## [0.3.6](https://github.com/ElsiKora/Gate/compare/v0.3.5...v0.3.6) (2026-11-30)
 
 The plugin interface stays `gate:plugin@0.3.0`, so no plugin needs a rebuild. `nestjs` is released
