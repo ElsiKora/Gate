@@ -1,28 +1,28 @@
 # Written by `gate lock`. Commit it; never edit it by hand.
 
 [core]
-version = "0.3.6"
+version = "0.3.7"
 
 [core.targets.aarch64-apple-darwin]
-url = "https://github.com/ElsiKora/Gate/releases/download/v0.3.6/gate-aarch64-apple-darwin.tar.gz"
-sha256 = "056d984f1307bbff4535e46650bd25f3fdd7539fbb930a6d67687b423ff956e4"
+url = "https://github.com/ElsiKora/Gate/releases/download/v0.3.7/gate-aarch64-apple-darwin.tar.gz"
+sha256 = "6adce44d345c04aee72d19a80343514b46c2304d06c56c54612e2ae135e1f45e"
 
 [core.targets.x86_64-unknown-linux-musl]
-url = "https://github.com/ElsiKora/Gate/releases/download/v0.3.6/gate-x86_64-unknown-linux-musl.tar.gz"
-sha256 = "fe5117dfc6d828402a09dec21ab0e7658454ef6da036214cc6b4358728bd16b1"
+url = "https://github.com/ElsiKora/Gate/releases/download/v0.3.7/gate-x86_64-unknown-linux-musl.tar.gz"
+sha256 = "cd7e2961a454ec370deda514d2b3f60d436e3c3a04f83f377fa899b624fe2efd"
 
-[plugins."ElsiKora/Gate:agents@0.3.0"]
-url = "https://github.com/ElsiKora/Gate/releases/download/plugin-agents-v0.3.0/agents.wasm"
-sha256 = "cda87b363fe13af35ca449b205f083c077e41a6e125f14eba322c589f4d8ef73"
+[plugins."ElsiKora/Gate:agents@0.3.1"]
+url = "https://github.com/ElsiKora/Gate/releases/download/plugin-agents-v0.3.1/agents.wasm"
+sha256 = "3316ab5da4917b7741d865320a3aaec8dcfdfd898f1b16e1fc45eb866f697692"
 
-[plugins."ElsiKora/Gate:ci@0.3.0"]
-url = "https://github.com/ElsiKora/Gate/releases/download/plugin-ci-v0.3.0/ci.wasm"
-sha256 = "8d3baa046b1df88ef5ce143c7081e619f55de6703ed53db5a693ba64b72ead4e"
+[plugins."ElsiKora/Gate:ci@0.3.1"]
+url = "https://github.com/ElsiKora/Gate/releases/download/plugin-ci-v0.3.1/ci.wasm"
+sha256 = "a4987d01488664ca66ac86cafbbce85ca9c7d7a253cca95e66e954b3dc947e5d"
 
-[plugins."ElsiKora/Gate:git@0.3.0"]
-url = "https://github.com/ElsiKora/Gate/releases/download/plugin-git-v0.3.0/git.wasm"
-sha256 = "9ef8666cbbc6ffdd791cbbe9813dbe0478a75652c0df7d8de988b8152ad76381"
+[plugins."ElsiKora/Gate:git@0.3.1"]
+url = "https://github.com/ElsiKora/Gate/releases/download/plugin-git-v0.3.1/git.wasm"
+sha256 = "fd57cd764c09f9fe8a4a3ac27242e200b8f7aae4fbf5bf4fa752103ad52aaadd"
 
-[plugins."ElsiKora/Gate:markdown@0.3.0"]
-url = "https://github.com/ElsiKora/Gate/releases/download/plugin-markdown-v0.3.0/markdown.wasm"
-sha256 = "3bc23674579e8a1accd4eaf1935a52a1066ab215f72e3be3dc7b2f102fd70b23"
+[plugins."ElsiKora/Gate:markdown@0.3.1"]
+url = "https://github.com/ElsiKora/Gate/releases/download/plugin-markdown-v0.3.1/markdown.wasm"
+sha256 = "3344572096a60dcd5fe4b76d4d6d878ae8d7b79a565e91f2786aec2715119f1f"
