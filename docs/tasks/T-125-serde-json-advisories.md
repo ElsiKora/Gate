@@ -22,8 +22,9 @@ that version:
 
 So:
 
-- `cargo deny check` fails on `main` as soon as the advisory database has them (`deny.toml` ignores
-  no advisory), and the next push turns CI red.
+- `cargo deny check` fails on `main` once the local advisory database has them (`deny.toml` ignores
+  no advisory), so no lane round passes. No CI workflow of this repository runs `cargo deny`, so CI
+  stays green and does not show it.
 - The plugins parse repository files with `serde_json`, which is untrusted input, so the stack
   overflow reaches a released plugin.
 - A consumer's own plugin that builds on `gate-sdk`, `gate-typescript` and `gate-test` from a Gate
