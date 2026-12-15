@@ -10,11 +10,11 @@ Each shared plugin keeps its own changelog next to its code.
 
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (unreleased)
 
-The plugin interface stays `gate:plugin@0.3.0`. This release moves `serde_json` out of three
-RustSec advisories. Every plugin is released one patch up, built with the fixed `serde_json`:
-`agents`, `ci`, `docker`, `docs`, `git`, `markdown`, `node` and `repository` at 0.3.1, `cdk`,
-`frontend` and `typescript` at 0.3.2, `ledger` at 0.3.4 and `nestjs` at 0.3.5.
-No rule changes behaviour, and every earlier plugin release still loads in core 0.3.7.
+The plugin interface stays `gate:plugin@0.3.0`. This release moves `serde_json` out of three RustSec
+advisories and `wasmtime` out of fifteen. Every plugin is released one patch up, built with the
+fixed `serde_json`: `agents`, `ci`, `docker`, `docs`, `git`, `markdown`, `node` and `repository` at
+0.3.1, `cdk`, `frontend` and `typescript` at 0.3.2, `ledger` at 0.3.4 and `nestjs` at 0.3.5. No rule
+changes behaviour, and every earlier plugin release still loads in core 0.3.7.
 
 To upgrade, set `[gate] version = "0.3.7"`, move each plugin's pin to its new version, and run
 `gate lock`.
@@ -32,6 +32,12 @@ later. Until then its lock holds `serde_json` 1.0.154, which `cargo deny` and `c
   RUSTSEC-2026-0649 and RUSTSEC-2026-0650 need `serde_json`'s `raw_value` feature, which no crate of
   Gate enables, and RUSTSEC-2026-0659 needs a map with `bool` keys, which Gate does not read. No
   rule changes behaviour. ([66ca3fc](https://github.com/ElsiKora/Gate/commit/66ca3fc0ea9ec37a63398f8699704ee7e479afb1))
+- **deps:** `wasmtime` and `wasmtime-wasi` move from 50.0.3 to 50.0.4, with the 28 other crates of
+  the `wasmtime` family one patch up, out of RUSTSEC-2026-0633, RUSTSEC-2026-0634,
+  RUSTSEC-2026-0635, RUSTSEC-2026-0636, RUSTSEC-2026-0637, RUSTSEC-2026-0638, RUSTSEC-2026-0639,
+  RUSTSEC-2026-0640, RUSTSEC-2026-0641, RUSTSEC-2026-0642, RUSTSEC-2026-0643, RUSTSEC-2026-0644,
+  RUSTSEC-2026-0646, RUSTSEC-2026-0647 and RUSTSEC-2026-0648. `wasmtime` runs the plugins inside the
+  core, so this move changes the core binary only: no plugin depends on it. ([240a3a0](https://github.com/ElsiKora/Gate/commit/240a3a080eb53fc0836b52249c768c69642e6239))
 
 ## [0.3.6](https://github.com/ElsiKora/Gate/compare/v0.3.5...v0.3.6) (2026-11-30)
 

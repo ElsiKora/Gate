@@ -25,8 +25,11 @@ So:
 - `cargo deny check` fails on `main` once the local advisory database has them (`deny.toml` ignores
   no advisory), so no lane round passes. No CI workflow of this repository runs `cargo deny`, so CI
   stays green and does not show it.
-- The plugins parse repository files with `serde_json`, which is untrusted input, so the stack
-  overflow reaches a released plugin.
+- The plugins parse repository files with `serde_json`. *Corrected by the writer:* none of the
+  three advisories reaches Gate. RUSTSEC-2026-0649 and -0650 need `serde_json`'s `raw_value`
+  feature, which no crate in the graph enables, and RUSTSEC-2026-0659 needs a map with `bool` keys,
+  which the repository does not have (see "What changes in `serde_json`" below). The move is
+  needed for `cargo deny` and for consumers who build on `gate-sdk`.
 - A consumer's own plugin that builds on `gate-sdk`, `gate-typescript` and `gate-test` from a Gate
   tag cannot move its lock entry while that tag's workspace holds `=1.0.154`.
 
@@ -124,9 +127,56 @@ database (it holds the serde_json advisories and, since 2026-12-07, the wasmtime
 - The dependency commit `66ca3fc0` (2026-12-15T19:20:54+00:00): exit 1, `advisories FAILED`. The
   three `serde_json` advisories are gone; it names only the same 15 `wasmtime` 50.0.3 advisories.
 
-So the dependency move alone does not make `cargo deny check` pass on the tip: the `wasmtime`
-advisories remain. Moving `wasmtime` is outside this task's scope ("keep every other pin as it
-is"), so the writer has asked the lead.
+So the `serde_json` move alone does not make `cargo deny check` pass on the tip: the `wasmtime`
+advisories remain. The lead approved a second dependency commit.
+
+## The `wasmtime` move
+
+Commit `240a3a08`, `fix(deps): wasmtime 50.0.4, out of RUSTSEC-2026-0633 to -0648`, approved by the
+lead on 2026-12-15.
+
+- `wasmtime` and `wasmtime-wasi` move from `=50.0.3` to `=50.0.4` in the workspace `Cargo.toml`.
+- `cargo update -p wasmtime -p wasmtime-wasi` (one lane job, 2026-12-15T19:27:09+00:00, exit 0)
+  moved 30 crates, each one patch up, and nothing else. They are the crates of the `wasmtime` family
+  that the two pins require at the same version. The list equals, line for line, a dry run made
+  before the lead's approval (`cargo update -p wasmtime -p wasmtime-wasi --dry-run`, exit 0).
+
+  | Crate | From | To |
+  | --- | --- | --- |
+  | `Updating` | cranelift-assembler-x64 | -> |
+  | `Updating` | cranelift-assembler-x64-meta | -> |
+  | `Updating` | cranelift-bforest | -> |
+  | `Updating` | cranelift-bitset | -> |
+  | `Updating` | cranelift-codegen | -> |
+  | `Updating` | cranelift-codegen-meta | -> |
+  | `Updating` | cranelift-codegen-shared | -> |
+  | `Updating` | cranelift-control | -> |
+  | `Updating` | cranelift-entity | -> |
+  | `Updating` | cranelift-frontend | -> |
+  | `Updating` | cranelift-isle | -> |
+  | `Updating` | cranelift-native | -> |
+  | `Updating` | cranelift-srcgen | -> |
+  | `Updating` | pulley-interpreter | -> |
+  | `Updating` | pulley-macros | -> |
+  | `Updating` | wasmtime | -> |
+  | `Updating` | wasmtime-environ | -> |
+  | `Updating` | wasmtime-internal-cache | -> |
+  | `Updating` | wasmtime-internal-component-macro | -> |
+  | `Updating` | wasmtime-internal-component-util | -> |
+  | `Updating` | wasmtime-internal-core | -> |
+  | `Updating` | wasmtime-internal-cranelift | -> |
+  | `Updating` | wasmtime-internal-fiber | -> |
+  | `Updating` | wasmtime-internal-jit-debug | -> |
+  | `Updating` | wasmtime-internal-jit-icache-coherence | -> |
+  | `Updating` | wasmtime-internal-unwinder | -> |
+  | `Updating` | wasmtime-internal-versioned-export-macros | -> |
+  | `Updating` | wasmtime-internal-wit-bindgen | -> |
+  | `Updating` | wasmtime-wasi | -> |
+  | `Updating` | wasmtime-wasi-io | -> |
+
+- `wasmtime` is a dependency of the core only (`gate-runtime`). No plugin depends on it, so no
+  plugin's bytes change from it, and no plugin changelog names it.
+- After this move, `cargo deny check advisories` names none of the 18 advisories.
 
 ## What changes in `serde_json` from 1.0.154 to 1.0.157
 
@@ -232,7 +282,8 @@ The kept plugins: none.
 
 ## Resume point
 
-2026-12-15T19:33:00+00:00: dependency commit `66ca3fc0`, the version commit `4292aa18` and the
-changelog commit `fac54fe4` pushed. The sha256 table and the release checks are recorded. The
-lead has been asked whether `wasmtime` moves to 50.0.4 in this task: without it, `cargo deny check`
-on the tip fails on the 15 `wasmtime` advisories. Next: the lead's answer, then the lane round.
+2026-12-15T19:31:00+00:00: the `wasmtime` move `240a3a08` pushed; the 18 advisories are gone. `cargo
+deny check advisories` still fails on four yanked crates (`serde`, `serde_core`, `serde_derive`
+1.0.229 and `pin-project-lite` 0.2.17). The lead has been asked whether `serde` moves to 1.0.230
+and `pin-project-lite` to 0.2.19 (a dry run: four patch moves, then `cargo deny check` exits 0).
+Next: the lead's answer, then the lane round.
