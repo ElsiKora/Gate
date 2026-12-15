@@ -83,7 +83,7 @@ The rule has no options of its own. It reads `kind`, `base` and `separate` from
 
 ```toml
 [plugins.node]
-source = "ElsiKora/Gate:node@0.3.0"
+source = "ElsiKora/Gate:node@0.3.1"
 options = { kind = "service", base = "config/tsconfig.base.json" }
 
 [rules]

@@ -31,7 +31,7 @@ None of its own; it reads `regions` from `[plugins.cdk] options`.
 
 ```toml
 [plugins.cdk]
-source = "ElsiKora/Gate:cdk@0.3.1"
+source = "ElsiKora/Gate:cdk@0.3.2"
 options = { regions = ["eu-central-1", "us-east-1"] }
 ```
 

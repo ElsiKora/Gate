@@ -8,6 +8,47 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (2026-12-15)
+
+The plugin interface stays `gate:plugin@0.3.0`. This release moves `serde_json` out of three RustSec
+advisories and `wasmtime` out of fifteen. Every plugin is released one patch up, built with the
+fixed `serde_json`: `agents`, `ci`, `docker`, `docs`, `git`, `markdown`, `node` and `repository` at
+0.3.1, `cdk`, `frontend` and `typescript` at 0.3.2, `ledger` at 0.3.4 and `nestjs` at 0.3.5. No rule
+changes behaviour, and every 0.3 plugin release still loads in core 0.3.7; `ledger` must be 0.3.3 or
+later, as with core 0.3.4.
+
+To upgrade, set `[gate] version = "0.3.7"`, move each plugin's pin to its new version, and run
+`gate lock`.
+
+A plugin of your own that builds on `gate-sdk`, `gate-typescript` or `gate-test` from a Gate tag
+moves those dependencies to tag `v0.3.7`. Its own `serde_json` requirement, if it has one, must
+allow 1.0.157, such as `1.0.157` or `=1.0.157`: those crates pin `=1.0.157`, so any other exact pin
+does not resolve. Until then its lock holds `serde_json` 1.0.154, which `cargo deny` and
+`cargo audit` reject.
+
+### Security
+
+- **deps:** `serde_json` moves from 1.0.154 to 1.0.157, out of RUSTSEC-2026-0649 (deserializing
+  `RawValue` from a `Map` skips JSON validation), RUSTSEC-2026-0650 (parsing a `Value` from
+  untrusted input can overflow the stack) and RUSTSEC-2026-0659 (deserializing a `bool` map key can
+  produce a non-UTF-8 error message). None of the three reaches the core or a plugin:
+  RUSTSEC-2026-0649 and RUSTSEC-2026-0650 need `serde_json`'s `raw_value` feature, which no crate of
+  Gate enables, and RUSTSEC-2026-0659 needs a map with `bool` keys, which Gate does not read. No
+  rule changes behaviour. ([66ca3fc](https://github.com/ElsiKora/Gate/commit/66ca3fc0ea9ec37a63398f8699704ee7e479afb1))
+- **deps:** `wasmtime` and `wasmtime-wasi` move from 50.0.3 to 50.0.4, with the 28 other crates of
+  the `wasmtime` family one patch up, out of RUSTSEC-2026-0633, RUSTSEC-2026-0634,
+  RUSTSEC-2026-0635, RUSTSEC-2026-0636, RUSTSEC-2026-0637, RUSTSEC-2026-0638, RUSTSEC-2026-0639,
+  RUSTSEC-2026-0640, RUSTSEC-2026-0641, RUSTSEC-2026-0642, RUSTSEC-2026-0643, RUSTSEC-2026-0644,
+  RUSTSEC-2026-0646, RUSTSEC-2026-0647 and RUSTSEC-2026-0648. `wasmtime` runs the plugins inside the
+  core, so this move changes the core binary only: no plugin depends on it. Plugins now run
+  without one compiler optimisation, loop-invariant code motion: the fix of RUSTSEC-2026-0638 turns
+  it off for code that counts fuel, as Gate's plugins do. Over two synthetic trees of 2,000 and
+  2,400 TypeScript files and over this repository, 11 runs of core 0.3.6 and of 0.3.7 each gave the
+  same findings, and the median CPU cycles of a run fell by 0.1 to 1.0 %. ([240a3a0](https://github.com/ElsiKora/Gate/commit/240a3a080eb53fc0836b52249c768c69642e6239))
+- **deps:** `serde` moves from 1.0.229 to 1.0.230 and `pin-project-lite` from 0.2.17 to 0.2.19, in
+  the core and in the plugins that use them, because the old releases were yanked; a plugin of your
+  own that builds on `gate-sdk` takes `serde` 1.0.230 with `v0.3.7`. ([049f667](https://github.com/ElsiKora/Gate/commit/049f667458b62160d8cc38b3893b404ca3f21368))
+
 ## [0.3.6](https://github.com/ElsiKora/Gate/compare/v0.3.5...v0.3.6) (2026-11-30)
 
 The plugin interface stays `gate:plugin@0.3.0`, so no plugin needs a rebuild. `nestjs` is released

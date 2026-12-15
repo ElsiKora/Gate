@@ -38,7 +38,7 @@ is a configuration error (exit 2).
 
 ```toml
 [plugins]
-docs = { source = "ElsiKora/Gate:docs@0.3.0", options = { kind = "frontend" } }
+docs = { source = "ElsiKora/Gate:docs@0.3.1", options = { kind = "frontend" } }
 
 [rules]
 "docs/layout" = "error"

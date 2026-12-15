@@ -64,7 +64,7 @@ Both docker rules read `[plugins.docker] options`:
 
 ```toml
 [plugins.docker]
-source = "ElsiKora/Gate:docker@0.3.0"
+source = "ElsiKora/Gate:docker@0.3.1"
 options = { registries = ["docker.io"] }
 
 [rules]
