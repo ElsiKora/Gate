@@ -15,7 +15,7 @@ The kind is the `kind` of the `[plugins.docs]` options; the generator
 
 ```toml
 [plugins]
-docs = { source = "ElsiKora/Gate:docs@0.3.0", options = { kind = "service" } }
+docs = { source = "ElsiKora/Gate:docs@0.3.1", options = { kind = "service" } }
 ```
 
 `kind` is one of `service`, `frontend`, `infrastructure`, `library` and `monorepo-root`. It is
@@ -100,7 +100,7 @@ A project adds an entry the standard does not have only by declaring it, with it
 `extra` key of the same options:
 
 ```toml
-docs = { source = "ElsiKora/Gate:docs@0.3.0", options = { kind = "service", extra = [{ name = "playbooks", job = "Plays for incidents nobody has automated yet" }] } }
+docs = { source = "ElsiKora/Gate:docs@0.3.1", options = { kind = "service", extra = [{ name = "playbooks", job = "Plays for incidents nobody has automated yet" }] } }
 ```
 
 `name` is kebab-case: a directory (with its `README.md`), or a Markdown file ending in `.md`. It
@@ -115,7 +115,7 @@ A project that enables the `agents` or the `ledger` plugin lists the entry in th
 the same options:
 
 ```toml
-docs = { source = "ElsiKora/Gate:docs@0.3.0", options = { kind = "service", delegated = ["agents", "ledger"] } }
+docs = { source = "ElsiKora/Gate:docs@0.3.1", options = { kind = "service", delegated = ["agents", "ledger"] } }
 ```
 
 The seed of `docs/README.md` then has a row for each entry listed, linking its directory, after the

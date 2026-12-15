@@ -45,7 +45,7 @@ few to recover a key or a token. The location still names the line.
 
 ```toml
 [plugins]
-repository = { source = "ElsiKora/Gate:repository@0.3.0" }
+repository = { source = "ElsiKora/Gate:repository@0.3.1" }
 
 [rules]
 "repository/tracked-secrets" = { level = "error", options = { env-examples = [".env.example", ".env.sample"] } }

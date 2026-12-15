@@ -130,7 +130,7 @@ The default policy:
 
 ```toml
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.0"
+source = "ElsiKora/Gate:git@0.3.1"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]

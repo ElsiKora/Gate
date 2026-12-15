@@ -37,7 +37,7 @@ None of its own; it reads `nag-packs` from `[plugins.cdk] options`.
 
 ```toml
 [plugins.cdk]
-source = "ElsiKora/Gate:cdk@0.3.1"
+source = "ElsiKora/Gate:cdk@0.3.2"
 options = { nag-packs = ["AwsSolutionsChecks", "ServerlessChecks"] }
 ```
 

@@ -44,7 +44,7 @@ root:
 ```toml
 # apps/api/gate.toml
 [plugins]
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.4", reads = ["tsconfig.base.json"] }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.5", reads = ["tsconfig.base.json"] }
 ```
 
 Without the grant the module resolver runs without the base's `paths`, and the plugin reports the
@@ -58,7 +58,7 @@ in the root `gate.toml`:
 
 ```toml
 [plugins.node]
-source = "ElsiKora/Gate:node@0.3.0"
+source = "ElsiKora/Gate:node@0.3.1"
 
 [plugins.node.options]
 kind = "monorepo-root"
