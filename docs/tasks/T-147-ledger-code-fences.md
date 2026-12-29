@@ -12,10 +12,12 @@
 ## Goal
 
 Every `ledger` rule blanks fenced code before it reads a file, through one shared function. That
-function differs from Markdown in two cases, found in the review of T-130: a fence indented by four or
-more spaces, which Markdown takes for an indented code block, and an inline span of three backticks at
-the start of a line, which is no fence. In both, the text after it can be blanked, and a rule then
-passes or reports what it should not.
+function differs from Markdown in two cases, found in the review of T-130:
+
+- A fence indented by four or more spaces, as inside a list item whose children are indented by four,
+  is not seen as a fence. Its content is read, so a `- Status:` inside an example counts.
+- A line that starts with an inline span of three backticks is taken for an opening fence that never
+  closes. The rest of the file is blanked, and a rule passes or reports what it should not.
 
 ## Scope
 
