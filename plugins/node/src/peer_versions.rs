@@ -47,6 +47,9 @@ const READS: &str = "the rule reads package-lock.json and npm-shrinkwrap.json of
                      and later); install with one of these, or name the file in the rule's option \
                      ignore";
 
+/// The sections of a project that install packages, in both formats.
+const INSTALLS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependencies"];
+
 /// One peer that an installed package asks for.
 struct Peer {
     /// The package that asks, and its version.
@@ -74,6 +77,8 @@ enum Lockfile {
     Peers(Vec<Peer>),
     /// Peers the rule does not read; what the file is.
     Unread(String),
+    /// Nothing under this section, though the project has dependencies.
+    Incomplete(&'static str),
 }
 
 impl Rule for PeerVersions {
@@ -112,20 +117,28 @@ impl Rule for PeerVersions {
             } else {
                 npm(&tree, &path)?
             };
-            match lockfile {
-                Lockfile::Peers(peers) => judge(run, &path, &peers),
-                Lockfile::Unread(what) => crate::report(
-                    run.report(),
-                    "unread",
-                    (&path, None),
-                    name,
+            let (message, help) = match lockfile {
+                Lockfile::Peers(peers) => {
+                    judge(run, &path, &peers);
+                    continue;
+                }
+                Lockfile::Unread(what) => (
                     format!(
                         "{path} is {what}, whose peer ranges this rule does not read, so its \
                          peers are not checked"
                     ),
                     READS,
                 ),
-            }
+                Lockfile::Incomplete(section) => (
+                    format!(
+                        "{path} has nothing under {section}, though its project has \
+                         dependencies, so their peers are not checked"
+                    ),
+                    "install again, so that the package manager writes the whole lockfile, and \
+                     commit it, or name the file in the rule's option ignore",
+                ),
+            };
+            crate::report(run.report(), "unread", (&path, None), name, message, help);
         }
         stale(run, &tree, &used);
         Ok(())
@@ -137,10 +150,15 @@ fn globs(patterns: &[String]) -> Result<Vec<GlobMatcher>> {
     let mut seen = BTreeSet::new();
     let mut globs = Vec::new();
     for pattern in patterns {
-        if pattern.trim().is_empty() || !seen.insert(pattern) {
+        if pattern.trim().is_empty() {
             return Err(Error::config(
-                "node/peer-versions option ignore: list each glob once, none empty",
+                "node/peer-versions option ignore: a glob is empty; remove it",
             ));
+        }
+        if !seen.insert(pattern) {
+            return Err(Error::config(format!(
+                "node/peer-versions option ignore: \"{pattern}\" is listed twice; list it once"
+            )));
         }
         let glob = GlobBuilder::new(pattern)
             .literal_separator(true)
@@ -167,9 +185,18 @@ fn stale(run: &mut Run<'_, Options>, tree: &Tree<'_>, used: &[bool]) {
     let text = tree.text(&file).unwrap_or_default();
     let patterns = run.options().ignore.clone();
     for (pattern, _) in patterns.iter().zip(used).filter(|(_, used)| !**used) {
+        // The glob as a whole string first: a longer glob, or a comment, can hold its text too.
+        let quoted = [format!("\"{pattern}\""), format!("'{pattern}'")];
         let line = text
             .lines()
-            .position(|line| line.contains(pattern.as_str()));
+            .position(|line| {
+                !line.trim_start().starts_with('#')
+                    && quoted.iter().any(|quoted| line.contains(quoted))
+            })
+            .or_else(|| {
+                text.lines()
+                    .position(|line| line.contains(pattern.as_str()))
+            });
         crate::report(
             run.report(),
             "stale-ignore",
@@ -255,6 +282,15 @@ fn project(tree: &Tree<'_>, place: &str) -> Result<Found> {
         }))
 }
 
+/// Whether a project's entry or `package.json` lists a dependency to install.
+fn depends(project: &json::Node) -> bool {
+    INSTALLS.iter().any(|section| {
+        project
+            .get(section)
+            .is_some_and(|listed| !listed.members().is_empty())
+    })
+}
+
 /// npm's lockfile: `packages` maps each place in the tree (`node_modules/a/node_modules/b`) to the
 /// package there, with its peers.
 fn npm(tree: &Tree<'_>, path: &str) -> Result<Lockfile> {
@@ -275,19 +311,31 @@ fn npm(tree: &Tree<'_>, path: &str) -> Result<Lockfile> {
             ));
         }
     }
-    let places: BTreeMap<&str, &json::Node> = document
+    let packages = document
         .get("packages")
         .map(json::Node::members)
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if !packages
+        .iter()
+        .any(|member| member.key.contains("node_modules/"))
+    {
+        let mut expected =
+            depends(&document) || packages.iter().any(|member| depends(&member.value));
+        if !expected && packages.is_empty() {
+            // Nothing in the lockfile names the project's dependencies; its package.json does.
+            expected = repo::read_json(tree, &join(directory(path), "package.json"))?
+                .is_some_and(|manifest| depends(&manifest));
+        }
+        if expected {
+            return Ok(Lockfile::Incomplete("packages"));
+        }
+    }
+    let places: BTreeMap<&str, &json::Node> = packages
         .iter()
         .map(|member| (member.key.as_str(), &member.value))
         .collect();
     let mut peers = Vec::new();
-    for member in document
-        .get("packages")
-        .map(json::Node::members)
-        .unwrap_or_default()
-    {
+    for member in packages {
         let (place, entry) = (member.key.as_str(), &member.value);
         let Some(folder) = installed(place) else {
             continue;
@@ -400,7 +448,13 @@ fn pnpm(tree: &Tree<'_>, path: &str) -> Result<Lockfile> {
             )));
         }
     };
+    if let Some(section) = empty_section(&document, resolved) {
+        return Ok(Lockfile::Incomplete(section));
+    }
     let packages: BTreeMap<&str, &yaml::Node> = entries(document.get("packages")).collect();
+    let projects: BTreeSet<String> = entries(document.get("importers"))
+        .filter_map(|(place, _)| normalize(place))
+        .collect();
     let mut peers = Vec::new();
     for (key, variant) in entries(document.get(resolved)) {
         let Some(entry) = packages
@@ -412,9 +466,24 @@ fn pnpm(tree: &Tree<'_>, path: &str) -> Result<Lockfile> {
         let Some(ranges) = entry.get("peerDependencies").and_then(yaml::Node::mapping) else {
             continue;
         };
+        let place = local(entry);
+        // A project of the workspace, installed as a copy (`injected`), is still a project.
+        if place
+            .and_then(normalize)
+            .is_some_and(|place| projects.contains(&place))
+        {
+            continue;
+        }
         let (package, version) = split(without_peers(key));
         let package = scalar(entry, "name").unwrap_or(package);
-        let version = scalar(entry, "version").unwrap_or(version);
+        let version = match (scalar(entry, "version"), place) {
+            (Some(version), _) => version.to_owned(),
+            (None, Some(place)) => match project(tree, &join(directory(path), place))? {
+                Found::Version(version) => version,
+                _ => format!("file:{place}"),
+            },
+            (None, None) => version.to_owned(),
+        };
         let meta = entry.get("peerDependenciesMeta");
         for (peer, range) in ranges {
             let Some(name) = peer.scalar() else {
@@ -425,7 +494,7 @@ fn pnpm(tree: &Tree<'_>, path: &str) -> Result<Lockfile> {
                 .find_map(|section| variant.get(section).and_then(|got| scalar(got, name)));
             peers.push(Peer {
                 package: package.to_owned(),
-                version: version.to_owned(),
+                version: version.clone(),
                 line: peer.line,
                 name: name.to_owned(),
                 range: range.scalar().unwrap_or_default().to_owned(),
@@ -445,8 +514,39 @@ fn pnpm(tree: &Tree<'_>, path: &str) -> Result<Lockfile> {
     Ok(Lockfile::Peers(peers))
 }
 
+/// The section of a pnpm lockfile that holds nothing though its project has dependencies.
+/// `resolved` is the section that says what each package got.
+fn empty_section(document: &yaml::Node, resolved: &'static str) -> Option<&'static str> {
+    let empty = |section: &str| entries(document.get(section)).next().is_none();
+    let sections = ["packages", resolved];
+    let section = sections.into_iter().find(|section| empty(section))?;
+    // A dependency on a project of the workspace is a link, which has no entry in the sections.
+    let installs = |project: &yaml::Node| {
+        INSTALLS.iter().any(|section| {
+            entries(project.get(section)).any(|(_, dependency)| {
+                dependency
+                    .scalar()
+                    .or_else(|| scalar(dependency, "version"))
+                    .is_none_or(|version| !version.starts_with("link:"))
+            })
+        })
+    };
+    (sections.into_iter().any(|section| !empty(section))
+        || installs(document)
+        || entries(document.get("importers")).any(|(_, project)| installs(project)))
+    .then_some(section)
+}
+
+/// The directory a package was installed from (`file:<directory>`, or a project of the workspace
+/// that is `injected`), relative to the lockfile's; pnpm records no version for one.
+fn local(entry: &yaml::Node) -> Option<&str> {
+    entry
+        .get("resolution")
+        .and_then(|resolution| scalar(resolution, "directory"))
+}
+
 /// The version `reference` names: a version, a key of `packages` (an alias, a tarball, a git
-/// commit), or `link:` and a project's directory relative to the lockfile's.
+/// commit, a directory), or `link:` and a project's directory relative to the lockfile's.
 fn pnpm_peer(
     tree: &Tree<'_>,
     root: &str,
@@ -458,13 +558,15 @@ fn pnpm_peer(
         return project(tree, &join(root, target));
     }
     let bare = without_peers(reference);
-    let recorded = [reference, bare, &format!("{name}@{bare}")]
+    let entry = [reference, bare, &format!("{name}@{bare}")]
         .iter()
-        .find_map(|key| {
-            packages
-                .get(*key)
-                .and_then(|entry| scalar(entry, "version"))
-        });
+        .find_map(|key| packages.get(*key));
+    let recorded = entry.and_then(|entry| scalar(entry, "version"));
+    if recorded.is_none()
+        && let Some(place) = entry.and_then(|entry| local(entry))
+    {
+        return project(tree, &join(root, place));
+    }
     let version = recorded
         .or_else(|| Version::parse(bare).map(|_| bare))
         .unwrap_or_else(|| split(bare).1);

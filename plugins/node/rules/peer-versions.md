@@ -18,7 +18,9 @@ installed package that declares a peer:
 - **`#version`**: a peer is locked, in a version outside the range. This holds for an optional peer
   too (`peerDependenciesMeta.<name>.optional`). An optional peer that is absent is no finding.
 - **`#unread`**: a lockfile whose peers the rule does not read, so that nobody takes its silence for
-  a pass.
+  a pass. A lockfile of a version it reads is one too when it has no installed packages (npm's
+  `packages`, pnpm's `packages` or `snapshots`) and its project has dependencies, as after a bad
+  merge.
 - **`#stale-ignore`**: a glob of the option `ignore` that matches no lockfile.
 
 | Lockfile | Read | How a peer is found |
@@ -30,12 +32,17 @@ installed package that declares a peer:
 
 What is not judged:
 
-- the peers of the repository's own projects (the root and the workspace members): they are what a
-  project asks of its users. A project that is the peer of an installed package is judged, by the
-  `version` of its entry or of its `package.json`;
+- the peers of the repository's own projects (the root and the workspace members, also one that pnpm
+  installs as a copy, `injected`): they are what a project asks of its users. A package from a
+  directory outside the workspace (`file:<directory>`) is no such project, and pnpm's lockfile lists
+  its peers, so they are judged;
 - a peer that the package also lists in its own dependencies: npm and pnpm install the dependency;
-- the version of a peer whose lockfile entry has none, and a peer asked for by a tag, a URL or a git
-  or file specifier: only `#missing` applies to them.
+- the version of a peer that has none, and a peer asked for by a tag, a URL or a git or file
+  specifier: only `#missing` applies to them.
+
+A project or a directory can itself be the peer of an installed package. It is judged by the `version`
+of its lockfile entry or, when the entry has none, of the tracked `package.json` in its directory.
+Without either, its version is not judged.
 
 Ranges are read as npm reads them, for both lockfiles: comparators, `^`, `~`, partial versions, `x`,
 `*`, hyphen ranges and `||`. A prerelease is in a range only when a comparator beside it has a
@@ -120,4 +127,5 @@ reason = "<why the two work together, and what would end this>"
 ```
 
 For `#unread`, install with a package manager version the table lists as read, or name the file in
-`ignore`.
+`ignore`. When the finding says that the lockfile has nothing under a section, install again and commit
+the whole lockfile.

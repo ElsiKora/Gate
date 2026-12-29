@@ -185,12 +185,26 @@ The fuel and time of the component on a synthetic lockfile of about 1.5 MB are m
   of the machine, copies of one project included: 86 have no finding, 61 at least one. This is why
   no preset turns the rule on.
 
+## Review and the fix round
+
+The independent review of `92d6231a` found nothing that must be fixed, one thing that should be and six
+nits. All seven are fixed in this one round:
+
+- **pnpm directories.** pnpm writes no version for an injected project or a `file:<directory>` package.
+  Such a peer is now judged by the `package.json` in its directory. An injected project (its directory
+  is one of `importers`) is a project, so its own peers are not judged; a directory outside the
+  workspace is a package.
+- **A lockfile without its packages** is `unread` when its project has dependencies.
+- **Two range spellings** now read as npm does: a range of blanks only admits no prerelease, and an
+  operator at the end of a word joins the version after it (`>=1.0.0,< 2.0.0`, which is no range).
+- The line of `stale-ignore`, the error for a repeated glob, and tests for a package nested in a workspace
+  member and for pnpm 6 aliases, tarballs and links.
+
 ## Resume point
 
-2026-12-29T21:51:50+00:00: the rule, its tests, its page, the guide and the changelog are written. At
-`92d6231a`, `cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings` exits 0 and
+2026-12-29T21:56:11+00:00: at `92d6231a`, before the fix round,
+`cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings` exits 0 and
 `cargo test --locked -p gate-plugin-node --no-fail-fast -- --test-threads=8` exits 0 (21 unit and 87
-integration tests). Not run yet: the tests of the other packages, `cargo deny`, the release build and
-the component. The independent review of `92d6231a` is running. Next: its findings, one fix round, the
-component on a large lockfile (fuel and time), the consumers' findings outside this repository, then
-the report to the lead.
+integration tests). The fix round is written and has not been compiled yet. Next: the whole round on
+the tip, the component on a large lockfile (fuel and time), the consumers' findings outside this
+repository, then the report to the lead.

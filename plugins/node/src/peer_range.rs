@@ -111,6 +111,10 @@ impl Range {
     /// The range a peer specifier writes. `workspace:` and `npm:<name>@` are taken off first.
     /// `None` for a specifier that is not a range: a tag, a URL, a git or a file specifier.
     pub(crate) fn of(specifier: &str) -> Option<Self> {
+        if !specifier.is_empty() && specifier.trim().is_empty() {
+            // Blanks alone are no `*` for npm: they admit every release and no prerelease.
+            return Some(Self(Admits::Alternatives(vec![Vec::new()])));
+        }
         let specifier = specifier.trim();
         if let Some(range) = specifier.strip_prefix("workspace:") {
             return match range {
@@ -223,6 +227,13 @@ fn alternative_of(text: &str) -> Result<Alternative, TooLarge> {
     })
 }
 
+/// Whether npm joins the version after `word` to it: `word` is a comparison operator, or ends in
+/// one (`>=1.0.0,<`). In `==` and `v=` npm reads the last `=` as part of the version.
+fn ends_in_operator(word: &str) -> bool {
+    let before = word.strip_suffix('=').unwrap_or(word);
+    before.ends_with(['<', '>']) || (before.len() < word.len() && !before.ends_with(['v', '=']))
+}
+
 /// `words` with each operator written apart from its version joined to it (`>= 1.2`).
 fn joined(words: &[&str]) -> Result<Vec<String>, TooLarge> {
     let mut out: Vec<String> = Vec::new();
@@ -231,7 +242,7 @@ fn joined(words: &[&str]) -> Result<Vec<String>, TooLarge> {
         let mut word = (*word).to_owned();
         match word.as_str() {
             "^" | "~" | "~>" => word.push_str(words.next().unwrap_or(&"")),
-            ">" | ">=" | "<" | "<=" | "=" => {
+            operator if ends_in_operator(operator) => {
                 if let Some(next) = words.peek()
                     && Partial::parse(next)?.is_some()
                 {
@@ -507,6 +518,7 @@ mod tests {
             ("1.x", "1.9.0", true),
             (">= 4.9.1 < 6", "5.0.0", true),
             (">= 4.9.1 < 6", "6.0.0", false),
+            (">=1.0.0, < 2.0.0", "2.0.0", false),
             (">1", "1.9.0", false),
             ("<=1.2", "1.2.9", true),
             ("<*", "1.0.0", false),
@@ -537,6 +549,9 @@ mod tests {
             (">=1.0.0", "2.0.0-beta", false),
             ("x", "2.0.0-beta", false),
             ("*", "2.0.0-beta", true),
+            ("", "2.0.0-beta", true),
+            (" ", "2.0.0-beta", false),
+            (" ", "2.0.0", true),
         ];
         for (range, version, admitted) in cases {
             assert_eq!(admits(range, version), admitted, "{range:?} at {version}");
@@ -551,6 +566,7 @@ mod tests {
             "github:owner/repo",
             "file:../a",
             "^99999999999999999999",
+            ">=1.0.0,< 2.0.0",
         ] {
             assert!(Range::of(specifier).is_none(), "{specifier}");
         }

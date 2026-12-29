@@ -10,7 +10,7 @@ a rule id, aspect, option or finding message that changes is a breaking change.
 - `node/peer-versions`: every package a tracked `package-lock.json`, `npm-shrinkwrap.json`
   (`lockfileVersion` 2 and 3) or `pnpm-lock.yaml` (6 and 9) installs has its peers, in the versions
   it asks for, as npm reads a range, whatever `.npmrc` or the install flags say. A lockfile it does
-  not read is a finding, not silence. In no preset: a project turns it on in `[rules]`, so no
+  not read, or one without its packages, is a finding, not silence. In no preset: a project turns it on in `[rules]`, so no
   project that extends `node/recommended` or `node/adoption` gets a new finding.
 
 ## [0.3.1](https://github.com/ElsiKora/Gate/compare/plugin-node-v0.3.0...plugin-node-v0.3.1) (2026-12-15)
