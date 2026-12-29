@@ -52,6 +52,12 @@ no commit of the range there, since no branch is pushed: use `--push` with `--ta
 - **host:** `gate doctor` asks for git 2.36 or later, as the README does; it accepted 2.25, with
   which `gate cache prune` does not work. The README now also says that a rule that compares merges
   needs git 2.38.
+- **runtime:** a plugin that recurses deeply in `describe` or in a generator no longer ends `gate`
+  with "has overflowed its stack" and SIGABRT. A plugin may use 8 MiB of stack, and those calls ran on
+  threads with less than that left. A plugin that recurses without end is now that plugin's error,
+  "call stack exhausted", with exit code 2, as it already was in a check. One that recursed deeply but
+  within the limit could meet the crash as well; its call now succeeds. No released shared plugin is
+  known to do either. The limits stay as they were.
 
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (2026-12-15)
 

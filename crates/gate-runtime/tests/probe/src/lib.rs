@@ -11,15 +11,30 @@ pub struct ProbeOptions {
     label: Option<String>,
 }
 
+/// Calls itself until the native stack a call may use is full. Its frames hold no local in linear
+/// memory, so the plugin's own stack there, 1 MiB, does not end first.
+fn recurse() {
+    std::hint::black_box(descend(std::hint::black_box(u64::MAX)));
+}
+
+/// `depth` calls deep; what it does with each answer keeps the compiler from making it a loop.
+#[inline(never)]
+fn descend(depth: u64) -> u64 {
+    if depth == 0 {
+        return 1;
+    }
+    descend(depth - 1).wrapping_mul(31).rotate_left(7) ^ depth
+}
+
 /// Reads the `paths` of its options, asks the size of `sizes` and lists `list`, one finding per
 /// answer, and reports the
 /// plugin's `label` when it is set; reports one more finding at `at` (with aspect `aspect`) when it
 /// is set, one at commit `commit`, and, with `at_options_file`, one at the file its options came
-/// from, whose message is what reading that file answers; with `fail`, fails with that text after
-/// reading, behind the path of its options file as the rule addresses it. The finding at `at` reads
-/// `at_message` (default `at`) and carries the key `key` when it is set; with `line_of` as well, the
-/// finding is at the first line of `at` that holds `line_of`, reads `<at>:<line> <line_of>` and
-/// carries the key `line_of`.
+/// from, whose message is what reading that file answers; with `recurse`, first recurses without
+/// end; with `fail`, fails with that text after reading, behind the path of its options file as the
+/// rule addresses it. The finding at `at` reads `at_message` (default `at`) and carries the key
+/// `key` when it is set; with `line_of` as well, the finding is at the first line of `at` that holds
+/// `line_of`, reads `<at>:<line> <line_of>` and carries the key `line_of`.
 #[derive(Debug, Default)]
 pub struct Read;
 
@@ -46,6 +61,8 @@ pub struct ReadOptions {
     #[serde(default)]
     at_options_file: bool,
     #[serde(default)]
+    recurse: bool,
+    #[serde(default)]
     fail: Option<String>,
 }
 
@@ -55,6 +72,9 @@ impl Rule for Read {
     const TITLE: &'static str = "Reports what reading and listing answer";
 
     fn check(&self, run: &mut Run<'_, ReadOptions>) -> gate_sdk::Result<()> {
+        if run.options().recurse {
+            recurse();
+        }
         let tree = run.tree();
         let mut messages = Vec::new();
         for path in &run.options().paths {
@@ -475,7 +495,8 @@ impl Rule for Ambient {
 /// Writes each `files` entry of its options (path to text), seeds each `seeds` entry, writes the
 /// plugin options it receives at `plugin-options.json` with `echo_plugin_options`, and each path the
 /// tracked file `list` names (one per line, text "listed"), reports `report` as a finding at
-/// `gate.toml`, or fails with `fail`, and owns `gen/**` and `GENERATED.md`.
+/// `gate.toml`, or fails with `fail`, or recurses without end with `recurse`, and owns `gen/**` and
+/// `GENERATED.md`.
 #[derive(Debug, Default)]
 pub struct Write;
 
@@ -489,6 +510,8 @@ pub struct WriteOptions {
     echo_plugin_options: bool,
     #[serde(default)]
     fail: bool,
+    #[serde(default)]
+    recurse: bool,
     #[serde(default)]
     list: Option<String>,
     /// A directory: each file under it is written as `gen/<its name>`.
@@ -507,6 +530,9 @@ impl Generator for Write {
     fn generate(&self, run: &mut Generate<'_, WriteOptions>) -> gate_sdk::Result<()> {
         if run.options().fail {
             return Err(gate_sdk::Error::new("probe/write fails as its options ask"));
+        }
+        if run.options().recurse {
+            recurse();
         }
         let files = run.options().files.clone();
         for (path, text) in files {
@@ -720,12 +746,23 @@ fn report_config_file<O>(run: &mut Run<'_, O>) {
     run.report().finding("", None, message);
 }
 
-/// Options whose schema cannot be built: `describe` traps building it, or never ends.
-#[cfg(any(feature = "describe-traps", feature = "describe-spins"))]
+/// Options whose schema cannot be built: `describe` traps building it, never ends, or recurses
+/// without end. With `describe-recurses-deep` it recurses deeply and builds it.
+#[cfg(any(
+    feature = "describe-traps",
+    feature = "describe-spins",
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep"
+))]
 #[derive(Debug, serde::Deserialize)]
 pub struct Unschemable {}
 
-#[cfg(any(feature = "describe-traps", feature = "describe-spins"))]
+#[cfg(any(
+    feature = "describe-traps",
+    feature = "describe-spins",
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep"
+))]
 impl schemars::JsonSchema for Unschemable {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "Unschemable".into()
@@ -738,16 +775,34 @@ impl schemars::JsonSchema for Unschemable {
                 counter = std::hint::black_box(counter.wrapping_add(1));
             }
         }
+        if cfg!(feature = "describe-recurses") {
+            recurse();
+        }
+        if cfg!(feature = "describe-recurses-deep") {
+            // At the 32 to 64 bytes a frame of `descend` takes, 3 to 6 MiB of native stack.
+            std::hint::black_box(descend(std::hint::black_box(100_000)));
+            return schemars::json_schema!({ "type": "object" });
+        }
         panic!("the probe's describe traps on purpose")
     }
 }
 
-/// A rule whose declaration traps or never ends.
-#[cfg(any(feature = "describe-traps", feature = "describe-spins"))]
+/// A rule whose declaration traps, never ends, or recurses without end.
+#[cfg(any(
+    feature = "describe-traps",
+    feature = "describe-spins",
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep"
+))]
 #[derive(Debug, Default)]
 pub struct Undescribable;
 
-#[cfg(any(feature = "describe-traps", feature = "describe-spins"))]
+#[cfg(any(
+    feature = "describe-traps",
+    feature = "describe-spins",
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep"
+))]
 impl Rule for Undescribable {
     type Options = Unschemable;
     const NAME: &'static str = "undescribable";
@@ -758,7 +813,12 @@ impl Rule for Undescribable {
     }
 }
 
-#[cfg(any(feature = "describe-traps", feature = "describe-spins"))]
+#[cfg(any(
+    feature = "describe-traps",
+    feature = "describe-spins",
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep"
+))]
 gate_sdk::plugin! {
     name: "other",
     version: env!("CARGO_PKG_VERSION"),
@@ -809,6 +869,8 @@ gate_sdk::plugin! {
 #[cfg(not(any(
     feature = "describe-traps",
     feature = "describe-spins",
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep",
     feature = "writer",
     feature = "message-in-project"
 )))]

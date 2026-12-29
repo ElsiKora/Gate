@@ -22,14 +22,12 @@ use crate::grant::{
 };
 use crate::host::{History, Tree};
 use crate::read_set::ReadSet;
+use crate::stack;
 use crate::state::{Access, Plugin as Bindings, PluginPre, State, is_full_id, linker, wit};
 
 /// The files the core owns, as errors name them.
 const CORE_OWNS: &str =
     "git's directory, gate.toml, gate.lock, gate.exceptions.toml, bin/gate, .githooks";
-
-/// The stack of a worker thread: room for the wasm stack and the host frames under it.
-const WORKER_STACK: usize = 16 << 20;
 
 /// How often the engine's epoch advances: the resolution of [`Config::deadline`].
 const TICK: Duration = Duration::from_millis(10);
@@ -72,7 +70,7 @@ impl Default for Config {
             fuel: 1_000_000_000_000,
             deadline: Duration::from_mins(10),
             memory_bytes: 4 << 30,
-            wasm_stack_bytes: 8 << 20,
+            wasm_stack_bytes: stack::WASM,
             workers: std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
         }
     }
@@ -594,28 +592,22 @@ impl Runtime {
         let done = std::sync::Mutex::new(Vec::with_capacity(calls.len()));
         std::thread::scope(|scope| {
             for _ in 0..workers {
-                let spawned = std::thread::Builder::new()
-                    .stack_size(WORKER_STACK)
-                    .spawn_scoped(scope, || {
-                        loop {
-                            let index = next.fetch_add(1, Ordering::Relaxed);
-                            let Some(call) = calls.get(index) else { break };
-                            let result = self.check(call);
-                            if let Ok(mut done) = done.lock() {
-                                done.push((index, result));
-                            }
+                let spawned = stack::spawn(scope, self.config.wasm_stack_bytes, || {
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(call) = calls.get(index) else { break };
+                        let result = self.check(call);
+                        if let Ok(mut done) = done.lock() {
+                            done.push((index, result));
                         }
-                    });
+                    }
+                });
                 if let Err(error) = spawned
                     && let Ok(mut done) = done.lock()
                 {
                     done.push((
                         usize::MAX,
-                        Err(Error::new(
-                            "",
-                            ErrorKind::Setup,
-                            format!("cannot start a worker: {error}"),
-                        )),
+                        Err(Error::new("", ErrorKind::Setup, error.to_string())),
                     ));
                 }
             }
@@ -717,8 +709,29 @@ impl Runtime {
     }
 
     /// Instantiates `plugin` in a fresh store with `access`, runs `call` (`label` names it in
-    /// errors), and returns its answer with the read set and log.
-    fn invoke<T>(
+    /// errors), and returns its answer with the read set and log. Every call into a plugin goes
+    /// through here, so each has the stack its limit promises, whatever thread asks.
+    fn invoke<T: Send>(
+        &self,
+        plugin: &Plugin,
+        label: &str,
+        access: Access,
+        call: impl FnOnce(&Bindings, &mut Store<State>) -> wasmtime::Result<T> + Send,
+    ) -> Result<(T, ReadSet, Vec<String>, CallTime, u64)> {
+        stack::with_room_for(self.config.wasm_stack_bytes, || {
+            self.invoke_here(plugin, label, access, call)
+        })
+        .map_err(|error| {
+            Error::new(
+                &plugin.name,
+                ErrorKind::Setup,
+                format!("the call {label}: {error}"),
+            )
+        })?
+    }
+
+    /// [`Runtime::invoke`] on this thread, which has room for it.
+    fn invoke_here<T>(
         &self,
         plugin: &Plugin,
         label: &str,

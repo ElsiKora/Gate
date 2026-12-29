@@ -167,7 +167,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-139 | later frontend | `frontend/messages` reports missing base messages and unread files instead of passing silently; area-file layout | planned, after T-127 to T-135 | T-128 |
 | T-140 | later ledger | `ledger/decisions` reports a decision written in a decisions file that the index does not list | planned, after T-127 to T-135 | T-130 |
 | T-141 | next core | wasmtime 50.0.5, which fixes RUSTSEC-2026-0691, -0692 and -0693 | merged 2026-12-29 | T-135 |
-| T-142 | next core | Every call into a plugin runs on a thread with room for its stack, so endless recursion is the plugin's error and not a crash | planned | T-141 |
+| T-142 | next core | Every call into a plugin runs on a thread with room for its stack, so endless recursion is the plugin's error and not a crash | merged 2026-12-29 | T-141 |
 | T-143 | later git | `git/commit-message` reads a stored message as it is: a line that starts with `#` is no comment there | planned, after T-127 to T-135 | T-131 |
 | T-144 | later core | The generated workflow judges every push to main, also when pushes come quickly | planned, after T-127 to T-135 | T-131 |
 | T-145 | later frontend | The packs agree on `environment.ts`, `resolve.tsconfigPaths` and `?url` stylesheets | planned, after T-127 to T-135 | T-128, T-139 |
