@@ -3589,7 +3589,8 @@ struct GitHistory {
     /// The one `git cat-file --batch` reader that answers `tree`, `changed-paths`, `read-at` and
     /// `is-ancestor`, started on first use.
     objects: Mutex<Option<Objects>>,
-    /// The one `git merge-tree --stdin` that answers `merge-tree`, started on first use.
+    /// The one `git merge-tree --stdin` that answers `merge-tree`, started on first use when git
+    /// is new enough.
     merges: Mutex<Batch<Merges>>,
     /// The run's cache writes that failed.
     writes: CacheWrites,
@@ -3610,7 +3611,8 @@ enum Batch<T> {
     Unstarted,
     /// Running.
     Running(T),
-    /// Failed where a git process per question answered: this git cannot run it.
+    /// This git cannot run it: it is too old, or it failed where a git process per question
+    /// answered.
     Unusable,
 }
 
@@ -4104,7 +4106,10 @@ impl GitHistory {
         let ids = crate::git::is_object_id(first) && crate::git::is_object_id(second);
         let mut slot = self.merges.lock().unwrap_or_else(PoisonError::into_inner);
         if ids && matches!(*slot, Batch::Unstarted) {
-            *slot = self.git.merges().map_or(Batch::Unusable, Batch::Running);
+            *slot = match self.git.merges() {
+                Ok(Some(merges)) => Batch::Running(merges),
+                Ok(None) | Err(_) => Batch::Unusable,
+            };
         }
         if let Batch::Running(merges) = &mut *slot {
             if let Ok(answer) = merges.merge(first, second) {

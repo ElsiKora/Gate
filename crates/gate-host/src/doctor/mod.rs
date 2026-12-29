@@ -9,8 +9,9 @@ use crate::lock::{CORE_VERSION, LOCK_FILE, Lock, verify};
 use crate::sync::{HOOKS_DIRECTORY, LAUNCHER};
 use crate::workspace::Workspace;
 
-/// The oldest git release Gate is tested with.
-pub const MINIMUM_GIT: (u32, u32) = (2, 25);
+/// The oldest git every command of the core works with: `gate cache prune` reads `git worktree list
+/// -z`, new in 2.36. A rule that asks for merges needs `git merge-tree --write-tree`, new in 2.38.
+pub const MINIMUM_GIT: (u32, u32) = (2, 36);
 
 /// How a check ended.
 #[derive(Clone, Debug, Eq, PartialEq)]
