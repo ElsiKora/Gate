@@ -174,6 +174,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-146 | later core | The core checks a generator's options against its schema, as it does a rule's; generator pages name the full finding id | planned, after T-127 to T-135 | T-133 |
 | T-147 | later ledger | The `ledger` rules read code fences as Markdown does: an indented fence, an inline span of three backticks | planned, after T-127 to T-135 | T-130 |
 | T-148 | later core | After a plugin's own fault the error does not advise running again | planned, after T-127 to T-135 | T-142 |
+| T-149 | v0.3.8 | The release of the core and of `git`, `ledger`, `nestjs`, `node`, `typescript` and `frontend` | in progress | T-127 to T-135, T-141, T-142 |
 
 ## Open after rc.1
 

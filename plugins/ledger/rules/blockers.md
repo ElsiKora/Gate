@@ -27,7 +27,7 @@ None of its own; it reads `implementation`, `verification`, `follow-ups`, `parit
 
 ```toml
 [plugins.ledger]
-source = "ElsiKora/Gate:ledger@0.3.4"
+source = "ElsiKora/Gate:ledger@0.3.5"
 options = { planned-prefixes = ["planned", "queued"] }
 ```
 

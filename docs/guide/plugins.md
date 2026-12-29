@@ -10,7 +10,7 @@ configuration says about the rule and where.
 
 ```toml
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.1"
+source = "ElsiKora/Gate:git@0.3.2"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]
@@ -25,7 +25,7 @@ bin/gate lock
 The key (`git`) is the prefix of the plugin's rule ids. The value is a table whose `source` is
 `<owner>/<repo>:<plugin>@<version>`, with optional `options` shared by the plugin's rules, `options-file`
 and `reads` ([configuration.md](configuration.md#plugins)). A source names the asset `<plugin>.wasm` of the release tagged `plugin-<plugin>-v<version>` of that repository: here
-`git.wasm` of `plugin-git-v0.3.1` in `ElsiKora/Gate`. `gate lock` resolves it to a URL and a sha256 and
+`git.wasm` of `plugin-git-v0.3.2` in `ElsiKora/Gate`. `gate lock` resolves it to a URL and a sha256 and
 writes them to `gate.lock`. A plugin is one `.wasm` file for every platform.
 
 Project-scope rules are configured in a project's `gate.toml` or in a `[[profiles]]` entry of the root
@@ -58,7 +58,7 @@ language library, which other plugins link; see [writing-a-rule.md](writing-a-ru
 
 ```toml
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.2" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.3" }
 
 [rules]
 "typescript/parse" = "error"
@@ -84,7 +84,7 @@ commit message in `commit-msg`, the pushed range in `pre-push` and in CI. `git/r
 
 ```toml
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.1"
+source = "ElsiKora/Gate:git@0.3.2"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]
@@ -250,7 +250,7 @@ root `off` turns owner checks off for the whole workspace.
 projects = ["docs"]
 
 [plugins]
-ledger = { source = "ElsiKora/Gate:ledger@0.3.4", options = { decisions = "docs/ledger/decision-index.md", implementation = "docs/ledger/implementation-slices.md" } }
+ledger = { source = "ElsiKora/Gate:ledger@0.3.5", options = { decisions = "docs/ledger/decision-index.md", implementation = "docs/ledger/implementation-slices.md" } }
 
 [rules]
 "ledger/config-decisions" = "error"
@@ -263,7 +263,7 @@ ledger = { source = "ElsiKora/Gate:ledger@0.3.4", options = { decisions = "docs/
 name = "docs"
 
 [plugins]
-ledger = { source = "ElsiKora/Gate:ledger@0.3.4", options = { decisions = "ledger/decision-index.md", implementation = "ledger/implementation-slices.md" } }
+ledger = { source = "ElsiKora/Gate:ledger@0.3.5", options = { decisions = "ledger/decision-index.md", implementation = "ledger/implementation-slices.md" } }
 
 [rules]
 "ledger/decisions" = "error"
@@ -305,8 +305,8 @@ TypeScript language library.
 name = "server"
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.2", reads = ["tsconfig.base.json"] }
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.5", options = { layout = { source-root = "src" } }, reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.3", reads = ["tsconfig.base.json"] }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.6", options = { layout = { source-root = "src" } }, reads = ["tsconfig.base.json"] }
 
 [rules]
 "nestjs/barrel-exports" = "error"
@@ -378,7 +378,7 @@ extends = ["node/adoption"]
 ```toml
 # gate.toml at the repository root
 [plugins]
-node = { source = "ElsiKora/Gate:node@0.3.1", options = { kind = "monorepo-root" } }
+node = { source = "ElsiKora/Gate:node@0.3.2", options = { kind = "monorepo-root" } }
 
 [rules]
 "node/package-manager" = "error"
@@ -407,7 +407,7 @@ pre-push = ["check --push", "run all --push"]
 name = "api"
 
 [plugins]
-node = { source = "ElsiKora/Gate:node@0.3.1", options = { kind = "service" } }
+node = { source = "ElsiKora/Gate:node@0.3.2", options = { kind = "service" } }
 
 [rules]
 "node/package" = "error"
@@ -444,7 +444,7 @@ name = "infrastructure"
 extends = ["cdk/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.2", reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.3", reads = ["tsconfig.base.json"] }
 cdk = { source = "ElsiKora/Gate:cdk@0.3.2", options = { regions = ["eu-central-1", "us-east-1"] }, reads = ["tsconfig.base.json"] }
 ```
 
@@ -472,8 +472,8 @@ name = "web"
 extends = ["frontend/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.2", reads = ["tsconfig.base.json"] }
-frontend = { source = "ElsiKora/Gate:frontend@0.3.2", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.3", reads = ["tsconfig.base.json"] }
+frontend = { source = "ElsiKora/Gate:frontend@0.3.3", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
 ```
 
 In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin is granted it with
