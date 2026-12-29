@@ -161,7 +161,7 @@ pub(crate) fn needed(workspace: &Workspace, selection: &Selection, filter: &Rule
     let mut names = BTreeSet::new();
     for (project, settings) in scopes(workspace) {
         let runs = match project {
-            None => selection.repository,
+            None => selection.history,
             Some(name) => selection.runs(name),
         };
         if !runs {
@@ -1194,8 +1194,15 @@ impl Loaded {
             .is_some_and(|info| info.reads_message)
     }
 
+    /// Whether the rule `rule` of `plugin` declares that it reads history.
+    fn reads_history(&self, plugin: &PluginName, rule: &str) -> bool {
+        self.rule(plugin, rule)
+            .is_some_and(|info| info.reads_history)
+    }
+
     /// Runs every enabled rule `filter` allows in every scope `selection` runs, one plugin call per
     /// scope and plugin, and pushes the findings with their levels and norms from configuration.
+    /// When a commit range changes no path, the repository scope runs only its history rules.
     ///
     /// # Errors
     /// Fails when a call fails: a trap, a limit, an environment failure the plugin reports.
@@ -1239,15 +1246,17 @@ impl Loaded {
         } in self.enabled(workspace)?
         {
             let runs = match project {
-                None => selection.repository,
+                None => selection.history,
                 Some(name) => selection.runs(name),
             };
+            let only_history = project.is_none() && selection.only_history();
             let Some(sha256) = self.sha256_of(name).filter(|_| runs) else {
                 continue;
             };
             rules.retain(|rule| {
                 filter.allows(&rule.id.to_string())
                     && (!message_run || self.reads_message(name, &rule.run.name))
+                    && (!only_history || self.reads_history(name, &rule.run.name))
             });
             if rules.is_empty() {
                 continue;
@@ -1906,9 +1915,7 @@ impl Generators for PluginGenerators<'_> {
                     .iter()
                     .any(|rule| {
                         filter.allows(&rule.id.to_string())
-                            && loaded
-                                .rule(name, rule.id.rule())
-                                .is_some_and(|info| info.reads_history)
+                            && loaded.reads_history(name, rule.id.rule())
                     })
             })
         })
@@ -3589,7 +3596,8 @@ struct GitHistory {
     /// The one `git cat-file --batch` reader that answers `tree`, `changed-paths`, `read-at` and
     /// `is-ancestor`, started on first use.
     objects: Mutex<Option<Objects>>,
-    /// The one `git merge-tree --stdin` that answers `merge-tree`, started on first use.
+    /// The one `git merge-tree --stdin` that answers `merge-tree`, started on first use when git
+    /// is new enough.
     merges: Mutex<Batch<Merges>>,
     /// The run's cache writes that failed.
     writes: CacheWrites,
@@ -3610,7 +3618,8 @@ enum Batch<T> {
     Unstarted,
     /// Running.
     Running(T),
-    /// Failed where a git process per question answered: this git cannot run it.
+    /// This git cannot run it: it is too old, or it failed where a git process per question
+    /// answered.
     Unusable,
 }
 
@@ -4104,7 +4113,10 @@ impl GitHistory {
         let ids = crate::git::is_object_id(first) && crate::git::is_object_id(second);
         let mut slot = self.merges.lock().unwrap_or_else(PoisonError::into_inner);
         if ids && matches!(*slot, Batch::Unstarted) {
-            *slot = self.git.merges().map_or(Batch::Unusable, Batch::Running);
+            *slot = match self.git.merges() {
+                Ok(Some(merges)) => Batch::Running(merges),
+                Ok(None) | Err(_) => Batch::Unusable,
+            };
         }
         if let Batch::Running(merges) = &mut *slot {
             if let Ok(answer) = merges.merge(first, second) {

@@ -101,8 +101,8 @@ required by what reads it, and the error names the reader:
 
 | Key | Type | Meaning | Read by |
 | --- | --- | --- | --- |
-| `main` | array of string | References of main, tried in order; the first that names a commit is main. | every git rule |
-| `activation` | string | The full 40-hex id of the commit after which the policy holds. | this rule, `git/no-ci-skip` |
+| `main` | array of string | Full references of main, such as `refs/remotes/origin/main`, tried in order; the first that names a commit is main. | every git rule |
+| `activation` | string | The full 40-hex id of the commit after which the policy holds: it and its ancestors are not checked. | this rule, `git/no-ci-skip`; [`git/commit-message`](commit-message.md), when it is set, for a push to main that main already holds |
 | `release-subject` | string (regex) | Matches a release commit's whole trimmed message; capture 1 is the version; a pattern without a capture group is refused. | a release form |
 | `branch-pattern` | string (regex) | Matches a merged branch's name. | the `branch` check |
 | `branch-length` | `[min, max]` | The length range of a merged branch's name, in characters; a minimum above the maximum is refused. | the `branch` check |
