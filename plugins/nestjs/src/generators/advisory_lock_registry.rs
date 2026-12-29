@@ -83,6 +83,23 @@ impl Options {
         }
         Ok(())
     }
+
+    /// Checks the two widths against their ranges: the core reads no generator's schema.
+    fn check_widths(&self) -> Result<()> {
+        for (option, value, range, setting) in [
+            ("print-width", self.print_width, 80..=1000, "printWidth"),
+            ("tab-width", self.tab_width, 1..=8, "tabWidth"),
+        ] {
+            if !range.contains(&value) {
+                return Err(Error::config(format!(
+                    "option `{option}` is {value}, which is not from {} to {}; write the project's Prettier `{setting}` within that range",
+                    range.start(),
+                    range.end()
+                )));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The generator.
@@ -101,6 +118,7 @@ impl Generator for AdvisoryLockRegistry {
     fn generate(&self, run: &mut Generate<'_, Options>) -> Result<()> {
         let layout = PluginOptions::read_for_generator(run)?.layout;
         let options = run.options();
+        options.check_widths()?;
         options.check_lint_rules()?;
         let folder = match &options.folder {
             Some(folder) => {
@@ -329,10 +347,10 @@ impl At<'_> {
         self.string(key, REGISTRY_NAME, is_registry_name)
     }
 
-    /// The operations: members of the operation enum, so each is an identifier.
+    /// The operations: members of the operation enum, each an identifier in ASCII.
     fn operations(&self) -> std::result::Result<Vec<String>, String> {
         self.items("allowedOperations", |at| {
-            at.text("the name of an operation", |name| {
+            at.text("a name of ASCII letters, digits and `_`", |name| {
                 name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
                     && name
                         .bytes()
@@ -370,7 +388,7 @@ impl At<'_> {
                 let kind = if limit < SAFE {
                     "a signed int32"
                 } else {
-                    "an integer"
+                    "an integer JavaScript holds exactly"
                 };
                 format!("{} is not {kind}", at.path)
             })

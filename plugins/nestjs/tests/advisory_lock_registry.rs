@@ -174,7 +174,7 @@ fn a_fault_between_entries_is_the_rules_and_the_files_say_what_the_manifest_says
     let text = registry("{}", &manifest);
     for line in [
         "  predecessorFamilies: Object.freeze([EDatabaseAdvisoryLockFamily.GONE]),\n",
-        "    allowedOperations: Object.freeze([\n      EDatabaseAdvisoryLockOperation.UNKNOWN_LOCK,\n    ]),\n",
+        "      allowedOperations: Object.freeze([\n        EDatabaseAdvisoryLockOperation.UNKNOWN_LOCK,\n      ]),\n",
         "  rank: -20_000,\n",
     ] {
         assert!(text.contains(line), "{line}in\n{text}");
@@ -207,7 +207,7 @@ fn a_manifest_the_files_cannot_print_is_one_finding_and_writes_neither_file() {
         ),
         (
             small(r#""schemaVersion": 1"#, r#""schemaVersion": "1""#),
-            "schemaVersion is not an integer",
+            "schemaVersion is not an integer JavaScript holds exactly",
         ),
         (
             small(r#""shop""#, r#""the \"shop\"""#),
@@ -232,7 +232,11 @@ fn a_manifest_the_files_cannot_print_is_one_finding_and_writes_neither_file() {
         (small(r#""rank": 1,"#, ""), "families[0] has no `rank`"),
         (
             small(r#""rank": 1"#, r#""rank": 1.5"#),
-            "families[0].rank is not an integer",
+            "families[0].rank is not an integer JavaScript holds exactly",
+        ),
+        (
+            small(r#""rank": 1"#, r#""rank": 9007199254740992"#),
+            "families[0].rank is not an integer JavaScript holds exactly",
         ),
         (
             small(r#""predecessors": []"#, r#""predecessors": ["A.B"]"#),
@@ -248,7 +252,7 @@ fn a_manifest_the_files_cannot_print_is_one_finding_and_writes_neither_file() {
         ),
         (
             small("TRANSACTION_LOCK_EXCLUSIVE", "A] /* "),
-            "families[0].resources[0].allowedOperations[0] is not the name of an operation",
+            "families[0].resources[0].allowedOperations[0] is not a name of ASCII letters, digits and `_`",
         ),
     ] {
         refused(&manifest, reason);
@@ -258,7 +262,10 @@ fn a_manifest_the_files_cannot_print_is_one_finding_and_writes_neither_file() {
     let last = FULL.rfind(r#""rank": 4"#).expect("the last rank");
     let mut late = FULL.to_owned();
     late.replace_range(last..last + 9, r#""rank": "4""#);
-    refused(&late, "families[7].rank is not an integer");
+    refused(
+        &late,
+        "families[7].rank is not an integer JavaScript holds exactly",
+    );
 
     let untracked = generate("{}", "", &[]).expect("runs");
     assert_eq!(written(&untracked), []);
@@ -342,6 +349,26 @@ fn an_option_in_another_form_is_an_error() {
             r#"{"typedef-rule": "a\nb"}"#,
             "option `typedef-rule` is \"a\\nb\", which is not the name of one lint rule; write the name without spaces, or \"\" for no directive",
         ),
+        (
+            r#"{"print-width": 79}"#,
+            "option `print-width` is 79, which is not from 80 to 1000; write the project's Prettier `printWidth` within that range",
+        ),
+        (
+            r#"{"print-width": 1001}"#,
+            "option `print-width` is 1001, which is not from 80 to 1000; write the project's Prettier `printWidth` within that range",
+        ),
+        (
+            r#"{"tab-width": 0}"#,
+            "option `tab-width` is 0, which is not from 1 to 8; write the project's Prettier `tabWidth` within that range",
+        ),
+        (
+            r#"{"tab-width": 9}"#,
+            "option `tab-width` is 9, which is not from 1 to 8; write the project's Prettier `tabWidth` within that range",
+        ),
+        (
+            r#"{"tab-width": 65536}"#,
+            "option `tab-width` is 65536, which is not from 1 to 8; write the project's Prettier `tabWidth` within that range",
+        ),
     ] {
         let error = generate(options, "", &[(MANIFEST, SMALL)]).expect_err("an option error");
         assert!(error.is_config());
@@ -350,4 +377,28 @@ fn an_option_in_another_form_is_an_error() {
             format!("generator advisory-lock-registry: {message}")
         );
     }
+}
+
+#[test]
+fn the_limits_of_the_widths_are_allowed() {
+    for options in [
+        r#"{"print-width": 80, "tab-width": 1}"#,
+        r#"{"print-width": 1000, "tab-width": 8}"#,
+    ] {
+        registry(options, SMALL);
+    }
+}
+
+#[test]
+fn an_unknown_option_is_an_error_that_lists_the_options() {
+    let error = generate(r#"{"printWidth": 100}"#, "", &[(MANIFEST, SMALL)])
+        .expect_err("an unknown option");
+    assert!(error.is_config());
+    assert!(
+        error.message().starts_with(
+            "the options of generator advisory-lock-registry do not match its options type: unknown field `printWidth`, expected one of `folder`, `manifest-path`, `print-width`, `tab-width`, `magic-numbers-rule`, `typedef-rule`"
+        ),
+        "{}",
+        error.message()
+    );
 }

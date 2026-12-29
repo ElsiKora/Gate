@@ -164,7 +164,7 @@ pub fn print(doc: &Doc, width: usize, tab: usize) -> String {
 
     while let Some(command) = commands.pop() {
         let Command { indent, mode, doc } = command;
-        let with = |doc| Command { indent, mode, doc };
+        let same = |doc| Command { indent, mode, doc };
 
         match &doc.kind {
             Kind::Text(text) => {
@@ -172,7 +172,7 @@ pub fn print(doc: &Doc, width: usize, tab: usize) -> String {
                 position += text.len();
             }
             Kind::Concat(parts) => {
-                commands.extend(parts.iter().rev().map(|part| with(part)));
+                commands.extend(parts.iter().rev().map(|part| same(part)));
             }
             Kind::Indent(contents) => commands.push(Command {
                 indent: indent + 1,

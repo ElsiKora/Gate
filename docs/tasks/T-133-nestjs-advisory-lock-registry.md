@@ -7,7 +7,7 @@
 | Writer | a writer session on `task/T-133-nestjs-advisory-lock-registry` |
 | Reviewer | an independent review session |
 | Depends on | `main` at `c3d5c2ef` or later |
-| Touches | `plugins/nestjs` (a new generator, its page and tests, the README), `plugins/nestjs/CHANGELOG.md`, `docs/guide/plugins.md` (the generator's entry; the plugin has no README), `docs/plan.md`, this task file |
+| Touches | `plugins/nestjs` (a new generator, its page and tests, the README), `plugins/nestjs/CHANGELOG.md`, `crates/gate/tests/plugins.rs` (one end-to-end test), `docs/guide/plugins.md` (the generator's entry; the plugin has no README), `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -78,7 +78,7 @@ types, and no reader needs those; the page says so. The second product's result 
 | --- | --- | --- | --- |
 | `folder` | path | `layout.source-root` + `/common/advisory-lock` | The lock folder. The generator writes `enum/family.enum.ts` and `generated/registry.constant.ts` below it. |
 | `manifest-path` | path | `folder` + `/registry.manifest.json` | The manifest, as in `nestjs/advisory-lock-manifest`. |
-| `print-width` | integer, at least 80 | `80` | Prettier's `printWidth`. |
+| `print-width` | integer, 80 to 1000 | `80` | Prettier's `printWidth`. |
 | `tab-width` | integer, 1 to 8 | `2` | Prettier's `tabWidth`. |
 | `magic-numbers-rule` | string | `"@elsikora/typescript/no-magic-numbers"` | The lint rule disabled above a rank or resource id other than -1, 0 and 1; `""` writes no directive. |
 | `typedef-rule` | string | `"@elsikora/typescript/typedef"` | The lint rule disabled above the exported constant; `""` writes no directive. |
@@ -147,7 +147,7 @@ types, and no reader needs those; the page says so. The second product's result 
 | --- | --- | --- |
 | `families` is `[]` | writes an empty enum and a registry with empty `FAMILY_DEFINITIONS` and `STATIC_KEYS`, as the scripts do | reports the header |
 | breaks a rule between entries (a duplicate, a rank order, an unknown predecessor or operation, a dynamic family with resources) | writes what the manifest says | reports it |
-| cannot be written: not JSON, a missing field or one of the wrong type, a name that is not upper-case, an id outside int32, a `scope` or `resourceKind` that is not one of its two values, a `resourceDomain` with a double quote, a backslash or a character outside printable ASCII | writes neither file and reports one finding, `gate/sync#advisory-lock-registry`, at the manifest with the field and the reason | reports it, except those characters in `resourceDomain` |
+| cannot be written: not JSON, a missing field or one of the wrong type, a name that is not upper-case, an operation that is not ASCII letters, digits and `_`, an id outside int32, a rank JavaScript does not hold exactly, a `scope` or `resourceKind` that is not one of its two values, a `resourceDomain` with a double quote, a backslash or a character outside printable ASCII | writes neither file and reports one finding, `gate/sync#nestjs/advisory-lock-registry`, at the manifest with the field and the reason | reports it, except those characters in `resourceDomain` |
 | not tracked | writes neither file and reports one finding at `manifest-path` | reports it |
 
 The last two are findings because writing nothing in silence would let `gate sync --check` pass over
@@ -165,10 +165,34 @@ reports the stale file, and the next `gate sync` repairs it.
 - Each row of the table above; each option, and a path that is not in normal form.
 - `gate sync --check` fails on a stale registry and on a stale enum, and passes after `gate sync`.
 
+## Results
+
+First run on the build farm, 2026-12-29, on `1e1fdbfa`:
+
+| Command | Exit code | Result |
+| --- | --- | --- |
+| `cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings` | 101 | one lint, `similar_names` in `shared/prettier.rs`; fixed |
+| `cargo test --locked -p gate-plugin-nestjs --no-fail-fast -- --test-threads=8` | 101 | one test failed: it expected a line at the wrong depth. Both Prettier versions accept the text the generator printed, so the test was corrected and not the generator. Every fixture matched. |
+
+The independent review of `1e1fdbfa` found nothing that must be fixed, four points that should be
+and seven nits. All eleven are fixed:
+
+- The generator checks the ranges of `print-width` and `tab-width` itself, because the core reads no
+  generator's schema. An unknown option was already an error; a test now holds it.
+- The finding's id is written in full, `gate/sync#nestjs/advisory-lock-registry`.
+- `crates/gate/tests/plugins.rs` runs the built component: `gate sync --check` fails on a stale enum
+  and on a stale registry, names only the stale file, and passes after `gate sync`. A manifest that
+  cannot be written from leaves both files as they were.
+- The page is a list of steps for a new project. Its files, taken from the page into an empty project
+  with the `small` fixture's output, compile with `tsc` in strict mode (exit 0), and
+  `nestjs/recommended` with `nestjs/advisory-lock-manifest` reports nothing in the lock folder
+  (released core 0.3.7). Without `generated/index.ts` it reports `nestjs/barrel-exports#missing`.
+
+No name, resource domain or identifier above 7 of a fixture occurs in a consumer's manifest or generated files.
+
 ## Resume point
 
-2026-12-29: the lead approved the design; the code, tests and page are written on
-`task/T-133-nestjs-advisory-lock-registry`. **Nothing has been compiled or tested yet.** Builds and
-tests run on the build farm, started by the lead. The first full round, on `ec058612`, is queued
-there. Next: fix what it finds; run the comparison of 800 manifests there; replace the samples with
-the component's output and show `gate sync --check` on stale and fresh files; then the review.
+2026-12-29: the first farm run and the review's points are taken in. The corrected code and the new
+tests have not been compiled yet. Next: a full round and the comparison of 800 manifests on the
+build farm, on the tip with `main` merged in; then replace the samples kept outside this repository
+with the component's output.

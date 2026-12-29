@@ -13,7 +13,7 @@ No rule id, aspect, option or finding message changes, and no rule changes behav
   and the registry constant of the database advisory locks from the manifest that
   `nestjs/advisory-lock-manifest` checks, byte for byte as Prettier formats them, and
   `gate sync --check` reports either file when it is stale. A manifest it cannot write from is one
-  finding of `gate/sync#advisory-lock-registry`, and neither file changes. Turn it on in
+  finding of `gate/sync#nestjs/advisory-lock-registry`, and neither file changes. Turn it on in
   `[generate]`, with `print-width` and `tab-width` set to the project's Prettier settings:
   `"nestjs/advisory-lock-registry" = { options = { print-width = 100, tab-width = 4 } }`.
 
