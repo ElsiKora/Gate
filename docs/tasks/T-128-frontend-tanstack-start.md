@@ -88,8 +88,8 @@ generated route tree stays at `src/app/route-tree.gen.ts` and the routes in `src
 relative one there.
 
 An app in SPA mode, which sets Start's `spa` option and publishes only the client build, is the same
-app without `server.ts`; it passes every rule of the pack as it is, with `srcDirectory: "src"` written
-out or not.
+app without `server.ts`. The pack needs no option for it: a fixture with `srcDirectory: "src"` written
+out holds it to every rule of the plugin.
 
 ### 2. `frontend/route-config`
 
@@ -257,7 +257,7 @@ By the lead:
 
 ## Resume point
 
-2026-12-29T21:37:30+00:00: every part of the design is written, with its tests and pages, and the
+2026-12-29T21:36:50+00:00: every part of the design is written, with its tests and pages, and the
 pack's example tree is in `crates/gate/tests/plugins.rs`. An app in SPA mode is a fixture of its own,
 held to every rule of the plugin (`a_start_app_in_spa_mode_passes_every_rule` in
 `plugins/frontend/tests/toolchain.rs`). `origin/main` at `2a698ed0` is merged in.
