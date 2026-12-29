@@ -3624,6 +3624,62 @@ fn ledger_rules_on_a_project_without_a_ledger_fail_naming_every_file_they_read()
 }
 
 #[test]
+fn an_exception_for_the_body_status_of_one_decision_covers_that_decision_alone() {
+    let repo = doc_repo("ledger", "\"ledger/decisions\" = \"error\"\n", "");
+    let rows = |middle: &str| {
+        ["D-ONE-001", "D-TWO-001"]
+            .map(|id| format!("| `{id}` | `accepted` | {middle} | `decisions/api.md` |\n"))
+            .concat()
+    };
+    repo.write("docs/ledger/decision-index.md", &rows("Title"));
+    repo.write("docs/adr/decision-coverage.md", &rows("`0001-api.md`"));
+    repo.write(
+        "docs/adr/0001-api.md",
+        "- Linked ledger IDs: `D-ONE-001`, `D-TWO-001`\n\n## Context\n\n## Decision\n\n## Consequences\n\n## Alternatives Considered\n\n## Verification\n",
+    );
+    let body = |one: &str, two: &str| {
+        format!(
+            "- `D-ONE-001`: One.\n  - Status: `{one}`.\n- `D-TWO-001`: Two.\n  - Status: `{two}`.\n"
+        )
+    };
+    let canonical = "docs/ledger/decisions/api.md";
+    let check = || doc_run(&repo, "ledger", &ledger().0, &["check"]);
+
+    repo.write(canonical, &body("proposed", "accepted"));
+    repo.commit("one decision differs");
+    let (code, said) = check();
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.contains("D-ONE-001 is proposed in its entry and accepted in"),
+        "{said}"
+    );
+    assert!(!said.contains("D-TWO-001 is"), "{said}");
+
+    repo.write(
+        "gate.exceptions.toml",
+        "[[exception]]\nrule = \"ledger/decisions#decision-body-status\"\ntarget = \"docs/ledger/decisions/api.md:D-ONE-001\"\nreason = \"the review of the first decision is still open\"\n",
+    );
+    repo.commit("the first decision is excepted");
+    let (code, said) = check();
+    assert_eq!(code, Some(0), "{said}");
+
+    repo.write(canonical, &body("proposed", "rejected"));
+    repo.commit("the second decision differs too");
+    let (code, said) = check();
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.contains("D-TWO-001 is rejected in its entry and accepted in"),
+        "{said}"
+    );
+    assert!(
+        !said.contains(
+            "error[ledger/decisions#decision-body-status] docs/ledger/decisions/api.md:2"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
 fn an_input_level_of_off_turns_off_the_input_findings_of_that_rule_only() {
     let repo = doc_repo(
         "ledger",

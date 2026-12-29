@@ -56,13 +56,14 @@ impl At {
     }
 }
 
-/// One collected finding: its aspect, location, message and optional stable key.
+/// One collected finding: its aspect, location, message, and optional stable key and target.
 #[derive(Debug)]
 struct Collected {
     aspect: String,
     at: At,
     message: String,
     key: Option<String>,
+    target: Option<String>,
 }
 
 /// The findings of one rule run, kept in order without repeats.
@@ -75,16 +76,36 @@ pub struct Findings {
 impl Findings {
     /// Adds one finding of `aspect`, once.
     pub fn emit(&mut self, aspect: &str, at: &At, message: String) {
-        self.collect(aspect, at, None, message);
+        self.collect(aspect, at, None, None, message);
     }
 
     /// Adds one finding of `aspect` with a stable `key` (what the finding is about, never a line or
     /// the message), once.
     pub fn emit_keyed(&mut self, aspect: &str, at: &At, key: String, message: String) {
-        self.collect(aspect, at, Some(key), message);
+        self.collect(aspect, at, Some(key), None, message);
     }
 
-    fn collect(&mut self, aspect: &str, at: &At, key: Option<String>, message: String) {
+    /// Adds one finding of `aspect` with a stable `key`, as [`Findings::emit_keyed`] does, and the
+    /// `target` an exception names, once.
+    pub fn emit_targeted(
+        &mut self,
+        aspect: &str,
+        at: &At,
+        key: String,
+        target: String,
+        message: String,
+    ) {
+        self.collect(aspect, at, Some(key), Some(target), message);
+    }
+
+    fn collect(
+        &mut self,
+        aspect: &str,
+        at: &At,
+        key: Option<String>,
+        target: Option<String>,
+        message: String,
+    ) {
         let finding = (aspect.to_owned(), at.clone(), message);
 
         if self.seen.insert(finding.clone()) {
@@ -94,6 +115,7 @@ impl Findings {
                 at,
                 message,
                 key,
+                target,
             });
         }
     }
@@ -111,6 +133,7 @@ impl Findings {
             at,
             message,
             key,
+            target,
         } in self.findings
         {
             if keep(&aspect) {
@@ -118,6 +141,9 @@ impl Findings {
 
                 if let Some(key) = key {
                     finding.key(key);
+                }
+                if let Some(target) = target {
+                    finding.target(target);
                 }
             }
         }

@@ -59,7 +59,10 @@ fn complete() -> Files {
              | --- | --- | --- | --- |\n\
              | `D-ONE-001` | `accepted` | One | `decisions/one.md` |\n",
         )
-        .with("docs/ledger/decisions/one.md", "- `D-ONE-001`: one\n")
+        .with(
+            "docs/ledger/decisions/one.md",
+            "- `D-ONE-001`: one\n  - Status: `accepted`.\n",
+        )
         .with(
             COVERAGE,
             "# Coverage\n\

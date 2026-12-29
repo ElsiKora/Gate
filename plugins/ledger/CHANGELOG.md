@@ -8,6 +8,26 @@ none, because the public history starts at a fresh root at 0.1.0.
 The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<version>`.
 -->
 
+## Unreleased
+
+### Features
+
+- `ledger/decisions` compares each decision's status in the index with the status in its canonical
+  file: the new aspect `decision-body-status` reports a canonical file with no entry for the
+  decision, an entry with no status, and an entry whose status is not the index's. An entry is a list
+  item or a heading that starts with the identifier. The new option `status-prefix` (default
+  `"- Status:"`) is the start of the status line. The target of a finding is
+  `<canonical path>:<identifier>`.
+
+The aspect is on wherever `ledger/decisions` is, at the rule's level, so a ledger that passed 0.3.4
+can get new findings. A ledger whose status lines start another way sets `status-prefix`. To turn the
+aspect off, set its level (`decision` is needed only under `[decision-policy] require-decision`):
+
+```toml
+[rules]
+"ledger/decisions" = { level = "error", levels = { decision-body-status = "off" }, decision = "D-LEDGER-001" }
+```
+
 ## [0.3.4](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.3...plugin-ledger-v0.3.4) (2026-12-15)
 
 Built for the plugin interface `gate:plugin@0.3.0`; ledger 0.3.4 needs core 0.3.4 or later, as

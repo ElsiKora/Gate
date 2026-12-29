@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design proposed; waiting for the lead |
+| Status | in progress |
 | Release | next `ledger` (0.3.5) |
 | Writer | a writer session on `task/T-130-ledger-decision-body-status` |
 | Reviewer | an independent review session |
 | Depends on | `main` at `3d306116` or later |
-| Touches | `plugins/ledger` (`ledger/decisions`, its page and tests), `plugins/ledger/CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `plugins/ledger` (`ledger/decisions`, its page and tests), `plugins/ledger/CHANGELOG.md`, one end-to-end test in `crates/gate/tests/plugins.rs`, `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -28,8 +28,10 @@ index, such as `agents/rule-owner`, went on treating the decision as accepted.
 
 1. Design first. Write the shape in this file and message the lead before any code. It covers:
    - **The entry.** How the rule finds a decision's entry in its canonical file: a list item that
-     starts with the backticked identifier. The entry's status line is the first child line that
-     starts with a configurable prefix, `- Status:` by default, with the status backticked.
+     starts with the backticked identifier, or a heading that starts with the identifier, with or
+     without backticks. The entry's status line is the first child line that starts with a
+     configurable prefix, `- Status:` by default; the status is read by its first words, and its
+     backticks are optional.
    - **Aspect.** One new aspect, for example `decision-body-status`, with three findings:
      - the canonical file has no entry for the decision;
      - the entry has no status line;
@@ -44,7 +46,7 @@ index, such as `agents/rule-owner`, went on treating the decision as accepted.
 3. Update the rule page, and add an `## Unreleased` section to `plugins/ledger/CHANGELOG.md`.
 4. Change nothing else: not the core, not the interface, and no other aspect of `ledger/decisions`.
 
-## Design (proposed 2026-12-29, waiting for the lead)
+## Design (approved by the lead, 2026-12-29)
 
 ### What real ledgers look like
 
@@ -54,7 +56,7 @@ findings each shape would give:
 
 | Shape | Tree 1 (8) | Tree 2 (7) | Tree 3 (843) | Tree 4 (43) |
 | --- | --- | --- | --- | --- |
-| List item, whole backticked status (as Scope 1 says) | 8 | 7 | 17 | 43 |
+| List item, whole backticked status (as Scope 1 first said) | 8 | 7 | 17 | 43 |
 | List item or heading, whole backticked status | 8 | 7 | 17 | 2 |
 | List item or heading, status read by its first words | 0 | 0 | 11 | 0 |
 
@@ -67,8 +69,8 @@ status without backticks:
 - Status: accepted
 ```
 
-So the shape in Scope 1 would report every decision of those three trees. The proposal is the third
-row. Its 11 findings are true ones: 8 decisions with no entry in their canonical file (only a table
+So the shape Scope 1 first asked for would report every decision of those three trees. The design is
+the third row, and Scope 1 now says so. Its 11 findings are true ones: 8 decisions with no entry in their canonical file (only a table
 row), and 3 entries with no status line.
 
 ### The entry
@@ -100,19 +102,19 @@ not the whole file.
 
 | Finding | Location | Key | Message |
 | --- | --- | --- | --- |
-| No entry | the canonical file | `<id>#entry` | `docs/ledger/decisions/api.md has no entry for D-API-001, which docs/ledger/decision-index.md says it holds; start one with a "- `D-API-001`: <title>" item or a "## D-API-001" heading` |
-| No status | the entry's line; the status line when it holds no known status | `<id>#status` | `D-API-001 has no status in its entry; add a "- Status: `accepted`" line, with one of accepted, deferred, proposed, rejected, superseded` |
+| No entry | the canonical file | `<id>#entry` | `docs/ledger/decisions/api.md has no entry for D-API-001, although docs/ledger/decision-index.md names it as the canonical file; start one with a "- `D-API-001`: <title>" item or a "## D-API-001" heading` |
+| No status | the entry's line; the status line when it holds no known status | `<id>#status` | `D-API-001 has no status in its entry; write "- Status: `<status>`" directly below the entry's first line or beside its other fields, with the status docs/ledger/decision-index.md gives it (one of accepted, deferred, proposed, rejected, superseded)` |
 | Another status | the status line | `<id>#differs` | `D-API-001 is proposed in its entry and accepted in docs/ledger/decision-index.md; write the same status in both` |
 
-The example status in the second message is the index's own. Nothing is reported twice:
+Nothing is reported twice:
 
 - a canonical file that is not tracked is left to `decision-canonical-file` and `decision-coverage`,
   which report it already;
-- an index status outside `statuses` is left to `decision-status`.
+- an index status outside `statuses` is not compared; `decision-status` reports it.
 
 ### Old data
 
-Proposed: on, at the level of the rule, like every other aspect. A plugin gives an aspect no level of
+On, at the level of the rule, like every other aspect. A plugin gives an aspect no level of
 its own, and a preset that turned it off would leave the gap this task closes open for everyone who
 extends it. The first consumer trees get 0, 0, 11 and 0 findings. A ledger written another way sets
 `status-prefix`, or turns the aspect off; the changelog says so under its own heading:
@@ -130,11 +132,12 @@ extends it. The first consumer trees get 0, 0, 11 and 0 findings. A ledger writt
 `plugins/ledger/src/entry.rs` reads the entries of a file; `Findings` in `catalog.rs` gets an
 optional target. The existing fixture's canonical file has an entry with no status, so it gains one.
 
-### Questions for the lead
+### The lead's answers
 
-1. Both entry forms, list item and heading? Proposed: yes.
-2. The status read by its first words, backticks optional? Proposed: yes.
-3. On by default? Proposed: yes.
+Yes to both entry forms, to the status read by its first words with optional backticks, and to the
+aspect on by default at the rule's level. The lead added: the page says that a heading's entry ends at
+the next heading of any level; tests for a status that goes on after its word, for an identifier that
+starts another one, and for an exception by target that covers one decision of a file.
 
 ## Done when
 
@@ -146,5 +149,6 @@ optional target. The existing fixture's canonical file has an entry with no stat
 
 ## Resume point
 
-2026-12-29: the design is above and with the lead; no code is written. Next: on the lead's yes,
-implement it on `task/T-130-ledger-decision-body-status`, then run one lane round.
+2026-12-29: the design is approved; the code, tests, page and changelog are on
+`task/T-130-ledger-decision-body-status`. Next: one lane round on the pushed tip, its exit codes here,
+then the lead's independent review.

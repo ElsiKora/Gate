@@ -1,14 +1,15 @@
 //! `ledger/decisions`: ADRs have their sections and linked decisions, and the decision index agrees
-//! with the ADR coverage table.
+//! with the ADR coverage table and with the status each decision has in its canonical file.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
-use gate_sdk::{Rule, Run};
+use gate_sdk::{Error, Rule, Run};
 use regex::Regex;
 
 use crate::catalog::{At, Catalog, Findings};
+use crate::entry::{self, Entries, Entry};
 use crate::index::{Line, Table};
 use crate::input::{self, INPUT, Input};
 use crate::records::compile;
@@ -43,6 +44,9 @@ pub struct Options {
     pub adr_template: String,
     /// The start of the ADR line that links the decision identifiers.
     pub linked_ids_prefix: String,
+    /// The start of the line that holds a decision's status in its canonical file, below the list
+    /// item or heading that starts with its identifier.
+    pub status_prefix: String,
 }
 
 impl Default for Options {
@@ -65,6 +69,7 @@ impl Default for Options {
                 .to_vec(),
             adr_template: "0000-template.md".to_owned(),
             linked_ids_prefix: "- Linked ledger IDs:".to_owned(),
+            status_prefix: "- Status:".to_owned(),
         }
     }
 }
@@ -77,6 +82,7 @@ impl Rule<crate::LedgerCall> for Decisions {
     const ASPECTS: &'static [&'static str] = &[
         "adr-linked-ids",
         "adr-sections",
+        "decision-body-status",
         "decision-canonical-file",
         "decision-coverage",
         "decision-status",
@@ -90,13 +96,7 @@ impl Rule<crate::LedgerCall> for Decisions {
             let settings = Settings::read(run)?;
             let options = run.options();
             let tree = run.tree();
-            for (name, path) in [
-                ("ledger-root", &options.ledger_root),
-                ("adr-directory", &options.adr_directory),
-                ("coverage", &options.coverage),
-            ] {
-                check_path(&format!("ledger/decisions option {name}"), path)?;
-            }
+            check_options(options)?;
 
             let inputs = [
                 Input::shared("decisions", &settings.decisions),
@@ -191,10 +191,109 @@ impl Rule<crate::LedgerCall> for Decisions {
                 }
             }
 
+            body_statuses(catalog, options, index_path, &index, &mut findings)?;
             findings.write_all(run.report());
             Ok(())
         })
     }
+}
+
+/// Checks the paths and the status prefix.
+fn check_options(options: &Options) -> gate_sdk::Result<()> {
+    for (name, path) in [
+        ("ledger-root", &options.ledger_root),
+        ("adr-directory", &options.adr_directory),
+        ("coverage", &options.coverage),
+    ] {
+        check_path(&format!("ledger/decisions option {name}"), path)?;
+    }
+    if !entry::is_prefix(&options.status_prefix) {
+        return Err(Error::config(format!(
+            "ledger/decisions option status-prefix {:?} is empty or starts with white space; write the start of the status line without its indentation, such as \"- Status:\"",
+            options.status_prefix
+        )));
+    }
+    Ok(())
+}
+
+/// Compares the status of every decision of the index with the one in its canonical file. A
+/// canonical file that is not tracked is left to `decision-canonical-file` and
+/// `decision-coverage`, an index status outside `statuses` to `decision-status`.
+fn body_statuses(
+    catalog: &Catalog<'_>,
+    options: &Options,
+    index_path: &str,
+    index: &Rows,
+    findings: &mut Findings,
+) -> gate_sdk::Result<()> {
+    const ASPECT: &str = "decision-body-status";
+    let reader = Entries::new()?;
+    let prefix = options.status_prefix.as_str();
+    let mut files: HashMap<&str, Option<HashMap<String, Entry>>> = HashMap::new();
+
+    for (id, row) in &index.rows {
+        let path = join(&[&options.ledger_root, &row.canonical]);
+        let entries = files.entry(&row.canonical).or_insert_with(|| {
+            catalog
+                .document(&path)
+                .map(|document| reader.read(&document.content, prefix))
+        });
+        let Some(entries) = entries else {
+            continue;
+        };
+        let target = format!("{path}:{id}");
+
+        let Some(entry) = entries.get(id) else {
+            findings.emit_targeted(
+                ASPECT,
+                &At::file(&path),
+                format!("{id}#entry"),
+                target,
+                format!(
+                    "{path} has no entry for {id}, although {index_path} names it as the canonical file; start one with a \"- `{id}`: <title>\" item or a \"## {id}\" heading"
+                ),
+            );
+            continue;
+        };
+        let written = entry
+            .status
+            .as_ref()
+            .and_then(|line| entry::status(&line.value, &options.statuses));
+        let at = At::line(
+            &path,
+            entry.status.as_ref().map_or(entry.line, |line| line.line),
+        );
+
+        match written {
+            None => findings.emit_targeted(
+                ASPECT,
+                &at,
+                format!("{id}#status"),
+                target,
+                format!(
+                    "{id} has no status in its entry; write \"{prefix} `<status>`\" directly below the entry's first line or beside its other fields, with the status {index_path} gives it (one of {})",
+                    options.statuses.join(", ")
+                ),
+            ),
+            Some(written)
+                if written != row.status && options.statuses.contains(&row.status) =>
+            {
+                findings.emit_targeted(
+                    ASPECT,
+                    &at,
+                    format!("{id}#differs"),
+                    target,
+                    format!(
+                        "{id} is {written} in its entry and {} in {index_path}; write the same status in both",
+                        row.status
+                    ),
+                );
+            }
+            Some(_) => {}
+        }
+    }
+
+    Ok(())
 }
 
 /// The decision identifiers each numbered ADR links, after reporting its missing sections.
