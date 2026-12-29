@@ -2,18 +2,20 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:git@<version>`.
 
-## Unreleased
+## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-git-v0.3.1...plugin-git-v0.3.2) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.8.
 
 No rule id, aspect or finding message changes. `git/commit-message` can report commits and messages
 it passed before; both cases are under Bug Fixes.
 
-### Added
+### Features
 
 - `git/branch-name` takes `ignore-patterns`, regular expressions of the names that pass every check
   but `prohibited`, empty by default. They are read like `pattern`: searched anywhere in the name
   unless anchored. `ignore-patterns = ["^dependabot/"]` lets Dependabot's branches pass, so `pattern`
   no longer has to admit them. A pattern that does not compile, or an empty one, is a configuration
-  error. `ignore` still takes exact names.
+  error. `ignore` still takes exact names. ([2e7b802](https://github.com/ElsiKora/Gate/commit/2e7b8021e4eed6eed9953f9511a27eba78d1420d))
 
 ### Bug Fixes
 
@@ -39,9 +41,9 @@ it passed before; both cases are under Bug Fixes.
   Set `activation` to bound all of these; the help of a finding says so where nothing bounds the
   push. When `activation` is set and the pushed history does not hold it, the help says to fetch the
   full history or to correct the id. Reword a commit nobody else has, or give it an exception by its
-  commit id. The next push starts at the pushed head, so it does not judge the commit again.
+  commit id. The next push starts at the pushed head, so it does not judge the commit again. ([2e7b802](https://github.com/ElsiKora/Gate/commit/2e7b8021e4eed6eed9953f9511a27eba78d1420d))
 - The help for a pushed commit without a parent says `git rebase -i --root`; `<id>^` names no commit
-  there.
+  there. ([2e7b802](https://github.com/ElsiKora/Gate/commit/2e7b8021e4eed6eed9953f9511a27eba78d1420d))
 - The default ignores of `git/commit-message` read the header only. As in commitlint, `Merge branch
   ...`, `Merge pull request ...`, `Merge tag ...` and `Merge ... into ...` matched any line, so one
   body line such as `Merge this into that` turned every check of the message off. This is now a
@@ -52,7 +54,7 @@ it passed before; both cases are under Bug Fixes.
 
   A default ignore below a blank line, and in the message being written below a comment too, is now
   read as the header, so such a message is ignored where it was judged. In a pushed commit a `#` line
-  is the header itself: `#12 Fix it` with a body line `Merge this into that` is judged.
+  is the header itself: `#12 Fix it` with a body line `Merge this into that` is judged. ([2e7b802](https://github.com/ElsiKora/Gate/commit/2e7b8021e4eed6eed9953f9511a27eba78d1420d))
 
 ## [0.3.1](https://github.com/ElsiKora/Gate/compare/plugin-git-v0.3.0...plugin-git-v0.3.1) (2026-12-15)
 

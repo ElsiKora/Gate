@@ -8,7 +8,18 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
-## Unreleased
+## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
+
+The plugin interface stays `gate:plugin@0.3.0`. This release fixes two ways in which `gate check` could
+hang for ever and one in which a plugin could end the process, moves `wasmtime` out of three RustSec
+advisories, judges a push that changes no file, and can refuse a commit whose index is not whole files.
+Six plugins are released with it: `git` and `node` at 0.3.2, `typescript` and `frontend` at 0.3.3,
+`ledger` at 0.3.5 and `nestjs` at 0.3.6. The other seven have not changed and keep their versions.
+Every 0.3 plugin release still loads in core 0.3.8; `ledger` must be 0.3.3 or later, as with core 0.3.4.
+
+To upgrade, set `[gate] version = "0.3.8"`, move the pins of the six plugins you use, and run
+`gate lock`. Read the changelogs of `git` and `ledger` first: both can report what they passed before.
+The first run after the upgrade compiles every plugin again.
 
 A push that passed before can now fail: one whose range has an empty net change (a commit with no
 file change, that commit reworded, a commit and its revert, or no commit at all, such as a branch
@@ -25,7 +36,7 @@ no commit of the range there, since no branch is pushed: use `--push` with `--ta
   whole files: a staged file that also differs in the working tree, a `git add -N` entry, and the
   temporary index of `git commit <path>`, `-a`, `-i`, `-o` and `-p`. `check --staged` reports each as an
   error of the core rule `gate/whole-files`, and `gate run --staged`, or a run with a step that takes
-  `files = "staged"`, runs no step. Off by default.
+  `files = "staged"`, runs no step. Off by default. ([f1f06ab](https://github.com/ElsiKora/Gate/commit/f1f06abb1d915170890fb2caf53ff49250b43fca))
 
 ### Security
 
@@ -35,7 +46,7 @@ no commit of the range there, since no branch is pushed: use `--push` with `--ta
   guest corrupt host memory) and RUSTSEC-2026-0693 (a garbage collection on another thread misses
   references). No released Gate meets any of the three: it runs plugins with synchronous calls, never
   on an async fiber, and is built without Winch and without `wasmtime`'s garbage collector. The move
-  changes the core binary only: no plugin depends on `wasmtime`.
+  changes the core binary only: no plugin depends on `wasmtime`. ([ebc5fad](https://github.com/ElsiKora/Gate/commit/ebc5fad1d3ef65bf48d3daa8939caa56b26c8c1a))
 
 ### Bug Fixes
 
@@ -43,29 +54,29 @@ no commit of the range there, since no branch is pushed: use `--push` with `--ta
   the repository-scope rules that read history; it ran no rule. Rules that read only the tree, the
   projects and the steps of `gate run` stay skipped. The text report says
   `repository: only the rules that read history (no change)`, and the JSON report has
-  `projects.history` beside `projects.repository`.
+  `projects.history` beside `projects.repository`. ([b7d3949](https://github.com/ElsiKora/Gate/commit/b7d394969db84b1fdb22e347f3947fa42aae9540))
 - **host:** `gate check` no longer hangs in a repository with an attributes file (`.gitattributes`,
   `core.attributesFile` or `info/attributes`) and many paths. The core wrote every path to
   `git check-attr` before it read an answer; git answers while it reads, so with enough paths both
   pipes were full and each side waited for the other. The core now reads the answers while it writes
   the paths. When git stops before the end of its input, the error is git's own message, not a
-  broken pipe.
+  broken pipe. ([3fec0f6](https://github.com/ElsiKora/Gate/commit/3fec0f6e01a2001d7e666f720b7c76b096b37685))
 - **host:** a rule that compares merges, such as `git/main-history`, no longer hangs `gate check`
   with a git before 2.49. The core asks one `git merge-tree --stdin` for every merge of a run, and
   such a git holds its answers until its input closes. With it, each merge now has a git process of
   its own; with git 2.49 or later the merges run in one process as before, also when `GIT_FLUSH=0`
-  in the environment asks git to hold its answers.
+  in the environment asks git to hold its answers. ([3fec0f6](https://github.com/ElsiKora/Gate/commit/3fec0f6e01a2001d7e666f720b7c76b096b37685))
 - **host:** when git is too old to compare merges (before 2.38), the error says so and names the
-  version found, instead of printing git's usage.
+  version found, instead of printing git's usage. ([3fec0f6](https://github.com/ElsiKora/Gate/commit/3fec0f6e01a2001d7e666f720b7c76b096b37685))
 - **host:** `gate doctor` asks for git 2.36 or later, as the README does; it accepted 2.25, with
   which `gate cache prune` does not work. The README now also says that a rule that compares merges
-  needs git 2.38.
+  needs git 2.38. ([3fec0f6](https://github.com/ElsiKora/Gate/commit/3fec0f6e01a2001d7e666f720b7c76b096b37685))
 - **runtime:** a plugin that recurses deeply in `describe` or in a generator no longer ends `gate`
   with "has overflowed its stack" and SIGABRT. A plugin may use 8 MiB of stack, and those calls ran on
   threads with less than that left. A plugin that recurses without end is now that plugin's error,
   "call stack exhausted", with exit code 2, as it already was in a check. One that recursed deeply but
   within the limit could meet the crash as well; its call now succeeds. No released shared plugin is
-  known to do either. The limits stay as they were.
+  known to do either. The limits stay as they were. ([70b476c](https://github.com/ElsiKora/Gate/commit/70b476c2b4b7cf731921e1c429945fcbb26d8581))
 
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (2026-12-15)
 

@@ -27,4 +27,4 @@ interface, so they keep their versions.
 
 ## Resume point
 
-2026-12-29: the versions are moved. Next: the changelogs, when T-128 is merged.
+2026-12-29: the versions and the changelogs are written. Next: the round on the farm and the review.
