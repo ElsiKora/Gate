@@ -4470,11 +4470,9 @@ fn a_push_that_changes_no_file_runs_the_history_rules_and_no_tree_rule() {
     assert_eq!(code, Some(0), "{out}");
     assert!(
         out.ends_with(&format!(
-            "skipped .: no change\n{ONLY_HISTORY}gate check (push {range}): 2 rules, 0 errors, 0 warnings; projects: ran none; skipped .; override {}={} sha256 {}; override {}={} sha256 {}\n",
-            "git",
+            "skipped .: no change\n{ONLY_HISTORY}gate check (push {range}): 2 rules, 0 errors, 0 warnings; projects: ran none; skipped .; override git={} sha256 {}; override agents={} sha256 {}\n",
             git_component().0.display(),
             sha256(&git_component().1),
-            "agents",
             agents().0.display(),
             sha256(&agents().1),
         )),

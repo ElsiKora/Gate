@@ -135,5 +135,8 @@ Two sentences elsewhere become incomplete, "Repository-scope rules run when any 
 
 ## Resume point
 
-2026-12-29: the code, tests, guides and changelog entry are written on the branch. Next: a focused
-lane run of the new tests, then one full lane round on the pushed tip, then the report to the lead.
+2026-12-29: the code, tests, guides and changelog entry are written and pushed on the branch.
+**Nothing has been compiled or tested yet**: the focused run was stopped while it waited in the
+queue. Only `rustfmt --check` and the leak scan have run, both clean. No cargo command runs on the
+local machine any more; the lead sends the remote command. Next: clippy and the tests of `gate-host` and
+`gate` on the pushed tip, fixes, one full round, then the report to the lead.
