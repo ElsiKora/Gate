@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "resourceDomain": "shop-advisory-lock-resource",
+  "families": [
+    {
+      "name": "STOCK",
+      "familyId": 1204577310,
+      "scope": "PRODUCTION",
+      "resourceKind": "STATIC",
+      "rank": 10000,
+      "predecessors": ["CART", "CART_LINE", "CARTS"],
+      "allowedOperations": [],
+      "resources": [
+        { "name": "REBUILD", "resourceId": -1, "allowedOperations": ["SESSION_TRY_LOCK_EXCLUSIVE", "SESSION_UNLOCK_EXCLUSIVE"] },
+        { "name": "RE_COUNT", "resourceId": 0, "allowedOperations": ["TRANSACTION_LOCK_SHARED"] }
+      ]
+    },
+    {
+      "name": "CARTS",
+      "familyId": -87320114,
+      "scope": "PRODUCTION",
+      "resourceKind": "DYNAMIC",
+      "rank": 9999,
+      "predecessors": ["CART"],
+      "allowedOperations": ["TRANSACTION_LOCK_EXCLUSIVE"],
+      "resources": []
+    },
+    {
+      "name": "CART_LINE",
+      "familyId": 1,
+      "scope": "PRODUCTION",
+      "resourceKind": "DYNAMIC",
+      "rank": 2,
+      "predecessors": ["CART"],
+      "allowedOperations": ["TRANSACTION_TRY_LOCK_EXCLUSIVE", "TRANSACTION_LOCK_EXCLUSIVE"],
+      "resources": []
+    },
+    {
+      "name": "CART1",
+      "familyId": 9876,
+      "scope": "NON_PRODUCTION",
+      "resourceKind": "STATIC",
+      "rank": null,
+      "predecessors": [],
+      "allowedOperations": [],
+      "resources": [
+        { "name": "ID", "resourceId": 12345, "allowedOperations": ["SESSION_LOCK_EXCLUSIVE"] }
+      ]
+    },
+    {
+      "name": "CART",
+      "familyId": 0,
+      "scope": "PRODUCTION",
+      "resourceKind": "DYNAMIC",
+      "rank": 1,
+      "predecessors": [],
+      "allowedOperations": ["TRANSACTION_LOCK_EXCLUSIVE"],
+      "resources": []
+    },
+    {
+      "name": "WAREHOUSE_TRANSFER_RECONCILIATION_SCHEDULE",
+      "familyId": -2147483648,
+      "scope": "NON_PRODUCTION",
+      "resourceKind": "STATIC",
+      "rank": null,
+      "predecessors": [],
+      "allowedOperations": [],
+      "resources": [
+        { "name": "NIGHTLY_STOCK_LEVEL_RECONCILIATION", "resourceId": 2147483647, "allowedOperations": ["SESSION_LOCK_SHARED"] },
+        { "name": "NIGHTLY_PURCHASE_ORDER_RECONCILIATION", "resourceId": 1, "allowedOperations": ["SESSION_LOCK_SHARED"] },
+        { "name": "WEEKLY_SUPPLIER_INVOICE_RECONCILIATION", "resourceId": -4096, "allowedOperations": ["SESSION_LOCK_SHARED"] }
+      ]
+    },
+    {
+      "name": "PRICE_LIST_IMPORT",
+      "familyId": 40021,
+      "scope": "PRODUCTION",
+      "resourceKind": "DYNAMIC",
+      "rank": 3,
+      "predecessors": [],
+      "allowedOperations": ["SESSION_LOCK_EXCLUSIVE"],
+      "resources": []
+    },
+    {
+      "name": "PURCHASE_ORDER_APPROVALS",
+      "familyId": 512,
+      "scope": "PRODUCTION",
+      "resourceKind": "DYNAMIC",
+      "rank": 4,
+      "predecessors": [],
+      "allowedOperations": ["SESSION_LOCK_EXCLUSIVE"],
+      "resources": []
+    }
+  ]
+}

@@ -2251,7 +2251,7 @@ fn decision_check(rules: &str, extends: &str, project: &str, root: &str) -> (Opt
     // A family in the profile turns on the probe's repository-scope rules in project one too,
     // which only the root may do: the root turns them on as well.
     toml.push_str(
-        "\n[rules]\n\"probe/history-undeclared\" = \"error\"\n\"probe/whole\" = \"error\"\n\"probe/root-decisions\" = \"error\"\n",
+        "\n[rules]\n\"probe/history-undeclared\" = \"error\"\n\"probe/whole\" = \"error\"\n\"probe/whole-history\" = \"error\"\n\"probe/root-decisions\" = \"error\"\n",
     );
     repo.write("gate.toml", &toml);
     repo.write(
@@ -4432,6 +4432,307 @@ fn a_rebase_and_force_push_judges_only_the_branch_s_rewritten_commits() {
     assert_eq!(targets, BTreeSet::from([rebased]));
 }
 
+/// A repository on branch `feat/the-thing` with two history rules on, `git/branch-name` and
+/// `git/commit-message`, and a tree rule that fails on its tree, `agents/no-claude-md`: the
+/// repository, the `--plugin` arguments, and the branch's pushed tip.
+fn history_and_tree_rules() -> (Repo, [String; 2], String) {
+    let repo = Repo::empty();
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins.git]\nsource = \"acme/rules:git@0.1.0\"\noptions = {{ main = [\"refs/heads/main\"] }}\n\n[plugins.agents]\nsource = \"acme/rules:agents@0.1.0\"\n\n[rules]\n\"git/commit-message\" = \"error\"\n\"git/branch-name\" = {{ level = \"error\", options = {{ pattern = \"^feat/[a-z-]+$\" }} }}\n\"agents/no-claude-md\" = \"error\"\n"
+        ),
+    );
+    repo.write("CLAUDE.md", "# Rules\n");
+    repo.commit("chore(repo): configure the gate");
+    repo.git(&["checkout", "-q", "-b", "feat/the-thing"]);
+    repo.write("a.txt", "a\n");
+    let pushed = repo.commit("feat(core): add the thing");
+    (
+        repo,
+        [
+            format!("git={}", git_component().0.display()),
+            format!("agents={}", agents().0.display()),
+        ],
+        pushed,
+    )
+}
+
+/// `gate check` with both `plugins` and `arguments`: its exit code and output.
+fn check_with(repo: &Repo, plugins: &[String; 2], arguments: &[&str]) -> (Option<i32>, String) {
+    let mut all = vec!["check", "--plugin", &plugins[0], "--plugin", &plugins[1]];
+    all.extend_from_slice(arguments);
+    let output = repo.gate(&all);
+    assert_eq!(text(&output.stderr), "", "{arguments:?}");
+    (output.status.code(), text(&output.stdout))
+}
+
+/// The report's line for the repository scope when a range changes no path.
+const ONLY_HISTORY: &str = "repository: only the rules that read history (no change)\n";
+
+#[test]
+fn a_push_that_changes_no_file_runs_the_history_rules_and_no_tree_rule() {
+    let (repo, plugins, pushed) = history_and_tree_rules();
+    let push = |range: &str, more: &[&str]| {
+        let mut arguments = vec!["--push", range, "--target-ref", "refs/heads/feat/the-thing"];
+        arguments.extend_from_slice(more);
+        check_with(&repo, &plugins, &arguments)
+    };
+
+    // The tree rule fails on this tree, so a run that includes it exits 1.
+    let (code, full) = check_with(&repo, &plugins, &[]);
+    assert_eq!(code, Some(1), "{full}");
+    assert!(full.contains("error[agents/no-claude-md"), "{full}");
+    assert!(full.contains("): 3 rules, "), "{full}");
+    assert!(!full.contains("repository: "), "{full}");
+
+    // A commit with no file change, pushed and then reworded: first badly, then well.
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "chore(core): mark"]);
+    let marked = revision(&repo, "HEAD");
+    let reword = |message: &str| {
+        repo.git(&["commit", "-q", "--amend", "--allow-empty", "-m", message]);
+        revision(&repo, "HEAD")
+    };
+    let bad = reword("mark the point");
+    let (code, out) = push(&format!("{marked}..{bad}"), &[]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains(&format!(
+            "error[git/commit-message#type-empty] commit {}",
+            &bad[..7]
+        )),
+        "{out}"
+    );
+    assert!(!out.contains("agents/no-claude-md"), "{out}");
+    assert!(
+        out.contains(&format!("skipped .: no change\n{ONLY_HISTORY}")),
+        "{out}"
+    );
+    assert!(out.contains("): 2 rules, "), "{out}");
+
+    // The same range under --rev: the rules run as well, but no branch is pushed there, so
+    // git/commit-message judges none of its commits and the bad message passes.
+    let (code, out) = check_with(
+        &repo,
+        &plugins,
+        &["--rev", &bad, "--changed", "--base", &marked],
+    );
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains(ONLY_HISTORY), "{out}");
+    assert!(out.contains("): 2 rules, 0 errors"), "{out}");
+
+    let good = reword("chore(core): mark the point");
+    let range = format!("{marked}..{good}");
+    let (code, out) = push(&range, &[]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.ends_with(&format!(
+            "skipped .: no change\n{ONLY_HISTORY}gate check (push {range}): 2 rules, 0 errors, 0 warnings; projects: ran none; skipped .; override git={} sha256 {}; override agents={} sha256 {}\n",
+            git_component().0.display(),
+            sha256(&git_component().1),
+            agents().0.display(),
+            sha256(&agents().1),
+        )),
+        "{out}"
+    );
+    let (_, json) = push(&range, &["--format", "json"]);
+    let report: serde_json::Value = serde_json::from_str(&json).expect("json");
+    assert_eq!(report["rules"], 2, "{report:#}");
+    assert_eq!(report["projects"]["repository"], false, "{report:#}");
+    assert_eq!(report["projects"]["history"], true, "{report:#}");
+
+    // --rule and --skip-rule narrow the history rules as in any run.
+    let (code, out) = push(&range, &["--skip-rule", "git/branch-name"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("): 1 rule (skipped git/branch-name), "),
+        "{out}"
+    );
+
+    // A commit and its revert change nothing between them, and both are judged.
+    repo.write("b.txt", "b\n");
+    let added = repo.commit("add b");
+    repo.git(&["rm", "-q", "b.txt"]);
+    repo.commit("revert(core): drop b");
+    let (code, out) = push(&format!("{good}..HEAD"), &[]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains(&format!(" commit {}", &added[..7])), "{out}");
+    assert!(out.contains(ONLY_HISTORY), "{out}");
+
+    // A push that changes a file runs every rule, as before.
+    let (code, out) = push(&format!("{pushed}^..{pushed}"), &[]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("error[agents/no-claude-md"), "{out}");
+    assert!(!out.contains("repository: "), "{out}");
+    assert!(out.contains("): 3 rules, "), "{out}");
+}
+
+#[test]
+fn a_push_of_no_commit_runs_the_history_rules() {
+    let (repo, plugins, pushed) = history_and_tree_rules();
+    let range = format!("{pushed}..{pushed}");
+    let push =
+        |target: &str| check_with(&repo, &plugins, &["--push", &range, "--target-ref", target]);
+
+    let (code, out) = push("refs/heads/feat/the-thing");
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains(ONLY_HISTORY), "{out}");
+    assert!(out.contains("): 2 rules, 0 errors"), "{out}");
+
+    let (code, out) = push("refs/heads/wip_1");
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("error[git/branch-name"), "{out}");
+
+    // A push that moves the branch back to an older commit adds none either.
+    let back = format!("{pushed}..{pushed}^");
+    let (code, out) = check_with(
+        &repo,
+        &plugins,
+        &["--push", &back, "--target-ref", "refs/heads/wip_1"],
+    );
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("error[git/branch-name"), "{out}");
+    assert!(out.contains(ONLY_HISTORY), "{out}");
+    assert!(out.contains("): 2 rules, 1 error"), "{out}");
+}
+
+/// A repository whose root turns on two repository-scope rules of one plugin, each of which
+/// reports on every run: `probe/whole-history`, which reads history, and the tree rule
+/// `probe/root-decisions`, whose entry names the decision `D-1`.
+fn history_and_tree_rules_of_one_plugin() -> Repo {
+    let repo = pinned_probe_repo();
+    let mut toml = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    toml.push_str(
+        "\n[rules]\n\"probe/whole-history\" = \"error\"\n\"probe/root-decisions\" = { level = \"error\", decision = \"D-1\" }\n",
+    );
+    repo.write("gate.toml", &toml);
+    repo.commit("two rules of one plugin");
+    repo
+}
+
+/// `gate check` of the push of one new commit that changes no file: its exit code and report.
+fn check_empty_commit(repo: &Repo) -> (Option<i32>, serde_json::Value) {
+    let base = revision(repo, "HEAD");
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "no file"]);
+    let output = repo.gate(&[
+        "check",
+        "--push",
+        &format!("{base}..HEAD"),
+        "--format",
+        "json",
+    ]);
+    let report = serde_json::from_str(&text(&output.stdout))
+        .unwrap_or_else(|_| panic!("a JSON report: {}", text(&output.stderr)));
+    (output.status.code(), report)
+}
+
+#[test]
+fn a_push_that_changes_no_file_runs_a_plugin_s_history_rule_and_not_its_tree_rule() {
+    let repo = history_and_tree_rules_of_one_plugin();
+    let rules = |findings: &[serde_json::Value]| -> BTreeSet<String> {
+        findings
+            .iter()
+            .filter_map(|finding| finding["rule"].as_str().map(str::to_owned))
+            .collect()
+    };
+
+    let (code, findings) = check_json(&repo);
+    assert_eq!(code, Some(1), "{findings:?}");
+    assert_eq!(
+        rules(&findings),
+        BTreeSet::from([
+            "probe/root-decisions".to_owned(),
+            "probe/whole-history".to_owned()
+        ])
+    );
+
+    let (code, report) = check_empty_commit(&repo);
+    assert_eq!(code, Some(1), "{report:#}");
+    assert_eq!(report["rules"], 1, "{report:#}");
+    assert_eq!(
+        rules(report["findings"].as_array().expect("findings")),
+        BTreeSet::from(["probe/whole-history".to_owned()])
+    );
+}
+
+#[test]
+fn a_push_that_changes_no_file_calls_no_entry_of_a_left_out_tree_rule_unused() {
+    let repo = history_and_tree_rules_of_one_plugin();
+    let output = repo.gate(&["baseline", "write"]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    repo.commit("the baseline");
+
+    // The tree rule's finding changes with its decision, so its baseline entry matches nothing;
+    // nor does the exception.
+    let toml = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    repo.write("gate.toml", &toml.replace("D-1", "D-2"));
+    repo.write(
+        "gate.exceptions.toml",
+        "[[exception]]\nrule = \"probe/root-decisions\"\ntarget = \"gone.txt\"\nreason = \"accepted once\"\n",
+    );
+    repo.commit("an entry of each kind that matches nothing");
+
+    // A full run judges the tree rule and reports both.
+    let (code, findings) = check_json(&repo);
+    assert_eq!(code, Some(1), "{findings:?}");
+    let unused: BTreeSet<&str> = findings
+        .iter()
+        .filter(|finding| {
+            finding["rule"] == "gate/baseline" || finding["rule"] == "gate/exceptions"
+        })
+        .filter_map(|finding| finding["message"].as_str())
+        .collect();
+    assert_eq!(
+        unused,
+        BTreeSet::from([
+            "the baseline entry for probe/root-decisions at gate.toml matches no finding",
+            "the exception for probe/root-decisions at gone.txt matches no finding",
+        ])
+    );
+
+    // The push does not judge it, so neither is due; the baseline holds the history rule's finding.
+    let (code, report) = check_empty_commit(&repo);
+    assert_eq!(code, Some(0), "{report:#}");
+    assert_eq!(report["rules"], 1, "{report:#}");
+    assert_eq!(report["baselined"], 1, "{report:#}");
+    assert_eq!(report["findings"], serde_json::json!([]), "{report:#}");
+}
+
+#[test]
+fn a_run_without_a_range_that_changes_no_file_still_runs_no_rule() {
+    let (repo, plugins, _) = history_and_tree_rules();
+    for arguments in [&["--staged"][..], &["--changed", "--base", "HEAD"][..]] {
+        let (code, out) = check_with(&repo, &plugins, arguments);
+        assert_eq!(code, Some(0), "{out}");
+        assert!(
+            out.starts_with("skipped .: no change\ngate check ("),
+            "{out}"
+        );
+        assert!(out.contains("): 0 rules, "), "{out}");
+    }
+}
+
+#[test]
+fn a_project_s_history_rule_is_skipped_with_its_project() {
+    let (repo, _, tip) = history();
+    let plugin = format!("probe={}", probe().0.display());
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "no file"]);
+    let output = repo.gate(&[
+        "check",
+        "--push",
+        &format!("{tip}..HEAD"),
+        "--plugin",
+        &plugin,
+    ]);
+    let out = text(&output.stdout);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert!(
+        out.starts_with(&format!("skipped one: no change\n{ONLY_HISTORY}")),
+        "{out}"
+    );
+    assert!(out.contains("): 0 rules, "), "{out}");
+}
+
 /// `diverged()` with the pushed commit, which others already have, accepted by an exception keyed
 /// by its id, as the rule's page says, committed on the branch: the repository, the `--plugin`
 /// argument, the pushed commit and the commit that adds the exception.
@@ -5467,6 +5768,90 @@ fn a_nestjs_option_its_rule_refuses_is_a_configuration_error() {
     );
 }
 
+#[test]
+fn sync_check_reports_each_stale_advisory_lock_file_until_sync_writes_it() {
+    const MANIFEST: &str =
+        include_str!("../../../plugins/nestjs/tests/advisory_lock_registry/small.manifest.json");
+    const ENUM: &str = "src/common/advisory-lock/enum/family.enum.ts";
+    const REGISTRY: &str = "src/common/advisory-lock/generated/registry.constant.ts";
+    let manifest = "src/common/advisory-lock/registry.manifest.json";
+    let repo = Repo::empty();
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nnestjs = {{ source = \"acme/rules:nestjs@0.1.0\" }}\n\n[generate]\n\"nestjs/advisory-lock-registry\" = {{}}\n"
+        ),
+    );
+    repo.write(manifest, MANIFEST);
+    repo.commit("a manifest");
+    let plugin = format!(
+        "nestjs={}",
+        component("gate-plugin-nestjs", "nestjs").0.display()
+    );
+    let run = |arguments: &[&str]| {
+        let mut arguments = arguments.to_vec();
+        arguments.extend(["--plugin", plugin.as_str()]);
+        let output = repo.gate(&arguments);
+        (
+            output.status.code(),
+            format!("{}{}", text(&output.stdout), text(&output.stderr)),
+        )
+    };
+    let read = |path: &str| std::fs::read_to_string(repo.path().join(path)).expect("written");
+    let error = "error[gate/sync#nestjs/advisory-lock-registry]";
+
+    let (code, said) = run(&["sync"]);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(
+        read(ENUM),
+        include_str!(
+            "../../../plugins/nestjs/tests/advisory_lock_registry/small-80-2.family-enum.ts"
+        )
+    );
+    assert_eq!(
+        read(REGISTRY),
+        include_str!("../../../plugins/nestjs/tests/advisory_lock_registry/small-80-2.registry.ts")
+    );
+    repo.commit("synced");
+    let (code, said) = run(&["sync", "--check"]);
+    assert_eq!(code, Some(0), "{said}");
+
+    // A family's identifier stands in the enum alone, a resource's in the registry alone.
+    for (from, to, stale, fresh) in [
+        ("\"familyId\": 7", "\"familyId\": 8", ENUM, REGISTRY),
+        ("\"resourceId\": 70", "\"resourceId\": 71", REGISTRY, ENUM),
+    ] {
+        let changed = read(manifest).replace(from, to);
+        repo.write(manifest, &changed);
+        let (code, said) = run(&["sync", "--check"]);
+        assert_eq!(code, Some(1), "{said}");
+        assert!(
+            said.contains(&format!(
+                "{error} {stale}: {stale} differs from what gate sync writes"
+            )) && !said.contains(fresh),
+            "{said}"
+        );
+        let (code, said) = run(&["sync"]);
+        assert_eq!(code, Some(0), "{said}");
+        let (code, said) = run(&["sync", "--check"]);
+        assert_eq!(code, Some(0), "{said}");
+    }
+
+    // A manifest the files cannot be written from leaves both as they are.
+    let written = (read(ENUM), read(REGISTRY));
+    let broken = read(manifest).replace("\"rank\": 1", "\"rank\": \"1\"");
+    repo.write(manifest, &broken);
+    for arguments in [&["sync"][..], &["sync", "--check"]] {
+        let (code, said) = run(arguments);
+        assert_eq!(code, Some(1), "{said}");
+        assert!(
+            said.contains(&format!("{error} {manifest}: ")) && said.contains("families[0].rank"),
+            "{said}"
+        );
+    }
+    assert_eq!((read(ENUM), read(REGISTRY)), written);
+}
+
 /// The frontend plugin's component, built once.
 fn frontend() -> &'static (PathBuf, Vec<u8>) {
     component("gate-plugin-frontend", "frontend")
@@ -6379,6 +6764,155 @@ fn merge_tree_answers_are_kept_per_git_version_and_never_from_a_shallow_clone() 
     // A shallow clone may lack the merge base: nothing is read from or kept in the store.
     std::fs::write(repo.path().join(".git/shallow"), format!("{base}\n")).expect("shallow");
     assert_eq!(fresh(), None);
+}
+
+/// A repository whose one rule asks for two merges: `main` with `side` is clean, `main` with
+/// `feature` conflicts.
+fn merging_repo() -> Repo {
+    let repo = probe_repo_for(
+        "apps/one",
+        r#""probe/git" = { level = "error", options = { merge_tree = [["main", "side"], ["main", "feature"]] } }"#,
+    );
+    repo.write("apps/one/a.txt", "base\n");
+    repo.commit("base");
+    repo.git(&["branch", "feature"]);
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    repo.write("apps/one/b.txt", "side\n");
+    repo.commit("side");
+    repo.git(&["checkout", "-q", "feature"]);
+    repo.write("apps/one/a.txt", "feature\n");
+    repo.commit("feature");
+    repo.git(&["checkout", "-q", "main"]);
+    repo.write("apps/one/a.txt", "main\n");
+    repo.commit("main");
+    repo
+}
+
+/// `gate check` of a [`merging_repo`] with a stand-in git first on `PATH`: `cases` are the arms of
+/// a shell `case` on its arguments, and what they do not take goes to the next git on `PATH`.
+/// Returns the exit code, all the run printed, and the stand-in's directory. A run that does not
+/// end within three minutes fails the test.
+fn check_merges_with_git(
+    cases: &str,
+    environment: &[(&str, &str)],
+) -> (Option<i32>, String, tempfile::TempDir) {
+    let repo = merging_repo();
+    let directory = tempfile::tempdir().expect("a directory");
+    let git = directory.path().join("git");
+    std::fs::write(
+        &git,
+        format!("#!/bin/sh\nPATH=${{PATH#*:}}\ncase \" $* \" in\n{cases}esac\nexec git \"$@\"\n"),
+    )
+    .expect("write the stand-in");
+    std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .expect("make the stand-in executable");
+    let path = format!(
+        "{}:{}",
+        directory.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let plugin = format!("probe={}", probe().0.display());
+    // A file never fills, as a pipe that is read only at the end would.
+    let printed = directory.path().join("printed");
+    let file = std::fs::File::create(&printed).expect("the output file");
+    let mut child = isolated(
+        Command::new(env!("CARGO_BIN_EXE_gate"))
+            .args(["check", "--plugin", &plugin, "--format", "json"])
+            .current_dir(repo.path())
+            .env("GATE_CACHE_DIR", repo.cache.path())
+            .env("PATH", path),
+    )
+    .envs(environment.iter().copied())
+    .stdout(file.try_clone().expect("the output file"))
+    .stderr(file)
+    .spawn()
+    .expect("gate");
+
+    let limit = std::time::Instant::now() + Duration::from_secs(180);
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("gate's status") {
+            break status;
+        }
+        if std::time::Instant::now() > limit {
+            child.kill().expect("stop gate");
+            child.wait().expect("gate's end");
+            panic!("gate did not end within three minutes");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let printed = std::fs::read_to_string(printed).expect("what gate printed");
+    (status.code(), printed, directory)
+}
+
+/// Asserts that the probe reported both answers of a [`merging_repo`].
+fn both_merges_answered(printed: &str) {
+    for answer in [
+        "merge-tree main side: clean",
+        "merge-tree main feature: conflict",
+    ] {
+        assert!(printed.contains(answer), "{answer}: {printed}");
+    }
+}
+
+#[test]
+fn a_git_that_holds_its_merge_answers_until_its_input_closes_does_not_hang_the_check() {
+    let (code, printed, _) = check_merges_with_git(
+        concat!(
+            "  *\" --version \"*|*\" version \"*) echo 'git version 2.43.0'; exit 0 ;;\n",
+            "  *\" merge-tree --stdin \"*)\n",
+            "    cat >\"$0.input\"\n",
+            "    exec git \"$@\" <\"$0.input\" ;;\n",
+        ),
+        &[],
+    );
+    assert_eq!(code, Some(1), "{printed}");
+    both_merges_answered(&printed);
+}
+
+#[test]
+fn git_flush_off_in_the_environment_does_not_hang_the_check() {
+    // As git 2.49 and later: each answer at once, unless `GIT_FLUSH` turns the flush off. Each
+    // question goes to a git of its own, so an installed git that holds its answers serves too.
+    let (code, printed, directory) = check_merges_with_git(
+        concat!(
+            "  *\" --version \"*|*\" version \"*) echo 'git version 2.49.0'; exit 0 ;;\n",
+            "  *\" merge-tree --stdin \"*)\n",
+            "    : >\"$0.batch\"\n",
+            "    if [ \"$GIT_FLUSH\" = 0 ]; then\n",
+            "      cat >\"$0.input\"\n",
+            "      exec git \"$@\" <\"$0.input\"\n",
+            "    fi\n",
+            "    while read -r question; do echo \"$question\" | git \"$@\"; done\n",
+            "    exit 0 ;;\n",
+        ),
+        &[("GIT_FLUSH", "0")],
+    );
+    assert_eq!(code, Some(1), "{printed}");
+    both_merges_answered(&printed);
+    assert!(
+        directory.path().join("git.batch").exists(),
+        "the merges went through one process"
+    );
+}
+
+#[test]
+fn a_git_that_cannot_write_a_merge_says_which_git_comparing_merges_needs() {
+    let (code, printed, _) = check_merges_with_git(
+        concat!(
+            "  *\" --version \"*|*\" version \"*) echo 'git version 2.37.1'; exit 0 ;;\n",
+            "  *\" merge-tree \"*)\n",
+            "    echo 'usage: git merge-tree <base-tree> <branch1> <branch2>' >&2; exit 129 ;;\n",
+        ),
+        &[],
+    );
+    assert_eq!(code, Some(2), "{printed}");
+    assert!(
+        printed.contains(
+            "comparing merges needs git 2.38 or later (found 2.37.1); install a newer git and put it on PATH"
+        ),
+        "{printed}"
+    );
+    assert!(!printed.contains("usage:"), "{printed}");
 }
 
 #[test]
@@ -10163,4 +10697,60 @@ fn a_skip_of_a_rule_one_project_enables_by_its_file_a_profile_or_a_preset_leaves
             "{how}: {summary}"
         );
     }
+}
+
+/// Runs `gate` in `repo` and asserts that a plugin that recurses without end is that plugin's error,
+/// as any trap is, and not the end of the process. The main thread gets 8 MiB, the usual limit, so
+/// that a call made on it would have no room, whatever this machine's limit is.
+fn recursion_is_an_error(repo: &Repo, arguments: &[&str]) {
+    let output = isolated(
+        Command::new("sh")
+            .args(["-c", "ulimit -s 8192 && exec \"$0\" \"$@\""])
+            .arg(env!("CARGO_BIN_EXE_gate"))
+            .args(arguments)
+            .current_dir(repo.path())
+            .env("GATE_CACHE_DIR", repo.cache.path()),
+    )
+    .output()
+    .expect("gate");
+    let said = format!("{}{}", text(&output.stdout), text(&output.stderr));
+    assert_eq!(output.status.code(), Some(2), "{}: {said}", output.status);
+    assert!(said.contains("call stack exhausted"), "{said}");
+}
+
+#[test]
+fn a_check_that_recurses_without_end_is_the_plugins_error() {
+    let repo = probe_repo(r#""probe/read" = { level = "error", options = { recurse = true } }"#);
+    repo.commit("a rule that recurses");
+    let plugin = format!("probe={}", probe().0.display());
+    recursion_is_an_error(&repo, &["check", "--plugin", &plugin]);
+}
+
+#[test]
+fn a_describe_that_recurses_without_end_is_the_plugins_error() {
+    let repo = probe_repo(r#""probe/undescribable" = { level = "error" }"#);
+    for file in ["gate.toml", "gate.lock"] {
+        let probe = std::fs::read_to_string(repo.path().join(file)).expect(file);
+        repo.write(file, &probe.replace("probe", "other"));
+    }
+    repo.commit("a plugin whose describe recurses");
+    let (component, _) = component_with(
+        "gate-runtime-probe",
+        "gate_runtime_probe",
+        "describe-recurses",
+    );
+    let plugin = format!("other={}", component.display());
+    recursion_is_an_error(&repo, &["check", "--plugin", &plugin]);
+}
+
+#[test]
+fn a_generator_that_recurses_without_end_is_the_plugins_error() {
+    let repo = Repo::empty();
+    repo.write(
+        "gate.toml",
+        concat!("[gate]\nversion = \"", env!("CARGO_PKG_VERSION"), "\"\n\n[plugins]\nprobe = { source = \"acme/rules:probe@0.1.0\" }\n\n[generate]\n\"probe/write\" = { options = { recurse = true } }\n"),
+    );
+    repo.commit("a generator that recurses");
+    let plugin = format!("probe={}", probe().0.display());
+    recursion_is_an_error(&repo, &["sync", "--plugin", &plugin]);
 }

@@ -19,11 +19,12 @@ use crate::javascript::translate;
 )]
 #[schemars(crate = "gate_sdk::schemars")]
 pub struct Settings {
-    /// The references of main, tried in order; the first whose history holds the activation
-    /// commit is main (`refs/remotes/origin/main` before `refs/heads/main`).
+    /// The full references of main, tried in order; the first that names a commit is main
+    /// (`refs/remotes/origin/main` before `refs/heads/main`).
     pub main: Vec<String>,
-    /// The 40-hex commit from which the policy holds; it and its ancestors are not checked. The
-    /// history rules require it.
+    /// The 40-hex commit after which the policy holds: it and its ancestors are not checked. The
+    /// history rules require it. `git/commit-message` reads it, when it is set, for a push to main
+    /// that main already holds.
     pub activation: Option<String>,
     /// A regular expression a release commit's whole message matches; capture 1 is the version.
     pub release_subject: Option<String>,

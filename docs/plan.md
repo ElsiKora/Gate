@@ -156,15 +156,22 @@ reference for every ported rule is the reference implementation, outside this re
 | T-128 | next frontend | `frontend` pack `tanstack-start`: entry files, `tanstackStart` in `route-config`, an environment module, a server-function boundary | planned | none |
 | T-129 | next node | `node/peer-versions`: every locked package's peers are locked in a version that meets their range, whatever `.npmrc` says | planned | none |
 | T-130 | next ledger | `ledger/decisions` compares the status in a decision's canonical file with the index | in progress | none |
-| T-131 | next git | `git/commit-message` judges a push to main in CI; default ignores read the header only; `git/branch-name` ignores by pattern | planned | none |
-| T-132 | next core | A push or rev range that changes no file still runs the rules that read history | planned | none |
-| T-133 | next nestjs | A `nestjs` generator writes the advisory lock registry from its manifest, as Prettier formats it | planned | none |
+| T-131 | next git | `git/commit-message` judges a push to main in CI; default ignores read the header only; `git/branch-name` ignores by pattern | merged 2026-12-29 | none |
+| T-132 | next core | A push or rev range that changes no file still runs the rules that read history | merged 2026-12-29 | none |
+| T-133 | next nestjs | A `nestjs` generator writes the advisory lock registry from its manifest, as Prettier formats it | merged 2026-12-29 | none |
 | T-134 | next typescript | `typescript/forbidden-calls`: no call of a named member below a path, in no preset | planned | none |
-| T-135 | next core | `gate check` no longer hangs on `git check-attr` with an attributes file and many paths: input is written while output is read | planned | none |
+| T-135 | next core | `gate check` no longer hangs on `git check-attr` with an attributes file and many paths, nor on `git merge-tree --stdin` with a git before 2.49 | merged 2026-12-29 | none |
 | T-136 | later typescript | `typescript/tsconfig-parts`: a type check split into tsconfig parts covers each project file once, shared paths in every part | planned, after T-127 to T-135 | T-134 |
 | T-137 | repository | One shared procedure to build, check, publish and pin a product's own plugin inside the product's release | planned, after T-127 to T-135 | none |
 | T-138 | later ledger | `ledger/roadmap-rows`: every roadmap row names an implementation record or stands as not built, and carries no state of its own | planned, after T-127 to T-135 | T-130 |
 | T-139 | later frontend | `frontend/messages` reports missing base messages and unread files instead of passing silently; area-file layout | planned, after T-127 to T-135 | T-128 |
+| T-140 | later ledger | `ledger/decisions` reports a decision written in a decisions file that the index does not list | planned, after T-127 to T-135 | T-130 |
+| T-141 | next core | wasmtime 50.0.5, which fixes RUSTSEC-2026-0691, -0692 and -0693 | merged 2026-12-29 | T-135 |
+| T-142 | next core | Every call into a plugin runs on a thread with room for its stack, so endless recursion is the plugin's error and not a crash | merged 2026-12-29 | T-141 |
+| T-143 | later git | `git/commit-message` reads a stored message as it is: a line that starts with `#` is no comment there | planned, after T-127 to T-135 | T-131 |
+| T-144 | later core | The generated workflow judges every push to main, also when pushes come quickly | planned, after T-127 to T-135 | T-131 |
+| T-145 | later frontend | The packs agree on `environment.ts`, `resolve.tsconfigPaths` and `?url` stylesheets | planned, after T-127 to T-135 | T-128, T-139 |
+| T-146 | later core | The core checks a generator's options against its schema, as it does a rule's; generator pages name the full finding id | planned, after T-127 to T-135 | T-133 |
 
 ## Open after rc.1
 

@@ -53,6 +53,27 @@ fn directives_and_trailers_are_reported_on_every_commit_but_the_release() {
 }
 
 #[test]
+fn a_push_to_main_is_judged_when_main_is_already_at_the_pushed_head() {
+    let mut repo = Repo::default();
+    let activation = repo.commit(&[], "init", &[("a", Some("1"))]);
+    let bad = repo.commit(&[&activation], "fix: it [skip ci]", &[("a", Some("2"))]);
+    let head = repo.commit(&[&bad], "fix: more", &[("a", Some("3"))]);
+    repo.set_ref("refs/remotes/origin/main", &head);
+    repo.set_head(&head);
+    repo.set_push(Some(&activation), &head, "refs/heads/main");
+    let findings = repo
+        .check("no-ci-skip", &settings(&activation), "{}")
+        .expect("runs");
+    assert_eq!(
+        findings
+            .iter()
+            .map(|finding| finding.target.as_deref())
+            .collect::<Vec<_>>(),
+        [Some(bad.as_str())]
+    );
+}
+
+#[test]
 fn the_patterns_are_options() {
     let mut repo = Repo::default();
     let activation = repo.commit(&[], "init", &[("a", Some("1"))]);

@@ -419,7 +419,8 @@ all = ["lint", "unit"]
   Content hashes are git blob ids.
 - **Change selection**: `--changed --base <rev>`, `--staged`, `--push` (the pushed range). The changed
   paths select the projects that contain them and the workspace projects that depend on those (from the
-  package manager's workspace graph). Repository-scope rules run when any path changed. The report
+  package manager's workspace graph). Repository-scope rules run when any path changed; when a commit
+  range (`--push`, `--rev`) changes no path, only those that declare `reads-history` run. The report
   says which projects ran and which were skipped and why.
 - **The commit message**: a `check --commit-message <file>` run checks only the message being
   written. It runs the enabled rules that declare `reads-message`, which are repository-scope, and
@@ -483,11 +484,18 @@ all = ["lint", "unit"]
   lasting failure. The deadline is only a backstop for a machine that stalls: on the machine the
   defaults were measured on, the default fuel (10^12) runs out first, at about 355 s of the 600 s;
   on a machine more than 1.7 times slower, the deadline can come first, and that failure may pass.
+- **Every call has the stack its limit promises.** WebAssembly may use 8 MiB of native stack in a
+  call; past that the call traps, and the trap is the plugin's error. A thread with a smaller stack
+  would end the process first, so the runtime measures what the calling thread has left and runs the
+  call there only when that is enough, else on a thread of its own. `gate` runs each command, and the
+  worker pool its calls, on threads with that room, so a run does not start a thread for each check
+  or generator; a plugin's `describe` takes one, once for each plugin loaded.
 - **History is immutable, so its answers are cached for good.** The host answers `git` calls
   natively. `tree`, `changed-paths` (a diff of two trees, read one level at a time), `read-at` and
   `is-ancestor` (a walk of the commit graph by generation, the ancestry loaded with one `git
   rev-list`, left to git past 200 000 commits) go through one `git cat-file --batch` reader per run,
-  not one git process per question, and `merge-tree` through one `git merge-tree --stdin`. Each
+  not one git process per question, and `merge-tree` through one `git merge-tree --stdin`, or, with
+  a git before 2.49, which holds those answers until its input closes, one git process per merge. Each
   answer about full commit ids (`tree`, `changed-paths`, `merge-tree` with git's version,
   `is-ancestor` outside a shallow clone, `read-at` as the id of the blob, whose content is stored
   once by that id) is asked once per run and stored, except a no or a missing file at a commit the
