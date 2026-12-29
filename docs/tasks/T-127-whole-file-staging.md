@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned |
+| Status | design, waiting for the lead |
 | Release | next core (0.3.8) |
 | Writer | a writer session on `task/T-127-whole-file-staging` |
 | Reviewer | an independent review session |
@@ -52,6 +52,119 @@ refuse them itself, once a repository names the refusal in `gate.toml`, so the s
    refused. `CHANGELOG.md` gets an `## Unreleased` entry.
 5. No other change. No plugin, and no change to the plugin interface.
 
+## Design
+
+Waiting for the lead's yes; no code is written. The git answers below were read with git 2.54.0 in
+throwaway repositories.
+
+### How it is turned on
+
+```toml
+[staged]
+whole-files = true
+```
+
+A new root-only table, `[staged]`, with one key, `false` by default. Without it, or with `false`, no
+extra git command runs and every output and exit code stays as it is.
+
+- Not under `[hooks]`: with `[hooks]`, `gate sync` takes over `core.hooksPath`, so a repository whose
+  hooks run through another manager, which leaves `[hooks]` out, could not use it.
+- Not an argument: `check` and `run` would each need it in every hook entry and hand-written hook,
+  and one forgotten entry would leave the gap open without a word.
+- Not a level in `[rules]`: the core's own rules take only `norm` and `norms` there.
+
+`check --staged` reads the key from the index, as it reads the whole configuration; `gate run` reads
+it from the working tree, as it does today.
+
+### What a refusal is
+
+A finding of a new core rule, `gate/whole-files`, always an error, one per path or index:
+
+| Aspect | Location | Message | Help |
+| --- | --- | --- | --- |
+| `partly-staged` | the path | the staged content differs from the working tree, so a tool that reads the file checks content the commit does not hold | stage the whole file with `git add <file>`, then commit with plain `git commit` |
+| `intent-to-add` | the path | `git add -N` names the file in the index without its content, so the commit leaves it out | the same |
+| `temporary-index` | none | the commit uses a temporary index, `<file>`, not the repository's own; `git commit <path>`, `-a`, `-i`, `-o` and `-p` make one | stage whole files with `git add <file>`, then commit with plain `git commit` |
+
+**Exit code 1**, not 2. Exit 2 is a wrong configuration or a failed environment, and it ends a run with
+one line on stderr and no report. Here both are fine: the change is what is wrong, several paths can be
+wrong at once, and the developer fixes them as any finding. So:
+
+- `check --staged` adds the findings to its report. Text, JSON, SARIF and GitHub output print them as
+  they print any finding, and no format gains a field. The other rules still run: they read the index
+  that is being committed, so what they say is true, and one run says everything.
+- As with `gate/budget`, no exception, baseline entry, `--rule` or `--skip-rule` removes them. The
+  root's `[rules]` can give the rule `norm` and `norms`.
+- `gate run` has no findings today. It prints the same finding lines on stdout, runs no step, installs
+  no tool, ends with `gate run <name> (<mode>): refused, no step ran` and exits 1, as when a step
+  fails.
+- A failure with exit 2 (a `gate.toml` that does not load, a lock that does not match) still comes
+  first: without a configuration there is no switch to read.
+
+### Where it applies
+
+- `gate check --staged`, also with `--changed --base`: every run whose source is the index. Not
+  `--list-changed-projects`, which runs no rule and only answers which projects a change selects.
+- `gate run <name> --staged`, and `gate run <name>` when a step it is about to run has
+  `files = "staged"`: a hook entry `run format` hands out staged paths without `--staged`.
+- Nothing else: `check` of the tree, `--rev`, `--push`, `--commit-message`, `sync` and `baseline` do
+  not read the index as a commit.
+
+It makes no difference who starts the run, a hook or a person; `--hook` is not read. By hand, git sets
+no `GIT_INDEX_FILE`, so the run uses the repository's own index: the first two cases are refused and
+the third cannot occur. A `GIT_INDEX_FILE` that a person sets to another file is refused as in a hook.
+
+### How each case is detected
+
+Paths come from three listings, each with `--name-only -z --no-renames --ignore-submodules=dirty`:
+
+- S: `git diff --cached --ita-invisible-in-index`, what the commit changes;
+- V: `git diff --cached --ita-visible-in-index`, the same and the intent-to-add entries;
+- W: `git diff`, where the working tree differs from the index.
+
+**Partly staged** is S and W. **Intent to add** is V without S. `git status --porcelain=v2` would answer
+in one call, but it shows an intent-to-add entry whose file was deleted as a plain deletion.
+
+**Temporary index**: `git rev-parse --absolute-git-dir --git-path index` gives the git directory and the
+index git uses, `GIT_INDEX_FILE` included. The repository's own is `index` in that directory. Both
+are compared with links resolved, a relative answer from the repository top. In a hook, plain
+`git commit` and `--amend` set `.git/index`; `-a`, `-i` and `-p` set `.git/index.lock`; `<path>` and
+`-o` set `.git/next-index-<pid>.lock`. The variable being set is therefore no sign by itself.
+
+| Case | Result |
+| --- | --- |
+| staged whole; or only its timestamp changed since | passes |
+| staged whole, then edited, deleted, or `chmod`ed | refused, partly staged |
+| staged, then put back to the committed content in the working tree | refused, partly staged |
+| another file edited and not staged; an untracked file | passes: the commit does not touch it |
+| rename staged with `git mv` | passes, as a deletion and an addition; edited afterwards, the new path is refused |
+| deletion (`git rm`), and `git rm --cached` that keeps the file | passes: the index holds no content to differ |
+| intent to add over a path `HEAD` has | refused, partly staged (its removal is staged and the file differs) |
+| unmerged path | `check --staged` stops with exit 2 as today; `gate run --staged` refuses it as partly staged |
+| submodule | compared by commit: refused when its checked-out commit moved after it was staged; changes inside it, which `git add` cannot stage, pass; an `ignore` setting does not hide it |
+| sparse checkout, a staged path outside it | passes: git reports no difference, and no step gets the path, since there is no file |
+| `git update-index --assume-unchanged` | passes: git was told not to look |
+| linked worktree | its own index, `.git/worktrees/<name>/index`, is the repository's own index there |
+| `core.autocrlf`, `.gitattributes`, a clean filter | git compares what `git add` would store, so line endings alone are no difference |
+
+**Limit**, for the guide: a tool that reads more than the staged paths, such as a type checker, still
+sees unstaged edits of other files.
+
+### Tests
+
+Against real temporary repositories, in the command-line tests, since the third case needs the
+process environment and a real `pre-commit` hook: each case with its message, `check` and `run`; each
+form of `git commit` in the hook, plain and `--amend` passing; off by default, with the same report as
+without the table; a rename, a deletion, whole then edited; a linked worktree; a step with
+`files = "staged"` and no `--staged`; no step run after a refusal; JSON output; `--skip-rule` and an
+exception that do not remove it; the key outside the root file.
+
+### For the lead to decide
+
+1. The name `[staged] whole-files`.
+2. Exit 1 as findings of `gate/whole-files`, with the other rules of the check still running.
+3. `gate run <name>` without `--staged` is covered when a step has `files = "staged"`.
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny and the release build.
@@ -62,4 +175,7 @@ refuse them itself, once a repository names the refusal in `gate.toml`, so the s
 
 ## Resume point
 
-2026-12-29: planned by the lead. Next: the writer writes the design and messages the lead.
+2026-12-29: planned by the lead. The writer wrote the design above on `task/T-127-whole-file-staging`
+and asked the lead for a yes. No code is written. Next: after the yes, implement it in
+`crates/gate-host` (`changes.rs`, `lib.rs`, `run/mod.rs`, `config/`), then the tests, the guide and the
+changelog.
