@@ -26,6 +26,22 @@ no commit of the range there, since no branch is pushed: use `--push` with `--ta
   projects and the steps of `gate run` stay skipped. The text report says
   `repository: only the rules that read history (no change)`, and the JSON report has
   `projects.history` beside `projects.repository`.
+- **host:** `gate check` no longer hangs in a repository with an attributes file (`.gitattributes`,
+  `core.attributesFile` or `info/attributes`) and many paths. The core wrote every path to
+  `git check-attr` before it read an answer; git answers while it reads, so with enough paths both
+  pipes were full and each side waited for the other. The core now reads the answers while it writes
+  the paths. When git stops before the end of its input, the error is git's own message, not a
+  broken pipe.
+- **host:** a rule that compares merges, such as `git/main-history`, no longer hangs `gate check`
+  with a git before 2.49. The core asks one `git merge-tree --stdin` for every merge of a run, and
+  such a git holds its answers until its input closes. With it, each merge now has a git process of
+  its own; with git 2.49 or later the merges run in one process as before, also when `GIT_FLUSH=0`
+  in the environment asks git to hold its answers.
+- **host:** when git is too old to compare merges (before 2.38), the error says so and names the
+  version found, instead of printing git's usage.
+- **host:** `gate doctor` asks for git 2.36 or later, as the README does; it accepted 2.25, with
+  which `gate cache prune` does not work. The README now also says that a rule that compares merges
+  needs git 2.38.
 
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (2026-12-15)
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in work: reviewed (M 0, S 3, N 4), review fixes written |
+| Status | in work: reviewed, `main` merged in, waits for the full round |
 | Release | next core (0.3.8) |
 | Writer | a writer session on `task/T-132-history-rules-without-file-changes` |
 | Reviewer | an independent review session |
@@ -156,6 +156,10 @@ project; what `--rev` judges, in the guide and the changelog; tests of one plugi
 rule and of a left-out rule's exception and baseline entry; and four additions to the guide, the
 changelog and the empty-range test.
 
+The reviewer confirmed the fixes with nothing new. `main` at `3fec0f6e`, which has T-135, is merged
+into the branch; the one conflict was in the changelog, whose entries both stay.
+
 Nothing has been compiled or tested since `52556f4f`. No cargo command runs on the local machine.
-Next: the rebase once T-135 is on `main`, when the lead says so, then one full round (fmt, clippy,
-all tests, deny, release build) on that tip.
+Next: one full round (fmt, clippy, all tests, deny, release build) on the merged tip, then its exit
+codes here. `cargo deny` fails on `main` too, for three advisories against wasmtime 50.0.4, until
+T-141 is merged.
