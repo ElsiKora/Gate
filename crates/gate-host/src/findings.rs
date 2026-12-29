@@ -500,7 +500,7 @@ impl RulesRan {
 
 /// `gate check --rule` and `--skip-rule`: the rules a run is narrowed to, and the rules it leaves
 /// out after that, each `<plugin>/<rule>` or `<plugin>/*`. No `--rule` key: every rule; no
-/// `--skip-rule` key: none left out. The core's own rules always run.
+/// `--skip-rule` key: none left out. The core's own rules cannot be chosen or left out.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuleFilter {
     keys: Vec<RuleKey>,
@@ -559,7 +559,7 @@ impl RuleFilter {
     }
 
     /// Whether `rule` (`<plugin>/<rule>`) runs: `--rule` allows it and no `--skip-rule` key
-    /// matches it. A core rule always runs.
+    /// matches it. A core rule is always allowed.
     #[must_use]
     pub fn allows(&self, rule: &str) -> bool {
         let plugin = rule.split_once('/').map_or(rule, |(plugin, _)| plugin);
@@ -634,6 +634,10 @@ pub const STALE_BASELINE_RULE: &str = "gate/baseline";
 
 /// The id of the pseudo-rule that reports a run over its `--warn-after` or `--fail-after`.
 pub const BUDGET_RULE: &str = "gate/budget";
+
+/// The id of the pseudo-rule that refuses a commit whose index is not whole files
+/// (`[staged] whole-files`).
+pub const WHOLE_FILES_RULE: &str = "gate/whole-files";
 
 /// Whether `exception` accepts `finding`: same scope (the project whose file declares the
 /// exception; the root's file also accepts repository-scope findings), same rule, same aspect when the exception names

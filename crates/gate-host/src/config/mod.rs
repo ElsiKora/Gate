@@ -14,8 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub use file::{
     Budget, CiGithub, CiJob, CiSection, CiStep, ConfigFile, DecisionPolicy, Exception,
     ExceptionsFile, GateSection, GenerateEntry, HooksSection, NeedsWhen, PluginSpec, Profile,
-    ProjectSection, ProjectSources, RuleEntry, RunSection, Setting, Step, StepFiles, Suite, Tool,
-    ToolTarget, WorkspaceSection,
+    ProjectSection, ProjectSources, RuleEntry, RunSection, Setting, StagedSection, Step, StepFiles,
+    Suite, Tool, ToolTarget, WorkspaceSection,
 };
 pub use names::{
     CORE_PLUGIN, CORE_RULES, HOOKS, HookName, JobId, Name, PluginItem, PluginName, PluginSource,
@@ -516,6 +516,7 @@ impl Config {
                     (file.workspace.is_some(), "workspace", "[workspace]"),
                     (!file.profiles.is_empty(), "profiles", "[[profiles]]"),
                     (file.run.is_some(), "run", "[run]"),
+                    (file.staged.is_some(), "staged", "[staged]"),
                     (file.hooks.is_some(), "hooks", "[hooks]"),
                     (file.ci.is_some(), "ci", "[ci]"),
                     (!file.tools.is_empty(), "tools", "[tools]"),

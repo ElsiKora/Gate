@@ -897,7 +897,7 @@ fn run(arguments: &RunCommandArgs) -> Result<u8, Error> {
         eprintln!("{line}");
     })?;
 
-    let mut text = String::new();
+    let mut text: String = report.refused.iter().map(render_finding).collect();
     for step in &report.steps {
         let _ = writeln!(
             text,
@@ -912,7 +912,7 @@ fn run(arguments: &RunCommandArgs) -> Result<u8, Error> {
         .selection
         .skipped
         .iter()
-        .filter(|_| request.changes != ChangeRequest::All)
+        .filter(|_| request.changes != ChangeRequest::All && report.refused.is_empty())
     {
         let _ = writeln!(text, "skipped {}: {}", decision.project, decision.reason);
     }

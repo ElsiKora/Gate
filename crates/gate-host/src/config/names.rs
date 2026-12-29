@@ -134,9 +134,10 @@ pub struct PluginName(String);
 /// The plugin name the core keeps for its own pseudo-rules (`gate/exceptions`, `gate/sync`).
 pub const CORE_PLUGIN: &str = "gate";
 
-/// The core's own rules, without the `gate/` prefix: they always run and always report at their
-/// own level; configuration may give them only a `norm` and `norms`.
-pub const CORE_RULES: &[&str] = &["baseline", "budget", "exceptions", "sync"];
+/// The core's own rules, without the `gate/` prefix: they always report at their own level, and
+/// `[rules]` may give them only a `norm` and `norms`. All but `whole-files`, which
+/// `[staged] whole-files` turns on, always run.
+pub const CORE_RULES: &[&str] = &["baseline", "budget", "exceptions", "sync", "whole-files"];
 
 impl PluginName {
     /// The name.
