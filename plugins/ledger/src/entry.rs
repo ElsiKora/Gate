@@ -180,7 +180,10 @@ pub fn is_prefix(prefix: &str) -> bool {
 mod tests {
     use super::{Entries, status};
 
-    fn read(text: &str) -> Vec<(String, u32, Option<(u32, String)>)> {
+    /// The line and the value of an entry's status.
+    type Status = Option<(u32, String)>;
+
+    fn read(text: &str) -> Vec<(String, u32, Status)> {
         let mut entries: Vec<_> = Entries::new()
             .expect("patterns")
             .read(text, "- Status:")
@@ -197,7 +200,7 @@ mod tests {
         entries
     }
 
-    fn one(text: &str) -> Option<(u32, String)> {
+    fn one(text: &str) -> Status {
         let mut entries = read(text);
         assert_eq!(entries.len(), 1, "{text}");
         entries.remove(0).2
