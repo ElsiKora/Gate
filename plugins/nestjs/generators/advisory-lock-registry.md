@@ -19,6 +19,10 @@ Two files below `folder`:
 | each `STATIC` family | `<FAMILY>_STATIC_KEYS`, and an entry of `STATIC_KEYS` with one key per resource: `family`, `familyId` and `resourceKey` |
 | `resourceDomain`, `schemaVersion` | `RESOURCE_DOMAIN`, `SCHEMA_VERSION` |
 
+Each entry of `FAMILY_DEFINITIONS` has the general type `IDatabaseAdvisoryLockFamilyDefinition`, not
+the literal types of its values, so code that needs one family's `rank` or `isDynamic` as a literal
+type declares it itself.
+
 Operations and predecessors keep the manifest's order. Every object and array is frozen. Names sort
 with `_` first, then digits, then letters. A number of five digits or more has `_` between its
 thousands. Lines end in LF.

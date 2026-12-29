@@ -62,8 +62,13 @@ and the output are all tracked. So this is a generator: `gate sync` writes both 
 The generator writes only the shape with private constants (A in the first draft), so Gate keeps one
 way to write a registry. The third product's script says its lint accepts no other. The first two
 products get one rewrite of a generated file; its exported value is the same. The lock folder and its
-unit tests of a product with nested literals compile against this shape with no error. The consumer
-runs the lints on samples kept outside this repository. An option for both shapes was rejected.
+unit tests of a product with nested literals compile against this shape with no error. An
+option for both shapes was rejected.
+
+The first consumer accepts the shape. The lead reports that its lint, its Prettier check, its type
+checks of source and tests and its build passed on a trial branch with the sample kept outside this
+repository. The entries of `FAMILY_DEFINITIONS` have the general definition type there, not literal
+types, and no reader needs those; the page says so. The second product's result is awaited.
 
 ### Name and options
 
