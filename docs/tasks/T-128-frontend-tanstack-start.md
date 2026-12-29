@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned |
+| Status | design for review |
 | Release | next `frontend` (0.3.3) |
 | Writer | a writer session on `task/T-128-frontend-tanstack-start` |
 | Reviewer | an independent review session, and the consumer's lead on the pack's shape |
@@ -48,6 +48,189 @@ Every other part of the standard holds as it does for `react-vite`.
 4. No change to the core and none to the plugin interface. `react-vite`, `nextjs` and
    `react-library` give the same findings as before on the plugin's existing fixtures.
 
+## Design
+
+Draft of 2026-12-29 for the lead and the consumer. No code is written yet.
+
+### What was read
+
+TanStack Start for React, the releases npm marked `latest` on 2026-12-29: `@tanstack/react-start`
+1.170.3, with `@tanstack/start-plugin-core` 1.173.3 and `@tanstack/react-router` 1.172.1; Start needs
+Vite 8 or later. The documentation (`docs/start/framework/react` in `TanStack/router`) and the plugin's
+source were read at commit `dd07ea8f`, whose package versions are the same. The option schema, the
+entry lookup and the import-protection defaults there are byte for byte those of the npm package
+(`cmp` exits 0 for the three files).
+
+The pack is for Start on Vite. Start also builds with Rsbuild; an Rsbuild app has another configuration
+file and another public prefix (`PUBLIC_`), and is outside the pack.
+
+### 1. Entry files
+
+Start looks its four entries up in its source directory, `src/` by default, by the names `router`,
+`start`, `client` and `server`. The pack keeps those places and the names the documentation gives:
+
+| File in `src/` | Required | What it is |
+| --- | --- | --- |
+| `router.tsx` | yes | exports `getRouter`; Start does not build without it |
+| `start.ts` | no | `createStart`: the global middleware |
+| `client.tsx` | no | a client entry in place of Start's own |
+| `server.ts` | no | a server entry in place of Start's own |
+| `vite-env.d.ts` | no | the environment's types, as in `react-vite` |
+
+Any other file directly in `src/` is reported, `main.tsx` too: a Start app has none. A missing
+`src/router.tsx` is reported under the existing aspect `root-file`, target `src#router.tsx`. The
+generated route tree stays at `src/app/route-tree.gen.ts` and the routes in `src/app/routes/`, as in
+`react-vite`, so a project that moves between the two packs moves no route.
+
+### 2. `frontend/route-config`
+
+The rule requires `tanstackStart` of `@tanstack/react-start/plugin/vite`:
+
+```ts
+tanstackStart({
+  router: {
+    routesDirectory: "app/routes",
+    generatedRouteTree: "app/route-tree.gen.ts",
+  },
+})
+```
+
+Both options sit under `router`, and Start resolves them **from its source directory**, not from the
+project root as `tanstackRouter` does. `./src/app/routes`, the right value under `react-vite`, means
+`src/src/app/routes` here; the finding says so. Start's defaults are `routes` and `routeTree.gen.ts`
+(`src/routes/`, `src/routeTree.gen.ts`), so a missing option is a finding, as today. A `tsr.config.json`
+cannot set either: Start always passes its own value over that file's.
+
+| Aspect | Under `tanstack-start` |
+| --- | --- |
+| `plugin` | no Vite configuration, or no call of `tanstackStart`; also a call of `tanstackRouter` beside it, since Start runs the route generator itself |
+| `routes-directory` | `router.routesDirectory` is not `app/routes` (a leading `./` is optional) |
+| `route-tree` | `router.generatedRouteTree` is not `app/route-tree.gen.ts` |
+| `entry` (new) | `srcDirectory` is set to anything but `src`, or `router.entry`, `start.entry`, `client.entry` or `server.entry` names a file other than the one in the table above; the other rules find the entries by those paths |
+
+### 3. The environment
+
+Two modules, the same paths as in the Next.js pack:
+
+| Module | Reads | Loaded by |
+| --- | --- | --- |
+| `src/shared/config/env.ts` | `import.meta.env.VITE_<KEY>`, and Vite's `MODE`, `DEV`, `PROD`, `SSR`, `BASE_URL` | browser and server |
+| `src/shared/config/server-env.ts` | `process.env.<KEY>`, any key | server only |
+
+`server-env.ts` starts with `import "@tanstack/react-start/server-only"`, Start's file marker, which
+makes a client build that reaches the module fail. `frontend/env-access` holds this with its four
+existing aspects: `outside`, `dynamic`, `prefix` (also the other module's syntax: `process.env` in
+`env.ts`, `import.meta.env` in `server-env.ts`) and `server-guard`. Other code reaches the server module
+through `src/shared/config/index.server.ts`, and `index.ts` never re-exports it (item 4).
+
+Start's documentation asks edge runtimes to read `process.env` per request, not when the module loads.
+The rule does not require that, since on Node.js both work; the page says to export functions
+(`export const databaseUrl = () => process.env.DATABASE_URL`) when the app runs on an edge runtime.
+
+### 4. The server boundary: a new rule, `frontend/server-boundary`
+
+It runs for `tanstack-start` only. `frontend/client-boundary` is about Next.js's `"use client"`, which
+Start does not have, so extending it would give one rule two unrelated meanings.
+
+**A server module** is what Start itself keeps out of the browser: a file with the dotted part
+`.server` (`find-user.server.ts`, `index.server.ts`), a file that imports the marker
+`@tanstack/react-start/server-only`, and the package entry `@tanstack/react-start/server`
+(`getRequest`, `setResponseStatus` and the like). `src/server.ts` counts as one too.
+
+**`placement`: where Start's calls are written.** Resolved through the file's imports of
+`@tanstack/react-start`, so a renamed import is found.
+
+| Call | Allowed in |
+| --- | --- |
+| `createServerFn` | an `api` segment, of a slice or of `shared`, and not in a server module: the browser could not import it |
+| `createMiddleware` | an `api` segment, or `src/start.ts` |
+| `createServerOnlyFn` | an `api` segment, a server module, or `src/start.ts` |
+| `createStart` | `src/start.ts` |
+| `createIsomorphicFn`, `createClientOnlyFn` | anywhere; not read |
+
+A server function is thus an endpoint of its slice, beside the slice's other API code, and never
+inline in a route file or component. A route file still defines server routes
+(`createFileRoute(...)({ server: { handlers } })`); that is the router's syntax.
+
+**`server-import`: who may import a server module by value.** Another server module; a file of an `api`
+segment; a route file of `src/app/routes/`, for its server handlers; `src/start.ts`; a test. Everything
+else is client code and is reported, a slice's `index.ts` included. A re-export of a server module is
+reported in every file that is not one itself. Type-only imports are not read, as in Start.
+
+**What client code may import.** The slice's public API, `@/entities/user`, which exports the server
+functions; Start replaces their bodies with a request in the browser build. The server side of a slice
+is `@/entities/user/index.server`, for the importers named above.
+
+```
+src/entities/user/
+  index.ts                  export { getUser } from "./api/get-user"
+  index.server.ts           export { findUser } from "./api/find-user.server"
+  api/get-user.ts           createServerFn().handler(({ data }) => findUser(data.id))
+  api/find-user.server.ts   the query, with the server client and server-env
+```
+
+**`protection`: Start's own check stays on.** The rule does not follow whether an `api` file uses a
+server import only inside a handler; Start decides that at build time, after its compiler has removed
+the handlers, and its documentation calls that result definitive. So the rule reports a Vite
+configuration that turns the check off, as far as it is written out: `importProtection` with
+`enabled: false`, with `behavior` (or its `build`) `"mock"`, or with a `client.files` list that lacks
+`**/*.server.*`, since that list replaces the default.
+
+Not found by the rule, and said on its page: a leak inside an `api` or route file (Start's build
+reports it), a server-only npm package imported by client code, and configuration values held in
+variables.
+
+### Every existing rule
+
+| Rule | Under `tanstack-start` |
+| --- | --- |
+| `layout` | differs: the root files above, `src/router.tsx` required, `index.server.ts` allowed beside a slice's `index.ts` as in Next.js; app segments and the route tree as `react-vite` |
+| `file-names` | differs: TanStack route names as `react-vite`; the dotted part `server`; in `src/app/routes/` an escaped dot, `sitemap[.]xml.ts` for the server route `/sitemap.xml` |
+| `typescript-sources` | unchanged |
+| `import-direction` | unchanged |
+| `import-paths` | differs: `/index.server` is a public API, as in Next.js; `src/app/route-tree.gen.ts` may import `../router` and `../start`, which Start's generator writes into it |
+| `component-names` | unchanged |
+| `hook-names` | unchanged |
+| `state-placement` | unchanged |
+| `api-boundary` | differs: `src/start.ts` and `src/server.ts` may import `src/shared/api/`, as the app layer may; a raw `fetch` in a server function is still reported |
+| `env-access` | differs: item 3 |
+| `literal-text` | unchanged |
+| `messages` | unchanged: `react-i18next`, as `react-vite` |
+| `asset-placement` | unchanged |
+| `style-files` | differs: a stylesheet import is read with its `?url` too, the form Start's root route uses for the global stylesheet |
+| `route-files` | as `react-vite`, plus the escaped dot; a server route exports `Route` like any other |
+| `client-boundary` | does not run |
+| `colocated-files` | unchanged |
+| `import-alias` | differs: `resolve.tsconfigPaths: true`, Vite's own option and the one Start's documentation uses, also passes |
+| `route-config` | differs: item 2 |
+| `packages` | as `react-vite`: `tanstack-router` and `react-i18next` |
+
+`react-vite`, `nextjs` and `react-library` keep every finding and message, with one exception: the
+configuration error for a missing or unknown `pack` lists four packs. `server-boundary` joins both
+presets, `error` in `recommended` and `warning` in `adoption`, and reports nothing for the other packs.
+
+### Files outside `plugins/frontend`
+
+`crates/gate/tests/plugins.rs` expects the error that lists the packs, and `docs/guide/plugins.md` names
+them; both change with the fourth name. No code of the core changes.
+
+### To agree
+
+For the consumer:
+
+1. The entries stay in `src/` under Start's names, `src/router.tsx` required (item 1).
+2. `createServerFn` is written only in `api` segments, never inline in a route file (item 4). This is
+   the choice most likely to move existing code.
+3. Server keys are read in `src/shared/config/server-env.ts`, and server-only files carry `.server` in
+   their name (items 3 and 4).
+
+For the lead:
+
+4. The boundary is a new rule, the plugin's twenty-first, in both presets of a 0.3.x release.
+5. `resolve.tsconfigPaths: true` and `?url` stylesheets are just as valid in a `react-vite` app, where
+   today the first is reported and the second is not read. Scope item 4 keeps those findings as they
+   are, so this task leaves them; a later task could align the packs.
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny and the release build, and
@@ -58,4 +241,7 @@ Every other part of the standard holds as it does for `react-vite`.
 
 ## Resume point
 
-2026-12-29: planned by the lead. Next: the writer writes the design and messages the lead.
+2026-12-29T19:27:40+00:00: the design above is written on `task/T-128-frontend-tanstack-start`; no code
+yet. Next: the lead takes it to the consumer. After the lead's yes, implement in this order: the pack
+in `options.rs` and `standard.rs`, the rules of the table, `server-boundary`, pages and changelog, then
+one lane round.
