@@ -22,13 +22,16 @@ Route folders take their router's syntax, and only there:
 - `react-vite`, below `src/app/routes/`: `$param` (camel-case), `$` (splat), `_pathless`, `(group)`;
   the file `__root.tsx`; the dotted part `lazy`. TanStack Router's generated `src/app/route-tree.gen.ts`
   is not read.
+- `tanstack-start`: the same as `react-vite`, and an escaped dot for a server route that serves a
+  file: `sitemap[.]xml.ts` for `/sitemap.xml`, `[.]well-known/` for `/.well-known/`. The parts around
+  the dot are kebab-case.
 - `nextjs`, below the root `app/`: `[param]`, `[...rest]`, `[[...rest]]` (camel-case parameters),
   `(group)`, `@slot`, and the intercepting prefixes `(.)`, `(..)`, `(...)`; the dotted part `alt` of
   the metadata files `opengraph-image.alt.txt` and `twitter-image.alt.txt`.
 
 Names starting with `.` are not read.
 
-Packs: all three; route syntax for `react-vite` and `nextjs`.
+Packs: all four; route syntax for `react-vite`, `tanstack-start` and `nextjs`.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `file`, `folder`, `suffix`. Findings
 name their path as the target unless the text above names another.

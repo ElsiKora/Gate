@@ -15,7 +15,7 @@ nor are files with a dotted part.
   the app layer's `providers`, `store` and `lib`. A store built by a store library is a hook too
   (`use-cart-store.ts`).
 
-Packs: all three.
+Packs: all four.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `file`, `export`, `placement`. Findings
 name their path as the target unless the text above names another.

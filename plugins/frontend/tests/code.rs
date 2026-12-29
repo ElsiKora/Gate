@@ -8,6 +8,7 @@ use support::{check, check_with, messages, row, run_raw};
 
 const NEXT: &str = "nextjs";
 const VITE: &str = "react-vite";
+const START: &str = "tanstack-start";
 const LIBRARY: &str = "react-library";
 
 #[test]
@@ -728,6 +729,33 @@ fn route_files_holds_each_router_to_its_files_and_exports() {
             row("foreign", "src/app/routes/index.module.css", None),
         ]
     );
+    assert_eq!(
+        check("route-files", START, &vite),
+        check("route-files", VITE, &vite)
+    );
+
+    // A server route of a Start app serves a file, whose dot its name escapes.
+    let server = [
+        (
+            "src/app/routes/sitemap[.]xml.ts",
+            "export const Route = createFileRoute(\"/sitemap.xml\")({ server: { handlers: {} } });\n",
+        ),
+        (
+            "src/app/routes/robots[.]txt.ts",
+            "export const robots = \"\";\n",
+        ),
+        (
+            "src/app/routes/index.helper.ts",
+            "export const Route = 1;\n",
+        ),
+    ];
+    assert_eq!(
+        check("route-files", START, &server),
+        vec![
+            row("export", "src/app/routes/robots[.]txt.ts", None),
+            row("foreign", "src/app/routes/index.helper.ts", None),
+        ]
+    );
 }
 
 #[test]
@@ -814,4 +842,31 @@ fn style_files_lets_the_vite_entry_import_the_global_stylesheet() {
         check("style-files", VITE, &files),
         vec![row("import", "src/shared/ui/card/card.tsx", Some(1))]
     );
+}
+
+#[test]
+fn style_files_reads_the_stylesheet_urls_of_a_start_app() {
+    let files = [
+        ("src/app/styles/globals.css", ""),
+        ("src/app/styles/extra.css", ""),
+        (
+            "src/app/routes/__root.tsx",
+            "import globals from \"@/app/styles/globals.css?url\";\nimport extra from \"@/app/styles/extra.css?url\";\nexport const Route = createRootRoute();\n",
+        ),
+        (
+            "src/shared/ui/card/card.tsx",
+            "import globals from \"@/app/styles/globals.css?url\";\nexport function Card() { return null; }\n",
+        ),
+    ];
+    assert_eq!(
+        check("style-files", START, &files),
+        vec![
+            row("global", "src/app/routes/__root.tsx", Some(2)),
+            row("import", "src/shared/ui/card/card.tsx", Some(1)),
+        ]
+    );
+    let one = support::without(&files[..3], "src/app/styles/extra.css");
+    assert_eq!(check("style-files", START, &one), vec![]);
+    // The other packs do not read the form.
+    assert_eq!(check("style-files", VITE, &files), vec![]);
 }

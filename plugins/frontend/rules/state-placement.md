@@ -10,7 +10,7 @@ The callee is followed through the file's imports as the TypeScript checker foll
 renamed imports, namespace imports, `const` aliases and destructuring; a local function of the same
 name is not a store. Target `<path>#<export>`.
 
-Packs: all three.
+Packs: all four.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: none. Findings
 name their path as the target unless the text above names another.

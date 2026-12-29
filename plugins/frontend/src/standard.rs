@@ -1,6 +1,7 @@
 //! The standard as paths: the source root, its layers, their slices, groups and segments, the files
 //! a pack allows in the source root, the route folder of each pack, and the forms of a name.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use crate::options::Pack;
@@ -96,7 +97,7 @@ pub const STYLE_EXTENSIONS: [&str; 4] = ["css", "scss", "sass", "less"];
 /// The extensions of JavaScript sources, which the standard does not allow under the source root.
 pub const JAVASCRIPT_EXTENSIONS: [&str; 4] = ["js", "jsx", "mjs", "cjs"];
 
-/// The route file of `TanStack` Router's generator in a Vite app: its one dotted part, `gen`, is the
+/// The route file of `TanStack` Router's generator in a Vite or `TanStack` Start app: its one dotted part, `gen`, is the
 /// generator's.
 pub const VITE_ROUTE_TREE: &str = "src/app/route-tree.gen.ts";
 
@@ -120,7 +121,7 @@ impl Pack {
     #[must_use]
     pub fn root_files(self) -> &'static [&'static str] {
         match self {
-            Self::ReactVite => &["main.tsx", "vite-env.d.ts"],
+            Self::ReactVite | Self::TanstackStart => &["main.tsx", "vite-env.d.ts"],
             Self::Nextjs => &[],
             Self::ReactLibrary => &["index.ts"],
         }
@@ -130,7 +131,7 @@ impl Pack {
     #[must_use]
     pub fn app_segments(self) -> &'static [&'static str] {
         match self {
-            Self::ReactVite => &[
+            Self::ReactVite | Self::TanstackStart => &[
                 "entrypoint",
                 "providers",
                 "store",
@@ -160,12 +161,12 @@ impl Pack {
         }
     }
 
-    /// The folder of the route files: `src/app/routes` for Vite, the root `app` for Next.js, none
+    /// The folder of the route files: `src/app/routes` for Vite and `TanStack` Start, the root `app` for Next.js, none
     /// for a library.
     #[must_use]
     pub fn route_folder(self) -> Option<&'static str> {
         match self {
-            Self::ReactVite => Some("src/app/routes"),
+            Self::ReactVite | Self::TanstackStart => Some("src/app/routes"),
             Self::Nextjs => Some(NEXT_APP),
             Self::ReactLibrary => None,
         }
@@ -176,8 +177,22 @@ impl Pack {
     pub fn dotted_parts(self) -> &'static [&'static str] {
         match self {
             Self::Nextjs => &["test", "stories", "module", "d", "server"],
-            Self::ReactVite | Self::ReactLibrary => &DOTTED_PARTS,
+            Self::ReactVite | Self::TanstackStart | Self::ReactLibrary => &DOTTED_PARTS,
         }
+    }
+
+    /// The name of a route file or folder as the name rules read it. A `TanStack` Start app serves
+    /// files such as `/sitemap.xml` from server routes, whose names escape the dot
+    /// (`sitemap[.]xml.ts`): an escaped dot joins two words as a hyphen does, and one that starts
+    /// the name (`[.]well-known`) is left out.
+    #[must_use]
+    pub fn route_name<'n>(self, name: &'n str) -> Cow<'n, str> {
+        const ESCAPED_DOT: &str = "[.]";
+        if self != Self::TanstackStart || !name.contains(ESCAPED_DOT) {
+            return Cow::Borrowed(name);
+        }
+        let rest = name.strip_prefix(ESCAPED_DOT).unwrap_or(name);
+        Cow::Owned(rest.replace(ESCAPED_DOT, "-"))
     }
 
     /// The names of a slice's public API files.
@@ -185,7 +200,7 @@ impl Pack {
     pub fn public_files(self) -> &'static [&'static str] {
         match self {
             Self::Nextjs => &["index.ts", "index.server.ts"],
-            Self::ReactVite | Self::ReactLibrary => &["index.ts"],
+            Self::ReactVite | Self::TanstackStart | Self::ReactLibrary => &["index.ts"],
         }
     }
 

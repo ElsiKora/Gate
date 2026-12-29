@@ -215,7 +215,7 @@ impl Tree<'_> {
     fn app_layer(&mut self, path: &str, parts: &[&str]) {
         let pack = self.pack;
         if parts.len() == 2 {
-            if !(pack == Pack::ReactVite && path == VITE_ROUTE_TREE) {
+            if !(pack.vite() && path == VITE_ROUTE_TREE) {
                 self.found.push(Found::at(
                     "app",
                     path,

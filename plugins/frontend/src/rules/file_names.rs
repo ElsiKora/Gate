@@ -3,6 +3,7 @@
 //! `server`, a route folder takes its router's syntax, and `@x` names only an entity's folder. The
 //! generated API client keeps the names its generator writes.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use gate_sdk::{NoOptions, Rule, Run};
@@ -82,12 +83,17 @@ fn check(project: &Project<'_, '_>) -> Vec<Found> {
             }
         }
 
-        if name.starts_with('.') || (path == VITE_ROUTE_TREE && pack == Pack::ReactVite) {
+        if name.starts_with('.') || (path == VITE_ROUTE_TREE && pack.vite()) {
             continue;
         }
 
         let routed = route_folder.is_some_and(|root| within(path, root));
-        let file = FileName::new(name);
+        let read = if routed {
+            pack.route_name(name)
+        } else {
+            Cow::Borrowed(name)
+        };
+        let file = FileName::new(&read);
 
         if !file_stem(pack, file.stem, routed) {
             found.push(Found::at(
@@ -100,7 +106,7 @@ fn check(project: &Project<'_, '_>) -> Vec<Found> {
 
         for part in &file.dotted {
             let allowed = pack.dotted_parts().contains(part)
-                || (routed && pack == Pack::ReactVite && *part == "lazy")
+                || (routed && pack.vite() && *part == "lazy")
                 || (routed && pack == Pack::Nextjs && next_alt_text(&file));
             if !allowed {
                 found.push(
@@ -148,6 +154,9 @@ fn form(pack: Pack, routed: bool) -> &'static str {
         (Pack::ReactVite, true) => {
             "kebab-case or a TanStack Router name ($param, _pathless, (group), __root)"
         }
+        (Pack::TanstackStart, true) => {
+            "kebab-case or a TanStack Router name ($param, _pathless, (group), __root, sitemap[.]xml)"
+        }
         (Pack::Nextjs, true) => {
             "kebab-case or a Next.js route name ([param], [...rest], [[...rest]], (group), @slot)"
         }
@@ -161,6 +170,10 @@ fn folder_name(pack: Pack, name: &str, routed: bool) -> bool {
         || (routed
             && match pack {
                 Pack::ReactVite => vite_route_name(name),
+                Pack::TanstackStart => {
+                    let read = pack.route_name(name);
+                    kebab(&read) || vite_route_name(&read)
+                }
                 Pack::Nextjs => next_route_name(name),
                 Pack::ReactLibrary => false,
             })
@@ -168,8 +181,7 @@ fn folder_name(pack: Pack, name: &str, routed: bool) -> bool {
 
 /// Whether a file stem is allowed.
 fn file_stem(pack: Pack, stem: &str, routed: bool) -> bool {
-    kebab(stem)
-        || (routed && pack == Pack::ReactVite && (stem == "__root" || vite_route_name(stem)))
+    kebab(stem) || (routed && pack.vite() && (stem == "__root" || vite_route_name(stem)))
 }
 
 /// A `TanStack` Router path segment: `$param`, `$` (splat), `_pathless`, `(group)`.

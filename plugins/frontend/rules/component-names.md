@@ -18,7 +18,7 @@ segment (of a slice, of `shared/ui`, of a library's `src/ui`) named `user-card.t
 `index.tsx` and files with a dotted part (`.stories`, `.test`) are not read. Next.js route files
 are not in a `ui` segment and keep their default exports.
 
-Packs: all three.
+Packs: all four.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `name`, `extra`, `default-export`. Findings
 name their path as the target unless the text above names another.

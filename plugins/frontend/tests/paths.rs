@@ -8,6 +8,7 @@ use support::{check, check_with, row, run_raw, without};
 
 const NEXT: &str = "nextjs";
 const VITE: &str = "react-vite";
+const START: &str = "tanstack-start";
 const LIBRARY: &str = "react-library";
 
 /// A Next.js app laid out as the standard says: the App Router in the root `app/`, FSD in `src/`.
@@ -376,6 +377,64 @@ fn file_names_reads_each_router_syntax_only_in_its_route_folder() {
 }
 
 #[test]
+fn file_names_reads_an_escaped_dot_in_a_start_app_s_route_folder() {
+    let files = [
+        ("src/app/route-tree.gen.ts", "export {};\n"),
+        ("src/app/routes/__root.tsx", "export const Route = 1;\n"),
+        (
+            "src/app/routes/_auth/$userId.lazy.tsx",
+            "export const Route = 1;\n",
+        ),
+        (
+            "src/app/routes/sitemap[.]xml.ts",
+            "export const Route = 1;\n",
+        ),
+        (
+            "src/app/routes/[.]well-known/security[.]txt.ts",
+            "export const Route = 1;\n",
+        ),
+    ];
+    assert_eq!(check("file-names", START, &files), vec![]);
+
+    // The escape is one dot between kebab-case words, and only in the route folder.
+    let wrong = [
+        ("src/app/routes/Site[.]xml.ts", "export const Route = 1;\n"),
+        ("src/app/routes/[id].ts", "export const Route = 1;\n"),
+        ("src/app/routes/robots.txt.ts", "export const Route = 1;\n"),
+        ("src/shared/lib/sitemap[.]xml.ts", "export {};\n"),
+    ];
+    assert_eq!(
+        check("file-names", START, &wrong),
+        vec![
+            row("file", "src/app/routes/Site[.]xml.ts", None),
+            row("file", "src/app/routes/[id].ts", None),
+            row("file", "src/shared/lib/sitemap[.]xml.ts", None),
+            row("suffix", "src/app/routes/robots.txt.ts", None),
+            row("suffix", "src/shared/lib/sitemap[.]xml.ts", None),
+        ]
+    );
+    // A plain Vite app serves no files from routes.
+    assert_eq!(
+        check("file-names", VITE, &files),
+        vec![
+            row(
+                "file",
+                "src/app/routes/[.]well-known/security[.]txt.ts",
+                None
+            ),
+            row("file", "src/app/routes/sitemap[.]xml.ts", None),
+            row("folder", "src/app/routes/[.]well-known", None),
+            row(
+                "suffix",
+                "src/app/routes/[.]well-known/security[.]txt.ts",
+                None
+            ),
+            row("suffix", "src/app/routes/sitemap[.]xml.ts", None),
+        ]
+    );
+}
+
+#[test]
 fn typescript_sources_reports_javascript_under_src_only() {
     let files = [
         ("eslint.config.mjs", "export default [];\n"),
@@ -441,12 +500,13 @@ fn colocated_files_reports_a_test_or_story_without_its_subject() {
 }
 
 #[test]
-fn a_missing_pack_is_a_configuration_error_that_names_the_three() {
+fn a_missing_pack_is_a_configuration_error_that_names_the_four() {
     let error = run_raw("layout", "{}", "{}", &[("src/main.tsx", "")])
         .expect_err("a run without a pack fails");
     assert!(
         error.message().contains("no pack")
             && error.message().contains("react-vite")
+            && error.message().contains("tanstack-start")
             && error.message().contains("nextjs")
             && error.message().contains("react-library"),
         "{}",

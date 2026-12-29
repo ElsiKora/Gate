@@ -23,7 +23,7 @@ locale, nested objects of strings; a key is the dotted path of a leaf.
 
 A file that is not JSON stops the run with an error that names it. Target `<path>#<key>`.
 
-Packs: all three.
+Packs: all four.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `locale-keys`, `empty`, `unknown-key`. Findings
 name their path as the target unless the text above names another.

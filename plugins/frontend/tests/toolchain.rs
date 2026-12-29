@@ -1,5 +1,5 @@
 //! The rules that read the toolchain files, run natively through the SDK against synthetic trees:
-//! import-alias, route-config and packages.
+//! import-alias, route-config, server-boundary and packages.
 
 mod support;
 
@@ -7,6 +7,7 @@ use support::{check, check_with, row, without};
 
 const NEXT: &str = "nextjs";
 const VITE: &str = "react-vite";
+const START: &str = "tanstack-start";
 const LIBRARY: &str = "react-library";
 
 /// A tsconfig with comments and a trailing comma, as TypeScript reads it.
@@ -268,6 +269,179 @@ fn route_config_holds_a_vite_app_to_the_route_folders() {
     let no_plugin = [TSCONFIG];
     assert_eq!(check("route-config", NEXT, &no_plugin), vec![]);
     assert_eq!(check("route-config", LIBRARY, &no_plugin), vec![]);
+}
+
+/// A Vite configuration of a `TanStack` Start app that passes `options` to Start's plugin.
+fn start_config(options: &str) -> String {
+    format!(
+        "import {{ tanstackStart }} from \"@tanstack/react-start/plugin/vite\";\nexport default {{ resolve: {{ tsconfigPaths: true }}, plugins: [tanstackStart({options})] }};\n"
+    )
+}
+
+/// The findings of `rule` in the pack `tanstack-start` on the Vite configuration `config`.
+fn start_check(rule: &str, config: &str) -> Vec<support::Row> {
+    check(rule, START, &[TSCONFIG, ("vite.config.ts", config)])
+}
+
+/// The router options of a `TanStack` Start app, as the standard wants them.
+const START_ROUTER: &str =
+    r#"router: { routesDirectory: "app/routes", generatedRouteTree: "app/route-tree.gen.ts" }"#;
+
+#[test]
+fn import_alias_passes_vite_s_own_tsconfig_paths_in_a_start_app_only() {
+    let config = start_config("");
+    assert_eq!(start_check("import-alias", &config), vec![]);
+    assert_eq!(
+        check(
+            "import-alias",
+            VITE,
+            &[TSCONFIG, ("vite.config.ts", config.as_str())]
+        ),
+        vec![row("vite", "vite.config.ts", None)]
+    );
+    // Off, or not Vite's option of that name.
+    for wrong in [
+        "export default { resolve: { tsconfigPaths: false } };\n",
+        "export default { tsconfigPaths: true };\n",
+    ] {
+        assert_eq!(
+            start_check("import-alias", wrong),
+            vec![row("vite", "vite.config.ts", None)],
+            "{wrong}"
+        );
+    }
+}
+
+#[test]
+fn route_config_holds_a_start_app_to_its_plugin_and_the_route_folders() {
+    let passing = [
+        format!("{{ {START_ROUTER} }}"),
+        r#"{ router: { routesDirectory: "./app/routes", generatedRouteTree: "./app/route-tree.gen.ts" } }"#
+            .to_owned(),
+    ];
+    for options in &passing {
+        assert_eq!(
+            start_check("route-config", &start_config(options)),
+            vec![],
+            "{options}"
+        );
+    }
+
+    let both = [
+        row("route-tree", "vite.config.ts", None),
+        row("routes-directory", "vite.config.ts", None),
+    ];
+    for options in [
+        // Start's defaults are other folders.
+        "",
+        // Right for tanstackRouter: Start would read src/src/app/routes.
+        r#"{ router: { routesDirectory: "./src/app/routes", generatedRouteTree: "./src/app/route-tree.gen.ts" } }"#,
+        // Outside router, where Start does not read them.
+        r#"{ routesDirectory: "app/routes", generatedRouteTree: "app/route-tree.gen.ts" }"#,
+    ] {
+        assert_eq!(
+            start_check("route-config", &start_config(options)),
+            both,
+            "{options}"
+        );
+    }
+
+    // The router's plugin is no replacement for Start's, and does not run beside it.
+    let (_, router) = VITE_CONFIG;
+    assert_eq!(
+        start_check("route-config", router).len(),
+        2,
+        "one finding for the plugin that is missing, one for the plugin that is there"
+    );
+    let beside = start_config(&format!("{{ {START_ROUTER} }}), tanstackRouter({{}}")).replacen(
+        "import",
+        "import { tanstackRouter } from \"@tanstack/router-plugin/vite\";\nimport",
+        1,
+    );
+    assert_eq!(
+        start_check("route-config", &beside),
+        vec![row("plugin", "vite.config.ts", None)]
+    );
+    assert_eq!(
+        check("route-config", START, &[TSCONFIG]),
+        vec![row("plugin", "vite.config.ts", None)]
+    );
+}
+
+#[test]
+fn route_config_keeps_a_start_app_s_entries_where_start_looks_for_them() {
+    for option in [
+        r#"srcDirectory: "./src/""#,
+        r#"server: { entry: "./server.ts" }"#,
+        r#"start: { entry: "start" }"#,
+        r#"client: { base: "/assets" }"#,
+        // Held in a variable, which the rule does not read.
+        "server: { entry: serverEntry }",
+    ] {
+        let config = start_config(&format!("{{ {START_ROUTER}, {option} }}"));
+        assert_eq!(start_check("route-config", &config), vec![], "{option}");
+    }
+    let router = START_ROUTER.replace("router: {", "router: { entry: \"./app/router.tsx\",");
+    for options in [
+        format!(r#"{{ {START_ROUTER}, srcDirectory: "app" }}"#),
+        format!(r#"{{ {START_ROUTER}, start: {{ entry: "./app/start.ts" }} }}"#),
+        format!(r#"{{ {START_ROUTER}, client: {{ entry: "./main.tsx" }} }}"#),
+        format!(r#"{{ {START_ROUTER}, server: {{ entry: "./server-entry.ts" }} }}"#),
+        format!("{{ {router} }}"),
+    ] {
+        assert_eq!(
+            start_check("route-config", &start_config(&options)),
+            vec![row("entry", "vite.config.ts", None)],
+            "{options}"
+        );
+    }
+}
+
+#[test]
+fn server_boundary_keeps_start_s_import_protection_on() {
+    for protection in [
+        "{ enabled: true }",
+        r#"{ behavior: "error" }"#,
+        r#"{ behavior: { dev: "mock", build: "error" } }"#,
+        r#"{ client: { specifiers: ["pg"] } }"#,
+        r#"{ client: { files: ["**/*.server.*", "**/db/**"] } }"#,
+        // Not written out, so the rule cannot tell.
+        "{ enabled: strict }",
+        "{ client: { files: [...serverFiles] } }",
+        "{ client: { files: [/\\.server\\./] } }",
+        "protection",
+    ] {
+        let config = start_config(&format!("{{ importProtection: {protection} }}"));
+        assert_eq!(
+            start_check("server-boundary", &config),
+            vec![],
+            "{protection}"
+        );
+    }
+    for protection in [
+        "{ enabled: false }",
+        r#"{ behavior: "mock" }"#,
+        r#"{ behavior: { build: "mock" } }"#,
+        r#"{ client: { files: ["**/db/**"] } }"#,
+        "{ client: { files: [] } }",
+    ] {
+        let config = start_config(&format!("{{ importProtection: {protection} }}"));
+        assert_eq!(
+            start_check("server-boundary", &config),
+            vec![row("protection", "vite.config.ts", None)],
+            "{protection}"
+        );
+    }
+}
+
+#[test]
+fn server_boundary_reports_nothing_for_the_other_packs() {
+    let off = start_config("{ importProtection: { enabled: false } }");
+    let files = [TSCONFIG, ("vite.config.ts", off.as_str())];
+    assert_eq!(check("server-boundary", START, &files).len(), 1);
+    for pack in [VITE, NEXT, LIBRARY] {
+        assert_eq!(check("server-boundary", pack, &files), vec![], "{pack}");
+    }
 }
 
 /// A `package.json` with `dependencies` and `devDependencies`.

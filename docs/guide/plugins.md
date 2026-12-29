@@ -455,7 +455,8 @@ page are under [plugins/cdk/rules](../../plugins/cdk/rules/README.md).
 React apps and libraries held to one standard: Feature-Sliced layers under `src/`, kebab-case names,
 imports that point down through one alias, one module that talks to the network, one that reads the
 environment, every user-visible string through the translation layer, assets and styles in known
-places, one tool for each job. The option `pack` (`react-vite`, `nextjs` or `react-library`) names the framework; every rule
+places, one tool for each job. The option `pack` (`react-vite`, `tanstack-start`, `nextjs` or
+`react-library`) names the framework; every rule
 needs it. Nuxt and Vue are not covered. Links the TypeScript language library.
 
 ```toml
@@ -476,7 +477,7 @@ In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin i
 `frontend/recommended` sets every rule to `error`; `frontend/adoption` sets every rule to `warning`, for
 an existing app moving to the standard. No preset can choose the framework, so a project that
 extends either preset sets `[plugins.frontend] options pack` first; without it the check stops with
-a configuration error that names the three packs. The plugin's page is
+a configuration error that names the four packs. The plugin's page is
 [plugins/frontend/rules/README.md](../../plugins/frontend/rules/README.md); each rule's page is beside it.
 
 | Rule | Checks |
@@ -497,9 +498,10 @@ a configuration error that names the three packs. The plugin's page is
 | `frontend/style-files` | global styles in one place; CSS modules beside their component |
 | `frontend/route-files` | the route folder holds route files with their required exports |
 | `frontend/client-boundary` | Next.js route files stay server components |
+| `frontend/server-boundary` | a TanStack Start app keeps server-only code out of the browser build |
 | `frontend/colocated-files` | tests and stories sit beside the file they are about |
 | `frontend/import-alias` | `@/` for `src/` in the tsconfig and the Vite configuration, and no other alias |
-| `frontend/route-config` | a Vite app runs TanStack Router's plugin on the standard's route folders |
+| `frontend/route-config` | a Vite app runs TanStack Router's plugin, or TanStack Start's, on the standard's route folders |
 | `frontend/packages` | one tool per job, and the router and translation library of the pack |
 
 ### `ci`

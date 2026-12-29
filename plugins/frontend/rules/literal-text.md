@@ -14,7 +14,7 @@ read):
 Text the `ignore` pattern matches (as a whole, trimmed) is not language and is not reported. Target
 `<path>#<text>`, the text trimmed to 40 characters.
 
-Packs: all three.
+Packs: all four.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `text`, `attribute`. Findings
 name their path as the target unless the text above names another.

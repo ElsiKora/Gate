@@ -5450,20 +5450,21 @@ fn a_frontend_project_without_a_pack_is_a_configuration_error_that_names_the_pac
     assert!(
         message.starts_with("gate: configuration error:")
             && message.contains("has no pack")
-            && message.contains("\"react-vite\", \"nextjs\" or \"react-library\""),
+            && message
+                .contains("\"react-vite\", \"tanstack-start\", \"nextjs\" or \"react-library\""),
         "{message}"
     );
 }
 
 #[test]
-fn an_unknown_pack_names_the_three_packs_and_an_unknown_preset_names_the_presets() {
+fn an_unknown_pack_names_the_four_packs_and_an_unknown_preset_names_the_presets() {
     let output = frontend_check(Some("next"), &[("src/main.tsx", "export {};\n")]);
     assert_eq!(output.status.code(), Some(2), "{}", text(&output.stdout));
     let message = text(&output.stderr);
     assert!(
         message.starts_with("gate: configuration error:")
             && message.contains(
-                "/pack: \"next\" is not one of \"react-vite\", \"nextjs\" or \"react-library\""
+                "/pack: \"next\" is not one of \"react-vite\", \"tanstack-start\", \"nextjs\" or \"react-library\""
             )
             && !message.contains("anyOf"),
         "{message}"

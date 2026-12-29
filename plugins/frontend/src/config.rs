@@ -3,6 +3,7 @@
 
 use gate_sdk::serde_json::{Map, Value};
 use gate_typescript::SourceFile;
+use gate_typescript::binding::ImportBindings;
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
     CallExpression, Expression, ObjectExpression, ObjectProperty, ObjectPropertyKind,
@@ -28,6 +29,12 @@ pub const VITE_CONFIGS: [&str; 6] = [
     "vite.config.mts",
     "vite.config.cts",
 ];
+
+/// The package of `TanStack` Start's Vite plugin.
+pub const START_PACKAGE: &str = "@tanstack/react-start/plugin/vite";
+
+/// The name the package exports the plugin by.
+pub const START_EXPORT: &str = "tanstackStart";
 
 /// How many `extends` a tsconfig is followed through.
 const EXTENDS_DEPTH: usize = 8;
@@ -268,6 +275,51 @@ pub fn property<'a, 'b>(
 #[must_use]
 pub fn property_text(object: &ObjectExpression<'_>, name: &str) -> Option<String> {
     property(object, name).and_then(|property| string_like(&property.value))
+}
+
+/// The value of the property `name` of `object`, when it is an object literal.
+#[must_use]
+pub fn property_object<'a, 'b>(
+    object: &'b ObjectExpression<'a>,
+    name: &str,
+) -> Option<&'b ObjectExpression<'a>> {
+    match &property(object, name)?.value {
+        Expression::ObjectExpression(value) => Some(value),
+        _ => None,
+    }
+}
+
+/// The value of a boolean literal.
+#[must_use]
+pub fn boolean(expression: &Expression<'_>) -> Option<bool> {
+    match expression {
+        Expression::BooleanLiteral(literal) => Some(literal.value),
+        _ => None,
+    }
+}
+
+/// The first call in `file` of a plugin that `package` exports by one of `names`, whatever name the
+/// file imports it by.
+#[must_use]
+pub fn plugin_call<'a>(
+    file: &SourceFile<'a>,
+    package: &str,
+    names: &[&str],
+) -> Option<&'a CallExpression<'a>> {
+    let bindings = ImportBindings::new(file, package, false)?;
+    file.semantic()
+        .nodes()
+        .iter()
+        .find_map(|node| match node.kind() {
+            AstKind::CallExpression(call)
+                if bindings
+                    .resolve(&call.callee)
+                    .is_some_and(|path| names.iter().any(|name| path == [*name])) =>
+            {
+                Some(call)
+            }
+            _ => None,
+        })
 }
 
 /// The object `call` takes as its first argument.

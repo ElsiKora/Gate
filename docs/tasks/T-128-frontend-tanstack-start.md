@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design for review |
+| Status | in progress: the consumer's answer on part of the design is open |
 | Release | next `frontend` (0.3.3) |
 | Writer | a writer session on `task/T-128-frontend-tanstack-start` |
 | Reviewer | an independent review session, and the consumer's lead on the pack's shape |
 | Depends on | `main` at `3b8c83a0` or later |
-| Touches | `plugins/frontend` (the pack, the rules it changes, their pages and tests), `plugins/frontend/CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `plugins/frontend` (the pack, the rules it changes, their pages and tests), `plugins/frontend/CHANGELOG.md`, `crates/gate/tests/plugins.rs` (the error that lists the packs), `docs/guide/plugins.md` (the fourth pack and the new rule), `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -50,7 +50,8 @@ Every other part of the standard holds as it does for `react-vite`.
 
 ## Design
 
-Draft of 2026-12-29 for the lead and the consumer. No code is written yet.
+Written on 2026-12-29. The lead agreed to it the same day, and took points 1 to 3 of "To agree" to the
+consumer.
 
 ### What was read
 
@@ -226,10 +227,11 @@ For the consumer:
 
 For the lead:
 
-4. The boundary is a new rule, the plugin's twenty-first, in both presets of a 0.3.x release.
+4. The boundary is a new rule, the plugin's twenty-first, in both presets of a 0.3.x release. Agreed,
+   for 0.3.3.
 5. `resolve.tsconfigPaths: true` and `?url` stylesheets are just as valid in a `react-vite` app, where
-   today the first is reported and the second is not read. Scope item 4 keeps those findings as they
-   are, so this task leaves them; a later task could align the packs.
+   today the first is reported and the second is not read. Agreed: this task leaves `react-vite` as it
+   is, and these two differences are for a later task that aligns the packs.
 
 ## Done when
 
@@ -241,7 +243,18 @@ For the lead:
 
 ## Resume point
 
-2026-12-29T19:27:40+00:00: the design above is written on `task/T-128-frontend-tanstack-start`; no code
-yet. Next: the lead takes it to the consumer. After the lead's yes, implement in this order: the pack
-in `options.rs` and `standard.rs`, the rules of the table, `server-boundary`, pages and changelog, then
-one lane round.
+2026-12-29T19:32:19+00:00: the lead agreed to the design; the consumer's answer on points 1 to 3 is open.
+
+Written, not yet compiled or tested (the first lane run is queued): the pack's name and its
+configuration error, `route-config` with `entry`, `import-alias`, `style-files`, the escaped dot in
+`file-names` and `route-files`, `server-boundary` with `protection`, their pages, tests and changelog.
+
+Waiting for the consumer: the root files of `layout`, `placement` and `server-import` of
+`server-boundary`, `env-access`, and `index.server` in `layout`, `file-names` and `import-paths`. Until
+then these behave as under `react-vite` (`main.tsx` in `src/`, one environment module), and their pages
+do not name the pack. With them go the two smaller differences that rest on the same points: the
+route tree's imports of `../router` and `../start` in `import-paths`, and the client import from
+`src/start.ts` and `src/server.ts` in `api-boundary`; and the pack's tree in
+`crates/gate/tests/plugins.rs`.
+
+Next: read the lane run, fix, then implement the waiting parts after the consumer's answer.

@@ -29,13 +29,21 @@ needs no grant. See [configuration.md](../../../docs/guide/configuration.md#lang
 | Pack | For |
 | --- | --- |
 | `react-vite` | a React app built with Vite and routed by TanStack Router file routes in `src/app/routes/` |
+| `tanstack-start` | a TanStack Start app built with Vite, routed by the same file routes in `src/app/routes/` |
 | `nextjs` | a Next.js app on the App Router, routed from the root `app/` |
 | `react-library` | a React library: one shared layer published on its own, entry `src/index.ts` |
 
-A missing or unknown pack is a configuration error, and the error lists the three packs. The plugin
+A missing or unknown pack is a configuration error, and the error lists the four packs. The plugin
 never infers the pack. Everything in the standard holds for every pack, except where a framework forces
 a difference: the route folder and its syntax, the files allowed directly in `src/`, the public API
 files, how the environment is read, and the router and translation library. Each rule's page says which packs it runs for.
+
+### `tanstack-start`
+
+The pack was read against TanStack Start for React 1.170.3 (`@tanstack/react-start`), which needs
+Vite 8 or later. It is for Start on Vite: an app built with Rsbuild, Start's other build tool, has
+another configuration file and another public prefix for its environment keys, and is outside the
+pack.
 
 ## The tree
 
@@ -107,9 +115,10 @@ above.
 | [`frontend/style-files`](style-files.md) | one global stylesheet place; CSS modules beside their component |
 | [`frontend/route-files`](route-files.md) | the route folder holds route files with their required exports |
 | [`frontend/client-boundary`](client-boundary.md) | Next.js route files stay server components |
+| [`frontend/server-boundary`](server-boundary.md) | a TanStack Start app keeps server-only code out of the browser build |
 | [`frontend/colocated-files`](colocated-files.md) | tests and stories sit beside the file they are about |
 | [`frontend/import-alias`](import-alias.md) | `@/` for `src/` is declared in the tsconfig and the Vite configuration, and no other alias |
-| [`frontend/route-config`](route-config.md) | a Vite app runs TanStack Router's plugin on the standard's route folders |
+| [`frontend/route-config`](route-config.md) | a Vite app runs TanStack Router's plugin, or TanStack Start's, on the standard's route folders |
 | [`frontend/packages`](packages.md) | one tool per job, and the router and translation library of the pack |
 
 Every finding names its target as the path, or as `<path>#<name>` when it is about one name in a file

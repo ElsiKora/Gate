@@ -77,7 +77,7 @@ struct Read {
 /// The environment modules of `pack`.
 fn modules(pack: Pack) -> &'static [&'static str] {
     match pack {
-        Pack::ReactVite => &[ENV_MODULE],
+        Pack::ReactVite | Pack::TanstackStart => &[ENV_MODULE],
         Pack::Nextjs => &[ENV_MODULE, SERVER_ENV_MODULE],
         Pack::ReactLibrary => &[],
     }
@@ -139,7 +139,7 @@ fn finding(pack: Pack, path: &str, module: bool, read: &Read) -> Option<Found> {
         );
     }
 
-    let expected = if pack == Pack::ReactVite {
+    let expected = if pack.vite() {
         Syntax::ImportMeta
     } else {
         Syntax::Process
@@ -177,11 +177,7 @@ fn finding(pack: Pack, path: &str, module: bool, read: &Read) -> Option<Found> {
     if path != ENV_MODULE || public(pack, key) {
         return None;
     }
-    let prefix = if pack == Pack::ReactVite {
-        "VITE_"
-    } else {
-        "NEXT_PUBLIC_"
-    };
+    let prefix = if pack.vite() { "VITE_" } else { "NEXT_PUBLIC_" };
     let help = if pack == Pack::Nextjs {
         format!(
             "read a server key in {SERVER_ENV_MODULE}, or name a key the browser needs {prefix}<KEY>"
@@ -204,7 +200,9 @@ fn finding(pack: Pack, path: &str, module: bool, read: &Read) -> Option<Found> {
 /// Whether `key` reaches the browser in `pack`.
 fn public(pack: Pack, key: &str) -> bool {
     match pack {
-        Pack::ReactVite => key.starts_with("VITE_") || VITE_BUILT_INS.contains(&key),
+        Pack::ReactVite | Pack::TanstackStart => {
+            key.starts_with("VITE_") || VITE_BUILT_INS.contains(&key)
+        }
         Pack::Nextjs => key.starts_with("NEXT_PUBLIC_") || NEXT_BUILT_INS.contains(&key),
         Pack::ReactLibrary => false,
     }
