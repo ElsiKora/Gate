@@ -364,9 +364,10 @@ member (a deployment bundle, say) is declared in `separate` with its job; it is 
 own in every rule. `base` names the TypeScript base's path from an install root (default
 `tsconfig.base.json`).
 
-Two presets turn on all nine rules at one level: `node/recommended` at `error`, for a repository
-that follows the standard, and `node/adoption` at `warning`, for one on its way to it. A project's
-own `[rules]` still wins over either.
+Two presets turn on the nine rules of the standard at one level: `node/recommended` at `error`, for a
+repository that follows the standard, and `node/adoption` at `warning`, for one on its way to it. A
+project's own `[rules]` still wins over either. `node/peer-versions` is in neither: turn it on in
+`[rules]`.
 
 ```toml
 [project]
@@ -425,6 +426,7 @@ node = { source = "ElsiKora/Gate:node@0.3.1", options = { kind = "service" } }
 | [`node/scripts`](../../plugins/node/rules/scripts.md) | the standard script names (`build`, `lint`, `lint:fix`, `typecheck`, `test`, `format`, `format:fix`); a bare name checks, `<name>:fix` writes; no synonym |
 | [`node/tsconfig`](../../plugins/node/rules/tsconfig.md) | every configuration of a project extends its install root's base, turns no strict flag off, and resolves modules the kind's way |
 | [`node/tsconfig-base`](../../plugins/node/rules/tsconfig-base.md) | each install root that uses TypeScript has its base, with every strict flag on and `NodeNext` resolution |
+| [`node/peer-versions`](../../plugins/node/rules/peer-versions.md) | every package an npm or pnpm lockfile installs has its peers, in the versions it asks for, whatever `.npmrc` says; a lockfile it does not read is reported |
 
 ### `cdk`
 

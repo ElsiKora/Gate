@@ -7,6 +7,7 @@ mod linter;
 mod node_version;
 mod package;
 mod package_manager;
+mod peer_versions;
 mod presets;
 mod scripts;
 mod tsconfig;
@@ -17,7 +18,7 @@ use gate_sdk::Scope;
 use crate::fixture::Fixture;
 
 #[test]
-fn nine_rules_with_options_that_refuse_unknown_keys_and_no_history() {
+fn ten_rules_with_options_that_refuse_unknown_keys_and_no_history() {
     let info = gate_sdk::describe(&node::PLUGIN);
     let rules: Vec<(&str, Scope)> = info
         .rules
@@ -36,6 +37,7 @@ fn nine_rules_with_options_that_refuse_unknown_keys_and_no_history() {
             ("scripts", Scope::Project),
             ("tsconfig", Scope::Project),
             ("tsconfig-base", Scope::Repository),
+            ("peer-versions", Scope::Repository),
         ]
     );
     for rule in &info.rules {
@@ -146,11 +148,17 @@ fn a_manifest_that_is_not_json_fails_the_call_and_names_it() {
     );
 }
 
-/// Each preset turns on every rule of the plugin, and only those, at its one level.
+/// Each preset turns on the nine rules of the standard, and only those, at its one level;
+/// `peer-versions` is turned on by name.
 #[test]
-fn the_two_presets_turn_on_all_nine_rules_at_their_level() {
+fn the_two_presets_turn_on_the_nine_rules_of_the_standard_at_their_level() {
     let info = gate_sdk::describe(&node::PLUGIN);
-    let names: Vec<&str> = info.rules.iter().map(|rule| rule.name.as_str()).collect();
+    let names: Vec<&str> = info
+        .rules
+        .iter()
+        .map(|rule| rule.name.as_str())
+        .filter(|name| *name != "peer-versions")
+        .collect();
     assert_eq!(names.len(), 9);
     let presets: Vec<&str> = info
         .presets

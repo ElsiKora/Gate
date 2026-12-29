@@ -4,7 +4,8 @@
 //! `ESLint` configuration (`node/linter`); each project's `package.json` (`node/package`), scripts
 //! (`node/scripts`) and `tsconfig` files (`node/tsconfig`) follow the standard of its kind
 //! ([`settings::Kind`]), and each install root's `TypeScript` base carries the standard flags
-//! (`node/tsconfig-base`).
+//! (`node/tsconfig-base`). Beside the standard, and in no preset, `node/peer-versions` judges what a
+//! lockfile installs: every package has its peers, in the versions it asks for.
 //!
 //! Built for `wasm32-wasip2` it is the component `node.wasm`; natively it is a library the tests
 //! call through [`PLUGIN`].
@@ -17,6 +18,8 @@ mod linter;
 mod node_version;
 mod package;
 mod package_manager;
+mod peer_range;
+mod peer_versions;
 mod repo;
 mod scripts;
 mod semver;
@@ -34,6 +37,7 @@ use self::linter::Linter;
 use self::node_version::NodeVersion;
 use self::package::Package;
 use self::package_manager::PackageManager;
+use self::peer_versions::PeerVersions;
 use self::scripts::Scripts;
 use self::settings::Settings;
 use self::tsconfig::Tsconfig;
@@ -79,6 +83,7 @@ gate_sdk::plugin! {
         Scripts,
         Tsconfig,
         TsconfigBase,
+        PeerVersions,
     ],
     generators: [],
     presets: [

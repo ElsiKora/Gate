@@ -1,4 +1,5 @@
-//! YAML documents as a tree of nodes, each with the line where it starts (for `pnpm-workspace.yaml`).
+//! YAML documents as a tree of nodes, each with the line where it starts (for
+//! `pnpm-workspace.yaml` and `pnpm-lock.yaml`).
 
 use std::collections::HashMap;
 
@@ -168,9 +169,25 @@ pub(crate) fn parse(text: &str) -> Result<Node, String> {
     }))
 }
 
+/// The last document of `text`; an empty text is a null node on line 1. pnpm 11 and later may
+/// write a document about pnpm itself to `pnpm-lock.yaml`, before the project's.
+///
+/// # Errors
+/// The parser's message when `text` is not valid YAML.
+pub(crate) fn parse_last(text: &str) -> Result<Node, String> {
+    let mut builder = Builder::default();
+    Parser::new_from_str(text)
+        .load(&mut builder, true)
+        .map_err(|error| error.to_string())?;
+    Ok(builder.documents.pop().unwrap_or(Node {
+        value: Value::Null,
+        line: 1,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Value, parse};
+    use super::{Value, parse, parse_last};
 
     #[test]
     fn nodes_carry_their_lines_and_aliases_their_anchor() {
@@ -186,5 +203,25 @@ mod tests {
         assert_eq!(root.get("on").and_then(|node| node.scalar()), Some("push"));
         assert_eq!(parse("").expect("empty").value, Value::Null);
         assert!(parse("a: [").is_err());
+    }
+
+    #[test]
+    fn the_last_document_is_read_with_its_own_lines_and_anchors() {
+        let two = "---\na: &x one\nb: *x\n---\na: &x two\nb: *x\n";
+        let last = parse_last(two).expect("valid");
+        let second = last.get("b").expect("a node");
+        assert_eq!(second.scalar(), Some("two"));
+        assert_eq!(last.get("a").map(|node| node.line), Some(5));
+        assert_eq!(
+            parse(two)
+                .expect("valid")
+                .get("b")
+                .and_then(|node| node.scalar()),
+            Some("one")
+        );
+        for one in ["a: one\n", "---\na: one\n", ""] {
+            assert_eq!(parse_last(one), parse(one), "{one:?}");
+        }
+        assert!(parse_last("a: one\n---\na: [").is_err());
     }
 }
