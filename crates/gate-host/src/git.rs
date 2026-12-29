@@ -15,9 +15,12 @@ use crate::error::{Error, Result};
 static SCRATCH: AtomicU64 = AtomicU64::new(0);
 
 /// The first git whose `merge-tree --stdin` writes each answer out before it reads the next
-/// question (git's commit 344a107b5576). An older one keeps its answers in a buffer until its
-/// input closes, so whoever waits for an answer first waits for ever.
+/// question (git's commit 344a107b5576), unless `GIT_FLUSH` turns that off. An older one keeps its
+/// answers in a buffer until its input closes, so whoever waits for an answer first waits for ever.
 const ANSWERING_MERGE_TREE: (u32, u32) = (2, 49);
+
+/// The first git with `merge-tree --write-tree`.
+const WRITING_MERGE_TREE: (u32, u32) = (2, 38);
 
 /// The all-zero object id git uses for "no object" (a new branch in a pre-push hook).
 pub const ZERO_OID: &str = "0000000000000000000000000000000000000000";
@@ -135,8 +138,29 @@ impl Git {
                 String::from_utf8_lossy(&output.stderr).trim()
             )));
         }
-        written.map_err(|_| Error::environment("the git input writer panicked"))??;
+        written
+            .map_err(|_| Error::environment("the git input writer panicked"))?
+            .map_err(|error| {
+                Error::environment(format!(
+                    "git {} stopped reading its input: {error}",
+                    arguments.join(" ")
+                ))
+            })?;
         Ok(output.stdout)
+    }
+
+    /// When this git is older than `minimum` (major, minor), the error that says `purpose` needs a
+    /// newer one; a git that is new enough, or whose version cannot be read, gives none.
+    pub(crate) fn older_than(&self, minimum: (u32, u32), purpose: &str) -> Option<Error> {
+        let output = self.output(&["version"]).ok()?;
+        let text = String::from_utf8_lossy(&output);
+        let found = text.split_whitespace().nth(2)?;
+        (parse_git_version(&text)? < minimum).then(|| {
+            Error::environment(format!(
+                "{purpose} needs git {}.{} or later (found {found}); install a newer git and put it on PATH",
+                minimum.0, minimum.1
+            ))
+        })
     }
 
     /// Runs git and returns its trimmed output, or `None` on a non-zero exit.
@@ -218,10 +242,14 @@ impl Git {
         match (output.status.code(), tree) {
             (Some(0), Some(tree)) => Ok(Some(tree)),
             (Some(1), Some(_)) => Ok(None),
-            _ => Err(Error::environment(format!(
-                "git merge-tree {first} {second} failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ))),
+            _ => Err(self
+                .older_than(WRITING_MERGE_TREE, "comparing merges")
+                .unwrap_or_else(|| {
+                    Error::environment(format!(
+                        "git merge-tree {first} {second} failed: {}",
+                        String::from_utf8_lossy(&output.stderr).trim()
+                    ))
+                })),
         }
     }
 
@@ -368,6 +396,8 @@ impl Git {
                 "--no-messages",
                 "--name-only",
             ])
+            // With `GIT_FLUSH=0` in the caller's environment git would hold its answers.
+            .env("GIT_FLUSH", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

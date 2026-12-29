@@ -232,13 +232,21 @@ fn a_touched_or_modified_filtered_file_has_the_size_of_the_blob_git_would_store(
     );
 }
 
-/// What `work` returns; a panic when it is not done after two minutes, so a hang fails the test.
+/// What `work` returns; a panic when it is not done after two minutes, so a hang fails the test. A
+/// panic of `work` is passed on as it is.
 fn in_time<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || sender.send(work()));
-    receiver
-        .recv_timeout(Duration::from_secs(120))
-        .expect("done within two minutes")
+    let worker = std::thread::spawn(move || {
+        let _sent = sender.send(work());
+    });
+    match receiver.recv_timeout(Duration::from_secs(120)) {
+        Ok(answer) => answer,
+        Err(mpsc::RecvTimeoutError::Timeout) => panic!("not done within two minutes"),
+        Err(mpsc::RecvTimeoutError::Disconnected) => match worker.join() {
+            Err(panic) => std::panic::resume_unwind(panic),
+            Ok(()) => panic!("the work ended without an answer"),
+        },
+    }
 }
 
 #[test]
@@ -281,6 +289,22 @@ fn a_git_that_stops_before_the_end_of_its_input_reports_its_own_error() {
 
     assert!(
         error.contains("git hash-object --no-such-option failed: error: unknown option"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_git_that_succeeds_without_reading_its_input_is_an_error_naming_the_command() {
+    let repo = Repo::new();
+    let git = Git::discover(repo.path()).expect("git");
+    let input = vec![b'x'; 1 << 20];
+
+    let error = in_time(move || git.output_with_input(&["version"], &input))
+        .expect_err("git reads no input for its version")
+        .to_string();
+
+    assert!(
+        error.contains("git version stopped reading its input: "),
         "{error}"
     );
 }

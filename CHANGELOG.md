@@ -21,7 +21,10 @@ Each shared plugin keeps its own changelog next to its code.
 - **host:** a rule that compares merges, such as `git/main-history`, no longer hangs `gate check`
   with a git before 2.49. The core asks one `git merge-tree --stdin` for every merge of a run, and
   such a git holds its answers until its input closes. With it, each merge now has a git process of
-  its own; with git 2.49 or later nothing changes.
+  its own; with git 2.49 or later the merges run in one process as before, also when `GIT_FLUSH=0`
+  in the environment asks git to hold its answers.
+- **host:** when git is too old to compare merges (before 2.38), the error says so and names the
+  version found, instead of printing git's usage.
 - **host:** `gate doctor` asks for git 2.36 or later, as the README does; it accepted 2.25, with
   which `gate cache prune` does not work. The README now also says that a rule that compares merges
   needs git 2.38.

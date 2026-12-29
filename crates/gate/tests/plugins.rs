@@ -6325,8 +6325,9 @@ fn merge_tree_answers_are_kept_per_git_version_and_never_from_a_shallow_clone() 
     assert_eq!(fresh(), None);
 }
 
-#[test]
-fn a_git_that_holds_its_merge_answers_until_its_input_closes_does_not_hang_the_check() {
+/// A repository whose one rule asks for two merges: `main` with `side` is clean, `main` with
+/// `feature` conflicts.
+fn merging_repo() -> Repo {
     let repo = probe_repo_for(
         "apps/one",
         r#""probe/git" = { level = "error", options = { merge_tree = [["main", "side"], ["main", "feature"]] } }"#,
@@ -6343,34 +6344,36 @@ fn a_git_that_holds_its_merge_answers_until_its_input_closes_does_not_hang_the_c
     repo.git(&["checkout", "-q", "main"]);
     repo.write("apps/one/a.txt", "main\n");
     repo.commit("main");
+    repo
+}
 
-    // A git 2.43 first on PATH, whatever git is installed: its `merge-tree --stdin` reads its
-    // input to the end before it answers. Every other command goes to the next git on PATH.
-    let old = tempfile::tempdir().expect("a directory");
-    let git = old.path().join("git");
+/// `gate check` of a [`merging_repo`] with a stand-in git first on `PATH`: `cases` are the arms of
+/// a shell `case` on its arguments, and what they do not take goes to the next git on `PATH`.
+/// Returns the exit code, all the run printed, and the stand-in's directory. A run that does not
+/// end within three minutes fails the test.
+fn check_merges_with_git(
+    cases: &str,
+    environment: &[(&str, &str)],
+) -> (Option<i32>, String, tempfile::TempDir) {
+    let repo = merging_repo();
+    let directory = tempfile::tempdir().expect("a directory");
+    let git = directory.path().join("git");
     std::fs::write(
         &git,
-        concat!(
-            "#!/bin/sh\n",
-            "PATH=${PATH#*:}\n",
-            "case \" $* \" in\n",
-            "  *\" --version \"*) echo 'git version 2.43.0'; exit 0 ;;\n",
-            "  *\" merge-tree --stdin \"*)\n",
-            "    cat >\"$0.input\"\n",
-            "    exec git \"$@\" <\"$0.input\" ;;\n",
-            "esac\n",
-            "exec git \"$@\"\n",
-        ),
+        format!("#!/bin/sh\nPATH=${{PATH#*:}}\ncase \" $* \" in\n{cases}esac\nexec git \"$@\"\n"),
     )
     .expect("write the stand-in");
     std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755))
         .expect("make the stand-in executable");
     let path = format!(
         "{}:{}",
-        old.path().display(),
+        directory.path().display(),
         std::env::var("PATH").unwrap_or_default()
     );
     let plugin = format!("probe={}", probe().0.display());
+    // A file never fills, as a pipe that is read only at the end would.
+    let printed = directory.path().join("printed");
+    let file = std::fs::File::create(&printed).expect("the output file");
     let mut child = isolated(
         Command::new(env!("CARGO_BIN_EXE_gate"))
             .args(["check", "--plugin", &plugin, "--format", "json"])
@@ -6378,33 +6381,97 @@ fn a_git_that_holds_its_merge_answers_until_its_input_closes_does_not_hang_the_c
             .env("GATE_CACHE_DIR", repo.cache.path())
             .env("PATH", path),
     )
-    .stdout(std::process::Stdio::piped())
-    .stderr(std::process::Stdio::piped())
+    .envs(environment.iter().copied())
+    .stdout(file.try_clone().expect("the output file"))
+    .stderr(file)
     .spawn()
     .expect("gate");
 
-    // The limit only turns a hang into a failure.
     let limit = std::time::Instant::now() + Duration::from_secs(180);
-    while child.try_wait().expect("gate's status").is_none() {
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("gate's status") {
+            break status;
+        }
         if std::time::Instant::now() > limit {
             child.kill().expect("stop gate");
             child.wait().expect("gate's end");
             panic!("gate did not end within three minutes");
         }
         std::thread::sleep(Duration::from_millis(50));
-    }
-    let output = child.wait_with_output().expect("gate's output");
-    let stdout = text(&output.stdout);
+    };
+    let printed = std::fs::read_to_string(printed).expect("what gate printed");
+    (status.code(), printed, directory)
+}
+
+/// Asserts that the probe reported both answers of a [`merging_repo`].
+fn both_merges_answered(printed: &str) {
     for answer in [
         "merge-tree main side: clean",
         "merge-tree main feature: conflict",
     ] {
-        assert!(
-            stdout.contains(answer),
-            "{answer}: {stdout}{}",
-            text(&output.stderr)
-        );
+        assert!(printed.contains(answer), "{answer}: {printed}");
     }
+}
+
+#[test]
+fn a_git_that_holds_its_merge_answers_until_its_input_closes_does_not_hang_the_check() {
+    let (code, printed, _) = check_merges_with_git(
+        concat!(
+            "  *\" --version \"*|*\" version \"*) echo 'git version 2.43.0'; exit 0 ;;\n",
+            "  *\" merge-tree --stdin \"*)\n",
+            "    cat >\"$0.input\"\n",
+            "    exec git \"$@\" <\"$0.input\" ;;\n",
+        ),
+        &[],
+    );
+    assert_eq!(code, Some(1), "{printed}");
+    both_merges_answered(&printed);
+}
+
+#[test]
+fn git_flush_off_in_the_environment_does_not_hang_the_check() {
+    // As git 2.49 and later: each answer at once, unless `GIT_FLUSH` turns the flush off. Each
+    // question goes to a git of its own, so an installed git that holds its answers serves too.
+    let (code, printed, directory) = check_merges_with_git(
+        concat!(
+            "  *\" --version \"*|*\" version \"*) echo 'git version 2.49.0'; exit 0 ;;\n",
+            "  *\" merge-tree --stdin \"*)\n",
+            "    : >\"$0.batch\"\n",
+            "    if [ \"$GIT_FLUSH\" = 0 ]; then\n",
+            "      cat >\"$0.input\"\n",
+            "      exec git \"$@\" <\"$0.input\"\n",
+            "    fi\n",
+            "    while read -r question; do echo \"$question\" | git \"$@\"; done\n",
+            "    exit 0 ;;\n",
+        ),
+        &[("GIT_FLUSH", "0")],
+    );
+    assert_eq!(code, Some(1), "{printed}");
+    both_merges_answered(&printed);
+    assert!(
+        directory.path().join("git.batch").exists(),
+        "the merges went through one process"
+    );
+}
+
+#[test]
+fn a_git_that_cannot_write_a_merge_says_which_git_comparing_merges_needs() {
+    let (code, printed, _) = check_merges_with_git(
+        concat!(
+            "  *\" --version \"*|*\" version \"*) echo 'git version 2.37.1'; exit 0 ;;\n",
+            "  *\" merge-tree \"*)\n",
+            "    echo 'usage: git merge-tree <base-tree> <branch1> <branch2>' >&2; exit 129 ;;\n",
+        ),
+        &[],
+    );
+    assert_eq!(code, Some(2), "{printed}");
+    assert!(
+        printed.contains(
+            "comparing merges needs git 2.38 or later (found 2.37.1); install a newer git and put it on PATH"
+        ),
+        "{printed}"
+    );
+    assert!(!printed.contains("usage:"), "{printed}");
 }
 
 #[test]

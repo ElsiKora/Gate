@@ -7,7 +7,7 @@
 | Writer | a writer session on `task/T-135-git-stdin-deadlock` |
 | Reviewer | an independent review session |
 | Depends on | `main` at `d89855c9` or later |
-| Touches | `crates/gate-host/src/git.rs`, `plugins.rs` (the start of the merge process) and `doctor/mod.rs` (`MINIMUM_GIT`); tests in `crates/gate-host` and `crates/gate`; `README.md`, `docs/architecture.md`, `CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `crates/gate-host/src/git.rs`, `plugins.rs` (the start of the merge process), `doctor/mod.rs` (`MINIMUM_GIT`) and `lock/mod.rs` (the check for an old git moves to `git.rs`); tests in `crates/gate-host` and `crates/gate`; `README.md`, `docs/architecture.md`, `CHANGELOG.md`, `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -54,6 +54,9 @@ every release since 0.2.0, and git 2.43 is the stock git of Ubuntu 24.04.
   has it in `v2.49.0-rc0` and `v2.49.0`, and not in `v2.48.1` or `v2.48.2`; the 2.49.0 release notes
   name the fix. A vendor's older git with the fix backported takes the slower way, which is safe, and
   so does a git whose version does not parse.
+- **The version alone does not prove the flush.** `GIT_FLUSH=0` in the environment turns it off in
+  2.49 and later too (`maybe_flush_or_die` in `write-or-die.c`), found by the review. The core sets
+  `GIT_FLUSH=1` for the merge process. `cat-file` does not use that function.
 - **`cat-file --batch` and `--batch-check` are safe** (`CatFile`, `ObjectSizes`). Without `--buffer`,
   which the core never passes, git writes each answer straight to its output (`write_or_die`) or
   flushes after it: read in `builtin/cat-file.c` at 2.25.0, 2.36.0, 2.43.0 and 2.54.0. A question for
@@ -65,7 +68,19 @@ every release since 0.2.0, and git 2.43 is the stock git of Ubuntu 24.04.
   (its release notes), so 2.25 in doctor was too low. The README's number was not the whole truth
   either: `git merge-tree --write-tree` is new in 2.38 (commit `1f0c3a29da35` is in `v2.38.0`, not in
   `v2.37.0`), so a rule that compares merges needs 2.38. The README now says so. Doctor asks for 2.36,
-  since only such a rule needs more.
+  since only such a rule needs more; with an older git the merge itself fails and names 2.38.
+
+## Results
+
+- **The first two tests on the old code** (`5ead9902` with `git.rs` from `main`), run by the lead with
+  git 2.54.0: `cargo test --locked -p gate-host --test host` for the two exited 101, both failed. The
+  many-paths test hit its two-minute limit (120.16 s for the run); the test of a git that stops early
+  got `Broken pipe (os error 32)` instead of git's message.
+- **Review of `401f751e`**: nothing that must be fixed, one point that should be (`GIT_FLUSH`), four
+  small ones (the error of a git before 2.38, the command's name in the broken-pipe error, the
+  changelog's wording, two test helpers). All five are fixed in the one fix round.
+- **`cargo deny`** exits 1 for three new advisories against `wasmtime` 50.0.4 (RUSTSEC-2026-0691 to
+  0693), which this task does not touch; T-141 updates it.
 
 ## Done when
 
@@ -77,7 +92,6 @@ every release since 0.2.0, and git 2.43 is the stock git of Ubuntu 24.04.
 
 ## Resume point
 
-2026-12-29T20:15:52+00:00: both fixes, their tests and the documents are written; the addition is
-not built or tested yet. Next: the lead runs the round on the tip with git 2.54.0, the `gate` and
-`gate-host` tests again with git 2.43.0, and the new tests on the old sources; then record the
-results here.
+2026-12-29T20:33:12+00:00: the review's fix round is written, not built or tested yet. Next: the lead runs the
+round on the tip with git 2.54.0, the `gate` and `gate-host` tests with git 2.43.0, and the merge and
+doctor tests on the old core; then record the results here. T-141 follows once this has merged.
