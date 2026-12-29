@@ -85,10 +85,7 @@ pub(super) fn sites(file: &SourceFile<'_>) -> Vec<Site> {
 }
 
 /// The object, the name and the name's offset of a member expression, static or by a literal key.
-fn member<'n, 'a>(kind: AstKind<'a>) -> Option<(&'n Expression<'a>, String, u32)>
-where
-    'a: 'n,
-{
+fn member(kind: AstKind<'_>) -> Option<(&Expression<'_>, String, u32)> {
     match kind {
         AstKind::StaticMemberExpression(member) => Some((
             &member.object,
@@ -106,7 +103,7 @@ where
 
 /// How the member expression `id` is used: `Some(true)` when it is called, itself or through
 /// `call`, `apply` or `bind`; `Some(false)` when its value is read; `None` when it is written,
-/// deleted, named in a type, or read further, as data is.
+/// deleted, or read further, as data is. A type names a member without a member expression.
 fn usage(nodes: &AstNodes<'_>, id: NodeId) -> Option<bool> {
     let mut child = id;
     // Through what leaves the value as it is.
@@ -141,7 +138,7 @@ fn usage(nodes: &AstNodes<'_>, id: NodeId) -> Option<bool> {
         AstKind::ComputedMemberExpression(member) if member.object.span() == span => {
             further(nodes, parent, kind)
         }
-        AstKind::PrivateFieldExpression(_) | AstKind::TSInterfaceHeritage(_) => None,
+        AstKind::PrivateFieldExpression(_) => None,
         _ if written(kind, span) => None,
         _ => Some(false),
     }

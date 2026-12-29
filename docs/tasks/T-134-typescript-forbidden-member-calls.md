@@ -170,6 +170,7 @@ Settled while writing: a name in `members` or `receivers` must be an identifier,
 
 ## Resume point
 
-2026-12-29T19:35:37+00:00: the rule, its tests, its page, the guide and the changelog are written, but nothing has been
-compiled: the first lane job was stopped with a TERM while it waited. Next: compile and run the
-plugin's tests and clippy in the lane, fix what they find, then one full lane round on the pushed tip.
+2026-12-29T19:37:45+00:00: the rule, its tests, its page, the guide and the changelog are written and read against the
+parser's API, but nothing has been compiled. Builds, tests and clippy run on the farm only, by the
+command the lead sends; none runs before that. Next: the plugin's tests and clippy there, fix what they
+find, then the full round on the pushed tip.
