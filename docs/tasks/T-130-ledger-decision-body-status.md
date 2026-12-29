@@ -150,5 +150,7 @@ starts another one, and for an exception by target that covers one decision of a
 ## Resume point
 
 2026-12-29: the design is approved; the code, tests, page and changelog are on
-`task/T-130-ledger-decision-body-status`. Next: one lane round on the pushed tip, its exit codes here,
-then the lead's independent review.
+`task/T-130-ledger-decision-body-status`. Nothing has been compiled or tested yet: the two queued runs
+were stopped before they started, because builds move to a build farm. Next: the lead sends the farm
+command; run the round on the pushed tip, record its exit codes here, then the lead starts the
+independent review.
