@@ -30,7 +30,8 @@ it passed before; both cases are under Bug Fixes.
   - the `pre-push` hook reports the same where `main` of `[plugins.git] options` resolves to the
     local branch, as in the first push of an existing repository;
   - the `pre-push` hook also reports commits the first remote already has, when main is pushed to a
-    second remote (a mirror, a fork) that is behind: the rule cannot tell that push from the CI job;
+    second remote (a mirror, a fork) that is behind. A history that passed on the first remote passes
+    again, and exceptions apply as in any push;
   - a push to main with no base (the first push of main to a new remote, or a force push whose old
     tip the clone does not hold) judges main's history after `activation`, and the whole history
     when there is no `activation`.

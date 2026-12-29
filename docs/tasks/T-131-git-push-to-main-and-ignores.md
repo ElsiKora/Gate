@@ -183,9 +183,12 @@ The independent review of `fbf272c6` found 1 M, 3 S and 6 N. This is the one fix
   line such as `Revert the cache change, it was slow.` For a stored message the default ignores read
   the first line that is not blank as it is; the step over comments is only for the message being
   written.
-- **S1, the lead's decision.** Main pushed to a second remote that is behind is judged: the rule
-  cannot tell that push from CI. The page and the changelog say so. One change to the design:
-  `activation` bounds every push to main that main already holds, also one whose base is older.
+- **S1, the lead's decision.** Main pushed to a second remote that is behind is judged. The rule could
+  tell that push from CI by asking whether a hook runs it, but that would give the check a second
+  meaning. The commits were judged once already, so a clean history passes again, and exceptions
+  apply as before. The page and the changelog say so. One change to the design: `activation` bounds
+  every push to main that main already holds, also one whose base is older. The usual hook, where
+  main does not hold the head yet, is not bounded by it: main normally holds everything up to it.
 - **S2, fixed.** When `activation` is set and the pushed history does not hold it, the help says to
   fetch the full history or to correct the id.
 - **S3, fixed.** The `activation` row of `git/main-history`'s page and the option's description name
@@ -195,6 +198,9 @@ The independent review of `fbf272c6` found 1 M, 3 S and 6 N. This is the one fix
   that git's own `Merge commit` is no default ignore; the resume point is current.
 - **N3, left:** a CI run that a newer push cancels leaves its commits unjudged. The generated
   workflow's `concurrency` group does that, which is the core's, and this task changes nothing there.
+
+- **S4, from the check of the fixes, fixed.** The page, the changelog and this file gave a wrong reason
+  for S1, that the rule cannot tell the two pushes apart.
 
 ## Resume point
 

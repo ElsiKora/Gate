@@ -50,8 +50,8 @@ Main, the first reference of `main` that names a commit, already holds the pushe
 - the CI job after the push, where main is the pushed head or a later one;
 - the `pre-push` hook of a repository whose `main` resolves to the local branch;
 - the `pre-push` hook when main is pushed to a second remote, such as a mirror or a fork, whose main
-  is behind. The rule cannot tell that push from the CI job, so it checks every commit the second
-  remote lacks, although the first remote has them.
+  is behind. It checks every commit the second remote lacks, although the first remote has them: a
+  history that passed there passes again, and the exceptions apply as in any push.
 
 `activation` of `[plugins.git] options` is the commit the policy starts after: no commit up to it is
 checked in such a push, even with an older base. When the pushed history does not hold that commit,
@@ -67,6 +67,9 @@ without `activation` the whole history. In a repository older than the policy, s
 main = ["refs/remotes/origin/main", "refs/heads/main"]
 activation = "<the output of git rev-parse HEAD>"
 ```
+
+The usual `pre-push` hook, where main does not hold the pushed head yet, is not bounded by
+`activation`: main normally holds everything up to that commit, so the hook does not see it.
 
 ### How a message is read
 
