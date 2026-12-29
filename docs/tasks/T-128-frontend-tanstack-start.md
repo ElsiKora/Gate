@@ -125,7 +125,7 @@ missing one.
 
 The names are a deliberate difference between the packs. `react-vite` and `nextjs` keep `env.ts` and
 `server-env.ts`; a common ESLint rule, `unicorn/name-replacements`, refuses `env` in a file name, so
-with the short names one of the two tools would always fail. A later task aligns the other packs.
+with the short names one of the two tools would always fail. T-145 aligns the other packs.
 
 `server-environment.ts` starts with `import "@tanstack/react-start/server-only"`, Start's file marker, which
 makes a client build that reaches the module fail. `frontend/env-access` holds this with its four
@@ -241,7 +241,7 @@ By the lead:
 4. The boundary is a new rule, the plugin's twenty-first, in both presets, for 0.3.3.
 5. `resolve.tsconfigPaths: true` and `?url` stylesheets are just as valid in a `react-vite` app, where
    today the first is reported and the second is not read. This task leaves `react-vite` as it is, and
-   these two differences are for a later task that aligns the packs.
+   T-145 aligns the packs.
 
 ## Done when
 
@@ -254,7 +254,7 @@ By the lead:
 ## Resume point
 
 2026-12-29T21:33:37+00:00: every part of the design is written, with its tests and pages, and the
-pack's example tree is in `crates/gate/tests/plugins.rs`. `origin/main` at `67b5c637` is merged in.
+pack's example tree is in `crates/gate/tests/plugins.rs`. `origin/main` at `2a698ed0` is merged in.
 
 Nothing here has been compiled or tested: builds and tests do not run on the writer's machine, and the
 lead sends them to the farm. Only `rustfmt --check` and the repository's own Gate check have run.
