@@ -156,7 +156,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-128 | next frontend | `frontend` pack `tanstack-start`: entry files, `tanstackStart` in `route-config`, an environment module, a server-function boundary | planned | none |
 | T-129 | next node | `node/peer-versions`: every locked package's peers are locked in a version that meets their range, whatever `.npmrc` says | planned | none |
 | T-130 | next ledger | `ledger/decisions` compares the status in a decision's canonical file with the index | planned | none |
-| T-131 | next git | `git/commit-message` judges a push to main in CI; default ignores read the header only; `git/branch-name` ignores by pattern | planned | none |
+| T-131 | next git | `git/commit-message` judges a push to main in CI; default ignores read the header only; `git/branch-name` ignores by pattern | design | none |
 | T-132 | next core | A push or rev range that changes no file still runs the rules that read history | planned | none |
 | T-133 | next nestjs | A `nestjs` generator writes the advisory lock registry from its manifest, as Prettier formats it | planned | none |
 | T-134 | next typescript | `typescript/forbidden-calls`: no call of a named member below a path, in no preset | planned | none |
