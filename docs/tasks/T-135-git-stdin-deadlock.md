@@ -45,6 +45,8 @@ output and does not meet the hang, but the fix covers it too.
 
 ## Resume point
 
-2026-12-29T19:26:02+00:00: the fix, two tests and the changelog entry are written, not yet built. Next: the
-lane, first the hang test on the old `git.rs`, then the round on this tip; then record both here and
-message the lead.
+2026-12-29T19:35:47+00:00: the fix, two tests and the changelog entry are written. The first lane job was
+stopped by a TERM from outside before it finished. Until then, on the old `git.rs`, the test of a git
+that stops early had failed, and the hang test had no result. The round on the fix has not started.
+Next: queue the lane job again, first both tests on the old `git.rs`, then the round on the tip;
+record both here and message the lead.

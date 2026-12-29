@@ -207,7 +207,7 @@ fn a_touched_or_modified_filtered_file_has_the_size_of_the_blob_git_would_store(
         .write(true)
         .open(repo.file("media.bin"))
         .expect("open");
-    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(120))
+    file.set_modified(std::time::SystemTime::now() + Duration::from_secs(120))
         .expect("set the modification time");
     drop(file);
     assert_eq!(
