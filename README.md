@@ -443,12 +443,12 @@ check to require in branch protection.
 | `docs` | One documentation layout per kind of project; generates the index pages a layout requires | `docs/recommended`, `docs/adoption` |
 | `frontend` | React apps and libraries on one standard: layout, names, imports, API calls, environment, text, assets; packs for Vite, Next.js and libraries | `frontend/recommended`, `frontend/adoption` |
 | `git` | Commit messages, branch names, the history of main and CI-skip directives | `git/recommended` |
-| `ledger` | Decision ledger records, statuses, blockers and closers, and the decisions and owners exceptions cite | none |
-| `markdown` | Documentation front matter, local links and required sections | none |
-| `nestjs` | NestJS services built on [NestJS-Crud-Automator](https://github.com/ElsiKora/NestJS-Crud-Automator) | none |
+| `ledger` | Decision ledger records, statuses, blockers and closers, and the decisions and owners exceptions cite | `ledger/recommended`, `ledger/adoption` |
+| `markdown` | Documentation front matter, local links and required sections | `markdown/recommended`, `markdown/adoption` |
+| `nestjs` | NestJS services built on [NestJS-Crud-Automator](https://github.com/ElsiKora/NestJS-Crud-Automator) | `nestjs/recommended`, `nestjs/adoption` |
 | `node` | One Node toolchain per kind of project: pnpm, the Node version, exact dependencies, Prettier, ESLint, manifest fields, scripts, the TypeScript base | `node/recommended`, `node/adoption` |
 | `repository` | What no repository should track: secrets in tracked files, large files | `repository/recommended`, `repository/adoption` |
-| `typescript` | Every tracked TypeScript and JavaScript source parses, imports go through barrels, string variants are enums. Also the language library other plugins link. | none |
+| `typescript` | Every tracked TypeScript and JavaScript source parses, imports go through barrels, string variants are enums, members a project forbids below a path are not called. Also the language library other plugins link. | `typescript/recommended`, `typescript/adoption` |
 
 A plugin without presets has its rules turned on one by one in `[rules]`.
 The [plugins guide](docs/guide/plugins.md) lists their rules and options. Your own plugin is pinned the

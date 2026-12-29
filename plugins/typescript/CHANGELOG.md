@@ -2,6 +2,19 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:typescript@<version>`.
 
+## Unreleased
+
+No rule id, aspect, option or finding message of an existing rule changes.
+
+### Features
+
+- `typescript/forbidden-calls`: no call of a named member below a path. Each entry of `calls` gives
+  the `paths`, the `members`, the `receivers` if only some are meant, and the `help` a finding prints.
+  `#call` reports a direct call, `#reference` the member read without being called, and
+  `#unused-path` a glob that matches no source file. The match is by name, not by type; the
+  [rule's page](rules/forbidden-calls.md) says what that catches and what it misses. The rule is in no
+  preset, because `calls` has no default.
+
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-typescript-v0.3.1...plugin-typescript-v0.3.2) (2026-12-15)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.7.
