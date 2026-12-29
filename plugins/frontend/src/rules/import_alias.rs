@@ -1,7 +1,8 @@
 //! `frontend/import-alias`: the one alias `@/` is declared where the code is checked and bundled:
 //! `"@/*": ["./src/*"]` in the tsconfig `paths` and no other alias, and, when the project has a Vite
-//! configuration, an `@` alias to `src/` in it or the `vite-tsconfig-paths` plugin. A library
-//! imports by relative paths and is not read.
+//! configuration, an `@` alias to `src/` in it or the `vite-tsconfig-paths` plugin (in a `TanStack`
+//! Start app also Vite's own `resolve.tsconfigPaths`). A library imports by relative paths and is not
+//! read.
 
 use gate_sdk::serde_json::Value;
 use gate_sdk::{NoOptions, Rule, Run};
@@ -13,9 +14,9 @@ use gate_typescript::oxc_span::{GetSpan, Span};
 
 use crate::code::Project;
 use crate::config::{
-    names_src, property, property_text, strings_within, tsconfig_paths, vite_config,
+    boolean, names_src, property, property_text, strings_within, tsconfig_paths, vite_config,
 };
-use crate::options::PACK;
+use crate::options::{PACK, Pack};
 use crate::rules::{Found, report};
 
 /// The rule.
@@ -136,18 +137,28 @@ fn vite(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
     let Some(file) = project.parse(path)? else {
         return Ok(Vec::new());
     };
-    if alias(&file) != Alias::Missing || reads_tsconfig(&file) {
+    let start = project.pack == Pack::TanstackStart;
+    if alias(&file) != Alias::Missing
+        || reads_tsconfig(&file)
+        || (start && tsconfig_paths_option(&file))
+    {
         return Ok(Vec::new());
     }
+    let help = if start {
+        "set resolve.tsconfigPaths to true, which makes Vite read the alias of the tsconfig"
+            .to_owned()
+    } else {
+        format!(
+            "add resolve.alias {{ \"@\": <the path of src> }}, or the {TSCONFIG_PATHS_PLUGIN} plugin"
+        )
+    };
 
     Ok(vec![
         Found::at(
             "vite",
             path,
             format!("{path} has no @ alias to src/, so the bundler does not resolve @/"),
-            format!(
-                "add resolve.alias {{ \"@\": <the path of src> }}, or the {TSCONFIG_PATHS_PLUGIN} plugin"
-            ),
+            help,
         )
         .named("@"),
     ])
@@ -223,6 +234,24 @@ fn target(file: &SourceFile<'_>, span: Span) -> Alias {
     } else {
         Alias::Missing
     }
+}
+
+/// Whether `file` sets Vite's own option that reads the tsconfig `paths`:
+/// `resolve: { tsconfigPaths: true }`.
+fn tsconfig_paths_option(file: &SourceFile<'_>) -> bool {
+    file.semantic().nodes().iter().any(|node| {
+        matches!(
+            node.kind(),
+            AstKind::ObjectProperty(resolve)
+                if resolve.key.static_name().as_deref() == Some("resolve")
+                    && matches!(
+                        &resolve.value,
+                        Expression::ObjectExpression(object)
+                            if property(object, "tsconfigPaths")
+                                .is_some_and(|option| boolean(&option.value) == Some(true))
+                    )
+        )
+    })
 }
 
 /// Whether `file` calls the plugin that makes Vite read the tsconfig `paths`: a call of a name it

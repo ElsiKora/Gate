@@ -83,6 +83,16 @@ fn files(project: &Project<'_, '_>) -> Vec<Found> {
     found
 }
 
+/// The stylesheet `specifier` names. A `TanStack` Start app links its global stylesheet from the root
+/// route by the URL Vite gives for `<path>?url`.
+fn sheet_of(pack: Pack, specifier: &str) -> &str {
+    if pack == Pack::TanstackStart {
+        specifier.strip_suffix("?url").unwrap_or(specifier)
+    } else {
+        specifier
+    }
+}
+
 /// The global stylesheets the code imports: only from the app layer, the source root or the root
 /// `app/` of Next.js, and one.
 fn imported(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
@@ -99,7 +109,8 @@ fn imported(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
 
         for import in imports(&file) {
             let specifier = import.specifier.as_str();
-            if stylesheet(specifier) != Some(false) {
+            let sheet = sheet_of(project.pack, specifier);
+            if stylesheet(sheet) != Some(false) {
                 continue;
             }
             if !importer_allowed {
@@ -115,8 +126,7 @@ fn imported(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
                 );
                 continue;
             }
-            let Some(target) = joined(path, specifier).filter(|target| project.contains(target))
-            else {
+            let Some(target) = joined(path, sheet).filter(|target| project.contains(target)) else {
                 continue;
             };
             match &first {

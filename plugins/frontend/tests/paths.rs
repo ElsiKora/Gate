@@ -8,6 +8,7 @@ use support::{check, check_with, row, run_raw, without};
 
 const NEXT: &str = "nextjs";
 const VITE: &str = "react-vite";
+const START: &str = "tanstack-start";
 const LIBRARY: &str = "react-library";
 
 /// A Next.js app laid out as the standard says: the App Router in the root `app/`, FSD in `src/`.
@@ -115,6 +116,32 @@ const VITE_APP: &[(&str, &str)] = &[
     ("src/entities/invoice/index.ts", "export {};\n"),
 ];
 
+/// A `TanStack` Start app laid out as the standard says, with every optional entry and module.
+const START_APP: &[(&str, &str)] = &[
+    ("vite.config.ts", "export default {};\n"),
+    ("src/router.tsx", "export function getRouter() {}\n"),
+    ("src/start.ts", "export const startInstance = 1;\n"),
+    ("src/client.tsx", "export {};\n"),
+    ("src/server.ts", "export default {};\n"),
+    ("src/vite-env.d.ts", "export {};\n"),
+    ("src/app/route-tree.gen.ts", "export {};\n"),
+    ("src/app/routes/__root.tsx", "export const Route = 1;\n"),
+    (
+        "src/app/routes/invoices/$invoiceId.tsx",
+        "export const Route = 1;\n",
+    ),
+    ("src/app/styles/globals.css", ""),
+    ("src/pages/user/index.ts", "export {};\n"),
+    ("src/entities/user/index.ts", "export {};\n"),
+    ("src/entities/user/index.server.ts", "export {};\n"),
+    ("src/entities/user/api/get-user.ts", "export {};\n"),
+    ("src/entities/user/api/find-user.server.ts", "export {};\n"),
+    ("src/shared/config/index.ts", "export {};\n"),
+    ("src/shared/config/index.server.ts", "export {};\n"),
+    ("src/shared/config/environment.ts", "export {};\n"),
+    ("src/shared/config/server-environment.ts", "export {};\n"),
+];
+
 /// A library laid out as the standard says.
 const LIBRARY_TREE: &[(&str, &str)] = &[
     ("src/index.ts", "export {};\n"),
@@ -139,6 +166,11 @@ fn the_standard_tree_of_each_pack_passes_the_path_rules() {
     ] {
         assert_eq!(check(rule, NEXT, NEXT_APP), vec![], "{rule}, nextjs");
         assert_eq!(check(rule, VITE, VITE_APP), vec![], "{rule}, react-vite");
+        assert_eq!(
+            check(rule, START, START_APP),
+            vec![],
+            "{rule}, tanstack-start"
+        );
         assert_eq!(
             check(rule, LIBRARY, LIBRARY_TREE),
             vec![],
@@ -185,6 +217,56 @@ fn each_piece_of_the_standard_tree_is_required() {
     assert_eq!(
         check("layout", NEXT, &next),
         vec![row("app", "src/app/route-tree.gen.ts", None)]
+    );
+}
+
+#[test]
+fn layout_holds_a_start_app_to_start_s_entries() {
+    // Start does not build without its router; every other entry is optional.
+    assert_eq!(
+        check("layout", START, &without(START_APP, "src/router.tsx")),
+        vec![row("root-file", "src", None)]
+    );
+    for optional in [
+        "src/start.ts",
+        "src/client.tsx",
+        "src/server.ts",
+        "src/vite-env.d.ts",
+        "src/shared/config/environment.ts",
+        "src/shared/config/server-environment.ts",
+    ] {
+        assert_eq!(
+            check("layout", START, &without(START_APP, optional)),
+            vec![],
+            "{optional}"
+        );
+    }
+    // A Vite app's entry is none of Start's, and an entry has Start's name and extension.
+    let mut departed = START_APP.to_vec();
+    departed.push(("src/main.tsx", "export {};\n"));
+    departed.push(("src/middleware.ts", "export {};\n"));
+    assert_eq!(
+        check("layout", START, &departed),
+        vec![
+            row("root-file", "src/main.tsx", None),
+            row("root-file", "src/middleware.ts", None),
+        ]
+    );
+    // Start's entries are not a Vite app's, and a Vite app needs no router file.
+    let mut vite = VITE_APP.to_vec();
+    vite.push(("src/router.tsx", "export {};\n"));
+    assert_eq!(
+        check("layout", VITE, &vite),
+        vec![row("root-file", "src/router.tsx", None)]
+    );
+    // A slice needs its index.ts beside an index.server.ts too.
+    assert_eq!(
+        check(
+            "layout",
+            START,
+            &without(START_APP, "src/entities/user/index.ts")
+        ),
+        vec![row("slice", "src/entities/user", None)]
     );
 }
 
@@ -376,6 +458,78 @@ fn file_names_reads_each_router_syntax_only_in_its_route_folder() {
 }
 
 #[test]
+fn file_names_reads_an_escaped_dot_in_a_start_app_s_route_folder() {
+    let files = [
+        ("src/app/route-tree.gen.ts", "export {};\n"),
+        ("src/app/routes/__root.tsx", "export const Route = 1;\n"),
+        (
+            "src/app/routes/_auth/$userId.lazy.tsx",
+            "export const Route = 1;\n",
+        ),
+        (
+            "src/app/routes/sitemap[.]xml.ts",
+            "export const Route = 1;\n",
+        ),
+        (
+            "src/app/routes/[.]well-known/security[.]txt.ts",
+            "export const Route = 1;\n",
+        ),
+    ];
+    assert_eq!(check("file-names", START, &files), vec![]);
+
+    // The escape is one dot between kebab-case words, and only in the route folder.
+    let wrong = [
+        ("src/app/routes/Site[.]xml.ts", "export const Route = 1;\n"),
+        ("src/app/routes/[id].ts", "export const Route = 1;\n"),
+        ("src/app/routes/robots.txt.ts", "export const Route = 1;\n"),
+        ("src/shared/lib/sitemap[.]xml.ts", "export {};\n"),
+    ];
+    assert_eq!(
+        check("file-names", START, &wrong),
+        vec![
+            row("file", "src/app/routes/Site[.]xml.ts", None),
+            row("file", "src/app/routes/[id].ts", None),
+            row("file", "src/shared/lib/sitemap[.]xml.ts", None),
+            row("suffix", "src/app/routes/robots.txt.ts", None),
+            row("suffix", "src/shared/lib/sitemap[.]xml.ts", None),
+        ]
+    );
+    // A plain Vite app serves no files from routes.
+    assert_eq!(
+        check("file-names", VITE, &files),
+        vec![
+            row(
+                "file",
+                "src/app/routes/[.]well-known/security[.]txt.ts",
+                None
+            ),
+            row("file", "src/app/routes/sitemap[.]xml.ts", None),
+            row("folder", "src/app/routes/[.]well-known", None),
+            row(
+                "suffix",
+                "src/app/routes/[.]well-known/security[.]txt.ts",
+                None
+            ),
+            row("suffix", "src/app/routes/sitemap[.]xml.ts", None),
+        ]
+    );
+}
+
+#[test]
+fn file_names_takes_start_s_client_part_in_a_start_app_only() {
+    let widget = "src/widgets/map/lib/draw-map.client.ts";
+    let files = [(widget, "export {};\n")];
+    assert_eq!(check("file-names", START, &files), vec![]);
+    for pack in [VITE, NEXT, LIBRARY] {
+        assert_eq!(
+            check("file-names", pack, &files),
+            vec![row("suffix", widget, None)],
+            "{pack}"
+        );
+    }
+}
+
+#[test]
 fn typescript_sources_reports_javascript_under_src_only() {
     let files = [
         ("eslint.config.mjs", "export default [];\n"),
@@ -441,12 +595,13 @@ fn colocated_files_reports_a_test_or_story_without_its_subject() {
 }
 
 #[test]
-fn a_missing_pack_is_a_configuration_error_that_names_the_three() {
+fn a_missing_pack_is_a_configuration_error_that_names_the_four() {
     let error = run_raw("layout", "{}", "{}", &[("src/main.tsx", "")])
         .expect_err("a run without a pack fails");
     assert!(
         error.message().contains("no pack")
             && error.message().contains("react-vite")
+            && error.message().contains("tanstack-start")
             && error.message().contains("nextjs")
             && error.message().contains("react-library"),
         "{}",

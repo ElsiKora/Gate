@@ -9,9 +9,9 @@ use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::Expression;
 
 use crate::code::{Project, imports, is_global};
-use crate::options::PACK;
+use crate::options::{PACK, Pack};
 use crate::rules::{Found, report};
-use crate::standard::{Unit, within};
+use crate::standard::{START_MIDDLEWARE, START_SERVER, Unit, within};
 
 /// The rule.
 #[derive(Debug, Default)]
@@ -180,9 +180,13 @@ fn check(project: &Project<'_, '_>, options: &Options) -> gate_sdk::Result<Vec<F
     Ok(found)
 }
 
-/// Whether the file at `path` may import the API client: an `api` segment, the app layer, or a
-/// library's entry, which re-exports it.
+/// Whether the file at `path` may import the API client: an `api` segment, the app layer, a
+/// library's entry, which re-exports it, or in `TanStack` Start the entries of the global middleware
+/// and the server, which are the app's own code outside its layer.
 fn client_importer(project: &Project<'_, '_>, path: &str) -> bool {
+    if project.pack == Pack::TanstackStart && matches!(path, START_MIDDLEWARE | START_SERVER) {
+        return true;
+    }
     project.place(path).is_some_and(|place| {
         place.unit == Unit::App
             || place.segment == Some("api")

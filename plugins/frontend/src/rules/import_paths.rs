@@ -9,7 +9,8 @@ use crate::code::{Project, imports};
 use crate::options::{PACK, Pack};
 use crate::rules::{Found, report};
 use crate::standard::{
-    CROSS_IMPORT, Layer, NEXT_APP, OPEN_SEGMENTS, Place, SOURCE_ROOT, Unit, VITE_ROUTE_TREE, within,
+    CROSS_IMPORT, Layer, NEXT_APP, OPEN_SEGMENTS, Place, SOURCE_ROOT, START_MIDDLEWARE,
+    START_ROUTER, Unit, VITE_ROUTE_TREE, within,
 };
 
 /// The rule.
@@ -109,6 +110,7 @@ fn relative(
     if origin == Unit::None
         || imported.unit == origin
         || (origin == Unit::Root && target == VITE_ROUTE_TREE)
+        || generated(project.pack, path, target)
     {
         return None;
     }
@@ -118,6 +120,14 @@ fn relative(
         format!("{path} imports {specifier}, which leaves its slice by a relative path"),
         format!("name the target from the source root, as {ALIAS}<path below src/>"),
     ))
+}
+
+/// Whether the import of `target` in `path` is one Start's generator writes: the route tree takes
+/// the types of the router and of the global middleware from their entries, by relative paths.
+fn generated(pack: Pack, path: &str, target: &str) -> bool {
+    pack == Pack::TanstackStart
+        && path == VITE_ROUTE_TREE
+        && matches!(target, START_ROUTER | START_MIDDLEWARE)
 }
 
 /// The finding about the `@/` import `specifier` of `path`, of the unit `origin`, that resolves to
@@ -192,10 +202,10 @@ fn api_of(imported: &Place<'_>) -> String {
 }
 
 /// Whether `rest`, a specifier below `@/` that leaves the importing slice for `imported`, names a
-/// public API: a slice (its `index.server` too in Next.js), an entity's `@x` file from another
-/// entity, a shared segment (its `index.server` too in Next.js), or for `ui` and `lib` one level
-/// below it. The app layer and a library have none to check. `/index` is not a public API's name:
-/// the folder is.
+/// public API: a slice, an entity's `@x` file from another entity, a shared segment, or for `ui` and
+/// `lib` one level below it; in Next.js and `TanStack` Start also the `index.server` of a slice or a
+/// shared segment. The app layer and a library have none to check. `/index` is not a public API's
+/// name: the folder is.
 fn public(pack: Pack, origin: Unit<'_>, imported: &Place<'_>, rest: &str) -> bool {
     let rest = rest.trim_end_matches('/');
     match imported.unit {
@@ -209,7 +219,7 @@ fn public(pack: Pack, origin: Unit<'_>, imported: &Place<'_>, rest: &str) -> boo
             };
             match inner {
                 "" => true,
-                "/index.server" => pack == Pack::Nextjs,
+                "/index.server" => pack.server_api(),
                 _ => {
                     layer == Layer::Entities
                         && matches!(origin, Unit::Slice(Layer::Entities, _))
@@ -230,7 +240,7 @@ fn public(pack: Pack, origin: Unit<'_>, imported: &Place<'_>, rest: &str) -> boo
                 (None, _) => true,
                 (Some(part), None) => {
                     OPEN_SEGMENTS.contains(&segment)
-                        || (pack == Pack::Nextjs && part == "index.server")
+                        || (pack.server_api() && part == "index.server")
                 }
                 _ => false,
             }

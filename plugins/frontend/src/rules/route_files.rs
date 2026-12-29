@@ -1,6 +1,6 @@
 //! `frontend/route-files`: the route folder holds route files only, each with the export its router
-//! requires: `TanStack` Router's `Route` in a Vite app's `src/app/routes/`, Next.js's default export
-//! (or the handlers of a `route.ts`) in a Next.js app's root `app/`.
+//! requires: `TanStack` Router's `Route` in a Vite or Start app's `src/app/routes/`, Next.js's
+//! default export (or the handlers of a `route.ts`) in a Next.js app's root `app/`.
 
 use gate_sdk::{NoOptions, Rule, Run};
 use gate_typescript::call::TypeScriptCall;
@@ -75,20 +75,21 @@ pub fn next_route_file(path: &str) -> bool {
 
 fn check(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
     match project.pack {
-        Pack::ReactVite => vite(project),
+        Pack::ReactVite | Pack::TanstackStart => vite(project),
         Pack::Nextjs => next(project),
         Pack::ReactLibrary => Ok(Vec::new()),
     }
 }
 
-/// A Vite app: every file of `src/app/routes/` is a `.ts` or `.tsx` route file (a `.lazy` one
-/// too) that exports `Route`.
+/// A Vite or `TanStack` Start app: every file of `src/app/routes/` is a `.ts` or `.tsx` route file
+/// (a `.lazy` one too, and in Start one with an escaped dot) that exports `Route`.
 fn vite(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
     let routes = "src/app/routes";
     let mut found = Vec::new();
 
     for path in project.sources().filter(|path| within(path, routes)) {
-        let name = FileName::new(name_of(path));
+        let read = project.pack.route_name(name_of(path));
+        let name = FileName::new(&read);
         let code = matches!(name.extension, "ts" | "tsx");
         if !code || name.dotted.iter().any(|part| *part != "lazy") {
             found.push(Found::at(

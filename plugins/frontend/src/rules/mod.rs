@@ -17,6 +17,7 @@ pub mod messages;
 pub mod packages;
 pub mod route_config;
 pub mod route_files;
+pub mod server_boundary;
 pub mod state_placement;
 pub mod style_files;
 pub mod typescript_sources;

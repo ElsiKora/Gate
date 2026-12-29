@@ -12,7 +12,7 @@ the root `app/` holds only the metadata images Next.js reads from the route fold
 `apple-icon`, `opengraph-image` and `twitter-image` (with an optional number) anywhere in it,
 `favicon` in `app/` itself.
 
-Packs: all three; the metadata images for `nextjs`.
+Packs: all four; the metadata images for `nextjs`.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: none. Findings
 name their path as the target unless the text above names another.
