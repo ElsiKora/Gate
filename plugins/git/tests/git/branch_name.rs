@@ -197,6 +197,37 @@ fn prohibited_names_count_only_in_a_hook_run_and_ignore_skips_the_rest() {
 }
 
 #[test]
+fn a_name_an_ignore_pattern_matches_passes_every_check_but_prohibited() {
+    let ignoring = |pattern: &str| {
+        format!(
+            r#"{{"pattern": "^(feat|fix)/[a-z0-9-]+$", "max-length": 30, "ignore-patterns": ["{pattern}"]}}"#
+        )
+    };
+    let anchored = ignoring("^dependabot/");
+    let bot = "dependabot/cargo/serde-1.0.2";
+    let long = "dependabot/npm_and_yarn/packages/site/example-1.2.3";
+    for hook in [false, true] {
+        assert_eq!(verdict(bot, &anchored, hook), Vec::<String>::new());
+        // Longer than max-length too.
+        assert_eq!(verdict(long, &anchored, hook), Vec::<String>::new());
+        assert_eq!(verdict(bot, &ignoring("^renovate/"), hook).len(), 1);
+        // Searched anywhere in the name unless anchored, as `pattern` is.
+        assert_eq!(verdict("my/dependabot/x", &anchored, hook).len(), 1);
+        assert_eq!(
+            verdict("my/dependabot/x", &ignoring("dependabot/"), hook),
+            Vec::<String>::new()
+        );
+    }
+    // A name that is prohibited too is still refused in a hook run.
+    let both = ignoring("^rel");
+    assert_eq!(
+        verdict("release", &both, true),
+        ["branch release is prohibited; prohibited branch names: main, master, release"]
+    );
+    assert_eq!(verdict("release", &both, false), Vec::<String>::new());
+}
+
+#[test]
 fn both_length_limits_apply_and_zero_turns_one_off() {
     assert_eq!(
         verdict("a/b", DEFAULT, false),
@@ -248,6 +279,14 @@ fn the_options_are_checked() {
         (
             r#"{"template": ":type/:name", "subject": {"name": "["}}"#,
             "subject.name \"[\" has a [ whose class is not closed",
+        ),
+        (
+            r#"{"pattern": "^feat/", "ignore-patterns": ["("]}"#,
+            "ignore-patterns \"(\" is not a valid regular expression",
+        ),
+        (
+            r#"{"pattern": "^feat/", "ignore-patterns": [""]}"#,
+            "ignore-patterns has an empty pattern, which ignores every branch",
         ),
         (
             r#"{"template": "-/-"}"#,

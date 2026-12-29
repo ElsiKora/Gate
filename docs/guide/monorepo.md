@@ -154,7 +154,8 @@ bin/gate check --push origin/main..HEAD
 2. It selects the projects that own those paths.
 3. It adds the projects that depend on them, from the package manager's workspace graph: a change to
    `packages/shared` also selects `apps/server` and `apps/web` if they depend on it.
-4. Repository rules run when any path changed.
+4. Repository rules run when any path changed. A pushed range that changes no path runs only the
+   repository rules that read history ([configuration.md](configuration.md#a-push-that-changes-no-file)).
 
 A dependent project's rule results come from the cache when its own inputs did not change; its steps
 run again, because its dependency did. The report says which projects ran and why, and which were

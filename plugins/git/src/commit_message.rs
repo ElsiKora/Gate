@@ -1,14 +1,13 @@
 //! `git/commit-message`: the message of the commit being made (`gate check --commit-message
 //! <file>`, which the generated `commit-msg` hook passes), and the message of each commit a push
-//! sends (`gate check --push`: `<base>..<head>`, or the head commit alone for a new branch), have
-//! the conventional form, as `commitlint` checks it with `@commitlint/config-conventional` and the
-//! rule levels of `@elsikora/git-branch-lint`: `<type>(<scope>): <subject>`, then a blank line and
-//! a body, then a blank line and a footer.
+//! sends to a branch (`gate check --push`), have the conventional form, as `commitlint` checks it
+//! with `@commitlint/config-conventional` and the rule levels of `@elsikora/git-branch-lint`:
+//! `<type>(<scope>): <subject>`, then a blank line and a body, then a blank line and a footer.
 //!
 //! Each check is an aspect named after the `commitlint` rule it ports. The message is read as
 //! `commitlint --edit` reads it: comment lines (`#`) and what follows the scissors line are not
-//! part of it, merge, revert, fixup, squash and release messages are not checked, and the parts
-//! are split as `conventional-commits-parser` splits them.
+//! part of it, and the parts are split as `conventional-commits-parser` splits them. A message
+//! whose header is a merge, revert, fixup, squash or release is not checked.
 
 use std::collections::HashSet;
 
@@ -57,11 +56,12 @@ pub struct Options {
     /// a breaking header (`type(scope)!: subject`) is read with the conventional breaking pattern
     /// first, as the reference reads it, and any other with the conventional pattern.
     pub header_pattern: Option<String>,
-    /// Regular expressions of messages that are not checked (`ignores`), besides the default ones.
+    /// Regular expressions of messages that are not checked (`ignores`), besides the default ones;
+    /// each is searched in the whole message.
     pub ignores: Vec<String>,
     /// Whether the reference's default ignores apply (`defaultIgnores`): merges, reverts,
     /// reapplies, `amend!`, `fixup!` and `squash!` commits, and a release whose header is a
-    /// version.
+    /// version. Only the header of a message is read for them, never its body.
     pub default_ignores: bool,
     /// Regular expressions of the trailers the message being written and the pushed commits'
     /// messages may not carry, each searched in every trailer of its trailer block, written
@@ -144,11 +144,18 @@ impl Rule for CommitMessage {
         let patterns = Patterns::new(run.options())?;
         let mut judged = Vec::new();
         if let Some(message) = run.message()? {
-            judged.extend(report(run, &patterns, &message, None));
+            judged.extend(report(run, &patterns, &message, None, ""));
         }
         let git = run.git()?;
-        for commit in pushed(run, &git)? {
-            judged.extend(report(run, &patterns, &commit.message, Some(&commit)));
+        let pushed = pushed(run, &git)?;
+        for commit in &pushed.commits {
+            judged.extend(report(
+                run,
+                &patterns,
+                &commit.message,
+                Some(commit),
+                &pushed.advice,
+            ));
         }
         let head = git.range().map(|range| range.head).or_else(|| git.head());
         // An excepted commit outside the run's own targets is re-judged for its exceptions only:
@@ -160,7 +167,7 @@ impl Rule for CommitMessage {
             .collect();
         for id in &excepted {
             if let Some(commit) = held_commit(&git, id, head.as_deref()) {
-                report(run, &patterns, &commit.message, Some(&commit));
+                report(run, &patterns, &commit.message, Some(&commit), "");
             }
         }
         run.judges_only(judged);
@@ -169,47 +176,117 @@ impl Rule for CommitMessage {
     }
 }
 
-/// The commits a push to a branch adds, oldest first: those reachable from the pushed head and
-/// neither from the remote ref's old tip (`base`, absent for a new branch) nor from main, so a
-/// merge of main or a rebase onto it judges the branch's own commits only. A new branch's set is
-/// `main..head`, the set `git/no-ci-skip` judges. None for a run that is not a push to a
-/// `refs/heads/` reference: `--rev`, or a pushed tag.
+/// What a push to a branch sends for the rule to judge.
+#[derive(Default)]
+struct Pushed {
+    /// Oldest first.
+    commits: Vec<Commit>,
+    /// What to add to the help of their findings: how to bound main's history with `activation`,
+    /// when it does not.
+    advice: String,
+}
+
+/// The advice when nothing bounds main's history.
+const SET_ACTIVATION: &str = "; or set activation in [plugins.git] options to the commit of main \
+                              the policy starts after";
+
+/// The commits a push to a branch adds: those reachable from the pushed head and neither from the
+/// remote ref's old tip (`base`, absent for a new branch) nor from main, so a merge of main or a
+/// rebase onto it judges the branch's own commits only. A new branch's set is `main..head`, the
+/// set `git/no-ci-skip` judges.
+///
+/// A push to main that main already holds (CI after the push, a hook whose main is the local
+/// branch, or main pushed to a second remote) has no commit main lacks: see [`held_by_main`]. A
+/// pull request's run in CI also names main as its target, but main does not hold its head, so
+/// main's own commits stay out of it however old its base is.
+///
+/// None for a run that is not a push to a `refs/heads/` reference: `--rev`, or a pushed tag.
 ///
 /// # Errors
 /// When `[plugins.git] options` cannot be read or none of its main references names a commit.
-fn pushed(run: &Run<'_, Options>, git: &Git<'_>) -> Result<Vec<Commit>> {
-    let Some(range) = git.range().filter(|range| {
-        range
-            .target_ref
-            .as_deref()
-            .is_some_and(|target| target.starts_with("refs/heads/"))
-    }) else {
-        return Ok(Vec::new());
+fn pushed(run: &Run<'_, Options>, git: &Git<'_>) -> Result<Pushed> {
+    let Some(range) = git.range() else {
+        return Ok(Pushed::default());
+    };
+    let Some(target) = range
+        .target_ref
+        .as_deref()
+        .filter(|target| target.starts_with("refs/heads/"))
+    else {
+        return Ok(Pushed::default());
     };
     let settings = Settings::read(run)?;
     let main = main_reference(git, &settings)?;
-    let mut commits = ahead(git, &main, &range.head);
-    if let Some(base) = &range.base {
-        let sent: HashSet<String> = git
-            .log(&format!("{base}..{}", range.head))
-            .into_iter()
-            .map(|commit| commit.id)
-            .collect();
-        commits.retain(|commit| sent.contains(&commit.id));
+    let head = range.head.as_str();
+    if settings.is_main(target) && git.is_ancestor(head, &main) {
+        return Ok(held_by_main(
+            git,
+            range.base.as_deref(),
+            head,
+            settings.activation.as_deref(),
+        ));
     }
-    Ok(commits)
+    let mut commits = ahead(git, &main, head);
+    if let Some(base) = &range.base {
+        keep_since(git, &mut commits, base, head);
+    }
+    Ok(Pushed {
+        commits,
+        advice: String::new(),
+    })
+}
+
+/// The commits of a push to main that main already holds: `base..head`, and of those only the
+/// commits after `activation`, where the policy starts. Without a base (the first push of main, or
+/// an old tip the clone does not hold) they are main's history after `activation`. An `activation`
+/// the head's history does not hold bounds nothing, so without a base the whole history is judged.
+fn held_by_main(git: &Git<'_>, base: Option<&str>, head: &str, activation: Option<&str>) -> Pushed {
+    let start = activation.filter(|activation| git.is_ancestor(activation, head));
+    let advice = match (activation, start) {
+        (Some(missing), None) => format!(
+            "; the activation commit {missing} is not in this history: fetch the full history \
+             (fetch-depth: 0), or correct activation in [plugins.git] options"
+        ),
+        (None, _) if base.is_none() => SET_ACTIVATION.to_owned(),
+        _ => String::new(),
+    };
+    let commits = match (base, start) {
+        (Some(base), start) => {
+            let mut commits = ahead(git, base, head);
+            // A base at or after `activation` leaves out every commit up to it already.
+            if let Some(start) = start.filter(|start| !git.is_ancestor(start, base)) {
+                keep_since(git, &mut commits, start, head);
+            }
+            commits
+        }
+        (None, Some(start)) => ahead(git, start, head),
+        (None, None) => git.log(head).into_iter().rev().map(Commit::new).collect(),
+    };
+    Pushed { commits, advice }
+}
+
+/// Keeps the `commits` of `from..head`.
+fn keep_since(git: &Git<'_>, commits: &mut Vec<Commit>, from: &str, head: &str) {
+    let since: HashSet<String> = git
+        .log(&format!("{from}..{head}"))
+        .into_iter()
+        .map(|commit| commit.id)
+        .collect();
+    commits.retain(|commit| since.contains(&commit.id));
 }
 
 /// Reports what `message` fails: the message being written when `commit` is `None`, else the
 /// message of the pushed commit `commit`, whose findings are on that commit, name it as their
 /// target, are keyed by it and start with its short id. Answers the targets and keys judged: the
 /// commit's id and the keys of its body lines and trailers (`<id> <line>`), or the header, body
-/// lines and trailers of the message being written.
+/// lines and trailers of the message being written. `more` is added to the help of a pushed
+/// commit's findings.
 fn report(
     run: &mut Run<'_, Options>,
     patterns: &Patterns,
     message: &str,
     commit: Option<&Commit>,
+    more: &str,
 ) -> Vec<String> {
     let location = commit.map(Commit::location);
     let text = |text: String| match commit {
@@ -218,18 +295,14 @@ fn report(
     };
     // A pushed commit is reworded in history, or excepted when others already have it.
     let advice = |help: &str| match commit {
-        Some(commit) => format!(
-            "{help}; reword the commit with git rebase -i {}^ and push the branch again, or, when \
-             others already have it, add an exception for its id",
-            commit.short()
-        ),
+        Some(commit) => format!("{help}; {}{more}", reword(commit)),
         None => help.to_owned(),
     };
     let mut judged = match commit {
         Some(commit) => vec![commit.id.clone()],
         None => Vec::new(),
     };
-    if let Some((header, found)) = verdicts(message, run.options(), patterns) {
+    if let Some((header, found)) = verdicts(message, commit.is_some(), run.options(), patterns) {
         if let (None, Some(header)) = (commit, &header) {
             judged.push(header.clone());
         }
@@ -314,11 +387,26 @@ fn report(
     judged
 }
 
+/// How to reword the pushed commit `commit`, or to except it.
+fn reword(commit: &Commit) -> String {
+    // The first commit has no parent to rebase onto.
+    let onto = if commit.parents.is_empty() {
+        "--root".to_owned()
+    } else {
+        format!("{}^", commit.short())
+    };
+    format!(
+        "reword the commit with git rebase -i {onto} and push the branch again, or, when others \
+         already have it, add an exception for its id"
+    )
+}
+
 /// The header of `message` and the checks it fails, as aspect, message and help, in [`ASPECTS`]
 /// order; `None` for a message that is blank, has no line but comments, or is of a form the
-/// reference does not check.
+/// reference does not check. `stored` says that git has stored the message, as a pushed commit's.
 fn verdicts(
     message: &str,
+    stored: bool,
     options: &Options,
     patterns: &Patterns,
 ) -> Option<(Option<String>, Vec<Failure>)> {
@@ -327,7 +415,16 @@ fn verdicts(
     }
     // `commitlint --edit` appends a line feed to the file it reads.
     let raw = format!("{message}\n");
-    if (options.default_ignores && ignored(&raw, patterns))
+    // The default ignores read the first line that is not blank. In a message being written, git
+    // may still drop a comment above it; in a stored one, a `#` line is the commit's subject, and
+    // the body below it does not say what the commit is.
+    let read = if stored {
+        lines(&raw)
+    } else {
+        message_lines(&raw)
+    };
+    let first = read.into_iter().find(|line| !trim(line).is_empty());
+    if (options.default_ignores && first.is_some_and(|first| ignored(first, patterns)))
         || patterns.ignores.iter().any(|ignore| ignore.is_match(&raw))
     {
         return None;
@@ -539,55 +636,68 @@ fn trim_new_lines(text: &str) -> &str {
     text.trim_matches(['\r', '\n'])
 }
 
+/// The lines of `raw` that are the message: above the scissors line, without comments and `gpg:`
+/// lines.
+fn message_lines(raw: &str) -> Vec<&str> {
+    lines(trim_new_lines(raw))
+        .into_iter()
+        .take_while(|line| *line != SCISSORS)
+        .filter(|line| !line.starts_with('#') && !trim(line).starts_with("gpg:"))
+        .collect()
+}
+
 /// The length the reference measures: JavaScript's `length`, in UTF-16 code units, so a character
 /// outside the Basic Multilingual Plane (an emoji) counts twice.
 fn length(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// The message is of a form `commitlint`'s default ignores skip: a merge (`Merge branch`,
+/// The header is of a form `commitlint`'s default ignores skip: a merge (`Merge branch`,
 /// `Merge pull request`, `Merge <a> into <b>`, `Merge tag`, `Merge remote-tracking branch`,
 /// `Merged ... in`, `Merged PR ...: `, `Automatic merge`, `Auto-merged ... into`), a revert or
 /// reapply, an `amend!`, `fixup!` or `squash!` commit, or a release whose header is a version.
-fn ignored(raw: &str, patterns: &Patterns) -> bool {
-    // The `m` patterns of the reference match at the start of any line.
-    let anywhere = raw.split(['\n', '\r', '\u{2028}', '\u{2029}']).any(|line| {
-        line.starts_with("Merge pull request")
-            || line.starts_with("Merge branch ")
-            || line.starts_with("Merge tag ")
-            || line
-                .strip_prefix("Merge ")
-                .is_some_and(|rest| rest.contains(" into "))
-    });
-    let first = raw
-        .split(['\n', '\r', '\u{2028}', '\u{2029}'])
+///
+/// The reference matches the first four at the start of any line of the message, so a line of prose
+/// in a body turns its checks off; here only the header says what a message is.
+fn ignored(header: &str, patterns: &Patterns) -> bool {
+    // `.` of the reference's patterns matches no line terminator, and a header may hold these.
+    let first = header
+        .split(['\r', '\u{2028}', '\u{2029}'])
         .next()
         .unwrap_or_default();
-    let at_start = ["Revert ", "revert ", "Reapply ", "reapply "]
-        .iter()
-        .any(|prefix| raw.starts_with(prefix))
-        || ["amend!", "fixup!", "squash!"]
-            .iter()
-            .any(|prefix| raw.starts_with(prefix))
-        || raw.starts_with("Merge remote-tracking branch")
-        || raw.starts_with("Automatic merge")
-        || first
-            .strip_prefix("Merged ")
-            .is_some_and(|rest| rest.contains("in ") || rest.contains("into "))
-        || first
-            .strip_prefix("Merged PR ")
-            .is_some_and(|rest| rest.contains(": "))
-        || first
-            .strip_prefix("Auto-merged ")
-            .is_some_and(|rest| rest.contains(" into "));
-    anywhere || at_start || is_release(raw, patterns)
+    let has = |prefix: &str, part: &str| {
+        first
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.contains(part))
+    };
+    [
+        "Merge pull request",
+        "Merge branch ",
+        "Merge tag ",
+        "Merge remote-tracking branch",
+        "Automatic merge",
+        "Revert ",
+        "revert ",
+        "Reapply ",
+        "reapply ",
+        "amend!",
+        "fixup!",
+        "squash!",
+    ]
+    .iter()
+    .any(|prefix| first.starts_with(prefix))
+        || has("Merge ", " into ")
+        || has("Merged ", "in ")
+        || has("Merged ", "into ")
+        || has("Merged PR ", ": ")
+        || has("Auto-merged ", " into ")
+        || is_release(header, patterns)
 }
 
-/// The first line, without a `chore(...):` prefix and a CI-skip marker, is a version.
-fn is_release(raw: &str, patterns: &Patterns) -> bool {
-    let first = raw.split('\n').next().unwrap_or_default();
-    let mut rest = first;
-    if let Some(after) = first.strip_prefix("chore") {
+/// The header, without a `chore(...):` prefix and a CI-skip marker, is a version.
+fn is_release(header: &str, patterns: &Patterns) -> bool {
+    let mut rest = header;
+    if let Some(after) = header.strip_prefix("chore") {
         let scoped = after.strip_prefix('(').and_then(|inner| {
             let close = inner.find(')')?;
             (close > 0).then(|| inner.get(close + 1..)).flatten()
@@ -870,18 +980,7 @@ impl Parsed {
             raw: raw.to_owned(),
             ..Self::default()
         };
-        let all = lines(trim_new_lines(raw));
-        let end = all
-            .iter()
-            .position(|line| *line == SCISSORS)
-            .unwrap_or(all.len());
-        let kept: Vec<&str> = all
-            .iter()
-            .take(end)
-            .copied()
-            .filter(|line| !line.starts_with('#') && !trim(line).starts_with("gpg:"))
-            .collect();
-        let mut rest = kept.iter().copied();
+        let mut rest = message_lines(raw).into_iter();
 
         if let Some(header) = rest.next().filter(|header| !header.is_empty()) {
             let captures = patterns
