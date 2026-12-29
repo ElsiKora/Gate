@@ -11,9 +11,13 @@ Each shared plugin keeps its own changelog next to its code.
 ## Unreleased
 
 A push that passed before can now fail: one whose range has an empty net change (a commit with no
-file change, that commit reworded, a commit and its revert, or no commit at all). No rule ran on
-such a push. Now `git/branch-name`, `git/main-history`, `git/commit-message` and `git/no-ci-skip`
-run on it when they are on, and report what they find.
+file change, that commit reworded, a commit and its revert, or no commit at all, such as a branch
+moved back). No rule ran on such a push. Now `git/branch-name`, `git/main-history`,
+`git/commit-message` and `git/no-ci-skip` run on it when they are on, and report what they find. An
+exception of theirs that no longer accepts anything is reported there too.
+
+`--rev` with `--changed --base` can newly fail on such a range as well. `git/commit-message` judges
+no commit of the range there, since no branch is pushed: use `--push` with `--target-ref` for that.
 
 ### Bug Fixes
 

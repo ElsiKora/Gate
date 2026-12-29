@@ -319,7 +319,8 @@ option.
 An exception is reported only by a run that judged what it covers:
 
 - A rule that did not run in the exception's scope (it is off, `--rule` or `--skip-rule` leaves it
-  out, or the change selection skips the project) judged nothing there.
+  out, the change selection skips the project, or it reads only the tree and the pushed range
+  [changes no file](#a-push-that-changes-no-file)) judged nothing there.
 - Most rules judge their whole scope whenever they run, so each of their exceptions is checked.
 - A rule whose subjects change from run to run judges only those subjects, and says so. Examples
   are the commits a push adds and the branch that is checked out. Its rule page lists them. An
@@ -648,13 +649,19 @@ before `--hook`, and `pre-commit = ["check --staged"]` to `bin/gate check --stag
 
 ### A Push That Changes No File
 
-A push can bring commits and change no file: a commit made with `--allow-empty`, such a commit
-reworded, or a commit and its revert. Its commits, its ref and the history are still judged. When a
-run has a commit range (`--push`, or `--rev` with `--changed --base`) and no path changed in it:
+A push can change no file: a commit made with `--allow-empty`, such a commit reworded, a commit and
+its revert, or a branch moved back to an older commit. Its commits, its ref and the history are still
+judged. When a run has a commit range (`--push`, or `--rev` with `--changed --base`) and no path
+changed in it:
 
 - the enabled repository-scope rules that declare that they read history run, such as
   `git/commit-message`, `git/branch-name`, `git/main-history` and `git/no-ci-skip`;
 - no other rule runs, no project runs, and `gate run` starts no step.
+
+Only `--push` with `--target-ref refs/heads/<branch>` names the branch a run judges. Under `--rev`, and
+under `--push` without a target ref, `git/commit-message` runs but judges no commit of the range, and
+`git/branch-name` judges the branch that is checked out. To judge a push, pass both, as the generated
+hook does.
 
 The report says so:
 
@@ -667,7 +674,9 @@ gate check (push origin/main..HEAD): 4 rules, 0 errors, 0 warnings; projects: ra
 In the JSON report, `projects.repository` says whether every repository-scope rule ran, and
 `projects.history` whether those that read history did: `false` and `true` in such a run.
 `--list-changed-projects` prints the same line in text and has the same field in JSON, under
-`selection`. Its `github-output` form says `repository=false`, since no job needs the tree.
+`selection`. Its `github-output` form says `repository=false`, since no job needs the tree. In CI,
+give the job that runs `check --push` no `projects`: a job that lists them is skipped when none of
+them changed, and its history rules with it.
 
 A project-scope rule that reads history is skipped with its project: a commit belongs to no project.
 Make a plugin's rule repository-scope when it must judge every pushed commit.
@@ -686,9 +695,9 @@ included, since it is written into the hook and the workflow unquoted. A hand-wr
 a `<plugin>/*` key.
 
 The history rules, `git/main-history` and `git/no-ci-skip`, run in every mode, `--staged`
-included, and a cold run of them on a large tree takes seconds. There is no switch that turns
-history off. A `pre-commit` hook under a tight budget names them instead, and leaves them to the
-`pre-push` hook and CI:
+included when a path is staged, and a cold run of them on a large tree takes seconds. There is no
+switch that turns history off. A `pre-commit` hook under a tight budget names them instead, and
+leaves them to the `pre-push` hook and CI:
 
 ```toml
 [hooks]

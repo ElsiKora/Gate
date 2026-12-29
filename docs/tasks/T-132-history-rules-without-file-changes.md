@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in work: design approved, code and tests written |
+| Status | in work: reviewed (M 0, S 3, N 4), review fixes written |
 | Release | next core (0.3.8) |
 | Writer | a writer session on `task/T-132-history-rules-without-file-changes` |
 | Reviewer | an independent review session |
 | Depends on | `main` at `651f7623` or later. T-127 also changes `crates/gate-host`; whichever merges second rebases on the other. |
-| Touches | `crates/gate-host` (project and repository selection in `changes.rs` and its callers), the configuration guide, one sentence each in `docs/architecture.md` and `docs/guide/monorepo.md`, `CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `crates/gate-host` (project and repository selection in `changes.rs` and its callers), a rule of the test plugin in `crates/gate-runtime/tests/probe`, the configuration guide, one sentence each in `docs/architecture.md` and `docs/guide/monorepo.md`, `CHANGELOG.md`, `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -98,7 +98,8 @@ change is empty, and `--rev <rev> --changed --base <rev>` has it too. The tests 
 ### Reports
 
 - **Text.** One new line after the `skipped` lines, printed only when `history` is true and
-  `repository` is false: `repository: only the rules that read history (no change)`. The summary
+  `repository` is false: `repository: only the rules that read history (no change)`. A repository
+  without a project gets it too, although it has no `skipped` line. The summary
   line keeps its form and counts the rules that ran:
   `gate check (push <range>): 4 rules, 0 errors, 0 warnings; projects: ran none; skipped a, b`.
 - **JSON.** `projects` gets `"history": true` or `false` beside `"repository"`, in every report.
@@ -116,6 +117,11 @@ change is empty, and `--rev <rev> --changed --base <rev>` has it too. The tests 
 - The same range under `--rev` with `--changed --base`; `--staged` with nothing staged still runs no
   rule.
 - A project-scope history rule stays skipped with its project.
+- Two repository-scope rules of one plugin: only the one that reads history runs. The runtime's probe
+  gets a rule for it, `probe/whole-history`.
+- An exception and a baseline entry of a tree rule that was left out are not reported as unused; a
+  full run reports both.
+- A push that moves a branch back to an older commit runs the history rules.
 - `gate-host`: `history` and `repository` for a full run, a changed path and no path; the text and
   JSON reports and the listing for such a run. The full-run tests stay as they are.
 
@@ -144,6 +150,12 @@ remote run at `52556f4f`:
 | `cargo test --locked -p gate-host --no-fail-fast` | 0 |
 | `cargo test --locked -p gate --no-fail-fast` with the filters `history push changes` | 0: 36 tests, the four new ones among them |
 
-The commit after it renames the variable; nothing has been compiled since. No cargo command runs on
-the local machine. Next: one full round (fmt, clippy, all tests, deny, release build) and the
-independent review on that commit, then the rebase once T-135 is on `main`.
+`cfc1f083` renames the variable. The independent review of that commit found nothing that must be
+fixed (M 0, S 3, N 4). The commits after it fix all seven: the report line in a repository without a
+project; what `--rev` judges, in the guide and the changelog; tests of one plugin with both kinds of
+rule and of a left-out rule's exception and baseline entry; and four additions to the guide, the
+changelog and the empty-range test.
+
+Nothing has been compiled or tested since `52556f4f`. No cargo command runs on the local machine.
+Next: the rebase once T-135 is on `main`, when the lead says so, then one full round (fmt, clippy,
+all tests, deny, release build) on that tip.
