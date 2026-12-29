@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: written and reviewed; not yet compiled or tested |
+| Status | in review: the full round on the final tip is open |
 | Release | next `frontend` (0.3.3) |
 | Writer | a writer session on `task/T-128-frontend-tanstack-start` |
 | Reviewer | an independent review session, and the consumer's lead on the pack's shape |
@@ -261,14 +261,15 @@ By the lead:
 
 ## Resume point
 
-2026-12-29T21:46:16+00:00: every part of the design is written, with its tests and pages. The independent
-review of `2183e4ea` (by reading: 0 must-fix, 4 should-fix, 7 nits) is worked in: a likely compile error in
-`file_names.rs`, options of `tanstackStart` that are not written out, the help for a
-`createIsomorphicFn` with server code, the limits on the pages, the dotted part `client`, and all seven
-nits. `origin/main` at `2a698ed0` is merged in.
+2026-12-29T21:55:55+00:00: every part of the design is written, with its tests and pages, and the
+independent review is worked in. `origin/main` at `ebc5fad1` is merged in.
 
-Nothing here has been compiled or tested: builds and tests do not run on the writer's machine, and the
-lead sends them to the farm. Only `rustfmt --check` and the repository's own Gate check have run.
+The lead's first run on the farm, at `30ba5b8d`:
 
-Next: the first run (clippy and the tests of `gate-plugin-frontend`), fixes, then the full round on the
-final tip. The exit codes go here.
+| Command | Exit code |
+| --- | --- |
+| `cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings` | 101: one unnecessary qualification in `plugins/frontend/tests/toolchain.rs`, fixed since |
+| `cargo test --locked -p gate --no-fail-fast -- --test-threads=8 frontend standard pack` | 0 |
+| `cargo test --locked -p gate-plugin-frontend --no-fail-fast -- --test-threads=8` | 0 |
+
+Next: the full round on the final tip, sent by the lead, who records its exit codes in the merge.

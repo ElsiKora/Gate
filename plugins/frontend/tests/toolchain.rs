@@ -188,15 +188,15 @@ fn import_alias_reports_a_missing_wrong_or_second_alias() {
         "tsconfig.json",
         "{ \"compilerOptions\": { \"paths\": { \"@/*\": [\"./app/*\"], \"~/*\": [\"./src/*\"] } } }",
     )];
-    let messages: Vec<String> =
+    let said: Vec<String> =
         support::run_raw("import-alias", "{}", r#"{ "pack": "nextjs" }"#, &wrong)
             .expect("the rule runs")
             .into_iter()
             .map(|finding| finding.message)
             .collect();
-    assert_eq!(messages.len(), 2, "{messages:?}");
-    assert!(messages.iter().any(|message| message.contains("./app/*")));
-    assert!(messages.iter().any(|message| message.contains("~/*")));
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said.iter().any(|message| message.contains("./app/*")));
+    assert!(said.iter().any(|message| message.contains("~/*")));
 
     // The Vite configuration without its alias, and with an alias to another folder.
     let no_alias = [
@@ -662,7 +662,7 @@ fn packages_reports_two_tools_of_a_job_and_a_tool_the_pack_does_not_use() {
         ],
         &[],
     );
-    let messages = support::messages("packages", VITE, &[("package.json", two.as_str())]);
+    let said = messages("packages", VITE, &[("package.json", two.as_str())]);
     assert_eq!(
         check("packages", VITE, &[("package.json", two.as_str())]),
         vec![
@@ -671,11 +671,11 @@ fn packages_reports_two_tools_of_a_job_and_a_tool_the_pack_does_not_use() {
         ]
     );
     assert!(
-        messages.iter().any(|message| message.contains("axios, ky"))
-            && messages
+        said.iter().any(|message| message.contains("axios, ky"))
+            && said
                 .iter()
                 .any(|message| message.contains("redux, zustand")),
-        "{messages:?}"
+        "{said:?}"
     );
 
     let vite = manifest(&["react-router-dom"], &[]);
