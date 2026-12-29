@@ -96,10 +96,12 @@ impl Git {
         }
     }
 
-    /// Runs git with `input` on its standard input and returns its standard output.
+    /// Runs git with `input` on its standard input and returns its standard output. The input is
+    /// written while the output is read, so neither pipe fills while the other waits.
     ///
     /// # Errors
-    /// Fails when git cannot start or exits with a non-zero status.
+    /// Fails when git cannot start, exits with a non-zero status, or stops reading before the end
+    /// of `input`.
     pub fn output_with_input(&self, arguments: &[&str], input: &[u8]) -> Result<Vec<u8>> {
         let mut child = self
             .command()
@@ -108,24 +110,27 @@ impl Git {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
-        {
-            let mut stdin = child
-                .stdin
-                .take()
-                .ok_or_else(|| Error::environment("git has no standard input"))?;
-            stdin.write_all(input)?;
-        }
-        let output = child.wait_with_output()?;
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| Error::environment("git has no standard input"))?;
+        let (output, written) = std::thread::scope(|scope| {
+            // The writer owns the pipe: git sees the end of its input when the write is over.
+            let writer = scope.spawn(move || stdin.write_all(input));
+            (child.wait_with_output(), writer.join())
+        });
+        let output = output?;
 
-        if output.status.success() {
-            Ok(output.stdout)
-        } else {
-            Err(Error::environment(format!(
+        // A git that failed says why; the writer's broken pipe follows from it.
+        if !output.status.success() {
+            return Err(Error::environment(format!(
                 "git {} failed: {}",
                 arguments.join(" "),
                 String::from_utf8_lossy(&output.stderr).trim()
-            )))
+            )));
         }
+        written.map_err(|_| Error::environment("the git input writer panicked"))??;
+        Ok(output.stdout)
     }
 
     /// Runs git and returns its trimmed output, or `None` on a non-zero exit.

@@ -8,6 +8,17 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+### Bug Fixes
+
+- **host:** `gate check` no longer hangs in a repository with an attributes file (`.gitattributes`,
+  `core.attributesFile` or `info/attributes`) and many paths. The core wrote every path to
+  `git check-attr` before it read an answer; git answers while it reads, so with enough paths both
+  pipes were full and each side waited for the other. The core now reads the answers while it writes
+  the paths. When git stops before the end of its input, the error is git's own message, not a
+  broken pipe.
+
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (2026-12-15)
 
 The plugin interface stays `gate:plugin@0.3.0`. This release moves `serde_json` out of three RustSec

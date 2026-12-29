@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned |
+| Status | in progress |
 | Release | next core (0.3.8) |
 | Writer | a writer session on `task/T-135-git-stdin-deadlock` |
 | Reviewer | an independent review session |
@@ -45,4 +45,6 @@ output and does not meet the hang, but the fix covers it too.
 
 ## Resume point
 
-2026-12-29: planned by the lead. Next: the writer fixes, tests and messages the lead.
+2026-12-29T19:26:02+00:00: the fix, two tests and the changelog entry are written, not yet built. Next: the
+lane, first the hang test on the old `git.rs`, then the round on this tip; then record both here and
+message the lead.
