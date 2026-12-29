@@ -1,5 +1,5 @@
 //! Decision entries: where a canonical file writes a decision and the status line below it. An
-//! entry is a top-level list item that starts with the backticked identifier, or a heading that
+//! entry is a top-level `- ` item that starts with the backticked identifier, or a heading that
 //! starts with the identifier, with or without backticks.
 
 use std::collections::HashMap;
@@ -34,11 +34,15 @@ enum Form {
     Heading,
 }
 
+/// The entries of a file by identifier, those of one identifier in the order of the file.
+pub type Found = HashMap<String, Vec<Entry>>;
+
 /// The patterns of an entry.
 #[derive(Debug)]
 pub struct Entries {
     item: Regex,
     heading: Regex,
+    any_item: Regex,
     any_heading: Regex,
 }
 
@@ -51,48 +55,49 @@ impl Entries {
         Ok(Self {
             item: compile(r"^- `(D-[^`]+)`")?,
             heading: compile(r"^#{1,6}[ \t]+(?:`(D-[^`]+)`|(D-[A-Za-z0-9._-]*[A-Za-z0-9]))")?,
+            any_item: compile(r"^(?:[-*+]|[0-9]{1,9}[.)])(?:\s|$)")?,
             any_heading: compile(r"^#{1,6}(?:\s|$)")?,
         })
     }
 
-    /// The entries of `text` by identifier, outside fenced code and HTML comments; the first entry
-    /// of an identifier wins. An item's entry ends at the next top-level `- ` item or heading, a
-    /// heading's at the next heading of any level. The status line is the first child line that
-    /// starts with `prefix`: the children of an item are its lines at the smallest indentation
-    /// below it, those of a heading its lines without indentation.
+    /// Whether `prefix` can start a status line: it is not empty, does not start with white space,
+    /// which the indentation takes, and is no heading, which ends the entry.
     #[must_use]
-    pub fn read(&self, text: &str, prefix: &str) -> HashMap<String, Entry> {
+    pub fn is_prefix(&self, prefix: &str) -> bool {
+        prefix.chars().next().is_some_and(|first| !is_space(first))
+            && !self.any_heading.is_match(prefix)
+    }
+
+    /// The entries of `text`, outside fenced code and HTML comments. An item's entry ends at the
+    /// next top-level list item or heading, a heading's at the next heading of any level. The status
+    /// line is the first child line that starts with `prefix`. The children of a heading are its
+    /// lines without indentation. Those of an item are the lines at the smallest indentation of a
+    /// list item below it, or of any line when `prefix` does not start a list item.
+    #[must_use]
+    pub fn read(&self, text: &str, prefix: &str) -> Found {
         let blanked = blank_fenced(text, true);
         let lines: Vec<&str> = blanked.split('\n').collect();
-        let mut entries = HashMap::new();
+        let mut entries = Found::new();
 
         for (index, line) in lines.iter().enumerate() {
             let Some((id, form)) = self.start(line) else {
                 continue;
             };
-            if entries.contains_key(id) {
-                continue;
-            }
-
             let below = index + 1;
             let length = lines[below..]
                 .iter()
                 .take_while(|line| !self.ends(form, line))
                 .count();
-            let status =
-                status_line(&lines[below..below + length], form, prefix).map(|(offset, value)| {
-                    StatusLine {
-                        line: number(below + offset),
-                        value: value.to_owned(),
-                    }
+            let status = self
+                .status_line(&lines[below..below + length], form, prefix)
+                .map(|(offset, value)| StatusLine {
+                    line: number(below + offset),
+                    value: value.to_owned(),
                 });
-            entries.insert(
-                id.to_owned(),
-                Entry {
-                    line: number(index),
-                    status,
-                },
-            );
+            entries.entry(id.to_owned()).or_default().push(Entry {
+                line: number(index),
+                status,
+            });
         }
 
         entries
@@ -112,37 +117,53 @@ impl Entries {
 
     /// Whether `line` ends an entry of `form` above it.
     fn ends(&self, form: Form, line: &str) -> bool {
-        self.any_heading.is_match(line) || (form == Form::Item && line.starts_with("- "))
+        self.any_heading.is_match(line) || (form == Form::Item && self.any_item.is_match(line))
+    }
+
+    /// The first of the child lines in `body` that starts with `prefix`: its offset and the trimmed
+    /// text after the prefix.
+    fn status_line<'l>(
+        &self,
+        body: &[&'l str],
+        form: Form,
+        prefix: &str,
+    ) -> Option<(usize, &'l str)> {
+        let depth = match form {
+            Form::Heading => 0,
+            Form::Item => {
+                let items_only = self.any_item.is_match(prefix);
+                body.iter()
+                    .map(|line| indented(line))
+                    .filter(|(column, text)| {
+                        *column > 0
+                            && !trim(text).is_empty()
+                            && (!items_only || self.any_item.is_match(text))
+                    })
+                    .map(|(column, _)| column)
+                    .min()?
+            }
+        };
+        body.iter().enumerate().find_map(|(offset, line)| {
+            let (column, text) = indented(line);
+            if column != depth {
+                return None;
+            }
+            text.strip_prefix(prefix).map(|value| (offset, trim(value)))
+        })
     }
 }
 
-/// The first of the child lines in `body` that starts with `prefix`: its offset and the trimmed
-/// text after the prefix.
-fn status_line<'l>(body: &[&'l str], form: Form, prefix: &str) -> Option<(usize, &'l str)> {
-    let depth = match form {
-        Form::Heading => 0,
-        Form::Item => body
-            .iter()
-            .filter(|line| !trim(line).is_empty())
-            .map(|line| indentation(line))
-            .filter(|depth| *depth > 0)
-            .min()?,
-    };
-    body.iter().enumerate().find_map(|(offset, line)| {
-        if indentation(line) != depth {
-            return None;
-        }
-        line[depth..]
-            .strip_prefix(prefix)
-            .map(|value| (offset, trim(value)))
-    })
-}
-
-/// The leading spaces and tabs of `line`.
-fn indentation(line: &str) -> usize {
-    line.bytes()
-        .take_while(|byte| matches!(byte, b' ' | b'\t'))
-        .count()
+/// The column the text of `line` starts at and that text. A tab goes on to the next multiple of
+/// four, as in Markdown.
+fn indented(line: &str) -> (usize, &str) {
+    let text = line.trim_start_matches([' ', '\t']);
+    let column = line[..line.len() - text.len()]
+        .bytes()
+        .fold(0, |column, byte| match byte {
+            b'\t' => column + 4 - column % 4,
+            _ => column + 1,
+        });
+    (column, text)
 }
 
 /// The 1-based number of the line at `index`.
@@ -169,16 +190,17 @@ pub fn status<'s>(value: &str, statuses: &'s [String]) -> Option<&'s str> {
         .max_by_key(|status| status.len())
 }
 
-/// Whether `prefix` can start a status line: it is not empty and does not start with white space,
-/// which the indentation takes.
+/// The status as `value` writes it: the text between its backticks, or all of it.
 #[must_use]
-pub fn is_prefix(prefix: &str) -> bool {
-    prefix.chars().next().is_some_and(|first| !is_space(first))
+pub fn written(value: &str) -> &str {
+    value.strip_prefix('`').map_or(value, |rest| {
+        rest.split_once('`').map_or(rest, |(quoted, _)| quoted)
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Entries, status};
+    use super::{Entries, status, written};
 
     /// The line and the value of an entry's status.
     type Status = Option<(u32, String)>;
@@ -188,6 +210,7 @@ mod tests {
             .expect("patterns")
             .read(text, "- Status:")
             .into_iter()
+            .flat_map(|(id, found)| found.into_iter().map(move |entry| (id.clone(), entry)))
             .map(|(id, entry)| {
                 (
                     id,
@@ -236,11 +259,12 @@ mod tests {
     }
 
     #[test]
-    fn an_identifier_matches_whole_and_its_first_entry_wins() {
+    fn an_identifier_matches_whole_and_keeps_every_entry() {
         assert_eq!(
             read("## D-A-0010\n\n- Status: one\n\n## D-A-001\n\n- Status: two\n\n## D-A-001\n"),
             [
                 ("D-A-001".to_owned(), 5, Some((7, "two".to_owned()))),
+                ("D-A-001".to_owned(), 9, None),
                 ("D-A-0010".to_owned(), 1, Some((3, "one".to_owned()))),
             ]
         );
@@ -256,6 +280,12 @@ mod tests {
                 "- `D-A-001`: One\n  - Date: x\n    - Status: b\n  - Status: a\n",
                 4,
             ),
+            (
+                "- `D-A-001`: A long title that\n  wraps.\n    - Status: a\n",
+                3,
+            ),
+            ("- `D-A-001`: One\n\t- Date: x\n    - Status: a\n", 3),
+            ("- `D-A-001`: One\n    - Date: x\n  \t- Status: a\n", 3),
             ("## D-A-001\n\nText.\n- Date: x\n- Status: a\n", 5),
             ("## D-A-001\n- Date: x\n  - Status: b\n- Status: a\n", 4),
             ("## D-A-001\n```\n- Status: b\n```\n- Status: a\n", 5),
@@ -267,10 +297,47 @@ mod tests {
             "- `D-A-001`: One\n  - Date: x\n    - Status: b\n",
             "- `D-A-001`: One\n- Status: b\n",
             "- `D-A-001`: One\n# Next\n  - Status: b\n",
+            "- `D-A-001`: One\n* Two\n  - Status: b\n",
+            "- `D-A-001`: One\n  1. Date\n     - Status: b\n",
             "## D-A-001\n- Date: x\n  - Status: b\n",
             "## D-A-001\n### Notes\n- Status: b\n",
         ] {
             assert_eq!(one(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn an_entry_after_a_fence_is_read_with_windows_line_endings() {
+        assert_eq!(
+            read(
+                "- `D-A-001`: One\r\n  - Status: a\r\n\r\n```text\r\nx\r\n```\r\n\r\n- `D-A-002`: Two\r\n  - Status: b\r\n"
+            ),
+            [
+                ("D-A-001".to_owned(), 1, Some((2, "a".to_owned()))),
+                ("D-A-002".to_owned(), 8, Some((9, "b".to_owned()))),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_prefix_that_is_no_list_item_is_read_among_all_lines() {
+        let found = Entries::new()
+            .expect("patterns")
+            .read("- `D-A-001`: One\n  Status: a\n    - Date: x\n", "Status:");
+        let status = found["D-A-001"][0].status.as_ref().expect("a status line");
+        assert_eq!((status.line, status.value.as_str()), (2, "a"));
+    }
+
+    #[test]
+    fn the_written_status_is_the_quoted_text_or_the_whole_value() {
+        for (value, expected) in [
+            ("`settled`.", "settled"),
+            ("`settled", "settled"),
+            ("Accepted for now", "Accepted for now"),
+            ("``", ""),
+            ("", ""),
+        ] {
+            assert_eq!(written(value), expected, "{value}");
         }
     }
 

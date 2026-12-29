@@ -1,6 +1,6 @@
 # `ledger/decisions`
 
-ADRs have their sections and linked decisions, and the decision index agrees with the ADR coverage.
+ADRs have their sections and linked decisions, and the decision index agrees with the ADR coverage and the canonical files.
 
 ## What it checks and why
 
@@ -37,10 +37,10 @@ proposed. So `decision-body-status` reads the entry of every decision of the ind
 file, and reports one of these there:
 
 - the file has no entry for the decision;
-- the entry has no status, or one that is none of `statuses`;
+- the entry has no status line, or one that names none of `statuses`;
 - the entry's status is not the one in the index.
 
-An entry is a top-level list item that starts with the backticked identifier, or a heading of any
+An entry is a top-level `- ` item that starts with the backticked identifier, or a heading of any
 level that starts with the identifier, with or without backticks:
 
 ```markdown
@@ -53,15 +53,20 @@ level that starts with the identifier, with or without backticks:
 - Status: superseded by `D-API-001`
 ```
 
-- The first entry of an identifier wins. Fenced code and HTML comments are ignored.
-- An item's entry ends at the next top-level `- ` item or heading.
+- Fenced code and HTML comments are ignored. A fence is indented by at most three spaces.
+- A file may start several entries with one identifier, such as a list of its decisions above their
+  headings. An entry without a status line is only a mention when another one has a status line.
+  The first status that is not the one in the index is reported, even when another entry agrees.
+- An item's entry ends at the next top-level list item of any kind or heading.
 - A heading's entry ends at the next heading of any level, a subheading included. A status line under
   a subheading is not read, and the finding is then that the entry has no status.
 - The status line is the first child line that starts with `status-prefix`. The children of an item
-  are its lines at the smallest indentation below it; the children of a heading are its lines without
-  indentation. A status line nested under another child is not read.
-- The status is the longest of `statuses` that the line gives after the prefix, with or without
-  backticks. Text may follow it: `` `accepted` for the first release `` is `accepted`, and
+  are the lines indented like its outermost nested list items, or, when `status-prefix` does not
+  start a list item, like its least indented line; a tab goes to the next multiple of four. The
+  children of a heading are its lines without indentation. A status line nested under another child
+  is not read.
+- The status is the longest of `statuses` that the text after the prefix starts with, with or without
+  backticks. Letter case counts: `Accepted` is not `accepted`. Text may follow it: `` `accepted` for the first release `` is `accepted`, and
   `` `superseded by D-API-001` `` is `superseded`.
 
 A canonical file that is not tracked, or an index status outside `statuses`, is left to the aspects
@@ -79,7 +84,7 @@ that report it. The target of a finding is `<canonical path>:<identifier>`, such
 | `statuses` | array of string | `["accepted", "deferred", "proposed", "rejected", "superseded"]` | The statuses a row may have. |
 | `adr-template` | string | `"0000-template.md"` | The ADR template's file name, which is not an ADR. |
 | `linked-ids-prefix` | string | `"- Linked ledger IDs:"` | The start of the ADR line that links decisions. |
-| `status-prefix` | string | `"- Status:"` | The start of a decision's status line in its canonical file, without its indentation. |
+| `status-prefix` | string | `"- Status:"` | The start of a decision's status line in its canonical file, without its indentation; not a heading. |
 
 ```toml
 [rules]

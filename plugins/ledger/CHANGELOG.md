@@ -14,10 +14,10 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
 
 - `ledger/decisions` compares each decision's status in the index with the status in its canonical
   file: the new aspect `decision-body-status` reports a canonical file with no entry for the
-  decision, an entry with no status, and an entry whose status is not the index's. An entry is a list
-  item or a heading that starts with the identifier. The new option `status-prefix` (default
-  `"- Status:"`) is the start of the status line. The target of a finding is
-  `<canonical path>:<identifier>`.
+  decision, an entry with no status or an unknown one, and an entry whose status is not the index's.
+  An entry is a top-level `- ` item or a heading that starts with the identifier. The new option
+  `status-prefix` (default `"- Status:"`) is the start of the status line. The target of a finding
+  is `<canonical path>:<identifier>`.
 
 The aspect is on wherever `ledger/decisions` is, at the rule's level, so a ledger that passed 0.3.4
 can get new findings. A ledger whose status lines start another way sets `status-prefix`. To turn the
@@ -27,6 +27,14 @@ aspect off, set its level (`decision` is needed only under `[decision-policy] re
 [rules]
 "ledger/decisions" = { level = "error", levels = { decision-body-status = "off" }, decision = "D-LEDGER-001" }
 ```
+
+### Bug Fixes
+
+- A fenced code block closes at a line with a Windows line ending. Until now every ledger rule that
+  skips fenced code also skipped the rest of such a file after its first fence.
+
+A ledger file with Windows line endings can therefore get new findings from any of those rules, for
+text they did not read before.
 
 ## [0.3.4](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.3...plugin-ledger-v0.3.4) (2026-12-15)
 

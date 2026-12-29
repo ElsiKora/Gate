@@ -1,6 +1,6 @@
 //! `ledger/decisions`.
 
-use crate::{Files, error, findings, input, keys, seen};
+use crate::{Files, error, findings, input, keys, seen, targets};
 
 const INDEX: &str = "docs/ledger/decision-index.md";
 const COVERAGE: &str = "docs/adr/decision-coverage.md";
@@ -69,7 +69,7 @@ fn no_entry(id: &str) -> crate::Seen {
         BODY,
         None,
         &format!(
-            "{BODY} has no entry for {id}, although {INDEX} names it as the canonical file; start one with a \"- `{id}`: <title>\" item or a \"## {id}\" heading"
+            "{BODY} has no entry for {id}, although {INDEX} names it as the canonical file; start one with a \"- `{id}`: <title>\" item or a \"## `{id}`\" heading"
         ),
     )
 }
@@ -81,6 +81,17 @@ fn no_status(id: &str, line: u32) -> crate::Seen {
         Some(line),
         &format!(
             "{id} has no status in its entry; write \"- Status: `<status>`\" directly below the entry's first line or beside its other fields, with the status {INDEX} gives it (one of accepted, deferred, proposed, rejected, superseded)"
+        ),
+    )
+}
+
+fn unknown(id: &str, line: u32, written: &str) -> crate::Seen {
+    seen(
+        "decision-body-status",
+        BODY,
+        Some(line),
+        &format!(
+            "{id} has the status \"{written}\" in its entry, which is not one of accepted, deferred, proposed, rejected, superseded; write the status {INDEX} gives it"
         ),
     )
 }
@@ -336,7 +347,7 @@ fn decision_body_status_no_entry_no_status_and_another_status() {
         [
             no_entry("D-ONE-001"),
             no_status("D-SIX-001", 2),
-            no_status("D-TEN-001", 5),
+            unknown("D-TEN-001", 5, "settled"),
             differs("D-TWO-001", 8, "proposed", "accepted"),
         ]
     );
@@ -357,6 +368,72 @@ fn decision_body_status_no_entry_no_status_and_another_status() {
             keyed(Some(8), "D-TWO-001#differs"),
         ]
     );
+    assert_eq!(
+        targets("decisions", &files),
+        ["D-ONE-001", "D-SIX-001", "D-TEN-001", "D-TWO-001"].map(|id| Some(format!("{BODY}:{id}")))
+    );
+}
+
+#[test]
+fn a_status_that_is_none_of_the_statuses_is_named() {
+    for (line, expected) in [
+        ("- Status: Accepted", unknown("D-ONE-001", 2, "Accepted")),
+        (
+            "- Status: **accepted**",
+            unknown("D-ONE-001", 2, "**accepted**"),
+        ),
+        ("- Status:", no_status("D-ONE-001", 2)),
+    ] {
+        let files = canonical(
+            &[("D-ONE-001", "accepted")],
+            &format!("- `D-ONE-001`: One.\n  {line}\n"),
+        );
+        assert_eq!(decisions(&files), [expected], "{line}");
+    }
+}
+
+#[test]
+fn a_list_of_the_decisions_above_their_entries_only_mentions_them() {
+    let ids = [("D-ONE-001", "accepted"), ("D-TWO-001", "proposed")];
+    let list = "# Decisions\n\n- `D-ONE-001`: One\n- `D-TWO-001`: Two\n";
+    let entries = "\n## D-ONE-001\n\n- Status: accepted\n\n## D-TWO-001\n\n- Status: proposed\n";
+    assert_eq!(decisions(&canonical(&ids, &format!("{list}{entries}"))), []);
+    assert_eq!(
+        decisions(&canonical(&ids, list)),
+        [no_status("D-ONE-001", 3), no_status("D-TWO-001", 4)]
+    );
+}
+
+#[test]
+fn entries_of_one_decision_that_contradict_each_other_are_reported() {
+    let ids = [("D-ONE-001", "accepted")];
+    let body = |first: &str, second: &str| {
+        format!("- `D-ONE-001`: One.\n  - Status: {first}\n\n## D-ONE-001\n\n- Status: {second}\n")
+    };
+    for (first, second, expected) in [
+        ("accepted", "accepted", None),
+        (
+            "accepted",
+            "proposed",
+            Some(differs("D-ONE-001", 6, "proposed", "accepted")),
+        ),
+        (
+            "rejected",
+            "proposed",
+            Some(differs("D-ONE-001", 2, "rejected", "accepted")),
+        ),
+        (
+            "accepted",
+            "settled",
+            Some(unknown("D-ONE-001", 6, "settled")),
+        ),
+    ] {
+        assert_eq!(
+            decisions(&canonical(&ids, &body(first, second))),
+            Vec::from_iter(expected),
+            "{first}, then {second}"
+        );
+    }
 }
 
 #[test]
@@ -418,7 +495,11 @@ fn decision_body_status_reads_the_index_and_leaves_what_other_aspects_report() {
 
 #[test]
 fn a_status_prefix_that_can_start_no_line_is_an_error() {
-    for (prefix, shown) in [("", r#""""#), ("  - Status:", r#""  - Status:""#)] {
+    for (prefix, shown) in [
+        ("", r#""""#),
+        ("  - Status:", r#""  - Status:""#),
+        ("## Status", r###""## Status""###),
+    ] {
         assert_eq!(
             error(
                 "decisions",
@@ -427,7 +508,7 @@ fn a_status_prefix_that_can_start_no_line_is_an_error() {
                 &tree()
             ),
             format!(
-                "rule decisions: ledger/decisions option status-prefix {shown} is empty or starts with white space; write the start of the status line without its indentation, such as \"- Status:\""
+                "rule decisions: ledger/decisions option status-prefix {shown} is empty, starts with white space or is a heading; write the start of the status line without its indentation, such as \"- Status:\""
             )
         );
     }

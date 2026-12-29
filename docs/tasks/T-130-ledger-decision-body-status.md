@@ -78,32 +78,38 @@ row), and 3 entries with no status line.
 - The rule reads the canonical file the index names, `<ledger-root>/<canonical>`, once per file, with
   fenced code and HTML comments blanked. It goes by the index alone, so a decision the coverage does
   not list is still compared.
-- An entry starts at a top-level list item that starts with the backticked identifier
+- An entry starts at a top-level `- ` item that starts with the backticked identifier
   (``- `D-AREA-001`: ...``), or at a heading of any level that starts with the identifier, with or
   without backticks (`## D-AREA-001`). The identifier matches whole: `D-AREA-0010` is not
-  `D-AREA-001`. The first entry of an identifier wins, as in the records.
-- An item's entry ends at the next top-level `- ` item or heading; a heading's entry ends at the next
+  `D-AREA-001`.
+- All entries of an identifier in the file count. One without a status line is a mention, as long as
+  another has one. The first status that is not the one in the index is reported, even when another
+  entry agrees. When no entry has a status line, the first one is reported.
+- An item's entry ends at the next top-level list item or heading; a heading's entry ends at the next
   heading of any level.
 - The status line is the first child line that starts with `status-prefix`, wherever it is among the
-  children. The children of an item are its lines at the smallest indentation below it; the children
-  of a heading are its unindented lines. So a `- Status:` nested under another child is not read.
+  children. The children of an item are its lines at the smallest indentation of a list item below it
+  (of any line, when the prefix does not start a list item), and a tab goes to the next multiple of
+  four; the children of a heading are its unindented lines. So a `- Status:` nested under another child is not read.
 - The status is the longest of the rule's `statuses` that the text after the prefix starts with, after
   an optional opening backtick, and that ends there or before a character other than a letter, a
   digit, `-` or `_`. So `` `accepted`. ``, `accepted`, `` `accepted` for the first release `` and
   `` `superseded by D-AREA-002` `` are read, and `acceptedish` is not.
 
-New option: `status-prefix`, a string, default `"- Status:"`. An empty value is a configuration error.
+New option: `status-prefix`, a string, default `"- Status:"`. An empty value, one that starts
+with white space and a heading are configuration errors.
 
 ### The aspect
 
-One aspect, `decision-body-status`. All three findings are in the canonical file, where the fix
+One aspect, `decision-body-status`. All its findings are in the canonical file, where the fix
 usually is, with the target `<canonical path>:<identifier>`, so an exception covers one decision and
 not the whole file.
 
 | Finding | Location | Key | Message |
 | --- | --- | --- | --- |
-| No entry | the canonical file | `<id>#entry` | `docs/ledger/decisions/api.md has no entry for D-API-001, although docs/ledger/decision-index.md names it as the canonical file; start one with a "- `D-API-001`: <title>" item or a "## D-API-001" heading` |
-| No status | the entry's line; the status line when it holds no known status | `<id>#status` | `D-API-001 has no status in its entry; write "- Status: `<status>`" directly below the entry's first line or beside its other fields, with the status docs/ledger/decision-index.md gives it (one of accepted, deferred, proposed, rejected, superseded)` |
+| No entry | the canonical file | `<id>#entry` | `docs/ledger/decisions/api.md has no entry for D-API-001, although docs/ledger/decision-index.md names it as the canonical file; start one with a "- `D-API-001`: <title>" item or a "## `D-API-001`" heading` |
+| No status | the entry's line; the status line when nothing follows the prefix | `<id>#status` | `D-API-001 has no status in its entry; write "- Status: `<status>`" directly below the entry's first line or beside its other fields, with the status docs/ledger/decision-index.md gives it (one of accepted, deferred, proposed, rejected, superseded)` |
+| Unknown status | the status line | `<id>#status` | `D-API-001 has the status "Accepted" in its entry, which is not one of accepted, deferred, proposed, rejected, superseded; write the status docs/ledger/decision-index.md gives it` |
 | Another status | the status line | `<id>#differs` | `D-API-001 is proposed in its entry and accepted in docs/ledger/decision-index.md; write the same status in both` |
 
 Nothing is reported twice:
@@ -139,6 +145,27 @@ aspect on by default at the rule's level. The lead added: the page says that a h
 the next heading of any level; tests for a status that goes on after its word, for an identifier that
 starts another one, and for an exception by target that covers one decision of a file.
 
+### Changes after the review
+
+The independent review of `37e449ef` found nothing that must be fixed, four things that should be, and
+nine nits. The lead decided the four:
+
+- `blank_fenced`, which every ledger rule shares, closes a fence at a line with a Windows line ending.
+  Rules that read such files can report text they skipped before; the changelog says so.
+- The first entry of an identifier no longer simply wins (see "The entry").
+- The depth of an item's children comes from its list items, not from a wrapped title, and a tab
+  counts as in Markdown.
+- A status that is none of `statuses` has a message of its own.
+
+Eight nits are fixed: an item ends at any list marker, a heading is refused as `status-prefix`, the
+no-entry message offers a heading with backticks, a test holds the targets, and four texts are
+corrected. Left as it was: a fence indented by four spaces or more is not read as a fence, and three
+backticks that open a line inside a sentence are. That is older code every ledger rule shares, and a
+change can move findings of all of them, so it needs a task of its own; the page states the limit.
+
+The prototype with the new rules gives the same 11 findings on the tree they came from, and no
+decision in the four trees has more than one entry.
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny, the release build and the
@@ -149,8 +176,7 @@ starts another one, and for an exception by target that covers one decision of a
 
 ## Resume point
 
-2026-12-29: the design is approved; the code, tests, page and changelog are on
-`task/T-130-ledger-decision-body-status`. Nothing has been compiled or tested yet: the two queued runs
-were stopped before they started, because builds move to a build farm. Next: the lead sends the farm
-command; run the round on the pushed tip, record its exit codes here, then the lead starts the
-independent review.
+2026-12-29: the independent review is done and its fix round is on
+`task/T-130-ledger-decision-body-status`. The code of the fix round has not been compiled or tested
+yet. Next: the full round with the `ledger` component runs on the build farm on the pushed tip; then
+its exit codes go here in one documentation commit, and the lead merges and releases.

@@ -9,7 +9,7 @@ use gate_sdk::{Error, Rule, Run};
 use regex::Regex;
 
 use crate::catalog::{At, Catalog, Findings};
-use crate::entry::{self, Entries, Entry};
+use crate::entry::{self, Entries, Entry, Found};
 use crate::index::{Line, Table};
 use crate::input::{self, INPUT, Input};
 use crate::records::compile;
@@ -78,7 +78,7 @@ impl Rule<crate::LedgerCall> for Decisions {
     type Options = Options;
 
     const NAME: &'static str = "decisions";
-    const TITLE: &'static str = "ADRs have their sections and linked decisions, and the decision index agrees with the ADR coverage";
+    const TITLE: &'static str = "ADRs have their sections and linked decisions, and the decision index agrees with the ADR coverage and the canonical files";
     const ASPECTS: &'static [&'static str] = &[
         "adr-linked-ids",
         "adr-sections",
@@ -96,7 +96,8 @@ impl Rule<crate::LedgerCall> for Decisions {
             let settings = Settings::read(run)?;
             let options = run.options();
             let tree = run.tree();
-            check_options(options)?;
+            let entries = Entries::new()?;
+            check_options(options, &entries)?;
 
             let inputs = [
                 Input::shared("decisions", &settings.decisions),
@@ -191,7 +192,13 @@ impl Rule<crate::LedgerCall> for Decisions {
                 }
             }
 
-            body_statuses(catalog, options, index_path, &index, &mut findings)?;
+            body_statuses(
+                catalog,
+                options,
+                &entries,
+                (index_path, &index),
+                &mut findings,
+            );
             findings.write_all(run.report());
             Ok(())
         })
@@ -199,7 +206,7 @@ impl Rule<crate::LedgerCall> for Decisions {
 }
 
 /// Checks the paths and the status prefix.
-fn check_options(options: &Options) -> gate_sdk::Result<()> {
+fn check_options(options: &Options, entries: &Entries) -> gate_sdk::Result<()> {
     for (name, path) in [
         ("ledger-root", &options.ledger_root),
         ("adr-directory", &options.adr_directory),
@@ -207,9 +214,9 @@ fn check_options(options: &Options) -> gate_sdk::Result<()> {
     ] {
         check_path(&format!("ledger/decisions option {name}"), path)?;
     }
-    if !entry::is_prefix(&options.status_prefix) {
+    if !entries.is_prefix(&options.status_prefix) {
         return Err(Error::config(format!(
-            "ledger/decisions option status-prefix {:?} is empty or starts with white space; write the start of the status line without its indentation, such as \"- Status:\"",
+            "ledger/decisions option status-prefix {:?} is empty, starts with white space or is a heading; write the start of the status line without its indentation, such as \"- Status:\"",
             options.status_prefix
         )));
     }
@@ -222,78 +229,120 @@ fn check_options(options: &Options) -> gate_sdk::Result<()> {
 fn body_statuses(
     catalog: &Catalog<'_>,
     options: &Options,
-    index_path: &str,
-    index: &Rows,
+    reader: &Entries,
+    (index_path, index): (&str, &Rows),
     findings: &mut Findings,
-) -> gate_sdk::Result<()> {
+) {
     const ASPECT: &str = "decision-body-status";
-    let reader = Entries::new()?;
-    let prefix = options.status_prefix.as_str();
-    let mut files: HashMap<&str, Option<HashMap<String, Entry>>> = HashMap::new();
+    let mut files: HashMap<&str, Option<Found>> = HashMap::new();
 
     for (id, row) in &index.rows {
         let path = join(&[&options.ledger_root, &row.canonical]);
-        let entries = files.entry(&row.canonical).or_insert_with(|| {
+        let found = files.entry(&row.canonical).or_insert_with(|| {
             catalog
                 .document(&path)
-                .map(|document| reader.read(&document.content, prefix))
+                .map(|document| reader.read(&document.content, &options.status_prefix))
         });
-        let Some(entries) = entries else {
+        let Some(found) = found else {
             continue;
         };
         let target = format!("{path}:{id}");
 
-        let Some(entry) = entries.get(id) else {
+        let Some(entries) = found.get(id) else {
             findings.emit_targeted(
                 ASPECT,
                 &At::file(&path),
                 format!("{id}#entry"),
                 target,
                 format!(
-                    "{path} has no entry for {id}, although {index_path} names it as the canonical file; start one with a \"- `{id}`: <title>\" item or a \"## {id}\" heading"
+                    "{path} has no entry for {id}, although {index_path} names it as the canonical file; start one with a \"- `{id}`: <title>\" item or a \"## `{id}`\" heading"
                 ),
             );
             continue;
         };
-        let written = entry
-            .status
-            .as_ref()
-            .and_then(|line| entry::status(&line.value, &options.statuses));
-        let at = At::line(
-            &path,
-            entry.status.as_ref().map_or(entry.line, |line| line.line),
-        );
 
-        match written {
-            None => findings.emit_targeted(
+        if let Some(Wrong {
+            kind,
+            line,
+            message,
+        }) = wrong_status(id, entries, options, index_path, &row.status)
+        {
+            findings.emit_targeted(
                 ASPECT,
-                &at,
-                format!("{id}#status"),
+                &At::line(&path, line),
+                format!("{id}#{kind}"),
                 target,
-                format!(
-                    "{id} has no status in its entry; write \"{prefix} `<status>`\" directly below the entry's first line or beside its other fields, with the status {index_path} gives it (one of {})",
-                    options.statuses.join(", ")
-                ),
-            ),
-            Some(written)
-                if written != row.status && options.statuses.contains(&row.status) =>
-            {
-                findings.emit_targeted(
-                    ASPECT,
-                    &at,
-                    format!("{id}#differs"),
-                    target,
-                    format!(
-                        "{id} is {written} in its entry and {} in {index_path}; write the same status in both",
-                        row.status
-                    ),
-                );
-            }
-            Some(_) => {}
+                message,
+            );
         }
     }
+}
 
-    Ok(())
+/// What is wrong with the status of a decision in its canonical file.
+struct Wrong {
+    /// The end of the finding's key.
+    kind: &'static str,
+    line: u32,
+    message: String,
+}
+
+/// The first status in `entries`, the entries of `id`, that is not `indexed`, the one in the
+/// index. An entry without a status line only mentions the decision, unless no entry has one.
+fn wrong_status(
+    id: &str,
+    entries: &[Entry],
+    options: &Options,
+    index_path: &str,
+    indexed: &str,
+) -> Option<Wrong> {
+    let statuses = &options.statuses;
+    let comparable = statuses.iter().any(|status| status == indexed);
+    let missing = |line: u32| Wrong {
+        kind: "status",
+        line,
+        message: format!(
+            "{id} has no status in its entry; write \"{} `<status>`\" directly below the entry's first line or beside its other fields, with the status {index_path} gives it (one of {})",
+            options.status_prefix,
+            statuses.join(", ")
+        ),
+    };
+
+    if entries.iter().all(|entry| entry.status.is_none()) {
+        return entries.first().map(|entry| missing(entry.line));
+    }
+
+    entries
+        .iter()
+        .filter_map(|entry| entry.status.as_ref())
+        .find_map(|status| {
+            let line = status.line;
+
+            match entry::status(&status.value, statuses) {
+                None => {
+                    let written = entry::written(&status.value);
+
+                    if written.is_empty() {
+                        return Some(missing(line));
+                    }
+                    Some(Wrong {
+                        kind: "status",
+                        line,
+                        message: format!(
+                            "{id} has the status \"{written}\" in its entry, which is not one of {}; write the status {index_path} gives it",
+                            statuses.join(", ")
+                        ),
+                    })
+                }
+                Some(written) if comparable && written != indexed => Some(Wrong {
+                    kind: "differs",
+                    line,
+                    message: format!(
+                        "{id} is {written} in its entry and {indexed} in {index_path}; write the same status in both"
+                    ),
+                }),
+                Some(_) => None,
+            }
+        })
 }
 
 /// The decision identifiers each numbered ADR links, after reporting its missing sections.
