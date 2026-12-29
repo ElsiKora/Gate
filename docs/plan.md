@@ -152,6 +152,8 @@ reference for every ported rule is the reference implementation, outside this re
 | T-124 | - | Gate checks itself with the released 0.3.6: `[gate] version = "0.3.6"`, the core's pins in `gate.lock`, and the workflow without the listing step | done (lock, sync and check exit 0; sync writes the workflow only) | T-123 |
 | T-125 | v0.3.7 | `serde_json` 1.0.157, `wasmtime` 50.0.4, and `serde` and `pin-project-lite` off yanked releases, out of 18 RustSec advisories; version 0.3.7 and a patch release of all 13 plugins | done (reviewed, one fix round; gates and the 13 components green on `e6b858c8`, 1756 tests passed; tagged `v0.3.7` and the 13 plugin tags) | T-124 |
 | T-126 | - | Gate checks itself with the released 0.3.7: `[gate] version = "0.3.7"`, and `git`, `agents`, `markdown` and `ci` at 0.3.1 | done (lock, sync and check exit 0; sync writes nothing) | T-125 |
+| T-127 | next core | The staged check and `run --staged` refuse a partly staged file, an intent-to-add entry and a temporary index, once `gate.toml` names it | planned | none |
+| T-128 | next frontend | `frontend` pack `tanstack-start`: entry files, `tanstackStart` in `route-config`, an environment module, a server-function boundary | planned | none |
 
 ## Open after rc.1
 
