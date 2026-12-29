@@ -15,8 +15,9 @@
 
 > [!NOTE]
 > `v0.3.8` is the current release: the core, the plugin runtime, the Rust SDK, the launcher and
-> 13 shared plugins, `ledger` at 0.3.3, `nestjs` at 0.3.4, `cdk`, `frontend` and `typescript` at 0.3.1
-> and the others at 0.3.0. What changes from one release to the next is in the [changelog](CHANGELOG.md).
+> 13 shared plugins, `nestjs` at 0.3.6, `ledger` at 0.3.5, `frontend` and `typescript` at 0.3.3, `cdk`,
+> `git` and `node` at 0.3.2 and the others at 0.3.1. What changes from one release to the next is in the
+> [changelog](CHANGELOG.md).
 
 ## 💡 Highlights
 
@@ -446,7 +447,7 @@ check to require in branch protection.
 | `ledger` | Decision ledger records, statuses, blockers and closers, and the decisions and owners exceptions cite | `ledger/recommended`, `ledger/adoption` |
 | `markdown` | Documentation front matter, local links and required sections | `markdown/recommended`, `markdown/adoption` |
 | `nestjs` | NestJS services built on [NestJS-Crud-Automator](https://github.com/ElsiKora/NestJS-Crud-Automator) | `nestjs/recommended`, `nestjs/adoption` |
-| `node` | One Node toolchain per kind of project: pnpm, the Node version, exact dependencies, Prettier, ESLint, manifest fields, scripts, the TypeScript base | `node/recommended`, `node/adoption` |
+| `node` | One Node toolchain per kind of project: pnpm, the Node version, exact dependencies, Prettier, ESLint, manifest fields, scripts, the TypeScript base, the peers a lockfile installs | `node/recommended`, `node/adoption` |
 | `repository` | What no repository should track: secrets in tracked files, large files | `repository/recommended`, `repository/adoption` |
 | `typescript` | Every tracked TypeScript and JavaScript source parses, imports go through barrels, string variants are enums, members a project forbids below a path are not called. Also the language library other plugins link. | `typescript/recommended`, `typescript/adoption` |
 

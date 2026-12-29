@@ -36,7 +36,7 @@ it passed before; both cases are under Bug Fixes.
     again, and exceptions apply as in any push;
   - a push to main with no base (the first push of main to a new remote, or a force push whose old
     tip the clone does not hold) judges main's history after `activation`, and the whole history
-    when there is no `activation`.
+    when there is no `activation` or the clone does not hold it.
 
   Set `activation` to bound all of these; the help of a finding says so where nothing bounds the
   push. When `activation` is set and the pushed history does not hold it, the help says to fetch the

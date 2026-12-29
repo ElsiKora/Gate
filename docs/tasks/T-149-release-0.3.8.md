@@ -25,6 +25,14 @@ interface, so they keep their versions.
 4. An independent review of the changelogs against the merged tasks.
 5. Merge, wait for the workflows, tag, and verify every published asset against its checksum.
 
+## Results
+
+- **The independent review of `2b8f8238`**: one point that had to be fixed (the README's note named old
+  plugin versions), three that should be (a family wildcard turns the new rules of `typescript` and
+  `node` on, an example in the lock module, the guide's row of `ledger/decisions`) and nine nits. All are
+  taken in but the last, the date, which holds only when the tags are pushed on 2026-12-30.
+- For later: `release-check.sh` does not compare the plugin versions in the README's note.
+
 ## Resume point
 
-2026-12-29: the versions and the changelogs are written. Next: the round on the farm and the review.
+2026-12-29: the review's points are in. Next: the round's exit codes, then the merge and the tags.

@@ -17,6 +17,10 @@ No rule id, aspect, option or finding message of an existing rule changes.
   [rule's page](rules/forbidden-calls.md) says what that catches and what it misses. The rule is in no
   preset, because `calls` has no default. ([7be51ec](https://github.com/ElsiKora/Gate/commit/7be51ec916c35707ce30630b547db29d05921d10))
 
+A project that turns the plugin on with `"typescript/*"` turns this rule on too, and without `calls` the
+run stops with a configuration error. Set `"typescript/forbidden-calls" = "off"` there, or give it its
+options.
+
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-typescript-v0.3.1...plugin-typescript-v0.3.2) (2026-12-15)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.7.

@@ -276,7 +276,7 @@ by repository path: its project-scope rules (`ledger/records` here) read the rec
 
 | Rule | Checks |
 | --- | --- |
-| `ledger/decisions` | ADRs have their sections and linked decisions, and the decision index agrees with them |
+| `ledger/decisions` | ADRs have their sections and linked decisions, and the decision index agrees with the ADR coverage and with each decision's status in its canonical file |
 | `ledger/manifest` | the ledger manifest is well formed and its files exist |
 | `ledger/records` | records keep their fields, counterparts, commits, dependencies and closure evidence |
 | `ledger/record-status` | a paired plan record, its implementation and its verification share one status, from `allowed` when set |

@@ -108,7 +108,7 @@ above.
 ## What it does not cover
 
 - **Nuxt and Vue.** No parser in Gate reads `.vue` files, so a Nuxt app is outside this plugin, and
-  0.3.0 has no Vue pack.
+  there is no Vue pack.
 - **The generic toolchain.** ESLint, Prettier, `next.config.*` and the rest of `package.json` and
   `tsconfig.json` belong to the `node` plugin. This plugin reads only what the standard needs of them:
   the alias `@/` (`frontend/import-alias`), the route folders of TanStack Router

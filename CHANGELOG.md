@@ -17,9 +17,10 @@ Six plugins are released with it: `git` and `node` at 0.3.2, `typescript` and `f
 `ledger` at 0.3.5 and `nestjs` at 0.3.6. The other seven have not changed and keep their versions.
 Every 0.3 plugin release still loads in core 0.3.8; `ledger` must be 0.3.3 or later, as with core 0.3.4.
 
-To upgrade, set `[gate] version = "0.3.8"`, move the pins of the six plugins you use, and run
-`gate lock`. Read the changelogs of `git` and `ledger` first: both can report what they passed before.
-The first run after the upgrade compiles every plugin again.
+To upgrade, set `[gate] version = "0.3.8"`, move the pins of those of the six plugins that you use, and
+run `gate lock`. Read the changelogs of `git` and `ledger` first: both can report what they passed
+before. If a `gate.toml` sets `"typescript/*"` or `"node/*"`, read those two as well: the family turns
+their new rules on. The first run after the upgrade compiles every plugin again.
 
 A push that passed before can now fail: one whose range has an empty net change (a commit with no
 file change, that commit reworded, a commit and its revert, or no commit at all, such as a branch
@@ -54,7 +55,8 @@ no commit of the range there, since no branch is pushed: use `--push` with `--ta
   the repository-scope rules that read history; it ran no rule. Rules that read only the tree, the
   projects and the steps of `gate run` stay skipped. The text report says
   `repository: only the rules that read history (no change)`, and the JSON report has
-  `projects.history` beside `projects.repository`. ([b7d3949](https://github.com/ElsiKora/Gate/commit/b7d394969db84b1fdb22e347f3947fa42aae9540))
+  `projects.history` beside `projects.repository`. `--list-changed-projects` says the same; its
+  `github-output` form is unchanged. ([b7d3949](https://github.com/ElsiKora/Gate/commit/b7d394969db84b1fdb22e347f3947fa42aae9540))
 - **host:** `gate check` no longer hangs in a repository with an attributes file (`.gitattributes`,
   `core.attributesFile` or `info/attributes`) and many paths. The core wrote every path to
   `git check-attr` before it read an answer; git answers while it reads, so with enough paths both

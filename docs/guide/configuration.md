@@ -777,7 +777,7 @@ A project-scope rule that reads history is skipped with its project: a commit be
 Make a plugin's rule repository-scope when it must judge every pushed commit.
 
 `--staged`, and `--changed` on the working tree, have no commit range: with no path changed they run
-no rule.
+no plugin's rule.
 
 ### Leaving Rules Out of a Hook
 

@@ -12,7 +12,7 @@
 //! sha256 = "<64 hexadecimal digits>"
 //!
 //! [plugins."ElsiKora/Gate:git@0.3.2"]
-//! url = "https://github.com/ElsiKora/Gate/releases/download/plugin-git-v0.3.0/git.wasm"
+//! url = "https://github.com/ElsiKora/Gate/releases/download/plugin-git-v0.3.2/git.wasm"
 //! sha256 = "<64 hexadecimal digits>"
 //! ```
 //!
