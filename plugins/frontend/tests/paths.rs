@@ -516,6 +516,20 @@ fn file_names_reads_an_escaped_dot_in_a_start_app_s_route_folder() {
 }
 
 #[test]
+fn file_names_takes_start_s_client_part_in_a_start_app_only() {
+    let widget = "src/widgets/map/lib/draw-map.client.ts";
+    let files = [(widget, "export {};\n")];
+    assert_eq!(check("file-names", START, &files), vec![]);
+    for pack in [VITE, NEXT, LIBRARY] {
+        assert_eq!(
+            check("file-names", pack, &files),
+            vec![row("suffix", widget, None)],
+            "{pack}"
+        );
+    }
+}
+
+#[test]
 fn typescript_sources_reports_javascript_under_src_only() {
     let files = [
         ("eslint.config.mjs", "export default [];\n"),

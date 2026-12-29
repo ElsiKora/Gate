@@ -1148,6 +1148,30 @@ fn server_boundary_keeps_server_modules_out_of_browser_code() {
 }
 
 #[test]
+fn server_boundary_sends_an_isomorphic_function_with_server_code_to_an_api_segment() {
+    let runtime = "import { createIsomorphicFn } from \"@tanstack/react-start\";\nimport { readSecret } from \"@/shared/api/index.server\";\nexport const runtime = createIsomorphicFn().server(() => readSecret()).client(() => \"browser\");\n";
+    let inside = "import { createIsomorphicFn } from \"@tanstack/react-start\";\nimport { readSecret } from \"./index.server\";\nexport const runtime = createIsomorphicFn().server(() => readSecret()).client(() => \"browser\");\n";
+    let files = [
+        ("src/shared/lib/runtime.ts", runtime),
+        ("src/shared/api/runtime.ts", inside),
+        (
+            "src/shared/api/index.server.ts",
+            "export const readSecret = () => \"\";\n",
+        ),
+    ];
+    assert_eq!(
+        check("server-boundary", START, &files),
+        vec![row("server-import", "src/shared/lib/runtime.ts", Some(2))]
+    );
+    assert_eq!(
+        support::helps("server-boundary", START, &files),
+        [
+            "move the createIsomorphicFn whose server half needs the module into an api segment, and import the function from there"
+        ]
+    );
+}
+
+#[test]
 fn style_files_keeps_global_styles_in_the_app_styles_segment() {
     let files = [
         ("src/app/styles/globals.css", ""),

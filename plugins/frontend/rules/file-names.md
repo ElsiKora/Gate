@@ -14,9 +14,13 @@ case-only rename does. The rule reads `src/` and, in Next.js, the root `app/`. T
 - `folder`: a folder name that is not kebab-case, reported once per folder. `@x` is allowed only
   directly in an entity slice.
 - `suffix`: a dotted part other than `test`, `stories`, `module` (a CSS module), `d` (a declaration
-  file) and, in Next.js and TanStack Start, `server` (`index.server.ts`; Start keeps every file with
-  that part out of the browser build); the segment says the kind, so `name.helper.ts` is
-  `lib/name.ts`. Target `<path>#<part>`.
+  file) and, in Next.js and TanStack Start, `server` (`index.server.ts`), and in TanStack Start
+  `client`; the segment says the kind, so `name.helper.ts` is `lib/name.ts`. Target `<path>#<part>`.
+
+In TanStack Start the two parts are Start's own convention, and its import protection acts on them:
+`draw-map.client.ts` is browser-only, and a server build that imports it fails; `find-user.server.ts`
+is server-only, and a browser build that imports it fails. Such a file needs no
+`@tanstack/react-start/client-only` or `/server-only` import.
 
 Route folders take their router's syntax, and only there:
 

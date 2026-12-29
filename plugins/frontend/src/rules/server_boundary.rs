@@ -14,8 +14,8 @@ use gate_typescript::value::string_like;
 
 use crate::code::{Import, Project, imports};
 use crate::config::{
-    START_EXPORT, START_PACKAGE, boolean, first_object, plugin_call, property, property_object,
-    property_text, vite_config,
+    START_EXPORT, START_PACKAGE, Setting, boolean, call_options, plugin_call, property,
+    property_object, setting, vite_config,
 };
 use crate::options::{PACK, Pack};
 use crate::rules::{Found, report};
@@ -88,7 +88,7 @@ fn code(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
                     .resolve(path, specifier)?
                     .is_some_and(|target| servers.contains(target.as_str()));
             if reaches {
-                found.push(server_import(path, &import));
+                found.push(server_import(path, &file, &import));
             }
         }
     }
@@ -135,8 +135,8 @@ fn api_segment(project: &Project<'_, '_>, path: &str) -> bool {
         .is_some_and(|place| place.segment == Some("api"))
 }
 
-/// The finding about `import`, by which `path` reaches a server module.
-fn server_import(path: &str, import: &Import) -> Found {
+/// The finding about `import`, by which the file `file` at `path` reaches a server module.
+fn server_import(path: &str, file: &SourceFile<'_>, import: &Import) -> Found {
     let specifier = &import.specifier;
     let (message, help) = if import.reexport {
         (
@@ -146,12 +146,32 @@ fn server_import(path: &str, import: &Import) -> Found {
     } else {
         (
             format!("{path} imports the server-only module {specifier} into browser code"),
-            "call a server function of an api segment, which runs the server code on the server",
+            if isomorphic(file) {
+                "move the createIsomorphicFn whose server half needs the module into an api segment, and import the function from there"
+            } else {
+                "call a server function of an api segment, which runs the server code on the server"
+            },
         )
     };
     Found::at("server-import", path, message, help)
         .line(import.line)
         .named(specifier)
+}
+
+/// Whether `file` defines a function with a server and a browser half: Start removes the server half,
+/// and what only it imports, from the browser build.
+fn isomorphic(file: &SourceFile<'_>) -> bool {
+    ImportBindings::new(file, START, false).is_some_and(|bindings| {
+        file.semantic().nodes().iter().any(|node| {
+            matches!(
+                node.kind(),
+                AstKind::CallExpression(call)
+                    if bindings
+                        .resolve(&call.callee)
+                        .is_some_and(|export| export == ["createIsomorphicFn"])
+            )
+        })
+    })
 }
 
 /// The calls of Start in `file` that are written where the standard does not put them; `server` says
@@ -195,7 +215,7 @@ fn placement(
         let (message, help) = if name == "createServerFn" && server {
             (
                 format!("{path} calls {name} in a server-only module, which the browser cannot import"),
-                "define the server function in a file of the api segment without .server, and import the server code into it".to_owned(),
+                "define the server function in a file of the api segment without .server in its name and without the server-only import, and import the server code into it".to_owned(),
             )
         } else {
             (
@@ -224,7 +244,7 @@ fn protection(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
         return Ok(found);
     };
     let Some(options) = plugin_call(&file, START_PACKAGE, &[START_EXPORT])
-        .and_then(first_object)
+        .and_then(call_options)
         .and_then(|options| property_object(options, OPTION))
     else {
         return Ok(found);
@@ -244,10 +264,11 @@ fn protection(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
         );
     }
 
-    let behavior = property_text(options, "behavior").or_else(|| {
-        property_object(options, "behavior").and_then(|modes| property_text(modes, "build"))
-    });
-    if behavior.as_deref() == Some("mock") {
+    let behavior = match property_object(options, "behavior") {
+        Some(modes) => setting(modes, "build"),
+        None => setting(options, "behavior"),
+    };
+    if behavior == Setting::Text("mock".to_owned()) {
         found.push(
             Found::at(
                 "protection",

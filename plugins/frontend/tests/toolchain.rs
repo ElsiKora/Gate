@@ -3,7 +3,7 @@
 
 mod support;
 
-use support::{check, check_with, row, without};
+use support::{check, check_with, helps, messages, row, without};
 
 const NEXT: &str = "nextjs";
 const VITE: &str = "react-vite";
@@ -347,11 +347,14 @@ fn route_config_holds_a_start_app_to_its_plugin_and_the_route_folders() {
     }
 
     // The router's plugin is no replacement for Start's, and does not run beside it.
-    let (_, router) = VITE_CONFIG;
+    let mut said = messages("route-config", START, &[TSCONFIG, VITE_CONFIG]);
+    said.sort();
     assert_eq!(
-        start_check("route-config", router).len(),
-        2,
-        "one finding for the plugin that is missing, one for the plugin that is there"
+        said,
+        [
+            "vite.config.ts does not run TanStack Start's plugin of @tanstack/react-start/plugin/vite",
+            "vite.config.ts runs TanStack Router's plugin of @tanstack/router-plugin/vite, which tanstackStart runs itself",
+        ]
     );
     let beside = start_config(&format!("{{ {START_ROUTER} }}), tanstackRouter({{}}")).replacen(
         "import",
@@ -365,6 +368,87 @@ fn route_config_holds_a_start_app_to_its_plugin_and_the_route_folders() {
     assert_eq!(
         check("route-config", START, &[TSCONFIG]),
         vec![row("plugin", "vite.config.ts", None)]
+    );
+}
+
+#[test]
+fn route_config_says_when_it_cannot_read_a_start_app_s_options() {
+    // Written out, with TypeScript's words around the literals.
+    for options in [
+        format!("{{ {START_ROUTER} }} satisfies Options"),
+        format!("({{ {START_ROUTER} }} as const)"),
+        r#"{ router: { routesDirectory: "app/routes" as const, generatedRouteTree: ("app/route-tree.gen.ts") } satisfies Router }"#
+            .to_owned(),
+        // A spread beside the written options does not hide them.
+        format!("{{ ...shared, {START_ROUTER} }}"),
+    ] {
+        assert_eq!(
+            start_check("route-config", &start_config(&options)),
+            vec![],
+            "{options}"
+        );
+    }
+
+    let said = |options: &str| {
+        let config = start_config(options);
+        let mut said = messages(
+            "route-config",
+            START,
+            &[TSCONFIG, ("vite.config.ts", config.as_str())],
+        );
+        said.sort();
+        said
+    };
+    let unread = [
+        "vite.config.ts does not write router.generatedRouteTree out as a literal, so the rule cannot read it",
+        "vite.config.ts does not write router.routesDirectory out as a literal, so the rule cannot read it",
+    ];
+    for options in [
+        "options",
+        "{ ...shared }",
+        "{ router }",
+        "{ router: { ...shared } }",
+        "{ router: { routesDirectory: routes, generatedRouteTree: tree } }",
+    ] {
+        assert_eq!(said(options), unread, "{options}");
+    }
+    let config = start_config("{ router }");
+    let mut help = helps(
+        "route-config",
+        START,
+        &[TSCONFIG, ("vite.config.ts", config.as_str())],
+    );
+    help.sort();
+    assert_eq!(
+        help,
+        [
+            "write router: { generatedRouteTree: \"app/route-tree.gen.ts\" } in the call of tanstackStart, not through a variable or a spread",
+            "write router: { routesDirectory: \"app/routes\" } in the call of tanstackStart, not through a variable or a spread",
+        ]
+    );
+    // An option that is not there is Start's default.
+    let default = [
+        "vite.config.ts leaves router.generatedRouteTree to Start's default, which is not app/route-tree.gen.ts",
+        "vite.config.ts leaves router.routesDirectory to Start's default, which is not app/routes",
+    ];
+    for options in ["", "{}", "{ router: {} }"] {
+        assert_eq!(said(options), default, "{options}");
+    }
+
+    // A plain Vite app keeps its text.
+    let config = "import { tanstackRouter } from \"@tanstack/router-plugin/vite\";\nexport default { plugins: [tanstackRouter(options)] };\n";
+    let mut router = messages(
+        "route-config",
+        VITE,
+        &[TSCONFIG, ("vite.config.ts", config)],
+    );
+    router.sort();
+    assert_eq!(
+        router,
+        [
+            "vite.config.ts leaves generatedRouteTree to the plugin's default, which is not ./src/app/route-tree.gen.ts",
+            "vite.config.ts leaves routesDirectory to the plugin's default, which is not ./src/app/routes",
+        ]
     );
 }
 
@@ -424,6 +508,7 @@ fn server_boundary_keeps_start_s_import_protection_on() {
         r#"{ behavior: { build: "mock" } }"#,
         r#"{ client: { files: ["**/db/**"] } }"#,
         "{ client: { files: [] } }",
+        r#"{ behavior: "mock" as const } satisfies Protection"#,
     ] {
         let config = start_config(&format!("{{ importProtection: {protection} }}"));
         assert_eq!(

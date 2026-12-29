@@ -187,12 +187,14 @@ impl Pack {
         }
     }
 
-    /// The dotted parts a file name may carry: `.server` too in Next.js (`index.server.ts`) and in
-    /// `TanStack` Start, which keeps every file with that part out of the browser build.
+    /// The dotted parts a file name may carry: `.server` too in Next.js (`index.server.ts`), and
+    /// `.server` and `.client` in `TanStack` Start, which keeps a file with the one out of the
+    /// browser build and a file with the other out of the server build.
     #[must_use]
     pub fn dotted_parts(self) -> &'static [&'static str] {
         match self {
-            Self::Nextjs | Self::TanstackStart => &["test", "stories", "module", "d", "server"],
+            Self::Nextjs => &["test", "stories", "module", "d", "server"],
+            Self::TanstackStart => &["test", "stories", "module", "d", "server", "client"],
             Self::ReactVite | Self::ReactLibrary => &DOTTED_PARTS,
         }
     }

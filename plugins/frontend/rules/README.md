@@ -54,7 +54,8 @@ It holds what `react-vite` holds, with these differences:
   ([`frontend/route-config`](route-config.md)).
 - **Server code.** `createServerFn` is called only in `api` segments. Server-only files carry `.server`
   in their name, and a slice or a shared segment offers them through `index.server.ts`
-  ([`frontend/server-boundary`](server-boundary.md)).
+  ([`frontend/server-boundary`](server-boundary.md)). Browser-only files may carry `.client`
+  ([`frontend/file-names`](file-names.md)).
 - **Environment.** Two optional modules, `src/shared/config/environment.ts` for the browser and
   `src/shared/config/server-environment.ts` for the server. The names differ from `env.ts` and
   `server-env.ts` of the other packs on purpose: a common ESLint rule, `unicorn/name-replacements`,

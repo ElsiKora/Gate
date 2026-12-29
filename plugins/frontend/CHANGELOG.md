@@ -17,6 +17,7 @@ configuration error for a missing or unknown `pack`, which lists four packs.
     `server-env.ts`.
   - `index.server.ts` is a public API of a slice and a shared segment, as in Next.js
     (`frontend/layout`, `frontend/import-paths`, `frontend/file-names`).
+  - `frontend/file-names` allows the dotted part `client`, Start's name for a browser-only file.
   - `frontend/import-paths` passes what Start's generator writes into the route tree, and
     `frontend/api-boundary` lets `src/start.ts` and `src/server.ts` import the API client.
   - `frontend/route-config` requires `tanstackStart` with the standard's route folder and route

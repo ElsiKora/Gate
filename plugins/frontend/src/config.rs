@@ -9,7 +9,7 @@ use gate_typescript::oxc_ast::ast::{
     CallExpression, Expression, ObjectExpression, ObjectProperty, ObjectPropertyKind,
 };
 use gate_typescript::oxc_span::Span;
-use gate_typescript::value::string_like;
+use gate_typescript::value::{string_like, unwrap};
 
 use crate::code::{Project, joined};
 
@@ -277,16 +277,83 @@ pub fn property_text(object: &ObjectExpression<'_>, name: &str) -> Option<String
     property(object, name).and_then(|property| string_like(&property.value))
 }
 
-/// The value of the property `name` of `object`, when it is an object literal.
+/// The object literal `expression` is, read through parentheses, `as` and `satisfies`.
+#[must_use]
+pub fn object_literal<'a, 'b>(expression: &'b Expression<'a>) -> Option<&'b ObjectExpression<'a>> {
+    match unwrap(expression) {
+        Expression::ObjectExpression(object) => Some(object),
+        _ => None,
+    }
+}
+
+/// The value of the property `name` of `object`, when it is an object literal
+/// ([`object_literal`]).
 #[must_use]
 pub fn property_object<'a, 'b>(
     object: &'b ObjectExpression<'a>,
     name: &str,
 ) -> Option<&'b ObjectExpression<'a>> {
-    match &property(object, name)?.value {
-        Expression::ObjectExpression(value) => Some(value),
-        _ => None,
+    object_literal(&property(object, name)?.value)
+}
+
+/// What an option of `TanStack` Start's plugin says, as far as the configuration writes it out.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Setting {
+    /// The option is not there, so Start's default holds.
+    Default,
+    /// The option, or an object around it, is not written out: a variable, a spread, a call.
+    Unread,
+    /// The literal text.
+    Text(String),
+}
+
+/// The text option `name` of `object`, read through parentheses, `as` and `satisfies`.
+#[must_use]
+pub fn setting(object: &ObjectExpression<'_>, name: &str) -> Setting {
+    match property(object, name) {
+        Some(option) => string_like(unwrap(&option.value)).map_or(Setting::Unread, Setting::Text),
+        None => absent(object),
     }
+}
+
+/// The text option `name` in the object `group` of the options `call` takes.
+#[must_use]
+pub fn call_setting(call: &CallExpression<'_>, group: &str, name: &str) -> Setting {
+    if call.arguments.is_empty() {
+        return Setting::Default;
+    }
+    let Some(options) = call_options(call) else {
+        return Setting::Unread;
+    };
+    match property(options, group) {
+        Some(value) => {
+            object_literal(&value.value).map_or(Setting::Unread, |object| setting(object, name))
+        }
+        None => absent(options),
+    }
+}
+
+/// What `object` says of an option it does not name: nothing, or with a spread or a computed key
+/// something the rule cannot read.
+fn absent(object: &ObjectExpression<'_>) -> Setting {
+    let written = object.properties.iter().all(|property| {
+        matches!(
+            property,
+            ObjectPropertyKind::ObjectProperty(property) if property.key.static_name().is_some()
+        )
+    });
+    if written {
+        Setting::Default
+    } else {
+        Setting::Unread
+    }
+}
+
+/// The options `call` takes as its first argument, when they are an object literal
+/// ([`object_literal`]).
+#[must_use]
+pub fn call_options<'a, 'b>(call: &'b CallExpression<'a>) -> Option<&'b ObjectExpression<'a>> {
+    object_literal(call.arguments.first()?.as_expression()?)
 }
 
 /// The value of a boolean literal.

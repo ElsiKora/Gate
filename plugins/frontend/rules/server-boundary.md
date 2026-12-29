@@ -15,7 +15,9 @@ A server-only module is what Start itself keeps out of the browser: a file with 
 `setResponseStatus`). The server entry `src/server.ts` counts as one.
 
 - `placement`: a call of `@tanstack/react-start` outside its place, whatever name the file imports it
-  by. `createIsomorphicFn` and `createClientOnlyFn` are allowed anywhere. Target `<path>#<call>`.
+  by. `createIsomorphicFn` and `createClientOnlyFn` are allowed anywhere, but a `createIsomorphicFn` whose
+  server half needs a server-only module belongs in an `api` segment, where that import is allowed.
+  Target `<path>#<call>`.
 
   | Call | Its place |
   | --- | --- |
@@ -26,8 +28,8 @@ A server-only module is what Start itself keeps out of the browser: a file with 
 
 - `server-import`: an import of a server-only module by a file that is none itself, except by a file of
   an `api` segment, a route file of `src/app/routes/` (for its server handlers), `src/start.ts` or a
-  test. A re-export of a server-only module is reported in every file that is not server-only, a
-  slice's `index.ts` included. Type-only imports are not read. Target `<path>#<specifier>`.
+  test. A re-export of a server-only module (`export … from`) is reported in every file that is not
+  server-only, a slice's `index.ts` included. Type-only imports are not read. Target `<path>#<specifier>`.
 - `protection`: the options of `tanstackStart` in the Vite configuration (the first of
   `vite.config.js`, `.mjs`, `.ts`, `.cjs`, `.mts`, `.cts`, in Vite's order) turn it off:
   `importProtection` with `enabled: false`; with `behavior: "mock"` or `behavior: { build: "mock" }`,
@@ -38,10 +40,19 @@ A server-only module is what Start itself keeps out of the browser: a file with 
 A value that is not written out (a variable, a spread, a regular expression in `client.files`) gives
 no finding. A project without Start's plugin is `frontend/route-config`'s finding.
 
-The rule does not find a leak inside an `api` or route file, where a server-only import is used outside
-a handler: Start decides that after its compiler has removed the handlers, and its build reports it.
-Nor does it find a server-only npm package that browser code imports; name such packages in
-`importProtection.client.specifiers`.
+What the rule does not find:
+
+- A leak inside an `api` file, a route file or `src/start.ts`, where a server-only import is used outside
+  a handler, or imported and then exported in two steps. Start decides that after its compiler has
+  removed the handlers, and its build reports it.
+- A server function built by a factory. `createAuthedFn().handler(...)`, where `createAuthedFn` is a
+  `createServerFn().middleware([...])` of another file, is not a call of `createServerFn`, so it gives no
+  finding outside an `api` segment. Keep such calls in `api` segments too.
+- A server-only npm package that browser code imports; name such packages in
+  `importProtection.client.specifiers`.
+- The other options that narrow Start's check: `include`, `exclude`, `ignoreImporters`,
+  `client.excludeFiles` and an `onViolation` that returns `false`. Only the three forms above are read, and
+  only in the first call of `tanstackStart`.
 
 Packs: `tanstack-start`; the other packs report nothing.
 
@@ -72,6 +83,9 @@ src/entities/user/
   api/get-user.ts           createServerFn().handler(({ data }) => findUser(data.id))
   api/find-user.server.ts   the query
 ```
+
+Move a `createIsomorphicFn` whose server half needs server code into the `api` segment as well, and
+import the function from there.
 
 For `protection`, remove the option. When a build then fails, its message names the chain of imports
 from the browser code to the server-only module: call the server code through a server function, or

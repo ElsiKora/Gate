@@ -8,8 +8,8 @@ use gate_typescript::oxc_ast::ast::ObjectExpression;
 
 use crate::code::Project;
 use crate::config::{
-    START_EXPORT, START_PACKAGE, VITE_CONFIGS, first_object, plugin_call, property_object,
-    property_text, vite_config,
+    START_EXPORT, START_PACKAGE, Setting, VITE_CONFIGS, call_options, call_setting, first_object,
+    plugin_call, property_object, property_text, setting, vite_config,
 };
 use crate::options::{PACK, Pack};
 use crate::rules::{Found, report};
@@ -172,8 +172,6 @@ fn start(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
         return Ok(found);
     };
 
-    let options = first_object(call);
-    let routes = options.and_then(|object| property_object(object, "router"));
     for (aspect, option, expected) in [
         (
             "routes-directory",
@@ -182,31 +180,34 @@ fn start(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
         ),
         ("route-tree", "generatedRouteTree", START_ROUTE_TREE),
     ] {
-        let set = routes.and_then(|object| property_text(object, option));
-        if set.as_deref().map(|text| text.trim_start_matches("./")) == Some(expected) {
-            continue;
-        }
-        let message = match &set {
-            Some(text) => format!(
-                "{path} sets router.{option} to {text}, not {expected}; Start resolves it from {SOURCE_ROOT}/"
-            ),
-            None => {
-                format!("{path} leaves router.{option} to Start's default, which is not {expected}")
-            }
-        };
-        found.push(
-            Found::at(
-                aspect,
-                path,
-                message,
+        let help =
+            format!("set {option}: \"{expected}\" under router in the options of {START_EXPORT}");
+        let (message, help) = match call_setting(call, "router", option) {
+            Setting::Text(text) if text.trim_start_matches("./") == expected => continue,
+            Setting::Text(text) => (
                 format!(
-                    "set {option}: \"{expected}\" under router in the options of {START_EXPORT}"
+                    "{path} sets router.{option} to {text}, not {expected}; Start resolves it from {SOURCE_ROOT}/"
                 ),
-            )
-            .named(option),
-        );
+                help,
+            ),
+            Setting::Default => (
+                format!(
+                    "{path} leaves router.{option} to Start's default, which is not {expected}"
+                ),
+                help,
+            ),
+            Setting::Unread => (
+                format!(
+                    "{path} does not write router.{option} out as a literal, so the rule cannot read it"
+                ),
+                format!(
+                    "write router: {{ {option}: \"{expected}\" }} in the call of {START_EXPORT}, not through a variable or a spread"
+                ),
+            ),
+        };
+        found.push(Found::at(aspect, path, message, help).named(option));
     }
-    if let Some(options) = options {
+    if let Some(options) = call_options(call) {
         found.extend(entries(path, options));
     }
 
@@ -218,7 +219,7 @@ fn start(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
 fn entries(path: &str, options: &ObjectExpression<'_>) -> Vec<Found> {
     let mut found = Vec::new();
 
-    if let Some(folder) = property_text(options, "srcDirectory")
+    if let Setting::Text(folder) = setting(options, "srcDirectory")
         && folder.trim_start_matches("./").trim_end_matches('/') != SOURCE_ROOT
     {
         found.push(
@@ -233,8 +234,8 @@ fn entries(path: &str, options: &ObjectExpression<'_>) -> Vec<Found> {
     }
 
     for (entry, file) in START_ENTRIES {
-        let Some(set) =
-            property_object(options, entry).and_then(|object| property_text(object, "entry"))
+        let Some(Setting::Text(set)) =
+            property_object(options, entry).map(|object| setting(object, "entry"))
         else {
             continue;
         };

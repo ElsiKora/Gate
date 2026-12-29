@@ -30,6 +30,12 @@ under `router`. It resolves them from its source directory, `src/`, so they are 
   `server.entry` names another file than `router.tsx`, `start.ts`, `client.tsx` or `server.ts` in
   `src/`, where Start looks for each by default. An entry held in a variable is not read.
 
+The rule reads the options written out as literals in the call, also through `as` and `satisfies`. Where
+the options, `router` or one of the two places is a variable, a shorthand or comes from a spread, the
+finding says that the rule cannot read it, whatever its value is: write the two places out in the call.
+Only the first call of `tanstackStart` is read, so a configuration that chooses between two calls has
+the second unchecked.
+
 A `tsr.config.json` sets neither place in a Start app: Start passes its own value over that file's.
 
 Packs: `react-vite` and `tanstack-start`, `entry` for `tanstack-start`; the other packs report nothing.

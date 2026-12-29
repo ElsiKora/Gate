@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: the design is agreed and written; not yet compiled or tested |
+| Status | in progress: written and reviewed; not yet compiled or tested |
 | Release | next `frontend` (0.3.3) |
 | Writer | a writer session on `task/T-128-frontend-tanstack-start` |
 | Reviewer | an independent review session, and the consumer's lead on the pack's shape |
 | Depends on | `main` at `3b8c83a0` or later |
-| Touches | `plugins/frontend` (the pack, the rules it changes, their pages and tests), `plugins/frontend/CHANGELOG.md`, `crates/gate/tests/plugins.rs` (the error that lists the packs, the pack's example tree), `docs/guide/plugins.md` (the fourth pack and the new rule), `docs/plan.md`, this task file |
+| Touches | `plugins/frontend` (the pack, the rules it changes, their pages and tests), `plugins/frontend/CHANGELOG.md`, `crates/gate/tests/plugins.rs` (the error that lists the packs, the pack's example tree), `docs/guide/plugins.md` (the fourth pack and the new rule), `README.md` and `docs/architecture.md` (the list of packs), `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -190,16 +190,20 @@ configuration that turns the check off, as far as it is written out: `importProt
 `enabled: false`, with `behavior` (or its `build`) `"mock"`, or with a `client.files` list that lacks
 `**/*.server.*`, since that list replaces the default.
 
-Not found by the rule, and said on its page: a leak inside an `api` or route file (Start's build
-reports it), a server-only npm package imported by client code, and configuration values held in
-variables.
+Not found by the rule, and said on its page: a leak inside an `api` file, a route file or `src/start.ts`
+(Start's build reports it), a server function built by a factory and called outside an `api` segment, a
+server-only npm package imported by client code, the options of `importProtection` that only narrow
+it, and configuration values held in variables.
+
+A `createIsomorphicFn` whose server half needs a server module belongs in an `api` segment: elsewhere
+the import is reported, and the help says so.
 
 ### Every existing rule
 
 | Rule | Under `tanstack-start` |
 | --- | --- |
 | `layout` | differs: the root files above, `src/router.tsx` required, `index.server.ts` allowed beside a slice's `index.ts` as in Next.js; app segments and the route tree as `react-vite` |
-| `file-names` | differs: TanStack route names as `react-vite`; the dotted part `server`; in `src/app/routes/` an escaped dot, `sitemap[.]xml.ts` for the server route `/sitemap.xml` |
+| `file-names` | differs: TanStack route names as `react-vite`; the dotted parts `server` and `client`, Start's own names for server-only and browser-only files; in `src/app/routes/` an escaped dot, `sitemap[.]xml.ts` for the server route `/sitemap.xml` |
 | `typescript-sources` | unchanged |
 | `import-direction` | unchanged; files directly in `src/` are above the layers and not read, so `src/router.tsx` may import the route tree |
 | `import-paths` | differs: `/index.server` is a public API, as in Next.js; `src/app/route-tree.gen.ts` may import `../router` and `../start`, which Start's generator writes into it |
@@ -257,13 +261,14 @@ By the lead:
 
 ## Resume point
 
-2026-12-29T21:36:50+00:00: every part of the design is written, with its tests and pages, and the
-pack's example tree is in `crates/gate/tests/plugins.rs`. An app in SPA mode is a fixture of its own,
-held to every rule of the plugin (`a_start_app_in_spa_mode_passes_every_rule` in
-`plugins/frontend/tests/toolchain.rs`). `origin/main` at `2a698ed0` is merged in.
+2026-12-29T21:46:16+00:00: every part of the design is written, with its tests and pages. The independent
+review of `2183e4ea` (by reading: 0 must-fix, 4 should-fix, 7 nits) is worked in: a likely compile error in
+`file_names.rs`, options of `tanstackStart` that are not written out, the help for a
+`createIsomorphicFn` with server code, the limits on the pages, the dotted part `client`, and all seven
+nits. `origin/main` at `2a698ed0` is merged in.
 
 Nothing here has been compiled or tested: builds and tests do not run on the writer's machine, and the
 lead sends them to the farm. Only `rustfmt --check` and the repository's own Gate check have run.
 
-Next: the lead's first run (clippy and the tests of `gate-plugin-frontend`), fixes, the review, then the
-full round on the final tip. The exit codes go here.
+Next: the first run (clippy and the tests of `gate-plugin-frontend`), fixes, then the full round on the
+final tip. The exit codes go here.

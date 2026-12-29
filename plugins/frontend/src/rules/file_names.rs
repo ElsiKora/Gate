@@ -1,7 +1,7 @@
 //! `frontend/file-names`: every file and folder name under `src/` (and the root `app/` of Next.js)
-//! is kebab-case, its only dotted parts are `test`, `stories`, `module`, `d` and in Next.js and
-//! `TanStack` Start `server`, a route folder takes its router's syntax, and `@x` names only an
-//! entity's folder. The generated API client keeps the names its generator writes.
+//! is kebab-case, its only dotted parts are `test`, `stories`, `module`, `d`, in Next.js and
+//! `TanStack` Start `server`, and in Start `client`, a route folder takes its router's syntax, and
+//! `@x` names only an entity's folder. The generated API client keeps the names its generator writes.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -91,7 +91,7 @@ fn check(project: &Project<'_, '_>) -> Vec<Found> {
         let read = if routed {
             pack.route_name(name)
         } else {
-            Cow::Borrowed(name)
+            Cow::Borrowed(*name)
         };
         let file = FileName::new(&read);
 
