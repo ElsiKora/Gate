@@ -20,14 +20,24 @@ type declares the member; [below](#what-the-name-match-sees-and-does-not) is wha
 
 - **`#call`**: the member is called. That is `x.query(…)`, `x["query"](…)` with a literal key,
   `x?.query(…)`, `x.query?.(…)`, `x.query<Row>(…)`, `x.query.call(…)`, `x.query.apply(…)`,
-  `x.query.bind(…)`, `new x.query(…)` and the member as a template tag, `` x.query`…` ``.
+  `x.query.bind(…)`, `new x.query(…)`, the member as a template tag, `` x.query`…` ``, and as a
+  decorator, `@x.query`.
 - **`#reference`**: the member is read without being called, which is how a call escapes `#call`:
   `const run = x.query`, `execute(x.query)`, `Reflect.apply(x.query, …)`, `const { query } = x`,
-  `({ query: run } = x)`.
-- **`#unused-path`**: a glob of `paths` matches no file the rule reads. Without it, renaming the
-  folder would turn the rule off without a word. The glob is judged against every tracked file of the
-  project, also in a run on a few changed files. A glob that matches only files below `skip-folders`
-  counts as unused, because the rule reads none of them.
+  `({ query: run } = x)`, `import run = x.query`, the JSX tag `<x.query />`.
+- **`#unused-path`**: a glob of `paths` matches no source file. Without it, renaming the folder would
+  turn the rule off without a word. The glob is judged against every tracked file of the project,
+  also in a run on a few changed files. A glob that matches only files below `skip-folders` counts as
+  unused, because the rule reads none of them; one that matches only a file that does not parse
+  counts as used. The finding is at the `options-file`, or else at the project's `gate.toml`; a
+  project without either gets it without a location.
+
+**`paths` reach the project's own files only.** A file of a project nested in this one belongs to
+that project, and a rule here reports nothing on it
+([which project owns a path](../../../docs/guide/monorepo.md#-which-project-owns-a-path)). A glob that
+matches only such files enforces nothing, and `#unused-path` cannot tell: to the rule, the glob matches
+files. Set the rule in the nested project's own `gate.toml`, or in a profile that covers it, with
+`paths` relative to that project. A file outside the project that `reads` grants is not judged either.
 
 Not reported: a write (`x.query = stub`), a `delete`, a type (`typeof x.query` in a type), and a
 member read further (`request.query.page`, `const { query: { page } } = request`), which is data and
@@ -51,7 +61,8 @@ the same name.
 
 **The order of the entries matters.** Entries may overlap. One use gives one finding, by the first
 entry that matches it, so the order decides which `help` is shown: write the narrow entry before the
-wide one.
+wide one. When `call`, `apply` or `bind` is itself a forbidden member, `x.query.call(x)` is two uses,
+one of `query` and one of `call`.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `call`, `reference`,
 `unused-path`.
@@ -65,8 +76,7 @@ also reports:
 - a call on an unrelated object with a member of the same name;
 - data of the same name, read whole: `const filter = request.query` is a `#reference`, because a name
   does not tell a function from a value. There are two ways out: name the `receivers` that are meant,
-  or turn that one aspect off with `"typescript/forbidden-calls#reference" = "off"`, which also lets
-  `const { query } = x` pass.
+  or [turn that one aspect off](#turning-reference-off).
 
 It does not report, where a rule that knows types would:
 
@@ -80,6 +90,25 @@ private member, `this.#query()`, is another member and is not reported.
 
 A template tag counts as a call. A library whose safe form is a tag of the same member name, such as
 `` x.query`…` `` beside `x.query(text)`, cannot use this rule for that member.
+
+### Turning `#reference` off
+
+`levels` sets the level of one aspect. This entry reports calls and leaves reads alone:
+
+```toml
+[rules."typescript/forbidden-calls"]
+level = "error"
+levels = { reference = "off" }
+
+[[rules."typescript/forbidden-calls".options.calls]]
+paths = ["src/reports/**"]
+members = ["query"]
+help = "write the statement with the sql tag, which binds its parameters"
+```
+
+Every form listed under `#reference` then passes. That includes `const { query } = x` and
+`execute(x.query)`, and two that make the call in place: `Reflect.apply(x.query, …)` and
+`(0, x.query)(…)`.
 
 ## Options
 
@@ -97,7 +126,8 @@ Each entry:
 | `help` | string | required | What to do instead, printed as the finding's help. |
 
 An empty or repeated glob or name, a name that is not an identifier (`this.dataSource`), a glob that
-does not parse and an empty `help` are configuration errors. The rule is in no preset, because it
+does not parse and an empty `help` are configuration errors. So a member whose name is not an
+identifier, such as `x["find-all"]()`, cannot be forbidden. The rule is in no preset, because it
 means nothing without its options.
 
 ```toml

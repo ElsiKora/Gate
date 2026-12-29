@@ -10,7 +10,7 @@ No rule id, aspect, option or finding message of an existing rule changes.
 
 - `typescript/forbidden-calls`: no call of a named member below a path. Each entry of `calls` gives
   the `paths`, the `members`, the `receivers` if only some are meant, and the `help` a finding prints.
-  `#call` reports the call in every form, `#reference` the member read without being called, and
+  `#call` reports a direct call, `#reference` the member read without being called, and
   `#unused-path` a glob that matches no source file. The match is by name, not by type; the
   [rule's page](rules/forbidden-calls.md) says what that catches and what it misses. The rule is in no
   preset, because `calls` has no default.

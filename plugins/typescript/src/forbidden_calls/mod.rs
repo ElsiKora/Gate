@@ -106,7 +106,8 @@ fn check(run: &mut Run<'_, Options, TypeScriptCall>, typescript: &TypeScript<'_>
         .tree()
         .with_extensions(&SOURCE_EXTENSIONS)
         .into_iter()
-        .filter(|path| !typescript.settings().skips(path))
+        // A path the project was granted outside its root is another project's to judge.
+        .filter(|path| !path.starts_with("../") && !typescript.settings().skips(path))
         .collect();
 
     let mut found = unused_paths(run, &globs, &files);
@@ -269,10 +270,15 @@ fn globs(option: &str, patterns: &[String]) -> Result<Vec<GlobMatcher>> {
     patterns
         .iter()
         .map(|pattern| {
-            if pattern.trim().is_empty() || !seen.insert(pattern) {
+            if pattern.trim().is_empty() {
                 return Err(Error::config(format!(
-                    "{option} holds the glob {pattern:?}, which is empty or listed twice; list \
-                     each glob once"
+                    "{option} holds an empty glob; write a glob relative to the project root, such \
+                     as \"src/reports/**\", or remove it"
+                )));
+            }
+            if !seen.insert(pattern) {
+                return Err(Error::config(format!(
+                    "{option} holds the glob {pattern:?} twice; list it once"
                 )));
             }
             GlobBuilder::new(pattern)

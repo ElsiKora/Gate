@@ -7,7 +7,7 @@
 | Writer | a writer session on `task/T-134-typescript-forbidden-member-calls` |
 | Reviewer | an independent review session |
 | Depends on | `main` at `c3d5c2ef` or later |
-| Touches | `plugins/typescript` (a new rule, its page and tests), `README.md`, `plugins/typescript/CHANGELOG.md`, `docs/guide/plugins.md`, `docs/plan.md`, this task file |
+| Touches | `plugins/typescript` (a new rule, its page and tests), `README.md`, `plugins/typescript/CHANGELOG.md`, `docs/guide/plugins.md`, `docs/plan.md`, `crates/gate/tests/plugins.rs` (the page's examples end to end), this task file |
 
 ## Goal
 
@@ -94,10 +94,11 @@ the same name.
 - **`#call`**: the member is called. `x.query(...)`, `x["query"](...)`, `` x[`query`](...) ``,
   `x?.query(...)`, `x.query?.(...)`, `x.query!(...)`, `x.query<Row>(...)`; `x.query.call(...)`,
   `.apply(...)` and `.bind(...)`, also by a literal key; `new x.query(...)`; and the member as a
-  template tag.
+  template tag or as a decorator, `@x.query`.
 - **`#reference`**: the member is read without being called, which is how a call escapes the first
   aspect: `const run = x.query`, `execute(x.query)`, `Reflect.apply(x.query, ...)`,
-  `const { query } = x`, `const { query: run } = x`, `({ query } = x)`. In a nested pattern,
+  `const { query } = x`, `const { query: run } = x`, `({ query } = x)`, `import run = x.query` and
+  the JSX tag `<x.query />`. In a nested pattern,
   `const { manager: { query } } = x`, the receiver is `manager`. A destructured parameter has no
   receiver name.
 - **`#unused-path`**: a glob of `paths` that matches no file the rule reads. Without it, renaming
@@ -106,7 +107,8 @@ the same name.
 `#reference` does not report a write (`x.query = stub`), a `delete`, a type (`typeof x.query` in a type),
 or a member read further (`request.query.page`), which is data and not a function. It does report
 `const filter = request.query`, because a name cannot tell the two apart. A project where that is
-noise names `receivers`, or turns the one aspect off with `"typescript/forbidden-calls#reference" = "off"`.
+noise names `receivers`, or turns the one aspect off with `levels = { reference = "off" }` in the
+rule's entry.
 This is why the read is an aspect of its own and not an option.
 
 ### What it cannot see
@@ -160,6 +162,21 @@ The design at `d0e23d6b` was approved on 2026-12-29, with yes to `#reference` on
 Settled while writing: a name in `members` or `receivers` must be an identifier, because
 `this.dataSource` would never match; and a glob that several entries name is reported unused once.
 
+### The review of `2e2f0903`
+
+One M, four S and eight N; the one fix round answers all of them.
+
+- The entry that turns `#reference` off was one the core refuses. The page now holds a whole entry
+  with `levels`, and an end-to-end test loads every `toml` example of the page.
+- `paths` reach the project's own files only, and the page says so: the host drops a finding on a
+  nested project's file, which the plugin cannot see. A file granted through `reads` is not judged.
+- A decorator without parentheses is `#call`; `import run = x.query` and a JSX tag are `#reference`.
+- Each source that must pass has a reported call below it, so one that does not parse fails its test.
+- A pattern's computed key is read through an assertion, as a member's is; an empty glob and a
+  repeated one have an error of their own; the page says what turning `#reference` off lets pass, when
+  one use is two findings, where `#unused-path` is placed and which names cannot be forbidden; the
+  README names the plugin's presets.
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny, the release build and the
@@ -170,7 +187,7 @@ Settled while writing: a name in `members` or `receivers` must be an identifier,
 
 ## Resume point
 
-2026-12-29T19:37:45+00:00: the rule, its tests, its page, the guide and the changelog are written and read against the
-parser's API, but nothing has been compiled. Builds, tests and clippy run on the farm only, by the
-command the lead sends; none runs before that. Next: the plugin's tests and clippy there, fix what they
-find, then the full round on the pushed tip.
+2026-12-29T21:09:03+00:00: the fix round after the review of `2e2f0903` is written. On the farm, at `2e2f0903`,
+`cargo test --locked -p gate-plugin-typescript` exited 101 for one test, the count of the plugin's rules
+(46 passed, 1 failed), corrected since; workspace clippy exited 0. Next: the full round on the pushed
+tip, then its exit codes here.

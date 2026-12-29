@@ -5321,6 +5321,67 @@ fn a_root_rules_exception_on_a_nested_projects_file_matches_no_finding() {
     );
 }
 
+#[test]
+fn each_example_of_the_forbidden_calls_page_loads_and_one_turns_reference_off() {
+    let page = include_str!("../../../plugins/typescript/rules/forbidden-calls.md");
+    let examples: Vec<&str> = page
+        .split("```toml\n")
+        .skip(1)
+        .filter_map(|rest| rest.split("```").next())
+        .collect();
+    let check = |example: &str| -> (Option<i32>, Vec<String>) {
+        let repo = Repo::empty();
+        repo.write(
+            "gate.toml",
+            &format!(
+                "[gate]\nversion = \"{VERSION}\"\n\n[project]\nname = \"app\"\n\n[plugins]\ntypescript = {{ source = \"acme/rules:typescript@0.1.0\" }}\n\n{example}"
+            ),
+        );
+        repo.write(
+            "src/reports/store.ts",
+            "const rows = dataSource.query(text);\nconst { query } = this.manager;\n",
+        );
+        repo.commit("an example of the page");
+        let output = repo.gate(&[
+            "check",
+            "--plugin",
+            &typescript_plugin(),
+            "--format",
+            "json",
+        ]);
+        let report: serde_json::Value = serde_json::from_str(&text(&output.stdout))
+            .unwrap_or_else(|_| panic!("{example}: {}", text(&output.stderr)));
+        let found = report["findings"]
+            .as_array()
+            .expect("findings")
+            .iter()
+            .map(|finding| {
+                format!(
+                    "{}#{} {}",
+                    finding["rule"].as_str().unwrap_or_default(),
+                    finding["aspect"].as_str().unwrap_or_default(),
+                    finding["location"]["path"].as_str().unwrap_or_default()
+                )
+            })
+            .collect();
+        (output.status.code(), found)
+    };
+    let call = "typescript/forbidden-calls#call src/reports/store.ts";
+    let reference = "typescript/forbidden-calls#reference src/reports/store.ts";
+
+    let (off, on): (Vec<&str>, Vec<&str>) = examples
+        .into_iter()
+        .partition(|example| example.contains("levels = { reference = \"off\" }"));
+    let ([off], [on]) = (off.as_slice(), on.as_slice()) else {
+        panic!("the page has one example with the aspect off and one with it on: {off:?} {on:?}");
+    };
+    assert_eq!(
+        check(on),
+        (Some(1), vec![call.to_owned(), reference.to_owned()])
+    );
+    assert_eq!(check(off), (Some(1), vec![call.to_owned()]));
+}
+
 /// `gate check` in a repository with one tracked TypeScript file and `[plugins.<name>]` declared,
 /// the built component of `package` (library `library`) given as `--plugin <name>=<path>`, and
 /// `[rules]` `rules`.

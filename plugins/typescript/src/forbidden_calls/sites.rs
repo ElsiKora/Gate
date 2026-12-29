@@ -4,7 +4,8 @@ use gate_typescript::SourceFile;
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
     AssignmentTarget, AssignmentTargetMaybeDefault, AssignmentTargetProperty, BindingPattern,
-    ChainElement, Expression, ObjectAssignmentTarget, ObjectPattern, PropertyKey,
+    ChainElement, Expression, JSXMemberExpressionObject, ObjectAssignmentTarget, ObjectPattern,
+    PropertyKey, TSTypeName,
 };
 use gate_typescript::oxc_semantic::AstNodes;
 use gate_typescript::oxc_span::{GetSpan, Span};
@@ -63,6 +64,31 @@ pub(super) fn sites(file: &SourceFile<'_>) -> Vec<Site> {
                     pattern_receiver(nodes, node.id()).as_deref(),
                     &mut sites,
                 );
+            }
+            // `import run = x.query` binds the member to a name, and `<x.query />` hands it to the
+            // runtime. Elsewhere a qualified name is a type, and a closing tag repeats its opening.
+            AstKind::TSQualifiedName(name)
+                if matches!(
+                    nodes.parent_kind(node.id()),
+                    AstKind::TSImportEqualsDeclaration(_)
+                ) =>
+            {
+                sites.push(Site {
+                    receiver: Some(qualifier(&name.left)),
+                    member: name.right.name.to_string(),
+                    called: false,
+                    offset: name.right.span.start,
+                });
+            }
+            AstKind::JSXMemberExpression(tag)
+                if matches!(nodes.parent_kind(node.id()), AstKind::JSXOpeningElement(_)) =>
+            {
+                sites.push(Site {
+                    receiver: Some(tag_receiver(&tag.object)),
+                    member: tag.property.name.to_string(),
+                    called: false,
+                    offset: tag.property.span.start,
+                });
             }
             kind => {
                 let Some((object, member, offset)) = member(kind) else {
@@ -127,6 +153,8 @@ fn usage(nodes: &AstNodes<'_>, id: NodeId) -> Option<bool> {
         AstKind::CallExpression(call) => call.callee.span() == span,
         AstKind::NewExpression(new) => new.callee.span() == span,
         AstKind::TaggedTemplateExpression(tagged) => tagged.tag.span() == span,
+        // `@x.query` calls the member with what it decorates.
+        AstKind::Decorator(_) => true,
         _ => false,
     };
     if called {
@@ -220,13 +248,22 @@ fn assigned(target: &ObjectAssignmentTarget<'_>, receiver: Option<&str>, sites: 
 
 /// Adds the member `key` names, read out of `receiver`; nothing for a key that is not a literal.
 fn taken(key: &PropertyKey<'_>, receiver: Option<&str>, sites: &mut Vec<Site>) {
-    if let Some(member) = key.static_name() {
+    if let Some(member) = key_name(key) {
         sites.push(Site {
             receiver: receiver.map(str::to_owned),
-            member: member.into_owned(),
+            member,
             called: false,
             offset: key.span().start,
         });
+    }
+}
+
+/// The name a pattern's key gives, through the parentheses and assertions of a computed one; `None`
+/// for a key that is not a literal.
+fn key_name(key: &PropertyKey<'_>) -> Option<String> {
+    match key.static_name() {
+        Some(name) => Some(name.into_owned()),
+        None => string_like(unwrap(key.as_expression()?)),
     }
 }
 
@@ -244,10 +281,8 @@ fn pattern_receiver(nodes: &AstNodes<'_>, id: NodeId) -> Option<String> {
     match nodes.kind(parent) {
         AstKind::VariableDeclarator(declarator) => receiver(declarator.init.as_ref()?),
         AstKind::AssignmentExpression(assignment) => receiver(&assignment.right),
-        AstKind::BindingProperty(property) => property.key.static_name().map(Into::into),
-        AstKind::AssignmentTargetPropertyProperty(property) => {
-            property.name.static_name().map(Into::into)
-        }
+        AstKind::BindingProperty(property) => key_name(&property.key),
+        AstKind::AssignmentTargetPropertyProperty(property) => key_name(&property.name),
         _ => None,
     }
 }
@@ -276,5 +311,23 @@ fn receiver(expression: &Expression<'_>) -> Option<String> {
             ChainElement::PrivateFieldExpression(member) => Some(member.field.name.to_string()),
         },
         _ => None,
+    }
+}
+
+/// The last name of what an `import name = ...` takes the member from.
+fn qualifier(name: &TSTypeName<'_>) -> String {
+    match name {
+        TSTypeName::IdentifierReference(identifier) => identifier.name.to_string(),
+        TSTypeName::QualifiedName(name) => name.right.name.to_string(),
+        TSTypeName::ThisExpression(_) => "this".to_owned(),
+    }
+}
+
+/// The last name of what a JSX tag takes the member from.
+fn tag_receiver(object: &JSXMemberExpressionObject<'_>) -> String {
+    match object {
+        JSXMemberExpressionObject::IdentifierReference(identifier) => identifier.name.to_string(),
+        JSXMemberExpressionObject::MemberExpression(member) => member.property.name.to_string(),
+        JSXMemberExpressionObject::ThisExpression(_) => "this".to_owned(),
     }
 }

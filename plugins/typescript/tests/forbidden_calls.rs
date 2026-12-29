@@ -43,6 +43,7 @@ impl Host for Fixture {
 struct Setup {
     changed: Option<Vec<String>>,
     languages: Option<&'static str>,
+    config_file: Option<&'static str>,
     options_file: Option<&'static str>,
 }
 
@@ -66,7 +67,7 @@ fn check_in(files: &[(&str, &str)], options: &str, setup: Setup) -> gate_sdk::Re
         languages: setup.languages.unwrap_or("{}").to_owned(),
         norms: Vec::new(),
         rule_decisions: Vec::new(),
-        config_file: "gate.toml".to_owned(),
+        config_file: setup.config_file.unwrap_or("gate.toml").to_owned(),
     };
     gate_sdk::check(&typescript::PLUGIN, &fixture, &request)
 }
@@ -87,7 +88,12 @@ const FILE: &str = "src/reports/store.ts";
 /// Each finding of `source`, in a file the options cover, as `aspect line name`, where the name is
 /// the target without its path.
 fn found(source: &str, options: &str) -> Vec<String> {
-    check(&[(FILE, source)], options)
+    found_in(FILE, source, options)
+}
+
+/// [`found`] with the source at `path`.
+fn found_in(path: &str, source: &str, options: &str) -> Vec<String> {
+    check(&[(path, source)], options)
         .iter()
         .map(|finding| {
             let Some(Location::File(file)) = &finding.location else {
@@ -99,11 +105,23 @@ fn found(source: &str, options: &str) -> Vec<String> {
                 finding.aspect,
                 file.span.as_ref().map_or(0, |span| span.line),
                 target
-                    .strip_prefix("src/reports/store.ts:")
+                    .strip_prefix(path)
+                    .and_then(|name| name.strip_prefix(':'))
                     .unwrap_or(target)
             )
         })
         .collect()
+}
+
+/// Asserts that `source`, at `path`, gives no finding of its own. A file that does not parse gives
+/// none either, so `control`, a call of `name` that is reported, stands on a line below it.
+fn assert_passes(path: &str, source: &str, options: &str, (control, name): (&str, &str)) {
+    let line = source.lines().count() + 1;
+    assert_eq!(
+        found_in(path, &format!("{source}\n{control}\n"), options),
+        [format!("call {line} {name}")],
+        "{source}"
+    );
 }
 
 #[test]
@@ -131,6 +149,10 @@ fn every_form_of_a_call_is_a_call() {
         "new x.query('SELECT 1');",
         "x.query`SELECT 1`;",
         "await x.query('SELECT 1');",
+        "class A { @x.query run() {} }",
+        "class A { @(x.query) run() {} }",
+        "@x.query class A {}",
+        "class A { @x.query('SELECT 1') run() {} }",
     ] {
         assert_eq!(found(source, ANY), ["call 1 x.query"], "{source}");
     }
@@ -153,6 +175,7 @@ fn a_read_without_a_call_is_a_reference() {
         "const { query: run } = x;",
         "const { 'query': run } = x;",
         "const { ['query']: run } = x;",
+        "const { [('query' as const)]: run } = x;",
         "const { query = other } = x;",
         "const { query: run = other } = x;",
         "({ query } = x);",
@@ -160,8 +183,36 @@ fn a_read_without_a_call_is_a_reference() {
         "({ query = other } = x);",
         "({ query: run = other } = x);",
         "({ query: target.run } = x);",
+        "({ [('query' as const)]: run } = x);",
+        "import run = x.query;",
+        "export import run = x.query;",
     ] {
         assert_eq!(found(source, ANY), ["reference 1 x.query"], "{source}");
+    }
+}
+
+#[test]
+fn a_jsx_tag_reads_the_member_once() {
+    let path = "src/reports/view.tsx";
+    for (source, name) in [
+        ("const view = <x.query />;", "x"),
+        ("const view = <x.query>text</x.query>;", "x"),
+        ("const view = <source.x.query />;", "x"),
+        ("class A { view() { return <this.query />; } }", "this"),
+        ("const view = <Table run={x.query} />;", "x"),
+    ] {
+        assert_eq!(
+            found_in(path, source, ANY),
+            [format!("reference 1 {name}.query")],
+            "{source}"
+        );
+    }
+    for source in [
+        "const view = <query />;",
+        "const view = <x.query.Page />;",
+        "const view = <Table query={rows} />;",
+    ] {
+        assert_passes(path, source, ANY, ("x.query();", "x.query"));
     }
 }
 
@@ -188,6 +239,10 @@ fn what_neither_calls_nor_reads_the_member_passes() {
         // Types.
         "type Run = typeof x.query;",
         "interface Run extends x.query {}",
+        "type Run = x.query;",
+        // An import of a member read further, and of a module with the name.
+        "import page = x.query.page;",
+        "import store = require('x.query');",
         // Data read further.
         "request.query.page;",
         "request.query['page'];",
@@ -207,7 +262,7 @@ fn what_neither_calls_nor_reads_the_member_passes() {
         "const { [name]: run } = x;",
         "class Store { #query() {} run() { this.#query(); } }",
     ] {
-        assert_eq!(found(source, ANY), Vec::<String>::new(), "{source}");
+        assert_passes(FILE, source, ANY, ("x.query();", "x.query"));
     }
 }
 
@@ -257,6 +312,11 @@ fn the_receiver_is_the_last_name_before_the_member() {
         ("const { query } = this.dataSource;", "dataSource."),
         ("const { manager: { query } } = source;", "manager."),
         ("const { manager: { query } = {} } = source;", "manager."),
+        (
+            "const { [('manager' as const)]: { query } } = source;",
+            "manager.",
+        ),
+        ("import run = source.manager.query;", "manager."),
         ("({ manager: { query } } = source);", "manager."),
         ("({ manager: { query } = {} } = source);", "manager."),
         ("function run({ query }) {}", ""),
@@ -285,9 +345,12 @@ fn receivers_narrow_the_entry_and_an_unnamed_receiver_needs_none() {
         ]
     );
     // The name is compared exactly.
-    assert_eq!(
-        found("datasource.query();\nreadDataSource.query();", NAMED),
-        Vec::<String>::new()
+    let control = ("manager.query();", "manager.query");
+    assert_passes(
+        FILE,
+        "datasource.query();\nreadDataSource.query();",
+        NAMED,
+        control,
     );
     for source in [
         "runners[index].query();",
@@ -295,7 +358,7 @@ fn receivers_narrow_the_entry_and_an_unnamed_receiver_needs_none() {
         "runners[0].query();",
     ] {
         assert_eq!(found(source, ANY), ["call 1 query"], "{source}");
-        assert_eq!(found(source, NAMED), Vec::<String>::new(), "{source}");
+        assert_passes(FILE, source, NAMED, control);
     }
 }
 
@@ -420,6 +483,27 @@ fn every_source_file_below_the_paths_is_read_and_no_other() {
 }
 
 #[test]
+fn a_file_granted_from_outside_the_project_is_not_judged() {
+    let call = "x.query('SELECT 1');\n";
+    let files = [("../shared/a.ts", call), ("src/a.ts", call)];
+    let options =
+        r#"{"calls":[{"paths":["**/*.ts","../shared/**"],"members":["query"],"help":"h"}]}"#;
+    assert_eq!(
+        check(&files, options)
+            .iter()
+            .map(|finding| finding.target.as_deref().expect("a target"))
+            .collect::<Vec<_>>(),
+        ["../shared/**", "src/a.ts:x.query"]
+    );
+}
+
+#[test]
+fn a_glob_whose_only_file_does_not_parse_is_used() {
+    let broken = "x.query('SELECT 1'); const = ;";
+    assert_eq!(check(&[(FILE, broken)], ANY), []);
+}
+
+#[test]
 fn the_first_entry_that_matches_a_call_reports_it() {
     let narrow = r#"{"paths":["src/reports/store.ts"],"members":["query"],"receivers":["dataSource"],"help":"narrow"}"#;
     let wide = r#"{"paths":["src/**"],"members":["query","execute"],"help":"wide"}"#;
@@ -504,7 +588,29 @@ fn a_glob_that_matches_no_source_file_is_unused() {
 }
 
 #[test]
+fn an_unused_glob_of_a_project_without_a_gate_toml_has_no_location() {
+    let findings = check_in(
+        &[],
+        ANY,
+        Setup {
+            config_file: Some(""),
+            ..Setup::default()
+        },
+    )
+    .expect("runs");
+    assert_eq!(
+        findings
+            .iter()
+            .map(|finding| (finding.aspect.as_str(), finding.location.is_none()))
+            .collect::<Vec<_>>(),
+        [("unused-path", true)]
+    );
+}
+
+#[test]
 fn a_run_on_a_change_judges_a_glob_against_the_whole_tree() {
+    let options =
+        r#"{"calls":[{"paths":["src/reports/**","src/gone/**"],"members":["query"],"help":"h"}]}"#;
     let files = [
         (FILE, "x.query('SELECT 1');\n"),
         ("src/app.ts", "export {};\n"),
@@ -517,18 +623,21 @@ fn a_run_on_a_change_judges_a_glob_against_the_whole_tree() {
     ] {
         let findings = check_in(
             &files,
-            ANY,
+            options,
             Setup {
                 changed: changed.clone(),
                 ..Setup::default()
             },
         )
         .expect("runs");
-        assert!(
+        assert_eq!(
             findings
                 .iter()
-                .all(|finding| finding.aspect != "unused-path"),
-            "{changed:?}: {findings:?}"
+                .filter(|finding| finding.aspect == "unused-path")
+                .map(|finding| finding.target.as_deref().expect("a target"))
+                .collect::<Vec<_>>(),
+            ["src/gone/**"],
+            "{changed:?}"
         );
     }
 }
@@ -599,11 +708,11 @@ fn a_mistake_in_the_options_stops_the_run() {
         ),
         (
             entry(r#"[""]"#, members, "[]", help),
-            "calls[0].paths holds the glob \"\"",
+            "calls[0].paths holds an empty glob",
         ),
         (
             entry(r#"["src/**","src/**"]"#, members, "[]", help),
-            "calls[0].paths holds the glob \"src/**\"",
+            "calls[0].paths holds the glob \"src/**\" twice",
         ),
         (
             entry(paths, r#"["db.query"]"#, "[]", help),
