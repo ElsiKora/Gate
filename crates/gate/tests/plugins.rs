@@ -2251,7 +2251,7 @@ fn decision_check(rules: &str, extends: &str, project: &str, root: &str) -> (Opt
     // A family in the profile turns on the probe's repository-scope rules in project one too,
     // which only the root may do: the root turns them on as well.
     toml.push_str(
-        "\n[rules]\n\"probe/history-undeclared\" = \"error\"\n\"probe/whole\" = \"error\"\n\"probe/root-decisions\" = \"error\"\n",
+        "\n[rules]\n\"probe/history-undeclared\" = \"error\"\n\"probe/whole\" = \"error\"\n\"probe/whole-history\" = \"error\"\n\"probe/root-decisions\" = \"error\"\n",
     );
     repo.write("gate.toml", &toml);
     repo.write(
@@ -4454,7 +4454,8 @@ fn a_push_that_changes_no_file_runs_the_history_rules_and_no_tree_rule() {
     );
     assert!(out.contains("): 2 rules, "), "{out}");
 
-    // The same range under --rev, whose range has no target ref: the rules run as well.
+    // The same range under --rev: the rules run as well, but no branch is pushed there, so
+    // git/commit-message judges none of its commits and the bad message passes.
     let (code, out) = check_with(
         &repo,
         &plugins,
@@ -4525,6 +4526,120 @@ fn a_push_of_no_commit_runs_the_history_rules() {
     let (code, out) = push("refs/heads/wip_1");
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("error[git/branch-name"), "{out}");
+
+    // A push that moves the branch back to an older commit adds none either.
+    let back = format!("{pushed}..{pushed}^");
+    let (code, out) = check_with(
+        &repo,
+        &plugins,
+        &["--push", &back, "--target-ref", "refs/heads/wip_1"],
+    );
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("error[git/branch-name"), "{out}");
+    assert!(out.contains(ONLY_HISTORY), "{out}");
+    assert!(out.contains("): 2 rules, 1 error"), "{out}");
+}
+
+/// A repository whose root turns on two repository-scope rules of one plugin, each of which
+/// reports on every run: `probe/whole-history`, which reads history, and the tree rule
+/// `probe/root-decisions`, whose entry names the decision `D-1`.
+fn history_and_tree_rules_of_one_plugin() -> Repo {
+    let repo = pinned_probe_repo();
+    let mut toml = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    toml.push_str(
+        "\n[rules]\n\"probe/whole-history\" = \"error\"\n\"probe/root-decisions\" = { level = \"error\", decision = \"D-1\" }\n",
+    );
+    repo.write("gate.toml", &toml);
+    repo.commit("two rules of one plugin");
+    repo
+}
+
+/// `gate check` of the push of one new commit that changes no file: its exit code and report.
+fn check_empty_commit(repo: &Repo) -> (Option<i32>, serde_json::Value) {
+    let base = revision(repo, "HEAD");
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "no file"]);
+    let output = repo.gate(&[
+        "check",
+        "--push",
+        &format!("{base}..HEAD"),
+        "--format",
+        "json",
+    ]);
+    let report = serde_json::from_str(&text(&output.stdout))
+        .unwrap_or_else(|_| panic!("a JSON report: {}", text(&output.stderr)));
+    (output.status.code(), report)
+}
+
+#[test]
+fn a_push_that_changes_no_file_runs_a_plugin_s_history_rule_and_not_its_tree_rule() {
+    let repo = history_and_tree_rules_of_one_plugin();
+    let rules = |findings: &[serde_json::Value]| -> BTreeSet<String> {
+        findings
+            .iter()
+            .filter_map(|finding| finding["rule"].as_str().map(str::to_owned))
+            .collect()
+    };
+
+    let (code, findings) = check_json(&repo);
+    assert_eq!(code, Some(1), "{findings:?}");
+    assert_eq!(
+        rules(&findings),
+        BTreeSet::from([
+            "probe/root-decisions".to_owned(),
+            "probe/whole-history".to_owned()
+        ])
+    );
+
+    let (code, report) = check_empty_commit(&repo);
+    assert_eq!(code, Some(1), "{report:#}");
+    assert_eq!(report["rules"], 1, "{report:#}");
+    assert_eq!(
+        rules(report["findings"].as_array().expect("findings")),
+        BTreeSet::from(["probe/whole-history".to_owned()])
+    );
+}
+
+#[test]
+fn a_push_that_changes_no_file_calls_no_entry_of_a_left_out_tree_rule_unused() {
+    let repo = history_and_tree_rules_of_one_plugin();
+    let output = repo.gate(&["baseline", "write"]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    repo.commit("the baseline");
+
+    // The tree rule's finding changes with its decision, so its baseline entry matches nothing;
+    // nor does the exception.
+    let toml = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    repo.write("gate.toml", &toml.replace("D-1", "D-2"));
+    repo.write(
+        "gate.exceptions.toml",
+        "[[exception]]\nrule = \"probe/root-decisions\"\ntarget = \"gone.txt\"\nreason = \"accepted once\"\n",
+    );
+    repo.commit("an entry of each kind that matches nothing");
+
+    // A full run judges the tree rule and reports both.
+    let (code, findings) = check_json(&repo);
+    assert_eq!(code, Some(1), "{findings:?}");
+    let unused: BTreeSet<&str> = findings
+        .iter()
+        .filter(|finding| {
+            finding["rule"] == "gate/baseline" || finding["rule"] == "gate/exceptions"
+        })
+        .filter_map(|finding| finding["message"].as_str())
+        .collect();
+    assert_eq!(
+        unused,
+        BTreeSet::from([
+            "the baseline entry for probe/root-decisions at gate.toml matches no finding",
+            "the exception for probe/root-decisions at gone.txt matches no finding",
+        ])
+    );
+
+    // The push does not judge it, so neither is due; the baseline holds the history rule's finding.
+    let (code, report) = check_empty_commit(&repo);
+    assert_eq!(code, Some(0), "{report:#}");
+    assert_eq!(report["rules"], 1, "{report:#}");
+    assert_eq!(report["baselined"], 1, "{report:#}");
+    assert_eq!(report["findings"], serde_json::json!([]), "{report:#}");
 }
 
 #[test]
