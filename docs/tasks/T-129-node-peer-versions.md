@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: design, waits for the lead's yes |
+| Status | in progress |
 | Release | next `node` (0.3.2) |
 | Writer | a writer session on `task/T-129-node-peer-versions` |
 | Reviewer | an independent review session |
 | Depends on | `main` at `3d306116` or later |
-| Touches | `plugins/node` (the rule, its page, its tests, the README and presets if the lead agrees), `plugins/node/CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `plugins/node` (the rule, its page, its tests, the README and presets if the lead agrees), `plugins/node/CHANGELOG.md`, `docs/guide/plugins.md` (the lead's yes, below), `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -53,7 +53,21 @@ The rule judges the tracked lockfile, whatever `.npmrc` or the install flags say
 - The agreed design, the tests and the round's exit codes are in this file.
 - No tag is pushed. The lead releases.
 
-## Design (proposed, no code yet)
+## Decisions of the lead on the design (2026-12-29)
+
+1. **Presets**: neither in 0.3.2.
+2. **Formats**: npm (`lockfileVersion` 2 and 3) and pnpm (6.0 and 9.0) only. A lockfile whose peers the
+   rule does not read (npm 1, any `yarn.lock`, `bun.lock`, `bun.lockb`, pnpm 5.x, an unknown
+   version) is one finding of a third aspect, `unread`, not an error and not silence. Text that is
+   not JSON or YAML stays an error. The Yarn and bun parts of the design below are kept for a later task.
+3. **`docs/guide/plugins.md`** may change.
+4. **`ignore`**, a list of globs, empty by default, leaves lockfiles out (test fixtures): the plugin had
+   no such option. A glob that matches no lockfile is reported; the aspect is `stale-ignore`.
+5. `yaml.rs` gets a function for the last document; `parse` is unchanged.
+
+Where the design below says otherwise, these decisions hold.
+
+## Design (as approved, before the decisions above)
 
 The format facts below were read from lockfiles written for this design by npm 11.20.0, pnpm
 12.14.0, Yarn 3 and Yarn 4, and bun 1.4.4, from public packages and small synthetic ones, and from
@@ -160,17 +174,20 @@ minor can add it to both.
 
 The fuel and time of the component on a synthetic lockfile of about 1.5 MB are measured and recorded.
 
-### Questions for the lead
+## What was measured
 
-1. **Presets**: neither in 0.3.2, as proposed?
-2. **Formats**: all five in 0.3.2, as proposed? npm and pnpm alone would be smaller; Yarn is the
-   largest part, because its peers must be derived. The page would then have to say that the rule
-   reports nothing for Yarn and bun, though their lockfiles do record peers.
-3. **Files outside Touches**: `docs/guide/plugins.md` lists each rule of `node` and counts them
-   ("all nine rules"), so it needs a row and a new sentence. May this task change it?
+- **Ranges.** `peer_range.rs` was compared, outside this repository, with npm 11.20.0's own code:
+  `npm-package-arg` says whether a specifier is a range, `node-semver` in loose mode whether a version
+  is in it. Four runs over 36,985 ranges (generated, and every peer range of the npm lockfiles on
+  the machine) and 408 versions, 15,089,880 pairs: 11 ranges differ, all generated, all of two spellings
+  (`==` apart from its version, and `>=v0.0.0` beside another alternative or comparator). They are left so.
+- **How common a finding is.** A rough script with npm's rules over the 147 `package-lock.json` files
+  of the machine, copies of one project included: 86 have no finding, 61 at least one. This is why
+  no preset turns the rule on.
 
 ## Resume point
 
-2026-12-29T19:30:57+00:00: the design is above, on `task/T-129-node-peer-versions`; no code is written. Next: the lead's
-answers to the three questions, then the implementation in this order: `peer_range.rs`, npm, pnpm,
-bun, Yarn, the page, the changelog, one lane round.
+2026-12-29T19:43:04+00:00: the rule, its tests, its page, the guide and the changelog are written;
+`cargo test --locked -j 4 -p gate-plugin-node -- --test-threads=4` exits 0. Next: the component on a
+large lockfile (fuel and time), one full lane round, the consumers' findings outside this
+repository, then the report to the lead.
