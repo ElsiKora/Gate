@@ -632,6 +632,20 @@ fn the_summary_counts_the_findings_the_baseline_held_back_when_there_are_any() {
 }
 
 #[test]
+fn a_run_of_the_history_rules_only_says_so_in_a_repository_without_a_project() {
+    let mut report = report(Vec::new());
+    report.selection.ran.clear();
+    let summary =
+        "gate check (tree): 2 rules, 0 errors, 0 warnings; projects: ran none; skipped none\n";
+    assert_eq!(report.render(Format::Text).expect("render"), summary);
+    report.selection.repository = false;
+    assert_eq!(
+        report.render(Format::Text).expect("render"),
+        format!("repository: only the rules that read history (no change)\n{summary}")
+    );
+}
+
+#[test]
 fn pruning_drops_exactly_the_entries_check_reports_stale() {
     // Two equal entries, of which one finding remains; an entry of a fixed finding; an entry of a
     // project whose rule did not run.

@@ -156,9 +156,10 @@ impl Report {
             for decision in &self.selection.skipped {
                 let _ = writeln!(out, "skipped {}: {}", decision.project, decision.reason);
             }
-            if self.selection.only_history() {
-                let _ = writeln!(out, "repository: {ONLY_HISTORY}");
-            }
+        }
+        // Said whether or not a project exists: without it the summary reads like a full pass.
+        if self.selection.only_history() {
+            let _ = writeln!(out, "repository: {ONLY_HISTORY}");
         }
 
         out.push_str(&self.summary());
