@@ -160,6 +160,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-132 | next core | A push or rev range that changes no file still runs the rules that read history | planned | none |
 | T-133 | next nestjs | A `nestjs` generator writes the advisory lock registry from its manifest, as Prettier formats it | planned | none |
 | T-134 | next typescript | `typescript/forbidden-calls`: no call of a named member below a path, in no preset | planned | none |
+| T-135 | next core | `gate check` no longer hangs on `git check-attr` with an attributes file and many paths: input is written while output is read | planned | none |
 
 ## Open after rc.1
 
