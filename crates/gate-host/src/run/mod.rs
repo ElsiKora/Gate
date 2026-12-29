@@ -249,23 +249,15 @@ pub fn run(
         .map_or_else(|| "tree".to_owned(), |set| set.description.clone());
 
     let planned = plan(workspace, &selection, &request.name)?;
-    let takes_staged = planned
-        .iter()
-        .any(|item| item.step.value.files == Some(StepFiles::Staged));
-
-    if request.changes == ChangeRequest::Staged || takes_staged {
-        let mut refused = staging::refusals(workspace)?;
-        if !refused.is_empty() {
-            refused.sort();
-            attach_core_norms(&mut refused, workspace.repository());
-            return Ok(RunReport {
-                name: request.name.clone(),
-                mode,
-                refused,
-                steps: Vec::new(),
-                selection,
-            });
-        }
+    let refused = refusals(workspace, request, &planned)?;
+    if !refused.is_empty() {
+        return Ok(RunReport {
+            name: request.name.clone(),
+            mode,
+            refused,
+            steps: Vec::new(),
+            selection,
+        });
     }
 
     let mut tools = Tools {
@@ -275,7 +267,7 @@ pub fn run(
 
     let staged = match (&request.changes, &changes) {
         (ChangeRequest::Staged, Some(set)) => Some(set.clone()),
-        _ if takes_staged => Some(ChangeSet::staged(git)?),
+        _ if takes_staged(&planned) => Some(ChangeSet::staged(git)?),
         _ => None,
     };
     let wrapper = workspace
@@ -331,6 +323,29 @@ pub fn run(
         steps,
         selection,
     })
+}
+
+/// Whether a planned step is given the staged paths.
+fn takes_staged(planned: &[Planned<'_>]) -> bool {
+    planned
+        .iter()
+        .any(|item| item.step.value.files == Some(StepFiles::Staged))
+}
+
+/// Why the run may not start: it works on the staged change, and `[staged] whole-files` refuses the
+/// index.
+fn refusals(
+    workspace: &Workspace,
+    request: &RunRequest,
+    planned: &[Planned<'_>],
+) -> Result<Vec<Finding>> {
+    if request.changes != ChangeRequest::Staged && !takes_staged(planned) {
+        return Ok(Vec::new());
+    }
+    let mut refused = staging::refusals(workspace)?;
+    refused.sort();
+    attach_core_norms(&mut refused, workspace.repository());
+    Ok(refused)
 }
 
 /// Every step to run, in order: the repository scope's, then each selected project's.

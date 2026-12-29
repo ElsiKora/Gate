@@ -1585,6 +1585,7 @@ fn schema_covers_every_section_and_has_no_null() {
         "decision-policy",
         "profiles",
         "run",
+        "staged",
         "hooks",
         "ci",
         "tools",

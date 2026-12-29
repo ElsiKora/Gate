@@ -187,6 +187,9 @@ the other rebases.
 ## Resume point
 
 2026-12-29: the design is approved. The code (`crates/gate-host/src/staging.rs` and its callers), the
-tests in `crates/gate/tests/cli.rs`, the guide, the architecture note and the changelog entry are
-written, not yet built. Next: a focused lane run, then one full lane round on the pushed tip, then
-its commit id and exit codes to the lead.
+tests (`crates/gate/tests/cli.rs`, one in `plugins.rs` with the git plugin), the guide, the
+architecture note and the changelog entry are written and pushed. **Nothing has been compiled or
+tested**: the focused lane run was stopped while it waited, and cargo no longer runs on the shared
+machine. The code was read against clippy's limits and the core's messages meanwhile. Next: the lead
+sends the command of the build farm; then the focused tests, one full round on the pushed tip, and its
+commit id and exit codes to the lead.

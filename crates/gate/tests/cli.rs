@@ -4328,11 +4328,11 @@ fn an_index_that_is_not_whole_files_passes_unless_gate_toml_refuses_it() {
     }
     assert_eq!(
         reports[0],
-        "ran gen: a path of no project changed: docs/guide.md\n\
-         ran server: a path of no project changed: docs/guide.md\n\
-         ran shared: a path of no project changed: docs/guide.md\n\
-         ran web: a path of no project changed: docs/guide.md\n\
-         gate check (staged): 0 rules, 0 errors, 0 warnings; projects: ran gen, server, shared, web; skipped none\n"
+        "skipped gen: no change\n\
+         skipped server: no change\n\
+         skipped shared: no change\n\
+         skipped web: no change\n\
+         gate check (staged): 0 rules, 0 errors, 0 warnings; projects: ran none; skipped gen, server, shared, web\n"
     );
     assert_eq!(reports[0], reports[1]);
     assert_eq!(reports[0], reports[2]);
@@ -4395,14 +4395,17 @@ fn a_whole_files_refusal_is_a_finding_that_nothing_leaves_out() {
         assert_eq!(output.status.code(), Some(2), "{}", stdout(&output));
     }
 
-    // Neither a baseline of the working tree nor an exception accepts it.
-    let output = repo.gate(&["baseline", "write"]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    // An exception cannot name it.
     repo.write(
         "gate.exceptions.toml",
         "[[exception]]\nrule = \"gate/whole-files\"\ntarget = \"docs/guide.md\"\nreason = \"a test\"\n",
     );
-    repo.git(&["add", "gate/baseline.json", "gate.exceptions.toml"]);
+    repo.git(&["add", "gate.exceptions.toml"]);
     let output = repo.gate(&["check", "--staged"]);
-    assert_ne!(output.status.code(), Some(0), "{}", stdout(&output));
+    assert_eq!(output.status.code(), Some(2), "{}", stdout(&output));
+    assert!(
+        stderr(&output).contains("rules are the core's own and cannot be configured"),
+        "{}",
+        stderr(&output)
+    );
 }

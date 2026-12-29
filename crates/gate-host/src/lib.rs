@@ -222,7 +222,9 @@ pub fn check(start: &Path, request: &CheckRequest) -> Result<Checked> {
     let mut findings = finished.findings;
 
     // As the budget's, these are added last: no exception, baseline entry or rule filter drops one.
-    findings.extend(run.refused);
+    if *workspace.snapshot().source() == Source::Index && !request.list_changed_projects {
+        findings.extend(staging::refusals(&workspace)?);
+    }
     findings.extend(over_budget(
         started.elapsed(),
         &run.ran.loads,
@@ -417,8 +419,6 @@ struct Run {
     workspace: Workspace,
     selection: Selection,
     findings: Findings,
-    /// Why the commit is not whole files, when the run reads the index.
-    refused: Vec<Finding>,
     ran: plugins::Ran,
     mode: String,
     notice: Option<String>,
@@ -482,11 +482,6 @@ fn run(start: &Path, request: &CheckRequest) -> Result<Run> {
         None => Selection::full(workspace.projects()),
         Some(set) => Selection::select(workspace.projects(), set, workspace.inputs()),
     };
-    let refused = if source == Source::Index && !request.list_changed_projects {
-        staging::refusals(&workspace)?
-    } else {
-        Vec::new()
-    };
     phase("selection", at);
 
     let at = Instant::now();
@@ -536,7 +531,6 @@ fn run(start: &Path, request: &CheckRequest) -> Result<Run> {
         workspace,
         selection,
         findings,
-        refused,
         ran,
         mode,
         notice: changes.and_then(|set| set.notice),

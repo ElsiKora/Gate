@@ -74,7 +74,7 @@ pub(crate) fn refusals(workspace: &Workspace) -> Result<Vec<Finding>> {
 }
 
 fn listing(git: &Git, arguments: &[&str]) -> Result<BTreeSet<String>> {
-    let arguments = [&["diff"], arguments, LISTING].concat();
+    let arguments = [&["diff"][..], arguments, LISTING].concat();
     Ok(git.paths(&arguments)?.into_iter().collect())
 }
 
