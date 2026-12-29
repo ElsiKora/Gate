@@ -1,6 +1,6 @@
 //! `frontend/route-files`: the route folder holds route files only, each with the export its router
-//! requires: `TanStack` Router's `Route` in a Vite or Start app's `src/app/routes/`, Next.js's default export
-//! (or the handlers of a `route.ts`) in a Next.js app's root `app/`.
+//! requires: `TanStack` Router's `Route` in a Vite or Start app's `src/app/routes/`, Next.js's
+//! default export (or the handlers of a `route.ts`) in a Next.js app's root `app/`.
 
 use gate_sdk::{NoOptions, Rule, Run};
 use gate_typescript::call::TypeScriptCall;

@@ -243,10 +243,11 @@ For the lead:
 
 ## Resume point
 
-2026-12-29T19:32:19+00:00: the lead agreed to the design; the consumer's answer on points 1 to 3 is open.
+2026-12-29T19:37:25+00:00: the lead agreed to the design; the consumer's answer on points 1 to 3 is open.
 
-Written, not yet compiled or tested (the first lane run is queued): the pack's name and its
-configuration error, `route-config` with `entry`, `import-alias`, `style-files`, the escaped dot in
+Written at `23b92a29` and after, not yet compiled or tested (the first run was stopped in the queue
+before it started; builds and tests no longer run on this machine, and the lead sends the command
+that replaces the lane): the pack's name and its configuration error, `route-config` with `entry`, `import-alias`, `style-files`, the escaped dot in
 `file-names` and `route-files`, `server-boundary` with `protection`, their pages, tests and changelog.
 
 Waiting for the consumer: the root files of `layout`, `placement` and `server-import` of
@@ -257,4 +258,5 @@ route tree's imports of `../router` and `../start` in `import-paths`, and the cl
 `src/start.ts` and `src/server.ts` in `api-boundary`; and the pack's tree in
 `crates/gate/tests/plugins.rs`.
 
-Next: read the lane run, fix, then implement the waiting parts after the consumer's answer.
+Next: run the frontend tests and clippy by the lead's command, fix, then implement the waiting parts
+after the consumer's answer.

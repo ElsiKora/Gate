@@ -97,8 +97,8 @@ pub const STYLE_EXTENSIONS: [&str; 4] = ["css", "scss", "sass", "less"];
 /// The extensions of JavaScript sources, which the standard does not allow under the source root.
 pub const JAVASCRIPT_EXTENSIONS: [&str; 4] = ["js", "jsx", "mjs", "cjs"];
 
-/// The route file of `TanStack` Router's generator in a Vite or `TanStack` Start app: its one dotted part, `gen`, is the
-/// generator's.
+/// The route file of `TanStack` Router's generator in a Vite or `TanStack` Start app: its one dotted
+/// part, `gen`, is the generator's.
 pub const VITE_ROUTE_TREE: &str = "src/app/route-tree.gen.ts";
 
 /// The App Router folder of a Next.js app, at the project root.
@@ -161,8 +161,8 @@ impl Pack {
         }
     }
 
-    /// The folder of the route files: `src/app/routes` for Vite and `TanStack` Start, the root `app` for Next.js, none
-    /// for a library.
+    /// The folder of the route files: `src/app/routes` for Vite and `TanStack` Start, the root `app`
+    /// for Next.js, none for a library.
     #[must_use]
     pub fn route_folder(self) -> Option<&'static str> {
         match self {
@@ -186,7 +186,7 @@ impl Pack {
     /// (`sitemap[.]xml.ts`): an escaped dot joins two words as a hyphen does, and one that starts
     /// the name (`[.]well-known`) is left out.
     #[must_use]
-    pub fn route_name<'n>(self, name: &'n str) -> Cow<'n, str> {
+    pub fn route_name(self, name: &str) -> Cow<'_, str> {
         const ESCAPED_DOT: &str = "[.]";
         if self != Self::TanstackStart || !name.contains(ESCAPED_DOT) {
             return Cow::Borrowed(name);
