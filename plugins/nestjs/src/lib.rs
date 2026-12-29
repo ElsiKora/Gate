@@ -1,11 +1,13 @@
 //! The `nestjs` plugin: the source conventions of a `NestJS` service built on `TypeORM` and a CRUD
 //! automator. Its rules read the service's TypeScript through `gate-typescript` and its layout
-//! through the `[plugins.nestjs] options` block ([`layout`]).
+//! through the `[plugins.nestjs] options` block ([`layout`]). Its generator writes the TypeScript
+//! registry of the advisory locks from their manifest ([`generators`]).
 //!
 //! Built for `wasm32-wasip2` it is the component `nestjs.wasm`; natively it is a library the native
 //! tests call through [`PLUGIN`] and [`canonical`].
 
 pub mod canonical;
+pub mod generators;
 pub mod layout;
 pub mod rules;
 pub mod shared;
@@ -85,7 +87,7 @@ macro_rules! declare {
             options: crate::layout::PluginOptions,
             call: crate::Nest,
             rules: [$($rule),*],
-            generators: [],
+            generators: [crate::generators::advisory_lock_registry::AdvisoryLockRegistry],
             presets: [
                 gate_sdk::Preset { name: "recommended", rules: crate::RECOMMENDED },
                 gate_sdk::Preset { name: "adoption", rules: crate::ADOPTION },

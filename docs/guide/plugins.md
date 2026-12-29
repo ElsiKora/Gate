@@ -41,7 +41,7 @@ file; repository-scope rules in the root `[rules]` ([configuration.md](configura
 | `docs` | project | none | no | `docs/layout` | `docs/recommended`, `docs/adoption` |
 | `agents` | project; `no-claude-md` repository | none | no | `agents/adapters`, `agents/agents-block` | `agents/recommended`, `agents/adoption` |
 | `ledger` | project; `config-decisions` and `exception-owners` repository | none | no | `ledger/decision-counts`, `ledger/layout`, `ledger/review-progress` | `ledger/recommended`, `ledger/adoption` |
-| `nestjs` | project | TypeScript | no | none | `nestjs/recommended`, `nestjs/adoption` |
+| `nestjs` | project | TypeScript | no | `nestjs/advisory-lock-registry` | `nestjs/recommended`, `nestjs/adoption` |
 | `node` | repository, project | none | no | none | `node/recommended`, `node/adoption` |
 | `cdk` | project | TypeScript | no | none | `cdk/recommended`, `cdk/adoption` |
 | `frontend` | project | TypeScript | no | none | `frontend/recommended`, `frontend/adoption` |
@@ -325,6 +325,10 @@ forbidden-packages = ["@nestjs/swagger"]
 Every rule reads the shared `layout` block of `[plugins.nestjs] options`
 ([its page](../../plugins/nestjs/rules/layout.md)); each rule's page is under
 [plugins/nestjs/rules](../../plugins/nestjs/rules).
+
+The generator [`nestjs/advisory-lock-registry`](../../plugins/nestjs/generators/advisory-lock-registry.md)
+writes the TypeScript family enum and registry of a service's advisory locks from the manifest that
+`nestjs/advisory-lock-manifest` checks, as Prettier formats them. Turn it on in `[generate]`.
 
 Presets: `nestjs/recommended` turns on every rule but the fifteen below at `error`, and
 `nestjs/adoption` the same at `warning`. Each of these takes something only the project can give;

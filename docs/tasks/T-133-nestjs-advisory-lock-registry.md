@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waiting for the lead |
+| Status | in progress |
 | Release | next `nestjs` (0.3.6) |
 | Writer | a writer session on `task/T-133-nestjs-advisory-lock-registry` |
 | Reviewer | an independent review session |
@@ -12,10 +12,10 @@
 ## Goal
 
 `nestjs/advisory-lock-manifest` checks the manifest of a service's database advisory locks. Three
-consumers also keep a script of about 540 lines that writes a TypeScript registry of those locks
-from the manifest, in Prettier's form, plus a step that runs the script. The input and the output
-are both tracked. So this is a generator: `gate sync` writes the registry, `gate sync --check`
-fails when it is stale, and the products drop the script and the step.
+consumers also keep a script of 180 to 190 lines that writes two TypeScript files from the manifest,
+in Prettier's form: the enum of the lock families and the registry. A step runs the script. The input
+and the output are all tracked. So this is a generator: `gate sync` writes both files,
+`gate sync --check` fails when one is stale, and the products drop the script and the step.
 
 ## Scope
 
@@ -44,7 +44,7 @@ fails when it is stale, and the products drop the script and the step.
 - The agreed design, the tests and the round's exit codes are in this file.
 - No tag is pushed. The lead releases.
 
-## Design (waiting for the lead's yes)
+## Design (approved by the lead with shape A, 2026-12-29)
 
 ### What the three scripts do today
 
@@ -57,17 +57,13 @@ fails when it is stale, and the products drop the script and the step.
   The exported value is the same.
 - Each script is 180 to 190 lines on the products' main branches, not 540, and validates nothing.
 
-### Decision for the lead: one shape or two
+### One shape
 
-- **A, recommended: only the shape with private constants.** All three lints should accept it, and
-  Gate keeps one way to write a registry. The first two products get one rewrite of a generated
-  file, so their comparison with the script's output is by exported value and not by bytes. The lock
-  folder and its unit tests of a product with nested literals compile against this shape with no
-  error. Its lint has not been run on it.
-- **B: an option `shape` with both.** All three products stay equal byte for byte. It costs a second
-  output to document, test and keep equal to Prettier.
-- Only the nested shape does not serve the third product: its script says its lint refuses that
-  shape. That lint has not been run either.
+The generator writes only the shape with private constants (A in the first draft), so Gate keeps one
+way to write a registry. The third product's script says its lint accepts no other. The first two
+products get one rewrite of a generated file; its exported value is the same. The lock folder and its
+unit tests of a product with nested literals compile against this shape with no error. The consumer
+runs the lints on samples kept outside this repository. An option for both shapes was rejected.
 
 ### Name and options
 
@@ -108,6 +104,10 @@ fails when it is stale, and the products drop the script and the step.
 - A number of five digits or more has `_` between its thousands.
 - Names sort as the scripts' `localeCompare` sorts them: `_`, then digits, then letters. Byte order
   puts `_` last and gives another file.
+- The reasons of the three lint directives are fixed, word for word, because a product's lint admits
+  only approved wording: "Generated manifest owns the frozen lock-order rank.", "Generated manifest
+  owns the frozen resource ABI." and "Generated constant preserves manifest-derived literal key
+  types." The page lists them, and the byte-for-byte fixtures hold them.
 - Lines end in LF. No marker line is added, since the scripts write none.
 
 ### Equal to Prettier without running it
@@ -125,9 +125,8 @@ fails when it is stale, and the products drop the script and the step.
 - Measured outside this repository, on the scripts' own source text:
   - Prettier 3.8.3 and 3.10.2 both give the committed enum and registry of all three products byte
     for byte. They also agree with each other on 1077 random manifests.
-  - A throwaway model with only the "too long" rule equals Prettier on 403 of 403 random manifests
-    in the nested shape at width 100 and indent 1, but on 241 of 366 in shape A. So shape A needs
-    the document printer, and so does B.
+  - A throwaway model with only the "too long" rule equals Prettier on only 241 of 366 random
+    manifests in this shape at width 100 and indent 1, so the document printer is needed.
 - Proof for the implementation: fixtures in the plugin's tests hold Prettier's output for synthetic
   manifests at 100/1, 80/2 and 120/4. Outside the repository, the built component runs over random
   manifests at the same settings and must equal both Prettier versions with no difference.
@@ -139,8 +138,8 @@ fails when it is stale, and the products drop the script and the step.
 | Manifest | Generator | `nestjs/advisory-lock-manifest` |
 | --- | --- | --- |
 | `families` is `[]` | writes an empty enum and a registry with empty `FAMILY_DEFINITIONS` and `STATIC_KEYS`, as the scripts do | reports the header |
-| breaks a rule between entries or a closed list (a duplicate, a rank order, an unknown predecessor or operation, a dynamic family with resources) | writes what the manifest says | reports it |
-| cannot be written: not JSON, a missing field or one of the wrong type, a name that is not upper-case, an id outside int32, a `resourceDomain` with a quote, a backslash or a control character | writes neither file and reports one finding, `gate/sync#advisory-lock-registry`, at the manifest with the field and the reason | reports it, except a quote, a backslash or a control character in `resourceDomain` |
+| breaks a rule between entries (a duplicate, a rank order, an unknown predecessor or operation, a dynamic family with resources) | writes what the manifest says | reports it |
+| cannot be written: not JSON, a missing field or one of the wrong type, a name that is not upper-case, an id outside int32, a `scope` or `resourceKind` that is not one of its two values, a `resourceDomain` with a double quote, a backslash or a character outside printable ASCII | writes neither file and reports one finding, `gate/sync#advisory-lock-registry`, at the manifest with the field and the reason | reports it, except those characters in `resourceDomain` |
 | not tracked | writes neither file and reports one finding at `manifest-path` | reports it |
 
 The last two are findings because writing nothing in silence would let `gate sync --check` pass over
@@ -156,5 +155,8 @@ a stale registry when the rule is off.
 
 ## Resume point
 
-2026-12-29: the design is written on `task/T-133-nestjs-advisory-lock-registry`; no code yet. Next:
-the lead chooses A or B and says yes, then the writer implements it.
+2026-12-29: the lead approved the design; the code, tests and page are written on
+`task/T-133-nestjs-advisory-lock-registry`. **Nothing has been compiled or tested yet**: the first
+build was stopped, because builds and tests no longer run on this machine. Next, once the lead gives
+the route to the build farm: compile and test, compare the built component with both Prettier versions
+outside the repository, run the round, then the independent review.
