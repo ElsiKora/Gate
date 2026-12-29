@@ -8,6 +8,16 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+### Features
+
+- **host:** `[staged] whole-files = true` in the root `gate.toml` refuses a commit whose index is not
+  whole files: a staged file that also differs in the working tree, a `git add -N` entry, and the
+  temporary index of `git commit <path>`, `-a`, `-i`, `-o` and `-p`. `check --staged` reports each as an
+  error of the core rule `gate/whole-files`, and `gate run --staged`, or a run with a step that takes
+  `files = "staged"`, runs no step. Off by default.
+
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (2026-12-15)
 
 The plugin interface stays `gate:plugin@0.3.0`. This release moves `serde_json` out of three RustSec

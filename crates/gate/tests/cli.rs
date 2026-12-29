@@ -3998,3 +3998,411 @@ fn the_cache_pins_need_the_cache_and_their_defaults_change_nothing() {
         stderr(&output)
     );
 }
+
+/// `[staged] whole-files`, and a step that takes the staged paths and leaves `ran.txt` when it runs.
+const WHOLE_FILES: &str = r#"
+[staged]
+whole-files = true
+
+[steps]
+format = { run = "touch ran.txt; echo formatted", files = "staged" }
+all = { run = "touch ran.txt" }
+"#;
+
+const PARTLY_STAGED: &str = "the staged content differs from the working tree, so a tool that reads the file checks content the commit does not hold";
+const INTENT_TO_ADD: &str =
+    "the index names the file without its content (git add -N), so the commit leaves it out";
+
+/// A path's `gate/whole-files` finding, as the text report prints it.
+fn not_whole(aspect: &str, path: &str, message: &str) -> String {
+    format!(
+        "error[gate/whole-files#{aspect}] {path}: {message}\n  help: stage the whole file with git add {path}, then commit with plain git commit\n"
+    )
+}
+
+/// The `gate/whole-files` lines of `gate check --staged`, and that it exits 1 only when it has any.
+fn refusals(repo: &Repo) -> Vec<String> {
+    let output = repo.gate(&["check", "--staged"]);
+    let found: Vec<String> = stdout(&output)
+        .lines()
+        .filter(|line| line.starts_with("error[gate/whole-files#"))
+        .map(|line| {
+            let (head, _) = line.split_once(": ").expect("a message");
+            head.trim_start_matches("error[gate/whole-files#")
+                .replace(']', "")
+        })
+        .collect();
+    assert_eq!(
+        output.status.code(),
+        Some(i32::from(!found.is_empty())),
+        "{}{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    found
+}
+
+#[test]
+fn a_partly_staged_file_is_refused_until_it_is_staged_whole() {
+    let repo = with_root(WHOLE_FILES);
+    repo.write("docs/guide.md", "# Guide, staged\n");
+    repo.git(&["add", "docs/guide.md"]);
+    assert_eq!(refusals(&repo), Vec::<String>::new());
+
+    repo.write("docs/guide.md", "# Guide, edited again\n");
+    let finding = not_whole("partly-staged", "docs/guide.md", PARTLY_STAGED);
+    let output = repo.gate(&["check", "--staged"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(stdout(&output).starts_with(&finding), "{}", stdout(&output));
+    assert!(
+        stdout(&output).contains("gate check (staged): 0 rules, 1 error, 0 warnings; "),
+        "{}",
+        stdout(&output)
+    );
+
+    // With --staged, whatever the step takes; without it, when the step takes the staged paths.
+    for (arguments, mode) in [
+        (["run", "all", "--staged"].as_slice(), "all (staged)"),
+        (["run", "format", "--staged"].as_slice(), "format (staged)"),
+        (["run", "format"].as_slice(), "format (tree)"),
+    ] {
+        let output = repo.gate(arguments);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        assert_eq!(
+            stdout(&output),
+            format!("{finding}gate run {mode}: refused, no step ran\n")
+        );
+        assert!(!repo.path().join("ran.txt").exists(), "{arguments:?}");
+    }
+
+    // A run that takes no staged paths, a check of the tree, and the list of projects.
+    for arguments in [
+        ["run", "all"].as_slice(),
+        ["check"].as_slice(),
+        ["check", "--staged", "--list-changed-projects"].as_slice(),
+    ] {
+        let output = repo.gate(arguments);
+        assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    }
+
+    repo.git(&["add", "docs/guide.md"]);
+    assert_eq!(refusals(&repo), Vec::<String>::new());
+    let output = repo.gate(&["run", "format", "--staged"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+}
+
+#[test]
+fn an_intent_to_add_entry_is_refused() {
+    let repo = with_root(WHOLE_FILES);
+    repo.write("docs/new page.md", "# New\n");
+    repo.git(&["add", "-N", "docs/new page.md"]);
+
+    let finding = format!(
+        "error[gate/whole-files#intent-to-add] docs/new page.md: {INTENT_TO_ADD}\n  help: stage the whole file with git add 'docs/new page.md', then commit with plain git commit\n"
+    );
+    let output = repo.gate(&["check", "--staged"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(stdout(&output).starts_with(&finding), "{}", stdout(&output));
+    let output = repo.gate(&["run", "all", "--staged"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        format!("{finding}gate run all (staged): refused, no step ran\n")
+    );
+
+    std::fs::remove_file(repo.path().join("docs/new page.md")).expect("remove");
+    assert_eq!(refusals(&repo), ["intent-to-add docs/new page.md"]);
+    repo.write("docs/new page.md", "# New\n");
+    repo.git(&["add", "docs/new page.md"]);
+    assert_eq!(refusals(&repo), Vec::<String>::new());
+}
+
+#[test]
+fn only_a_staged_path_that_differs_in_the_working_tree_is_partly_staged() {
+    let repo = with_root(WHOLE_FILES);
+    let none = Vec::<String>::new();
+    let restore = || repo.git(&["reset", "-q", "--hard"]);
+
+    // An unstaged edit of another file, and an untracked file, are not in the commit.
+    repo.write("docs/guide.md", "# Staged\n");
+    repo.git(&["add", "docs/guide.md"]);
+    repo.write("tools/gen/run.sh", "echo unstaged\n")
+        .write("untracked.txt", "untracked\n");
+    assert_eq!(refusals(&repo), none);
+
+    // Staged, then put back to what HEAD holds, or deleted, in the working tree.
+    repo.write("docs/guide.md", "# Guide\n");
+    assert_eq!(refusals(&repo), ["partly-staged docs/guide.md"]);
+    std::fs::remove_file(repo.path().join("docs/guide.md")).expect("remove");
+    assert_eq!(refusals(&repo), ["partly-staged docs/guide.md"]);
+    restore();
+
+    repo.git(&["mv", "docs/guide.md", "docs/moved.md"]);
+    assert_eq!(refusals(&repo), none);
+    repo.write("docs/moved.md", "# Guide\n\nEdited after the move.\n");
+    assert_eq!(refusals(&repo), ["partly-staged docs/moved.md"]);
+    restore();
+
+    repo.git(&["rm", "-q", "docs/guide.md"]);
+    assert_eq!(refusals(&repo), none);
+    restore();
+    repo.git(&["rm", "-q", "--cached", "docs/guide.md"]);
+    assert_eq!(refusals(&repo), none);
+    restore();
+
+    // Line endings git converts are no difference; a mode is.
+    repo.git(&["config", "core.autocrlf", "true"]);
+    repo.write("docs/guide.md", "# Guide\r\nwindows\r\n");
+    repo.git(&["add", "docs/guide.md"]);
+    assert_eq!(refusals(&repo), none);
+    executable(&repo, "docs/guide.md");
+    assert_eq!(refusals(&repo), ["partly-staged docs/guide.md"]);
+}
+
+#[test]
+fn a_submodule_is_compared_by_its_commit() {
+    let repo = with_root(WHOLE_FILES);
+    let vendor = repo.path().join("vendor");
+    std::fs::create_dir(&vendor).expect("directory");
+    let commit = |text: &str| {
+        std::fs::write(vendor.join("file.txt"), text).expect("write");
+        git_in(&vendor, &["add", "-A"]);
+        git_in(&vendor, &["commit", "-q", "-m", "vendor"]);
+    };
+    git_in(&vendor, &["init", "-q", "-b", "main"]);
+    commit("one\n");
+    repo.git(&["add", "vendor"]);
+    assert_eq!(refusals(&repo), Vec::<String>::new());
+
+    std::fs::write(vendor.join("file.txt"), "edited inside\n").expect("write");
+    assert_eq!(refusals(&repo), Vec::<String>::new());
+
+    commit("two\n");
+    repo.git(&["config", "diff.ignoreSubmodules", "all"]);
+    assert_eq!(refusals(&repo), ["partly-staged vendor"]);
+}
+
+/// Writes a `pre-commit` hook that runs `gate <arguments>` with the binary under test.
+fn pre_commit(repo: &Repo, arguments: &str) {
+    repo.write(
+        ".git/hooks/pre-commit",
+        &format!(
+            "#!/bin/sh\nexec '{}' {arguments}\n",
+            env!("CARGO_BIN_EXE_gate").replace('\'', "'\\''")
+        ),
+    );
+    executable(repo, ".git/hooks/pre-commit");
+}
+
+/// `git commit <arguments>` in `directory`, its hook's output, and `y` for the hunks of `-p`.
+fn git_commit(repo: &Repo, directory: &Path, arguments: &[&str]) -> (bool, String) {
+    let answers = repo.cache.path().join("answers");
+    std::fs::write(&answers, "y\ny\ny\n").expect("write");
+    let output = isolated(
+        Command::new("git")
+            .arg("-C")
+            .arg(directory)
+            .args(["commit", "-m", "change"])
+            .args(arguments)
+            .env("GATE_CACHE_DIR", repo.cache.path())
+            .stdin(std::fs::File::open(&answers).expect("open")),
+    )
+    .output()
+    .expect("git");
+    (
+        output.status.success(),
+        format!("{}{}", stdout(&output), stderr(&output)),
+    )
+}
+
+#[test]
+fn every_form_of_git_commit_that_brings_a_temporary_index_is_refused_in_the_hook() {
+    for hook in ["check --staged --hook", "run all --staged"] {
+        let repo = with_root(WHOLE_FILES);
+        pre_commit(&repo, hook);
+        for (arguments, index) in [
+            (["-a"].as_slice(), ".git/index.lock"),
+            (["-p"].as_slice(), ".git/index.lock"),
+            (["-i", "docs/guide.md"].as_slice(), ".git/index.lock"),
+            (["-o", "docs/guide.md"].as_slice(), ".git/next-index-"),
+            (["docs/guide.md"].as_slice(), ".git/next-index-"),
+        ] {
+            repo.write("docs/guide.md", "# Guide, changed\n");
+            let (committed, text) = git_commit(&repo, repo.path(), arguments);
+            assert!(!committed, "{hook} {arguments:?}: {text}");
+            let start = format!(
+                "error[gate/whole-files#temporary-index]: the commit uses a temporary index, {index}"
+            );
+            assert!(text.contains(&start), "{hook} {arguments:?}: {text}");
+            assert!(
+                text.contains(
+                    "\n  help: stage whole files with git add <file>, then commit with plain git commit\n"
+                ),
+                "{hook} {arguments:?}: {text}"
+            );
+            assert!(!repo.path().join("ran.txt").exists(), "{arguments:?}");
+        }
+
+        repo.git(&["add", "docs/guide.md"]);
+        let (committed, text) = git_commit(&repo, repo.path(), &[]);
+        assert!(committed, "{hook}: {text}");
+        repo.write("docs/guide.md", "# Guide, amended\n");
+        repo.git(&["add", "docs/guide.md"]);
+        let (committed, text) = git_commit(&repo, repo.path(), &["--amend"]);
+        assert!(committed, "{hook}: {text}");
+    }
+}
+
+#[test]
+fn a_linked_worktree_commits_from_its_own_index() {
+    let repo = with_root(WHOLE_FILES);
+    pre_commit(&repo, "check --staged --hook");
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let linked = directory.path().join("linked");
+    repo.git(&[
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "linked",
+        linked.to_str().expect("utf-8"),
+    ]);
+    std::fs::write(linked.join("docs/guide.md"), "# Linked\n").expect("write");
+
+    let (committed, text) = git_commit(&repo, &linked, &["-a"]);
+    assert!(!committed, "{text}");
+    assert!(
+        text.contains("error[gate/whole-files#temporary-index]"),
+        "{text}"
+    );
+    git_in(&linked, &["add", "docs/guide.md"]);
+    let (committed, text) = git_commit(&repo, &linked, &[]);
+    assert!(committed, "{text}");
+}
+
+#[test]
+fn an_index_named_by_hand_is_refused_only_when_it_is_another_file() {
+    let repo = with_root(WHOLE_FILES);
+    let own = repo.path().join(".git/index");
+    let other = repo.path().join(".git/other-index");
+    std::fs::copy(&own, &other).expect("copy");
+
+    for (index, code) in [
+        (".git/index", 0),
+        (own.to_str().expect("utf-8"), 0),
+        (".git/other-index", 1),
+        (other.to_str().expect("utf-8"), 1),
+    ] {
+        let output = repo.gate_with(&["check", "--staged"], &[("GIT_INDEX_FILE", index)]);
+        assert_eq!(output.status.code(), Some(code), "{index}");
+    }
+}
+
+#[test]
+fn an_index_that_is_not_whole_files_passes_unless_gate_toml_refuses_it() {
+    let steps = &WHOLE_FILES[WHOLE_FILES.find("[steps]").expect("steps")..];
+    let mut reports = Vec::new();
+    for root in [
+        format!("\n{steps}"),
+        format!("\n[staged]\n\n{steps}"),
+        format!("\n[staged]\nwhole-files = false\n\n{steps}"),
+    ] {
+        let repo = with_root(&root);
+        repo.write("docs/guide.md", "# Staged\n");
+        repo.git(&["add", "docs/guide.md"]);
+        repo.write("docs/guide.md", "# Edited again\n")
+            .write("new.md", "# New\n");
+        repo.git(&["add", "-N", "new.md"]);
+
+        let output = repo.gate(&["check", "--staged"]);
+        assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+        assert_eq!(stderr(&output), "");
+        reports.push(stdout(&output));
+        let output = repo.gate(&["run", "format", "--staged"]);
+        assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+        assert!(repo.path().join("ran.txt").exists());
+
+        pre_commit(&repo, "check --staged --hook");
+        let (committed, text) = git_commit(&repo, repo.path(), &["-a"]);
+        assert!(committed, "{text}");
+    }
+    assert_eq!(
+        reports[0],
+        "ran gen: a path of no project changed: docs/guide.md\n\
+         ran server: a path of no project changed: docs/guide.md\n\
+         ran shared: a path of no project changed: docs/guide.md\n\
+         ran web: a path of no project changed: docs/guide.md\n\
+         gate check (staged): 0 rules, 0 errors, 0 warnings; projects: ran gen, server, shared, web; skipped none\n"
+    );
+    assert_eq!(reports[0], reports[1]);
+    assert_eq!(reports[0], reports[2]);
+}
+
+#[test]
+fn a_step_that_stages_files_itself_does_not_run_on_a_partly_staged_file() {
+    let repo = with_root(
+        "\n[staged]\nwhole-files = true\n\n[steps]\nfix = { run = \"touch ran.txt; git add -A\" }\n",
+    );
+    repo.write("docs/guide.md", "# Staged\n");
+    repo.git(&["add", "docs/guide.md"]);
+    repo.write("docs/guide.md", "# Edited again\n");
+    let index = || git_in(repo.path(), &["ls-files", "--stage"]);
+    let before = index();
+
+    let output = repo.gate(&["run", "fix", "--staged"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(!repo.path().join("ran.txt").exists());
+    assert_eq!(index(), before);
+
+    // Such a step finds the staged files on its own, so without --staged nothing refuses, and
+    // what it stages hides the partly staged file from the check after it.
+    let output = repo.gate(&["run", "fix"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_ne!(index(), before);
+    assert_eq!(refusals(&repo), Vec::<String>::new());
+}
+
+#[test]
+fn a_whole_files_refusal_is_a_finding_that_nothing_leaves_out() {
+    let repo = with_root(&format!(
+        "{WHOLE_FILES}\n[rules]\n\"gate/whole-files\" = {{ norm = \"DEC-1\", norms = {{ partly-staged = \"DEC-2\" }} }}\n"
+    ));
+    repo.write("docs/guide.md", "# Staged\n");
+    repo.git(&["add", "docs/guide.md"]);
+    repo.write("docs/guide.md", "# Edited again\n");
+
+    let output = repo.gate(&["check", "--staged", "--format", "json"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("json");
+    assert_eq!(report["errors"], 1);
+    let finding = &report["findings"][0];
+    assert_eq!(finding["rule"], "gate/whole-files");
+    assert_eq!(finding["aspect"], "partly-staged");
+    assert_eq!(finding["level"], "error");
+    assert_eq!(finding["norm"], "DEC-2");
+    assert!(finding["location"].to_string().contains("docs/guide.md"));
+
+    let output = repo.gate(&["run", "all", "--staged"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("\n  norm: DEC-2\n"),
+        "{}",
+        stdout(&output)
+    );
+
+    for flag in ["--rule", "--skip-rule"] {
+        let output = repo.gate(&["check", "--staged", flag, "gate/whole-files"]);
+        assert_eq!(output.status.code(), Some(2), "{}", stdout(&output));
+    }
+
+    // Neither a baseline of the working tree nor an exception accepts it.
+    let output = repo.gate(&["baseline", "write"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    repo.write(
+        "gate.exceptions.toml",
+        "[[exception]]\nrule = \"gate/whole-files\"\ntarget = \"docs/guide.md\"\nreason = \"a test\"\n",
+    );
+    repo.git(&["add", "gate/baseline.json", "gate.exceptions.toml"]);
+    let output = repo.gate(&["check", "--staged"]);
+    assert_ne!(output.status.code(), Some(0), "{}", stdout(&output));
+}

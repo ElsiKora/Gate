@@ -683,6 +683,11 @@ The first readers raised these points; each is settled:
 - **Staged files for steps.** A step may declare `files = "staged"` (or `"changed"`) and `glob`; the
   matching paths are appended to its command, so formatting and linting of staged files need no extra
   tool. A hook may also run any step.
+- **Whole files.** A step reads the working tree and `check --staged` reads the index. With
+  `[staged] whole-files = true` in the root file, the core refuses a commit where they can differ: a
+  staged path that also differs in the working tree, an intent-to-add entry, or an index that is not
+  the repository's own. A refusal is an error finding of the core rule `gate/whole-files`, exit code
+  1; `gate run` then runs no step. Off by default.
 
 **Plugins**
 - **Local development of a plugin.** `gate check` and `gate sync` take `--plugin <name>=<path.wasm>`,

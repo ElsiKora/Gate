@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waiting for the lead |
+| Status | in progress |
 | Release | next core (0.3.8) |
 | Writer | a writer session on `task/T-127-whole-file-staging` |
 | Reviewer | an independent review session |
@@ -54,7 +54,7 @@ refuse them itself, once a repository names the refusal in `gate.toml`, so the s
 
 ## Design
 
-Waiting for the lead's yes; no code is written. The git answers below were read with git 2.54.0 in
+Approved by the lead at `27820fa8`, with the additions below. The git answers below were read with git 2.54.0 in
 throwaway repositories.
 
 ### How it is turned on
@@ -159,11 +159,22 @@ without the table; a rename, a deletion, whole then edited; a linked worktree; a
 `files = "staged"` and no `--staged`; no step run after a refusal; JSON output; `--skip-rule` and an
 exception that do not remove it; the key outside the root file.
 
-### For the lead to decide
+### The lead's answer
 
-1. The name `[staged] whole-files`.
-2. Exit 1 as findings of `gate/whole-files`, with the other rules of the check still running.
-3. `gate run <name>` without `--staged` is covered when a step has `files = "staged"`.
+Yes to the name `[staged] whole-files`, to exit 1 as findings with the check's other rules still
+running, and to covering `gate run <name>` without `--staged` when a step has `files = "staged"`.
+Refusing `git commit -a` is intended. Added:
+
+1. The guide says the refusal must come before a tool that stages files itself: after its `git add` a
+   partly staged file looks whole. The hook's first gate command runs before the tool, as
+   `gate run <name> --staged` with the tool as its step, or as `gate check --staged` ahead of it.
+2. The guide says a step that finds the staged files on its own has no `files = "staged"`, so it needs
+   `--staged` on the command line.
+3. A test: `gate run <name> --staged` whose step stages files itself, with a partly staged file: the
+   step does not run and the index stays as it was.
+
+Merge order in `crates/gate-host`: T-135 first, then T-132 and this task, whichever is green earlier;
+the other rebases.
 
 ## Done when
 
@@ -175,7 +186,7 @@ exception that do not remove it; the key outside the root file.
 
 ## Resume point
 
-2026-12-29: planned by the lead. The writer wrote the design above on `task/T-127-whole-file-staging`
-and asked the lead for a yes. No code is written. Next: after the yes, implement it in
-`crates/gate-host` (`changes.rs`, `lib.rs`, `run/mod.rs`, `config/`), then the tests, the guide and the
-changelog.
+2026-12-29: the design is approved. The code (`crates/gate-host/src/staging.rs` and its callers), the
+tests in `crates/gate/tests/cli.rs`, the guide, the architecture note and the changelog entry are
+written, not yet built. Next: a focused lane run, then one full lane round on the pushed tip, then
+its commit id and exit codes to the lead.

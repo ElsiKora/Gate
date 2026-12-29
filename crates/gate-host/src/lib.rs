@@ -34,6 +34,7 @@ pub mod projects;
 pub mod report;
 pub mod run;
 pub mod snapshot;
+mod staging;
 pub mod sync;
 pub mod tools;
 pub mod workspace;
@@ -220,10 +221,14 @@ pub fn check(start: &Path, request: &CheckRequest) -> Result<Checked> {
     let finished = found.finish_counted(workspace.exceptions(), workspace.baseline(), &ran);
     let mut findings = finished.findings;
 
-    if let Some(finding) = over_budget(started.elapsed(), &run.ran.loads, &request.options) {
-        findings.push(finding);
-        findings.sort();
-    }
+    // As the budget's, these are added last: no exception, baseline entry or rule filter drops one.
+    findings.extend(run.refused);
+    findings.extend(over_budget(
+        started.elapsed(),
+        &run.ran.loads,
+        &request.options,
+    ));
+    findings.sort();
     attach_core_norms(&mut findings, workspace.repository());
 
     let report = Report {
@@ -412,6 +417,8 @@ struct Run {
     workspace: Workspace,
     selection: Selection,
     findings: Findings,
+    /// Why the commit is not whole files, when the run reads the index.
+    refused: Vec<Finding>,
     ran: plugins::Ran,
     mode: String,
     notice: Option<String>,
@@ -475,6 +482,11 @@ fn run(start: &Path, request: &CheckRequest) -> Result<Run> {
         None => Selection::full(workspace.projects()),
         Some(set) => Selection::select(workspace.projects(), set, workspace.inputs()),
     };
+    let refused = if source == Source::Index && !request.list_changed_projects {
+        staging::refusals(&workspace)?
+    } else {
+        Vec::new()
+    };
     phase("selection", at);
 
     let at = Instant::now();
@@ -524,6 +536,7 @@ fn run(start: &Path, request: &CheckRequest) -> Result<Run> {
         workspace,
         selection,
         findings,
+        refused,
         ran,
         mode,
         notice: changes.and_then(|set| set.notice),

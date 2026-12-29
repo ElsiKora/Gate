@@ -516,6 +516,7 @@ impl Config {
                     (file.workspace.is_some(), "workspace", "[workspace]"),
                     (!file.profiles.is_empty(), "profiles", "[[profiles]]"),
                     (file.run.is_some(), "run", "[run]"),
+                    (file.staged.is_some(), "staged", "[staged]"),
                     (file.hooks.is_some(), "hooks", "[hooks]"),
                     (file.ci.is_some(), "ci", "[ci]"),
                     (!file.tools.is_empty(), "tools", "[tools]"),

@@ -635,6 +635,10 @@ pub const STALE_BASELINE_RULE: &str = "gate/baseline";
 /// The id of the pseudo-rule that reports a run over its `--warn-after` or `--fail-after`.
 pub const BUDGET_RULE: &str = "gate/budget";
 
+/// The id of the pseudo-rule that refuses a commit whose index is not whole files
+/// (`[staged] whole-files`).
+pub const WHOLE_FILES_RULE: &str = "gate/whole-files";
+
 /// Whether `exception` accepts `finding`: same scope (the project whose file declares the
 /// exception; the root's file also accepts repository-scope findings), same rule, same aspect when the exception names
 /// one, and the exception's target equals the finding's `target`, or its path when the finding has
