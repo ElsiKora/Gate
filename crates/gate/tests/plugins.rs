@@ -6326,6 +6326,88 @@ fn merge_tree_answers_are_kept_per_git_version_and_never_from_a_shallow_clone() 
 }
 
 #[test]
+fn a_git_that_holds_its_merge_answers_until_its_input_closes_does_not_hang_the_check() {
+    let repo = probe_repo_for(
+        "apps/one",
+        r#""probe/git" = { level = "error", options = { merge_tree = [["main", "side"], ["main", "feature"]] } }"#,
+    );
+    repo.write("apps/one/a.txt", "base\n");
+    repo.commit("base");
+    repo.git(&["branch", "feature"]);
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    repo.write("apps/one/b.txt", "side\n");
+    repo.commit("side");
+    repo.git(&["checkout", "-q", "feature"]);
+    repo.write("apps/one/a.txt", "feature\n");
+    repo.commit("feature");
+    repo.git(&["checkout", "-q", "main"]);
+    repo.write("apps/one/a.txt", "main\n");
+    repo.commit("main");
+
+    // A git 2.43 first on PATH, whatever git is installed: its `merge-tree --stdin` reads its
+    // input to the end before it answers. Every other command goes to the next git on PATH.
+    let old = tempfile::tempdir().expect("a directory");
+    let git = old.path().join("git");
+    std::fs::write(
+        &git,
+        concat!(
+            "#!/bin/sh\n",
+            "PATH=${PATH#*:}\n",
+            "case \" $* \" in\n",
+            "  *\" --version \"*) echo 'git version 2.43.0'; exit 0 ;;\n",
+            "  *\" merge-tree --stdin \"*)\n",
+            "    cat >\"$0.input\"\n",
+            "    exec git \"$@\" <\"$0.input\" ;;\n",
+            "esac\n",
+            "exec git \"$@\"\n",
+        ),
+    )
+    .expect("write the stand-in");
+    std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .expect("make the stand-in executable");
+    let path = format!(
+        "{}:{}",
+        old.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let plugin = format!("probe={}", probe().0.display());
+    let mut child = isolated(
+        Command::new(env!("CARGO_BIN_EXE_gate"))
+            .args(["check", "--plugin", &plugin, "--format", "json"])
+            .current_dir(repo.path())
+            .env("GATE_CACHE_DIR", repo.cache.path())
+            .env("PATH", path),
+    )
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::piped())
+    .spawn()
+    .expect("gate");
+
+    // The limit only turns a hang into a failure.
+    let limit = std::time::Instant::now() + Duration::from_secs(180);
+    while child.try_wait().expect("gate's status").is_none() {
+        if std::time::Instant::now() > limit {
+            child.kill().expect("stop gate");
+            child.wait().expect("gate's end");
+            panic!("gate did not end within three minutes");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let output = child.wait_with_output().expect("gate's output");
+    let stdout = text(&output.stdout);
+    for answer in [
+        "merge-tree main side: clean",
+        "merge-tree main feature: conflict",
+    ] {
+        assert!(
+            stdout.contains(answer),
+            "{answer}: {stdout}{}",
+            text(&output.stderr)
+        );
+    }
+}
+
+#[test]
 fn a_cache_that_cannot_be_written_warns_once_and_the_check_still_reports() {
     use std::os::unix::fs::PermissionsExt as _;
     let repo = probe_repo_for(

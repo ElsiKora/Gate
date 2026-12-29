@@ -8,10 +8,16 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
+use crate::doctor::parse_git_version;
 use crate::error::{Error, Result};
 
 /// The number of the next temporary object directory of this process.
 static SCRATCH: AtomicU64 = AtomicU64::new(0);
+
+/// The first git whose `merge-tree --stdin` writes each answer out before it reads the next
+/// question (git's commit 344a107b5576). An older one keeps its answers in a buffer until its
+/// input closes, so whoever waits for an answer first waits for ever.
+const ANSWERING_MERGE_TREE: (u32, u32) = (2, 49);
 
 /// The all-zero object id git uses for "no object" (a new branch in a pre-push hook).
 pub const ZERO_OID: &str = "0000000000000000000000000000000000000000";
@@ -316,6 +322,8 @@ impl Git {
         self.cat_file_in("--batch-check").map(ObjectSizes)
     }
 
+    /// Without `--buffer`, every git writes each answer of `cat-file` out before it reads the next
+    /// question: that is documented, and what tells the two modes apart.
     fn cat_file_in(&self, mode: &str) -> Result<CatFile> {
         let mut child = self
             .command()
@@ -341,11 +349,16 @@ impl Git {
     }
 
     /// Starts a `git merge-tree --stdin --write-tree` process, which answers every merge of a run
-    /// as [`Git::merge_tree`] does, without a git process per merge.
+    /// as [`Git::merge_tree`] does, without a git process per merge. `None` when this git would
+    /// hold its answers until its input closes (before 2.49), or does not say its version: ask
+    /// [`Git::merge_tree`] then.
     ///
     /// # Errors
     /// Fails when git cannot start.
-    pub fn merges(&self) -> Result<Merges> {
+    pub fn merges(&self) -> Result<Option<Merges>> {
+        if !answers_each_merge(&decode(self.output(&["--version"])?)?) {
+            return Ok(None);
+        }
         let mut child = self
             .command()
             .args([
@@ -368,11 +381,11 @@ impl Git {
             .take()
             .ok_or_else(|| Error::environment("git merge-tree has no standard output"))?;
 
-        Ok(Merges {
+        Ok(Some(Merges {
             child,
             stdin: Some(stdin),
             stdout: BufReader::new(stdout),
-        })
+        }))
     }
 }
 
@@ -571,6 +584,12 @@ impl Drop for Merges {
         // The process exits when its input closes; its status carries nothing to report.
         let _status = self.child.wait();
     }
+}
+
+/// Whether the git that prints `version` answers each merge of `merge-tree --stdin` while its input
+/// stays open. A version that does not parse counts as one that does not.
+fn answers_each_merge(version: &str) -> bool {
+    parse_git_version(version).is_some_and(|version| version >= ANSWERING_MERGE_TREE)
 }
 
 fn decode(bytes: Vec<u8>) -> Result<String> {
@@ -1336,6 +1355,21 @@ mod tests {
             child,
             stdin,
             stdout,
+        }
+    }
+
+    #[test]
+    fn only_a_git_that_answers_each_merge_at_once_is_asked_many_in_one_process() {
+        for (version, answers) in [
+            ("git version 2.43.0\n", false),
+            ("git version 2.48.2\n", false),
+            ("git version 2.49.0\n", true),
+            ("git version 2.54.0 (Apple Git-157)\n", true),
+            ("git version 3.0.0\n", true),
+            ("git version unknown\n", false),
+            ("", false),
+        ] {
+            assert_eq!(answers_each_merge(version), answers, "{version:?}");
         }
     }
 

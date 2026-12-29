@@ -18,6 +18,13 @@ Each shared plugin keeps its own changelog next to its code.
   pipes were full and each side waited for the other. The core now reads the answers while it writes
   the paths. When git stops before the end of its input, the error is git's own message, not a
   broken pipe.
+- **host:** a rule that compares merges, such as `git/main-history`, no longer hangs `gate check`
+  with a git before 2.49. The core asks one `git merge-tree --stdin` for every merge of a run, and
+  such a git holds its answers until its input closes. With it, each merge now has a git process of
+  its own; with git 2.49 or later nothing changes.
+- **host:** `gate doctor` asks for git 2.36 or later, as the README does; it accepted 2.25, with
+  which `gate cache prune` does not work. The README now also says that a rule that compares merges
+  needs git 2.38.
 
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (2026-12-15)
 

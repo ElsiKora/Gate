@@ -160,7 +160,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-132 | next core | A push or rev range that changes no file still runs the rules that read history | planned | none |
 | T-133 | next nestjs | A `nestjs` generator writes the advisory lock registry from its manifest, as Prettier formats it | planned | none |
 | T-134 | next typescript | `typescript/forbidden-calls`: no call of a named member below a path, in no preset | planned | none |
-| T-135 | next core | `gate check` no longer hangs on `git check-attr` with an attributes file and many paths: input is written while output is read | planned | none |
+| T-135 | next core | `gate check` no longer hangs on `git check-attr` with an attributes file and many paths, nor on `git merge-tree --stdin` with a git before 2.49 | planned | none |
 | T-136 | later typescript | `typescript/tsconfig-parts`: a type check split into tsconfig parts covers each project file once, shared paths in every part | planned, after T-127 to T-135 | T-134 |
 | T-137 | repository | One shared procedure to build, check, publish and pin a product's own plugin inside the product's release | planned, after T-127 to T-135 | none |
 | T-138 | later ledger | `ledger/roadmap-rows`: every roadmap row names an implementation record or stands as not built, and carries no state of its own | planned, after T-127 to T-135 | T-130 |

@@ -157,6 +157,7 @@ fn merges_through_one_process_answer_as_a_git_process_per_merge() {
     let blob = repo.git(&["rev-parse", "HEAD:f"]).trim().to_owned();
 
     let git = Git::discover(repo.path()).expect("git");
+    // `None` with an installed git that holds its answers: then only the other way is left.
     let mut merges = git.merges().expect("merge-tree");
     // A conflict between two clean merges: each answer ends where the next begins.
     for (first, second) in [
@@ -166,20 +167,24 @@ fn merges_through_one_process_answer_as_a_git_process_per_merge() {
         (&main, &side),
     ] {
         let alone = git.merge_tree(first, second).expect("git merge-tree");
-        assert_eq!(
-            merges.merge(first, second).expect("batch"),
-            alone,
-            "{first} {second}"
-        );
+        if let Some(merges) = &mut merges {
+            assert_eq!(
+                merges.merge(first, second).expect("batch"),
+                alone,
+                "{first} {second}"
+            );
+        }
     }
     assert!(git.merge_tree(&main, &side).expect("conflict").is_none());
     assert!(git.merge_tree(&main, &other).expect("clean").is_some());
 
     // An id that names no commit fails both ways; the batch stops and says so.
     assert!(git.merge_tree(&main, &blob).is_err());
-    assert!(merges.merge(&main, &blob).is_err());
-    assert!(
-        merges.merge(&main, &other).is_err(),
-        "a stopped batch answers nothing"
-    );
+    if let Some(merges) = &mut merges {
+        assert!(merges.merge(&main, &blob).is_err());
+        assert!(
+            merges.merge(&main, &other).is_err(),
+            "a stopped batch answers nothing"
+        );
+    }
 }
