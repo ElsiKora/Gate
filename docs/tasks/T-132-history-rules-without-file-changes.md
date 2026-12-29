@@ -135,8 +135,15 @@ Two sentences elsewhere become incomplete, "Repository-scope rules run when any 
 
 ## Resume point
 
-2026-12-29: the code, tests, guides and changelog entry are written and pushed on the branch.
-**Nothing has been compiled or tested yet**: the focused run was stopped while it waited in the
-queue. Only `rustfmt --check` and the leak scan have run, both clean. No cargo command runs on the
-local machine any more; the lead sends the remote command. Next: clippy and the tests of `gate-host` and
-`gate` on the pushed tip, fixes, one full round, then the report to the lead.
+2026-12-29: the code, tests, guides and changelog entry are written and pushed on the branch. A first
+remote run at `52556f4f`:
+
+| Command | Exit |
+| --- | --- |
+| `cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings` | 101: `similar_names` in one `gate-host` test, two variables |
+| `cargo test --locked -p gate-host --no-fail-fast` | 0 |
+| `cargo test --locked -p gate --no-fail-fast` with the filters `history push changes` | 0: 36 tests, the four new ones among them |
+
+The commit after it renames the variable; nothing has been compiled since. No cargo command runs on
+the local machine. Next: one full round (fmt, clippy, all tests, deny, release build) and the
+independent review on that commit, then the rebase once T-135 is on `main`.

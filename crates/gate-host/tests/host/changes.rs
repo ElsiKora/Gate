@@ -238,8 +238,8 @@ fn a_range_with_no_change_selects_only_the_repository_s_history_rules() {
     assert!(full.repository && full.history && !full.only_history());
     repo.write("docs/guide.md", "# Guide, revised\n");
     let changes = ChangeSet::since(&git, "HEAD", &Source::WorkTree).expect("since");
-    let changed = select(&repo, &changes);
-    assert!(changed.repository && changed.history && !changed.only_history());
+    let edited = select(&repo, &changes);
+    assert!(edited.repository && edited.history && !edited.only_history());
 }
 
 #[test]
