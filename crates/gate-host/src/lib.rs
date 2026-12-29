@@ -471,10 +471,7 @@ fn run(start: &Path, request: &CheckRequest) -> Result<Run> {
         ChangeRequest::Staged => changes = Some(ChangeSet::staged(&git)?),
         ChangeRequest::Since(base) => changes = Some(ChangeSet::since(&git, base, &source)?),
     }
-    let selection = match &changes {
-        None => Selection::full(workspace.projects()),
-        Some(set) => Selection::select(workspace.projects(), set, workspace.inputs()),
-    };
+    let selection = select(&workspace, changes.as_ref(), &source);
     phase("selection", at);
 
     let at = Instant::now();
@@ -530,6 +527,20 @@ fn run(start: &Path, request: &CheckRequest) -> Result<Run> {
         overrides,
         timings,
     })
+}
+
+/// What the run covers: everything without a change selection, else what `changes` touches. A run
+/// of a commit has a range (see [`commit_range`]), which the repository's history rules judge even
+/// when no path changed.
+fn select(workspace: &Workspace, changes: Option<&ChangeSet>, source: &Source) -> Selection {
+    let selection = match changes {
+        None => Selection::full(workspace.projects()),
+        Some(set) => Selection::select(workspace.projects(), set, workspace.inputs()),
+    };
+    match source {
+        Source::Commit(_) => selection.with_range(),
+        Source::WorkTree | Source::Index => selection,
+    }
 }
 
 /// The files of the overrides, by plugin name.

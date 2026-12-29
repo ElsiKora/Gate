@@ -633,6 +633,26 @@ impl Rule for Whole {
     }
 }
 
+/// A repository-scope rule that declares `reads-history`: asks git for the head commit and reports
+/// one finding, `whole history`, once for the whole repository.
+#[derive(Debug, Default)]
+pub struct WholeHistory;
+
+impl Rule for WholeHistory {
+    type Options = gate_sdk::NoOptions;
+    const NAME: &'static str = "whole-history";
+    const TITLE: &'static str = "Reports one finding on the history of the whole repository";
+    const SCOPE: gate_sdk::Scope = gate_sdk::Scope::Repository;
+    const READS_HISTORY: bool = true;
+
+    fn check(&self, run: &mut Run<'_, Self::Options>) -> gate_sdk::Result<()> {
+        if run.git()?.head().is_some() {
+            run.report().finding("", None, "whole history");
+        }
+        Ok(())
+    }
+}
+
 /// Reports each rule decision its call carries, at its place: the key, the decision, and the path
 /// and line as the plugin sees them.
 #[derive(Debug, Default)]
@@ -796,7 +816,7 @@ gate_sdk::plugin! {
     name: "probe",
     version: env!("CARGO_PKG_VERSION"),
     options: ProbeOptions,
-    rules: [Read, History, GitProbe, Sneak, Panic, Spin, Ambient, Hog, Flood, Needs, Norms, Decisions, RootDecisions, ConfigFile, Aspects, Whole, MessageUndeclared, MessageNoFlags, HistoryUndeclared],
+    rules: [Read, History, GitProbe, Sneak, Panic, Spin, Ambient, Hog, Flood, Needs, Norms, Decisions, RootDecisions, ConfigFile, Aspects, Whole, WholeHistory, MessageUndeclared, MessageNoFlags, HistoryUndeclared],
     generators: [Write, Toml],
     presets: [
         gate_sdk::Preset {

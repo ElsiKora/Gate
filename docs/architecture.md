@@ -419,7 +419,8 @@ all = ["lint", "unit"]
   Content hashes are git blob ids.
 - **Change selection**: `--changed --base <rev>`, `--staged`, `--push` (the pushed range). The changed
   paths select the projects that contain them and the workspace projects that depend on those (from the
-  package manager's workspace graph). Repository-scope rules run when any path changed. The report
+  package manager's workspace graph). Repository-scope rules run when any path changed; when a commit
+  range (`--push`, `--rev`) changes no path, only those that declare `reads-history` run. The report
   says which projects ran and which were skipped and why.
 - **The commit message**: a `check --commit-message <file>` run checks only the message being
   written. It runs the enabled rules that declare `reads-message`, which are repository-scope, and

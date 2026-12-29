@@ -68,6 +68,7 @@ fn report(findings: Vec<Finding>) -> Report {
             }],
             skipped: Vec::new(),
             repository: true,
+            history: true,
         },
         overrides: Vec::new(),
         skipped_rules: Vec::new(),
@@ -627,6 +628,20 @@ fn the_summary_counts_the_findings_the_baseline_held_back_when_there_are_any() {
     assert_eq!(
         json["summary"],
         "gate check (tree): 2 rules, 0 errors, 0 warnings, 3 findings held back by gate/baseline.json; projects: ran server; skipped none"
+    );
+}
+
+#[test]
+fn a_run_of_the_history_rules_only_says_so_in_a_repository_without_a_project() {
+    let mut report = report(Vec::new());
+    report.selection.ran.clear();
+    let summary =
+        "gate check (tree): 2 rules, 0 errors, 0 warnings; projects: ran none; skipped none\n";
+    assert_eq!(report.render(Format::Text).expect("render"), summary);
+    report.selection.repository = false;
+    assert_eq!(
+        report.render(Format::Text).expect("render"),
+        format!("repository: only the rules that read history (no change)\n{summary}")
     );
 }
 
