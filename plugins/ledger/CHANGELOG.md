@@ -8,7 +8,10 @@ none, because the public history starts at a fresh root at 0.1.0.
 The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<version>`.
 -->
 
-## Unreleased
+## [0.3.5](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.4...plugin-ledger-v0.3.5) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; ledger 0.3.5 needs core 0.3.4 or later, as
+0.3.3 does.
 
 ### Features
 
@@ -17,7 +20,7 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
   decision, an entry with no status or an unknown one, and an entry whose status is not the index's.
   An entry is a top-level `- ` item or a heading that starts with the identifier. The new option
   `status-prefix` (default `"- Status:"`) is the start of the status line. The target of a finding
-  is `<canonical path>:<identifier>`.
+  is `<canonical path>:<identifier>`. ([b897045](https://github.com/ElsiKora/Gate/commit/b8970453286158f6156f717554607a983b215b63))
 
 The aspect is on wherever `ledger/decisions` is, at the rule's level, so a ledger that passed 0.3.4
 can get new findings. A ledger whose status lines start another way sets `status-prefix`. To turn the
@@ -31,7 +34,7 @@ aspect off, set its level (`decision` is needed only under `[decision-policy] re
 ### Bug Fixes
 
 - A fenced code block closes at a line with a Windows line ending. Until now every ledger rule that
-  skips fenced code also skipped the rest of such a file after its first fence.
+  skips fenced code also skipped the rest of such a file after its first fence. ([b897045](https://github.com/ElsiKora/Gate/commit/b8970453286158f6156f717554607a983b215b63))
 
 A ledger file with Windows line endings can therefore get new findings from any of those rules, for
 text they did not read before.

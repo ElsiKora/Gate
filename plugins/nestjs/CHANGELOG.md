@@ -3,7 +3,9 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.3.6](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.5...plugin-nestjs-v0.3.6) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.8.
 
 No rule id, aspect, option or finding message changes, and no rule changes behaviour.
 
@@ -15,7 +17,7 @@ No rule id, aspect, option or finding message changes, and no rule changes behav
   `gate sync --check` reports either file when it is stale. A manifest it cannot write from is one
   finding of `gate/sync#nestjs/advisory-lock-registry`, and neither file changes. Turn it on in
   `[generate]`, with `print-width` and `tab-width` set to the project's Prettier settings:
-  `"nestjs/advisory-lock-registry" = { options = { print-width = 100, tab-width = 4 } }`.
+  `"nestjs/advisory-lock-registry" = { options = { print-width = 100, tab-width = 4 } }`. ([e295ac3](https://github.com/ElsiKora/Gate/commit/e295ac378227b9bf46c48b34cdef7e05bbc06ab5))
 
 ## [0.3.5](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.4...plugin-nestjs-v0.3.5) (2026-12-15)
 

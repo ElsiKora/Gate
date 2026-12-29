@@ -3,15 +3,20 @@
 All notable changes to the `node` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-node-v0.3.1...plugin-node-v0.3.2) (2026-12-30)
 
-### Added
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.8.
+
+### Features
 
 - `node/peer-versions`: every package a tracked `package-lock.json`, `npm-shrinkwrap.json`
   (`lockfileVersion` 2 and 3) or `pnpm-lock.yaml` (6 and 9) installs has its peers, in the versions
   it asks for, as npm reads a range, whatever `.npmrc` or the install flags say. A lockfile it does
-  not read, or one without its packages, is a finding, not silence. In no preset: a project turns it on in `[rules]`, so no
-  project that extends `node/recommended` or `node/adoption` gets a new finding.
+  not read, or one without its packages, is a finding, not silence. In no preset: a project turns it
+  on in `[rules]`, so no project that extends `node/recommended` or `node/adoption` gets a new finding. ([900eb5c](https://github.com/ElsiKora/Gate/commit/900eb5c8880b59d2197006642fcbb79b92f51dbd))
+
+A root `gate.toml` with `"node/*"` turns this rule on too and can get new findings; set
+`"node/peer-versions" = "off"` there to keep it out.
 
 ## [0.3.1](https://github.com/ElsiKora/Gate/compare/plugin-node-v0.3.0...plugin-node-v0.3.1) (2026-12-15)
 
