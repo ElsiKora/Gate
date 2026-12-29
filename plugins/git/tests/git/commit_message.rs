@@ -1109,18 +1109,18 @@ struct Held {
     based: bool,
 }
 
-/// The findings of the push `held` with `settings`, as key and help, and the commits: the first,
+/// The findings of the push `push` with `settings`, as key and help, and the commits: the first,
 /// `START`, one with a type no policy names, and the head.
-fn held_push(settings: &str, held: Held) -> (Vec<(String, String)>, [String; 4]) {
+fn held_push(settings: &str, push: Held) -> (Vec<(String, String)>, [String; 4]) {
     let mut repo = Repo::default();
     let old = repo.commit(&[], "start", &[("README.md", Some("# r\n"))]);
     let start = repo.commit(&[&old], "activate", &[("a.txt", Some("a\n"))]);
     let bad = repo.commit(&[&start], ONE_BAD[1], &[("b.txt", Some("b\n"))]);
     let head = repo.commit(&[&bad], ONE_BAD[0], &[("c.txt", Some("c\n"))]);
-    repo.set_ref(held.main, &head);
+    repo.set_ref(push.main, &head);
     repo.set_head(&head);
-    repo.set_hook(held.hook);
-    repo.set_push(held.based.then_some(old.as_str()), &head, "refs/heads/main");
+    repo.set_hook(push.hook);
+    repo.set_push(push.based.then_some(old.as_str()), &head, "refs/heads/main");
     let settings = settings.replace("START", &start);
     let mut found: Vec<(String, String)> = repo
         .check("commit-message", &settings, "{}")

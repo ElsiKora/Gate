@@ -295,18 +295,7 @@ fn report(
     };
     // A pushed commit is reworded in history, or excepted when others already have it.
     let advice = |help: &str| match commit {
-        Some(commit) => {
-            // The first commit has no parent to rebase onto.
-            let onto = if commit.parents.is_empty() {
-                "--root".to_owned()
-            } else {
-                format!("{}^", commit.short())
-            };
-            format!(
-                "{help}; reword the commit with git rebase -i {onto} and push the branch again, \
-                 or, when others already have it, add an exception for its id{more}"
-            )
-        }
+        Some(commit) => format!("{help}; {}{more}", reword(commit)),
         None => help.to_owned(),
     };
     let mut judged = match commit {
@@ -396,6 +385,20 @@ fn report(
         finding.help(advice("remove the trailer from the message"));
     }
     judged
+}
+
+/// How to reword the pushed commit `commit`, or to except it.
+fn reword(commit: &Commit) -> String {
+    // The first commit has no parent to rebase onto.
+    let onto = if commit.parents.is_empty() {
+        "--root".to_owned()
+    } else {
+        format!("{}^", commit.short())
+    };
+    format!(
+        "reword the commit with git rebase -i {onto} and push the branch again, or, when others \
+         already have it, add an exception for its id"
+    )
 }
 
 /// The header of `message` and the checks it fails, as aspect, message and help, in [`ASPECTS`]
