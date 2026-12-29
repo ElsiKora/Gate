@@ -158,7 +158,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-130 | next ledger | `ledger/decisions` compares the status in a decision's canonical file with the index | planned | none |
 | T-131 | next git | `git/commit-message` judges a push to main in CI; default ignores read the header only; `git/branch-name` ignores by pattern | merged 2026-12-29 | none |
 | T-132 | next core | A push or rev range that changes no file still runs the rules that read history | merged 2026-12-29 | none |
-| T-133 | next nestjs | A `nestjs` generator writes the advisory lock registry from its manifest, as Prettier formats it | planned | none |
+| T-133 | next nestjs | A `nestjs` generator writes the advisory lock registry from its manifest, as Prettier formats it | in progress, reviewed | none |
 | T-134 | next typescript | `typescript/forbidden-calls`: no call of a named member below a path, in no preset | planned | none |
 | T-135 | next core | `gate check` no longer hangs on `git check-attr` with an attributes file and many paths, nor on `git merge-tree --stdin` with a git before 2.49 | merged 2026-12-29 | none |
 | T-136 | later typescript | `typescript/tsconfig-parts`: a type check split into tsconfig parts covers each project file once, shared paths in every part | planned, after T-127 to T-135 | T-134 |
