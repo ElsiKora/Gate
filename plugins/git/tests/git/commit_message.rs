@@ -327,6 +327,39 @@ fn merges_reverts_fixups_and_releases_are_not_checked() {
 }
 
 #[test]
+fn a_default_ignore_reads_the_header_only() {
+    // A body line in each form the reference finds at the start of any line.
+    for line in [
+        "Merge this into that",
+        "Merge branch 'feature/x'",
+        "Merge pull request #3 from someone/branch",
+        "Merge tag 'v1.0.0'",
+    ] {
+        let message = format!("update things\n\n{line}");
+        assert!(
+            aspects(Some(&message), "{}").contains(&"type-empty".to_owned()),
+            "{message}"
+        );
+        assert_eq!(aspects(Some(line), "{}"), Vec::<String>::new(), "{line}");
+    }
+    // A merge header wrapped before its `into`.
+    assert!(aspects(Some("Merge a long name\ninto main"), "{}").contains(&"type-empty".to_owned()));
+    // The header is the first line that is neither a comment nor blank, as git stores it.
+    for message in [
+        "# a comment\nfixup! feat(core): add the thing",
+        "\nfixup! feat(core): add the thing",
+        "# a comment\n\nMerge branch 'feature/x'",
+        "# a comment\n\nMerge pull request #3 from someone/branch",
+    ] {
+        assert_eq!(
+            aspects(Some(message), "{}"),
+            Vec::<String>::new(),
+            "{message}"
+        );
+    }
+}
+
+#[test]
 fn the_options_are_checked() {
     let mut repo = Repo::default();
     let root = repo.commit(&[], "init", &[("README.md", Some("# r\n"))]);
@@ -1012,6 +1045,123 @@ fn pushed_keys(repo: &Repo) -> Vec<String> {
         .into_iter()
         .map(|(.., key, _)| key)
         .collect()
+}
+
+/// Three commits on main, the second with a type no policy names.
+const ONE_BAD: [&str; 3] = [
+    "feat(core): add the thing",
+    "feature(core): mend the thing",
+    "Merge branch 'feat/the-thing'",
+];
+
+#[test]
+fn a_push_to_main_judges_the_pushed_range_before_and_after_main_holds_it() {
+    let (mut repo, base, [_, second, third]) = branch(ONE_BAD);
+    repo.set_push(Some(&base), &third, "refs/heads/main");
+    // The hook: the remote's main is still at the old tip.
+    repo.set_ref("refs/remotes/origin/main", &base);
+    assert_eq!(pushed_keys(&repo), std::slice::from_ref(&second));
+    // CI after the push: it is at the pushed head.
+    repo.set_ref("refs/remotes/origin/main", &third);
+    assert_eq!(pushed_keys(&repo), std::slice::from_ref(&second));
+    // A late or repeated job: a later push has moved it on, and its commit is not this push's.
+    let later = repo.commit(&[&third], "feature(core): later", &[("d.txt", Some("d\n"))]);
+    repo.set_ref("refs/remotes/origin/main", &later);
+    assert_eq!(pushed_keys(&repo), std::slice::from_ref(&second));
+    // Commits below the base are not judged.
+    repo.set_push(Some(&second), &third, "refs/heads/main");
+    assert_eq!(pushed_keys(&repo), Vec::<String>::new());
+}
+
+/// The findings of a push without a base to main, which main holds, with `settings`: key and help.
+fn first_push(settings: &str, hook: bool) -> (Vec<(String, String)>, [String; 4]) {
+    let mut repo = Repo::default();
+    let old = repo.commit(&[], "start", &[("README.md", Some("# r\n"))]);
+    let start = repo.commit(&[&old], "activate", &[("a.txt", Some("a\n"))]);
+    let bad = repo.commit(&[&start], ONE_BAD[1], &[("b.txt", Some("b\n"))]);
+    let head = repo.commit(&[&bad], ONE_BAD[0], &[("c.txt", Some("c\n"))]);
+    let main = if hook {
+        "refs/heads/main"
+    } else {
+        "refs/remotes/origin/main"
+    };
+    repo.set_ref(main, &head);
+    repo.set_head(&head);
+    repo.set_hook(hook);
+    repo.set_push(None, &head, "refs/heads/main");
+    let settings = settings.replace("START", &start);
+    let mut found: Vec<(String, String)> = repo
+        .check("commit-message", &settings, "{}")
+        .expect("runs")
+        .into_iter()
+        .map(|finding| {
+            (
+                finding.key.unwrap_or_default(),
+                finding.help.unwrap_or_default(),
+            )
+        })
+        .collect();
+    found.dedup_by(|next, kept| next.0 == kept.0);
+    (found, [old, start, bad, head])
+}
+
+#[test]
+fn a_push_to_main_without_a_base_judges_main_since_activation_or_all_of_it() {
+    // In CI, and in the hook of a first push, where the only main is the local one.
+    for hook in [false, true] {
+        let activated = MAIN.replace('}', r#", "activation": "START"}"#);
+        let (found, [_, _, bad, _]) = first_push(&activated, hook);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, bad);
+        assert!(!found[0].1.contains("activation"), "{found:?}");
+
+        let (found, [old, start, bad, _]) = first_push(MAIN, hook);
+        let keys: Vec<&String> = found.iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, [&old, &start, &bad]);
+        assert!(
+            found
+                .iter()
+                .all(|(_, help)| help.contains("set activation in [plugins.git] options")),
+            "{found:?}"
+        );
+
+        // An activation the head's history does not hold bounds nothing.
+        let foreign = MAIN.replace(
+            '}',
+            &format!(r#", "activation": "{}"}}"#, "0123456789".repeat(4)),
+        );
+        let (found, [old, ..]) = first_push(&foreign, hook);
+        assert_eq!(found[0].0, old);
+    }
+}
+
+#[test]
+fn a_pull_request_s_run_leaves_out_main_s_commits_however_old_its_base() {
+    let (mut repo, base, [first, ..]) = branch([
+        "feature(core): add the thing",
+        "fix(core): mend the thing",
+        "fix(core): mend it again",
+    ]);
+    // Main gained a web edit after the base the run names; the head merges the branch into it.
+    let web = repo.commit(
+        &[&base],
+        "Update README.md",
+        &[("README.md", Some("# s\n"))],
+    );
+    repo.set_ref("refs/remotes/origin/main", &web);
+    let merge = repo.commit(&[&web, &first], &format!("Merge {first} into {web}"), &[]);
+    repo.set_push(Some(&base), &merge, "refs/heads/main");
+    assert_eq!(pushed_keys(&repo), [first]);
+}
+
+#[test]
+fn a_pushed_branch_whose_head_main_holds_checks_nothing() {
+    let (mut repo, base, [.., third]) = branch(ONE_BAD);
+    repo.set_ref("refs/remotes/origin/main", &third);
+    for old in [None, Some(base.as_str())] {
+        repo.set_push(old, &third, "refs/heads/feat/the-thing");
+        assert_eq!(pushed_keys(&repo), Vec::<String>::new());
+    }
 }
 
 #[test]

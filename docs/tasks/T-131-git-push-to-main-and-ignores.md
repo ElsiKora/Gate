@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design sent to the lead |
+| Status | in progress |
 | Release | next `git` (0.3.2) |
 | Writer | a writer session on `task/T-131-git-push-to-main-and-ignores` |
 | Reviewer | an independent review session |
@@ -56,7 +56,7 @@ consumer's own tools passed. It also found three gaps, which the lead confirmed 
 - The agreed design, the tests and the round's exit codes are in this file.
 - No tag is pushed. The lead releases.
 
-## Design (proposed, waits for the lead)
+## Design (accepted by the lead)
 
 ### 1. A push to main
 
@@ -145,14 +145,38 @@ The page's list of differences from commitlint and the changelog both state this
   both ignored by pattern and prohibited fails in a hook and passes outside one; a bad pattern and
   an empty one are refused.
 
+Added by the lead: a first push of main without a base in the hook, where the only main reference is
+the local branch; a branch name that `ignore-patterns` matches and that is longer than `max-length`.
+
 ### What can newly fail for a consumer
 
-For the changelog: a CI run after a push to main can report commits it passed in silence, web edits
-and squash merges included; and a message ignored only for a line of its body is judged, in the hook
-and in a push. Nothing else gets stricter. A push that changes no file still runs no rule until
-T-132.
+For the changelog:
+
+- the CI job after a push to main reports commits it passed in silence, web edits and squash merges
+  included;
+- the `pre-push` hook does too when `main` resolves to the local branch, the first push of an
+  existing repository included;
+- a push to main without a base judges main since `activation`, and the whole history without it. The
+  remedy is to set `activation`; the page says so, and so does the help of those findings;
+- a message ignored only for a line of its body is judged, in the hook and in a push.
+
+Nothing else gets stricter. A push that changes no file runs no rule until T-132.
+
+### Decisions of the lead (2026-12-29)
+
+- Main without a base and without `activation`: the whole history is judged. The page names the two
+  moments it happens: the first push of main to a new remote, and a force push whose old tip the
+  clone does not hold.
+- `ignores` does not change; the page states the difference and advises `^`.
+
+### Found while writing the code
+
+An ignored header can stand below a comment and then a blank line. The parser reads no header there,
+so the default ignores read the first line that is neither a comment nor blank, the one git stores
+first.
 
 ## Resume point
 
-2026-12-29: the design above is written and sent to the lead; no code yet. Next: the lead's yes, then
-the code, the tests, the pages and the changelog, then one lane round.
+2026-12-29: the code, the tests, the pages and the changelog are written. Next: the plugin's own
+tests and clippy in the lane, then the full lane round on the pushed tip, then the lead starts the
+review.

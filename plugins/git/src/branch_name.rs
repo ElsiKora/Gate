@@ -70,6 +70,9 @@ pub struct Options {
     pub prohibited: Vec<String>,
     /// Names that pass every check but `prohibited`.
     pub ignore: Vec<String>,
+    /// Regular expressions of names that pass every check but `prohibited`, each searched anywhere
+    /// in the name unless anchored, as `pattern` is.
+    pub ignore_patterns: Vec<String>,
     /// The shortest name, in UTF-16 code units as the reference counts; 0 for no limit.
     pub min_length: usize,
     /// The longest name, in UTF-16 code units as the reference counts; 0 for no limit.
@@ -87,6 +90,7 @@ impl Default for Options {
             subject: Subject::default(),
             prohibited: ["main", "master", "release"].map(str::to_owned).to_vec(),
             ignore: vec!["dev".to_owned()],
+            ignore_patterns: Vec::new(),
             min_length: 5,
             max_length: 50,
         }
@@ -177,6 +181,8 @@ fn excepted_names(exceptions: &[String]) -> Vec<String> {
 /// The options, checked and compiled.
 struct Policy<'o> {
     options: &'o Options,
+    /// `ignore-patterns`.
+    ignored: Vec<Regex>,
     /// The whole-name expressions of the template's variants, or the one `pattern`.
     matcher: Matcher,
 }
@@ -217,11 +223,28 @@ impl<'o> Policy<'o> {
                 ));
             }
         };
-        Ok(Self { options, matcher })
+        let ignored = options
+            .ignore_patterns
+            .iter()
+            .map(|text| {
+                if text.is_empty() {
+                    return Err(Error::config(
+                        "git/branch-name ignore-patterns has an empty pattern, which ignores every \
+                         branch; write a regular expression such as \"^dependabot/\"",
+                    ));
+                }
+                pattern("ignore-patterns", text)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Self {
+            options,
+            ignored,
+            matcher,
+        })
     }
 
-    /// The first check `name` fails, in the reference's order (prohibited, ignore, min length,
-    /// max length, pattern), as a message and its help; `None` when it passes.
+    /// The first check `name` fails, in the reference's order (prohibited, ignore and
+    /// `ignore-patterns`, min length, max length, pattern), as a message and its help; `None` when it passes.
     fn verdict(&self, name: &str, hook: bool) -> Option<(String, String)> {
         let options = self.options;
         let rename = "rename the branch: git branch -m <new-name>, then push it under the new name";
@@ -239,7 +262,9 @@ impl<'o> Policy<'o> {
                 format!("work on a branch of its own: git switch -c <new-name>; or {rename}"),
             ));
         }
-        if options.ignore.iter().any(|ignored| ignored == name) {
+        if options.ignore.iter().any(|ignored| ignored == name)
+            || self.ignored.iter().any(|ignored| ignored.is_match(name))
+        {
             return None;
         }
         // The reference measures JavaScript's `length`: UTF-16 code units.

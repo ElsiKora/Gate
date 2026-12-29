@@ -31,11 +31,29 @@ that names a commit:
   are not checked: the developer cannot reword them.
 - A new branch checks every commit it adds to main (`main..head`), the commits `git/no-ci-skip`
   reads for it.
+- A push to main that main already holds checks `<base>..<head>`, the pushed range. That is the CI
+  job after the push, where main already is the pushed head or a later one, and the `pre-push` hook
+  of a repository whose only main reference is the local branch. A pull request's run in CI, whose
+  target is main too, checks `main..head` like any branch: main does not hold its merge commit yet,
+  and a commit main gained since is not the author's to reword.
 - A push whose target is not a branch (`refs/heads/…`), such as a tag, checks nothing.
+
+A push to main can have no base: the first push of main to a new remote, and a force push whose old
+tip the clone does not hold. Where main already holds the pushed head, that push checks main's
+history after `activation` of `[plugins.git] options`, the commit the policy starts after. Without
+`activation`, or when the pushed history does not hold that commit, it checks the whole history. In a
+repository older than the policy, set it:
+
+```toml
+[plugins.git.options]
+main = ["refs/remotes/origin/main", "refs/heads/main"]
+activation = "<the output of git rev-parse HEAD>"
+```
 
 A finding of a pushed commit is on that commit, starts with its short id, and names the commit as
 its target. Its help says to reword the commit with `git rebase -i <id>^` and push the branch again,
-or, when others already have it, to add an exception for its id. A `--rev` run, and a run with
+or, when others already have it, to add an exception for its id; where the whole history was checked,
+it names `activation` too. A `--rev` run, and a run with
 neither `--commit-message` nor `--push`, check nothing.
 
 The message is read as `commitlint --edit` reads it:
@@ -46,7 +64,8 @@ The message is read as `commitlint --edit` reads it:
   `Merge remote-tracking branch …`, `Merged … in …`, `Merged PR …: …`, `Automatic merge…`,
   `Auto-merged … into …`), reverts (`Revert …`, `Reapply …`), `amend!`, `fixup!` and `squash!`
   commits, and a release whose header is a version (`chore(release): 1.2.0 [skip ci]`, `v1.2.3`) are
-  not checked: commitlint's default ignores. `default-ignores = false` checks them too, and a message
+  not checked: commitlint's default ignores, read in the header only. A body line such as
+  `Merge this into that` turns nothing off. `default-ignores = false` checks them too, and a message
   one of `ignores` matches is not checked either.
 - The first line is the header: `type(scope): subject`, with a `!` before the colon for a breaking
   change. A custom `header-pattern` alone decides the header, so the `!` is the pattern's to allow;
@@ -145,8 +164,8 @@ UTF-16 code units: a character outside the Basic Multilingual Plane, such as an 
 | `body-max-line-length` | integer | `100` | The longest body line. |
 | `footer-max-line-length` | integer | `100` | The longest footer line. |
 | `header-pattern` | string | the conventional header | The header's regular expression, commitlint's `headerPattern`, with the named groups `type`, `scope` and `subject`. |
-| `ignores` | list of strings | `[]` | Regular expressions of messages that are not checked, besides the default ignores. |
-| `default-ignores` | boolean | `true` | Whether commitlint's default ignores apply. |
+| `ignores` | list of strings | `[]` | Regular expressions of messages that are not checked, besides the default ignores; each is searched in the whole message. |
+| `default-ignores` | boolean | `true` | Whether commitlint's default ignores apply, to the header only. |
 | `prohibited-trailers` | list of strings | `[]` | Regular expressions of the trailers the message being written may not carry. |
 | `prohibited-body-lines` | list of strings | `[]` | Regular expressions of the body lines the message being written and the pushed commits' messages may not carry. |
 
@@ -155,7 +174,7 @@ UTF-16 code units: a character outside the Basic Multilingual Plane, such as an 
 `header-pattern`, `ignores`, `prohibited-trailers` and `prohibited-body-lines` are read as
 JavaScript reads a regular expression without flags, which is how the reference reads the first
 two. Every pattern option of the git plugin is read the same way:
-`template`, `pattern` and `subject` of [`git/branch-name`](branch-name.md), `directive-pattern` and
+`template`, `pattern`, `ignore-patterns` and `subject` of [`git/branch-name`](branch-name.md), `directive-pattern` and
 `trailer-pattern` of [`git/no-ci-skip`](no-ci-skip.md), and `release-subject`, `branch-pattern` and
 a form's `subject` in `[plugins.git] options` (see [`git/main-history`](main-history.md)). The
 plugin reads this subset of that syntax:
@@ -194,7 +213,9 @@ and fails the run.
 commitlint's `ignores` are functions of the message. Here each one is a regular expression, which
 is this rule's mapping of them: it is searched in the whole message as the hook gives it, body and
 comment lines included, so `WIP` skips `feat: x` with `WIP` in its body. `^` anchors at the start
-of the message only, not at each line: `^WIP` skips `WIP: x` but not a body line `WIP`.
+of the message only, not at each line: `^WIP` skips `WIP: x` but not a body line `WIP`. The default
+ignores differ: they read the header only. Start a pattern of `ignores` with `^` unless a line of the
+body is meant to turn the checks off.
 
 A policy written as one header expression, with its own messages to skip:
 
@@ -302,8 +323,12 @@ Its target, and its key, is the commit id.
 The rule gives the verdicts of `@commitlint/cli` 20.5.3 with that configuration, except:
 
 - The comment character is always `#`; the reference reads git's `core.commentChar`.
-- A push checks `<base>..<head>`, as `commitlint --from <base> --to <head>` does; for a new branch,
-  with no base, it checks the head commit alone, where the reference needs a `--from`.
+- The default ignores read the header only. The reference matches `Merge pull request …`,
+  `Merge branch …`, `Merge tag …` and `Merge … into …` at the start of any line, so one line of prose
+  in a body, such as `Merge this into that`, turns every check of that message off there.
+- A push checks the commits of `<base>..<head>` that main does not hold, where
+  `commitlint --from <base> --to <head>` checks them all; for a new branch, with no base, it checks
+  `main..head`, where the reference needs a `--from`. A push main already holds is described above.
 - `body-full-stop` judges the body above its trailer block; the reference reads trailers as body,
   so a message whose last paragraph is `Co-authored-by: A Person` fails it there.
 - `prohibited-body-lines` has no counterpart in the reference.
