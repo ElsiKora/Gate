@@ -14,7 +14,7 @@ use gate_sdk::{CallState, Need, Run};
 pub const PACK: Need = Need {
     key: "pack",
     when: None,
-    why: "the standard differs by framework where the framework requires it: write pack = \"react-vite\", \"nextjs\" or \"react-library\"",
+    why: "the standard differs by framework where the framework requires it: write pack = \"react-vite\", \"tanstack-start\", \"nextjs\" or \"react-library\"",
 };
 
 /// The `[plugins.frontend] options` table.
@@ -27,7 +27,8 @@ pub const PACK: Need = Need {
 )]
 #[schemars(crate = "gate_sdk::schemars")]
 pub struct PluginOptions {
-    /// The framework of the project: `react-vite`, `nextjs` or `react-library`. Every rule needs it.
+    /// The framework of the project: `react-vite`, `tanstack-start`, `nextjs` or `react-library`.
+    /// Every rule needs it.
     pub pack: Option<Pack>,
 }
 
@@ -38,6 +39,8 @@ pub struct PluginOptions {
 pub enum Pack {
     /// A React app built with Vite and routed by `TanStack` Router file routes.
     ReactVite,
+    /// A `TanStack` Start app built with Vite.
+    TanstackStart,
     /// A Next.js app on the App Router.
     Nextjs,
     /// A React library: a shared layer published on its own.
@@ -64,9 +67,17 @@ impl Pack {
     pub fn name(self) -> &'static str {
         match self {
             Self::ReactVite => "react-vite",
+            Self::TanstackStart => "tanstack-start",
             Self::Nextjs => "nextjs",
             Self::ReactLibrary => "react-library",
         }
+    }
+
+    /// Whether the pack's app is built with Vite and routed by `TanStack` Router file routes in
+    /// `src/app/routes/`: a plain Vite app, or a `TanStack` Start app.
+    #[must_use]
+    pub fn vite(self) -> bool {
+        matches!(self, Self::ReactVite | Self::TanstackStart)
     }
 
     /// Whether the pack is a library: a shared layer without app layers, routes or environment.

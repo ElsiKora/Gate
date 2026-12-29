@@ -8,7 +8,7 @@ The other rules read TypeScript; a JavaScript file is unchecked code. A `.js`, `
 `.cjs` file under `src/` is reported. Configuration files at the project root (`eslint.config.mjs`)
 are not under `src/` and are not read.
 
-Packs: all three.
+Packs: all four.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: none. Findings
 name their path as the target unless the text above names another.

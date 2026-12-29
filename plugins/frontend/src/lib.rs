@@ -3,8 +3,8 @@
 //! one alias and each slice's public API, one module that talks to the network, one module that
 //! reads the environment, every user-visible string through the translation layer, assets and
 //! styles in known places, and the alias, router plugin and packages the toolchain files declare.
-//! The option `pack` (`react-vite`, `nextjs` or `react-library`) decides the few cells a framework
-//! forces ([`options`]).
+//! The option `pack` (`react-vite`, `tanstack-start`, `nextjs` or `react-library`) decides the few cells
+//! a framework forces ([`options`]).
 //!
 //! Built for `wasm32-wasip2` it is the component `frontend.wasm`; natively it is a library the tests
 //! call through [`PLUGIN`].
@@ -33,6 +33,7 @@ use self::rules::messages::Messages;
 use self::rules::packages::Packages;
 use self::rules::route_config::RouteConfig;
 use self::rules::route_files::RouteFiles;
+use self::rules::server_boundary::ServerBoundary;
 use self::rules::state_placement::StatePlacement;
 use self::rules::style_files::StyleFiles;
 use self::rules::typescript_sources::TypeScriptSources;
@@ -55,6 +56,7 @@ const RECOMMENDED: &str = r#"{
     "style-files": { "level": "error" },
     "route-files": { "level": "error" },
     "client-boundary": { "level": "error" },
+    "server-boundary": { "level": "error" },
     "colocated-files": { "level": "error" },
     "import-alias": { "level": "error" },
     "route-config": { "level": "error" },
@@ -80,6 +82,7 @@ const ADOPTION: &str = r#"{
     "style-files": { "level": "warning" },
     "route-files": { "level": "warning" },
     "client-boundary": { "level": "warning" },
+    "server-boundary": { "level": "warning" },
     "colocated-files": { "level": "warning" },
     "import-alias": { "level": "warning" },
     "route-config": { "level": "warning" },
@@ -108,6 +111,7 @@ gate_sdk::plugin! {
         StyleFiles,
         RouteFiles,
         ClientBoundary,
+        ServerBoundary,
         ColocatedFiles,
         ImportAlias,
         RouteConfig,

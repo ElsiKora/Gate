@@ -168,11 +168,13 @@ impl Rule<TypeScriptCall> for Packages {
 /// router, since a library uses none; `None` for a job the pack leaves to the project.
 fn pack_tools(pack: Pack, job: &str) -> Option<&'static [&'static str]> {
     match (job, pack) {
-        (ROUTER, Pack::ReactVite) => Some(&["tanstack-router"]),
+        (ROUTER, Pack::ReactVite | Pack::TanstackStart) => Some(&["tanstack-router"]),
         (ROUTER, Pack::Nextjs) => Some(&["next"]),
         (ROUTER, Pack::ReactLibrary) => Some(&[]),
         (TRANSLATION, Pack::Nextjs) => Some(&["next-intl"]),
-        (TRANSLATION, Pack::ReactVite | Pack::ReactLibrary) => Some(&["react-i18next"]),
+        (TRANSLATION, Pack::ReactVite | Pack::TanstackStart | Pack::ReactLibrary) => {
+            Some(&["react-i18next"])
+        }
         _ => None,
     }
 }

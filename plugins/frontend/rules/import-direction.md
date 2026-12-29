@@ -19,7 +19,7 @@ root `app/` of a Next.js app is above every layer and is not read.
 The app and shared layers are one slice each. Files directly in `src/` are not read. Target
 `<path>#<specifier>`; one finding per import.
 
-Packs: `react-vite` and `nextjs`; a library has no layers and is not read.
+Packs: `react-vite`, `tanstack-start` and `nextjs`; a library has no layers and is not read.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `layer`, `cross-slice`. Findings
 name their path as the target unless the text above names another.

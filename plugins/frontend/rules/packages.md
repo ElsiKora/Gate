@@ -21,13 +21,13 @@ So `@mui/material` with Emotion beside Tailwind is one styling tool, Tailwind.
 - `job`: two or more tools of one job (`axios` and `ky` for `http-client`). Target
   `package.json#<job>`.
 - `pack`: a tool of `router` or `translation` other than the pack's: `tanstack-router` and
-  `react-i18next` for `react-vite`, `next` and `next-intl` for `nextjs`, no router and
+  `react-i18next` for `react-vite` and `tanstack-start`, `next` and `next-intl` for `nextjs`, no router and
   `react-i18next` for `react-library`. Target `package.json#<tool>`.
 
 A project without `package.json` is not read; a file that is not JSON stops the run with an error
 that names it.
 
-Packs: all three.
+Packs: all four.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `job`, `pack`. Findings
 name their path as the target unless the text above names another.

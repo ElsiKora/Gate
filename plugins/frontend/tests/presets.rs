@@ -12,12 +12,12 @@ mod support;
 use gate_sdk::serde_json::{self, json};
 
 /// The values of `pack`, the one plugin option a preset rule may need whatever its options are.
-const PACKS: [&str; 3] = ["react-vite", "nextjs", "react-library"];
+const PACKS: [&str; 4] = ["react-vite", "tanstack-start", "nextjs", "react-library"];
 
-/// The error a project that extends a preset without a pack gets: it names `pack`, its three
+/// The error a project that extends a preset without a pack gets: it names `pack`, its four
 /// values and the table to write it in.
 const NO_PACK: &str = "[plugins.frontend] options has no pack; the standard differs by framework \
-    where the framework requires it: write pack = \"react-vite\", \"nextjs\" or \"react-library\"";
+    where the framework requires it: write pack = \"react-vite\", \"tanstack-start\", \"nextjs\" or \"react-library\"";
 
 /// The rules no preset turns on, each with the reason the plugins guide gives.
 const LEFT_OUT: &[(&str, &str)] = &[];

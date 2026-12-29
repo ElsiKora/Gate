@@ -7,9 +7,10 @@ The route folder holds route files only, each with the export its router require
 A route folder that holds only routes reads as the app's map; components, hooks and helpers belong
 to layers. The route file reads its parameters and renders a page of `src/pages/`.
 
-- `react-vite`, `src/app/routes/`: `foreign` is a file that is not `.ts` or `.tsx` or carries a dotted
+- `react-vite` and `tanstack-start`, `src/app/routes/`: `foreign` is a file that is not `.ts` or `.tsx` or carries a dotted
   part other than `lazy`; `export` is a route file without the export `Route` (target
-  `<path>#Route`).
+  `<path>#Route`). In `tanstack-start` the name may escape a dot (`sitemap[.]xml.ts`), and a server
+  route exports `Route` like any other.
 - `nextjs`, the root `app/`: a `.ts` or `.tsx` file is a route file when it is a special file of a
   segment (`page`, `layout`, `loading`, `error`, `not-found`, `template`, `default`, `global-error`,
   `global-not-found`, `forbidden`, `unauthorized`, the metadata files `sitemap`, `robots`, `manifest`, `icon`,
@@ -20,7 +21,7 @@ to layers. The route file reads its parameters and renders a page of `src/pages/
 A file with an `export *` may export what is required and is not reported for `export`. Stylesheets
 and images in the route folder are read by `frontend/style-files` and `frontend/asset-placement`.
 
-Packs: `react-vite` and `nextjs`.
+Packs: `react-vite`, `tanstack-start` and `nextjs`.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `foreign`, `export`. Findings
 name their path as the target unless the text above names another.

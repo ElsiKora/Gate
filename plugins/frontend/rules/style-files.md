@@ -15,9 +15,13 @@ the dotted part `module`.
 - `import`: an import of a stylesheet that is not a CSS module from outside the app layer, the files
   directly in `src/` and Next.js's root `app/`. Target `<path>#<specifier>`.
 
+In a TanStack Start app the root route links the global stylesheet by its URL,
+`import globals from "@/app/styles/globals.css?url"`; an import with `?url` is read as one of the
+stylesheet.
+
 Which styling tool a project uses is `frontend/packages`'s concern, not this rule's.
 
-Packs: all three.
+Packs: all four; `?url` for `tanstack-start`.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `global`, `orphan`, `import`. Findings
 name their path as the target unless the text above names another.

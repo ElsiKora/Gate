@@ -1,6 +1,7 @@
 //! `frontend/env-access`: one module reads the environment, each key by a literal member, with the
-//! pack's public prefix in the module the browser loads; Next.js keeps server keys in a module that
-//! imports `server-only`; a library reads no environment.
+//! pack's public prefix in the module the browser loads; Next.js and `TanStack` Start keep server
+//! keys in a second module, which starts with their server-only import; a library reads no
+//! environment.
 
 use gate_sdk::{NoOptions, Rule, Run};
 use gate_typescript::SourceFile;
@@ -11,17 +12,59 @@ use gate_typescript::oxc_span::GetSpan;
 
 use crate::code::{Project, is_global};
 use crate::options::{PACK, Pack};
+use crate::rules::server_boundary::START_SERVER_ONLY;
 use crate::rules::{Found, report};
 
 /// The rule.
 #[derive(Debug, Default)]
 pub struct EnvAccess;
 
-/// The module a browser bundle loads that reads the environment.
-pub const ENV_MODULE: &str = "src/shared/config/env.ts";
+/// A module that reads the environment.
+#[derive(Debug)]
+struct Module {
+    path: &'static str,
+    /// The syntax it reads with.
+    syntax: Syntax,
+    /// For a module of keys only the server may see, the import it starts with, which fails a
+    /// browser build that reaches it; `None` for the module the browser loads.
+    guard: Option<&'static str>,
+}
 
-/// The Next.js module that reads the keys only the server may see.
-pub const SERVER_ENV_MODULE: &str = "src/shared/config/server-env.ts";
+/// The environment module of a Vite app.
+const VITE_MODULES: [Module; 1] = [Module {
+    path: "src/shared/config/env.ts",
+    syntax: Syntax::ImportMeta,
+    guard: None,
+}];
+
+/// The environment modules of a `TanStack` Start app. Their long names differ from the other packs'
+/// on purpose: common lint rules refuse the abbreviation `env` in a file name.
+const START_MODULES: [Module; 2] = [
+    Module {
+        path: "src/shared/config/environment.ts",
+        syntax: Syntax::ImportMeta,
+        guard: None,
+    },
+    Module {
+        path: "src/shared/config/server-environment.ts",
+        syntax: Syntax::Process,
+        guard: Some(START_SERVER_ONLY),
+    },
+];
+
+/// The environment modules of a Next.js app.
+const NEXT_MODULES: [Module; 2] = [
+    Module {
+        path: "src/shared/config/env.ts",
+        syntax: Syntax::Process,
+        guard: None,
+    },
+    Module {
+        path: "src/shared/config/server-env.ts",
+        syntax: Syntax::Process,
+        guard: Some("server-only"),
+    },
+];
 
 /// The keys Vite sets itself, without its public prefix.
 const VITE_BUILT_INS: [&str; 5] = ["BASE_URL", "DEV", "MODE", "PROD", "SSR"];
@@ -74,11 +117,12 @@ struct Read {
     key: Option<String>,
 }
 
-/// The environment modules of `pack`.
-fn modules(pack: Pack) -> &'static [&'static str] {
+/// The environment modules of `pack`, the one the browser loads first.
+fn modules(pack: Pack) -> &'static [Module] {
     match pack {
-        Pack::ReactVite => &[ENV_MODULE],
-        Pack::Nextjs => &[ENV_MODULE, SERVER_ENV_MODULE],
+        Pack::ReactVite => &VITE_MODULES,
+        Pack::TanstackStart => &START_MODULES,
+        Pack::Nextjs => &NEXT_MODULES,
         Pack::ReactLibrary => &[],
     }
 }
@@ -91,82 +135,107 @@ fn check(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
         let Some(file) = project.parse(path)? else {
             continue;
         };
-        let module = modules(pack).contains(&path);
+        let module = modules(pack).iter().find(|module| module.path == path);
 
-        if pack == Pack::Nextjs && path == SERVER_ENV_MODULE && !guarded(&file) {
+        if let Some(guard) = module.and_then(|module| module.guard)
+            && !guarded(&file, guard)
+        {
             found.push(Found::at(
                 "server-guard",
                 path,
-                format!("{path} does not start with import \"server-only\""),
-                "start the module with import \"server-only\", so a client bundle that imports it fails to build",
+                format!("{path} does not start with import \"{guard}\""),
+                format!(
+                    "start the module with import \"{guard}\", so a client bundle that imports it fails to build"
+                ),
             ));
         }
 
-        found.extend(
-            reads(&file)
-                .iter()
-                .filter_map(|read| finding(pack, path, module, read)),
-        );
+        found.extend(reads(&file).iter().filter_map(|read| match module {
+            Some(module) => inside(pack, module, read),
+            None => Some(outside(pack, path, read)),
+        }));
     }
 
     Ok(found)
 }
 
-/// The finding about one read of `path`, which is an environment module when `module`; `None` when
-/// the read is as the pack wants it.
-fn finding(pack: Pack, path: &str, module: bool, read: &Read) -> Option<Found> {
+/// The finding about one read of `path`, which is no environment module.
+fn outside(pack: Pack, path: &str, read: &Read) -> Found {
     let text = read.syntax.text();
+    let modules = modules(pack);
+    // The module that reads with the same syntax, or else the one the browser loads.
+    let home = modules
+        .iter()
+        .find(|module| module.syntax == read.syntax)
+        .or(modules.first());
 
-    if !module {
-        let (message, help) = if pack.library() {
+    let (message, help) = match home {
+        None => (
+            format!("{path} reads {text}; a library reads no environment"),
+            "take the value from the caller, through props or a setup function".to_owned(),
+        ),
+        Some(home) => {
+            let paths: Vec<&str> = modules.iter().map(|module| module.path).collect();
             (
-                format!("{path} reads {text}; a library reads no environment"),
-                "take the value from the caller, through props or a setup function".to_owned(),
-            )
-        } else {
-            (
+                format!("{path} reads {text} outside {}", paths.join(" and ")),
                 format!(
-                    "{path} reads {text} outside {}",
-                    modules(pack).join(" and ")
+                    "read the key in {} and import the typed value from there",
+                    home.path
                 ),
-                format!("read the key in {ENV_MODULE} and import the typed value from there"),
             )
+        }
+    };
+    Found::at("outside", path, message, help)
+        .line(read.line)
+        .named(text)
+}
+
+/// The finding about one read of the environment module `module`; `None` when the read is as the
+/// pack wants it.
+fn inside(pack: Pack, module: &Module, read: &Read) -> Option<Found> {
+    let path = module.path;
+    let text = read.syntax.text();
+    let expected = module.syntax.text();
+
+    if read.syntax != module.syntax {
+        let other = modules(pack)
+            .iter()
+            .find(|other| other.syntax == read.syntax);
+        let (message, help) = match other {
+            Some(other) => (
+                format!("{path} reads {text}, which belongs in {}", other.path),
+                format!(
+                    "read the key in {}, or here as {expected}.<KEY>",
+                    other.path
+                ),
+            ),
+            None => (
+                format!(
+                    "{path} reads {text}; the {} pack reads {expected}",
+                    pack.name()
+                ),
+                format!("read the key as {expected}.<KEY>"),
+            ),
         };
         return Some(
-            Found::at("outside", path, message, help)
+            Found::at("prefix", path, message, help)
                 .line(read.line)
                 .named(text),
         );
     }
 
-    let expected = if pack == Pack::ReactVite {
-        Syntax::ImportMeta
-    } else {
-        Syntax::Process
-    };
-    if read.syntax != expected {
-        return Some(
-            Found::at(
-                "prefix",
-                path,
-                format!(
-                    "{path} reads {text}; the {} pack reads {}",
-                    pack.name(),
-                    expected.text()
-                ),
-                format!("read the key as {}.<KEY>", expected.text()),
-            )
-            .line(read.line)
-            .named(text),
-        );
-    }
-
     let Some(key) = &read.key else {
+        // Start's server reads the real process.env; everywhere else a bundler replaces the reads.
+        let why = if pack == Pack::TanstackStart && module.guard.is_some() {
+            "the module lists every key the server needs by its name".to_owned()
+        } else {
+            format!("the bundler replaces only {text}.<KEY>")
+        };
         return Some(
             Found::at(
                 "dynamic",
                 path,
-                format!("{path} reads {text} other than by a literal member; the bundler replaces only {text}.<KEY>"),
+                format!("{path} reads {text} other than by a literal member; {why}"),
                 format!("read each key as {text}.<KEY>"),
             )
             .line(read.line)
@@ -174,20 +243,17 @@ fn finding(pack: Pack, path: &str, module: bool, read: &Read) -> Option<Found> {
         );
     };
 
-    if path != ENV_MODULE || public(pack, key) {
+    if module.guard.is_some() || public(pack, key) {
         return None;
     }
-    let prefix = if pack == Pack::ReactVite {
-        "VITE_"
-    } else {
-        "NEXT_PUBLIC_"
-    };
-    let help = if pack == Pack::Nextjs {
-        format!(
-            "read a server key in {SERVER_ENV_MODULE}, or name a key the browser needs {prefix}<KEY>"
-        )
-    } else {
-        format!("name the key {prefix}<KEY>; Vite exposes no other key to the browser")
+    let prefix = if pack.vite() { "VITE_" } else { "NEXT_PUBLIC_" };
+    let server = modules(pack).iter().find(|other| other.guard.is_some());
+    let help = match server {
+        Some(server) => format!(
+            "read a server key in {}, or name a key the browser needs {prefix}<KEY>",
+            server.path
+        ),
+        None => format!("name the key {prefix}<KEY>; Vite exposes no other key to the browser"),
     };
     Some(
         Found::at(
@@ -204,18 +270,20 @@ fn finding(pack: Pack, path: &str, module: bool, read: &Read) -> Option<Found> {
 /// Whether `key` reaches the browser in `pack`.
 fn public(pack: Pack, key: &str) -> bool {
     match pack {
-        Pack::ReactVite => key.starts_with("VITE_") || VITE_BUILT_INS.contains(&key),
+        Pack::ReactVite | Pack::TanstackStart => {
+            key.starts_with("VITE_") || VITE_BUILT_INS.contains(&key)
+        }
         Pack::Nextjs => key.starts_with("NEXT_PUBLIC_") || NEXT_BUILT_INS.contains(&key),
         Pack::ReactLibrary => false,
     }
 }
 
-/// Whether the first statement of `file` is `import "server-only"`.
-fn guarded(file: &SourceFile<'_>) -> bool {
+/// Whether the first statement of `file` is `import "<guard>"`.
+fn guarded(file: &SourceFile<'_>, guard: &str) -> bool {
     matches!(
         file.program().body.first(),
         Some(Statement::ImportDeclaration(import))
-            if import.source.value.as_str() == "server-only" && import.specifiers.is_none()
+            if import.source.value.as_str() == guard && import.specifiers.is_none()
     )
 }
 

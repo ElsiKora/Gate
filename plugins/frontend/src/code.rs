@@ -185,6 +185,10 @@ pub struct Import {
     pub line: u32,
     /// Whether the file loads it only as a type.
     pub type_only: bool,
+    /// Whether it is a re-export: `export { a } from` or `export * from`.
+    pub reexport: bool,
+    /// Whether it is a re-export that marks each of its names as a type: `export { type A } from`.
+    pub type_names: bool,
 }
 
 /// Every module `file` loads, in source order: import declarations, re-exports, `import()`
@@ -195,6 +199,18 @@ pub fn imports(file: &SourceFile<'_>) -> Vec<Import> {
     let mut found = Vec::new();
 
     for node in file.semantic().nodes().iter() {
+        let (reexport, type_names) = match node.kind() {
+            AstKind::ExportFromDeclaration(export) => (
+                true,
+                !export.specifiers.is_empty()
+                    && export
+                        .specifiers
+                        .iter()
+                        .all(|specifier| specifier.export_kind == ImportOrExportKind::Type),
+            ),
+            AstKind::ExportAllDeclaration(_) => (true, false),
+            _ => (false, false),
+        };
         let (specifier, start, type_only) = match node.kind() {
             AstKind::ImportDeclaration(import) => (
                 import.source.value.as_str().to_owned(),
@@ -239,6 +255,8 @@ pub fn imports(file: &SourceFile<'_>) -> Vec<Import> {
             specifier,
             line: file.line(start),
             type_only,
+            reexport,
+            type_names,
         });
     }
 
