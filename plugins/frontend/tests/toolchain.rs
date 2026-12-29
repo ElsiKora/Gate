@@ -444,6 +444,77 @@ fn server_boundary_reports_nothing_for_the_other_packs() {
     }
 }
 
+/// A `TanStack` Start app in SPA mode that publishes only its client build: Start's `spa` option, the
+/// source directory written out, no server entry, no server function and no environment module.
+const START_SPA_APP: &[(&str, &str)] = &[
+    TSCONFIG,
+    (
+        "package.json",
+        r#"{ "dependencies": { "@tanstack/react-router": "1.172.1", "@tanstack/react-start": "1.170.3", "i18next": "26.0.0", "react": "19.0.0", "react-i18next": "17.0.0" } }"#,
+    ),
+    (
+        "vite.config.ts",
+        "import { tanstackStart } from \"@tanstack/react-start/plugin/vite\";\nimport react from \"@vitejs/plugin-react\";\nimport { defineConfig } from \"vite\";\nexport default defineConfig({\n  resolve: { tsconfigPaths: true },\n  plugins: [\n    tanstackStart({\n      srcDirectory: \"src\",\n      router: { routesDirectory: \"./app/routes\", generatedRouteTree: \"./app/route-tree.gen.ts\" },\n      spa: { enabled: true, maskPath: \"/\", prerender: { outputPath: \"/index\", crawlLinks: false } },\n    }),\n    react(),\n  ],\n});\n",
+    ),
+    (
+        "src/router.tsx",
+        "import { createRouter } from \"@tanstack/react-router\";\nimport { routeTree } from \"@/app/route-tree.gen\";\nexport function getRouter() {\n  return createRouter({ routeTree });\n}\n",
+    ),
+    (
+        "src/app/route-tree.gen.ts",
+        "import { Route as rootRouteImport } from './routes/__root'\nimport { Route as IndexRouteImport } from './routes/index'\nexport const routeTree = rootRouteImport._addFileChildren({ IndexRoute: IndexRouteImport })\nimport type { getRouter } from '../router.tsx'\n",
+    ),
+    ("src/app/styles/globals.css", ""),
+    (
+        "src/app/routes/__root.tsx",
+        "import { HeadContent, Outlet, Scripts, createRootRoute } from \"@tanstack/react-router\";\nimport globals from \"@/app/styles/globals.css?url\";\nexport const Route = createRootRoute({\n  head: () => ({ links: [{ rel: \"stylesheet\", href: globals }] }),\n  component: () => <html lang=\"en\"><head><HeadContent /></head><body><Outlet /><Scripts /></body></html>,\n});\n",
+    ),
+    (
+        "src/app/routes/index.tsx",
+        "import { createFileRoute } from \"@tanstack/react-router\";\nimport { HomePage } from \"@/pages/home\";\nexport const Route = createFileRoute(\"/\")({ component: HomePage });\n",
+    ),
+    (
+        "src/pages/home/index.ts",
+        "export { HomePage } from \"./ui/home-page\";\n",
+    ),
+    (
+        "src/pages/home/ui/home-page.tsx",
+        "export function HomePage() {\n  return <main />;\n}\n",
+    ),
+];
+
+#[test]
+fn a_start_app_in_spa_mode_passes_every_rule() {
+    let info = gate_sdk::describe(&frontend::PLUGIN);
+    assert!(!info.rules.is_empty(), "the plugin has rules");
+    for rule in &info.rules {
+        assert_eq!(
+            check(&rule.name, START, START_SPA_APP),
+            vec![],
+            "{}",
+            rule.name
+        );
+    }
+    // The rules read this configuration: with another source directory the same app fails.
+    let moved: Vec<(&str, String)> = START_SPA_APP
+        .iter()
+        .map(|(path, text)| {
+            (
+                *path,
+                text.replace("srcDirectory: \"src\"", "srcDirectory: \"web\""),
+            )
+        })
+        .collect();
+    let moved: Vec<(&str, &str)> = moved
+        .iter()
+        .map(|(path, text)| (*path, text.as_str()))
+        .collect();
+    assert_eq!(
+        check("route-config", START, &moved),
+        vec![row("entry", "vite.config.ts", None)]
+    );
+}
+
 /// A `package.json` with `dependencies` and `devDependencies`.
 fn manifest(dependencies: &[&str], development: &[&str]) -> String {
     let list = |names: &[&str]| {

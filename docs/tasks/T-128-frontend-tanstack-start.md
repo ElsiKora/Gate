@@ -87,6 +87,10 @@ generated route tree stays at `src/app/route-tree.gen.ts` and the routes in `src
 `import-paths` and `import-direction` accept both forms, since some projects' linters refuse the
 relative one there.
 
+An app in SPA mode, which sets Start's `spa` option and publishes only the client build, is the same
+app without `server.ts`; it passes every rule of the pack as it is, with `srcDirectory: "src"` written
+out or not.
+
 ### 2. `frontend/route-config`
 
 The rule requires `tanstackStart` of `@tanstack/react-start/plugin/vite`:
@@ -253,8 +257,10 @@ By the lead:
 
 ## Resume point
 
-2026-12-29T21:33:37+00:00: every part of the design is written, with its tests and pages, and the
-pack's example tree is in `crates/gate/tests/plugins.rs`. `origin/main` at `2a698ed0` is merged in.
+2026-12-29T21:37:30+00:00: every part of the design is written, with its tests and pages, and the
+pack's example tree is in `crates/gate/tests/plugins.rs`. An app in SPA mode is a fixture of its own,
+held to every rule of the plugin (`a_start_app_in_spa_mode_passes_every_rule` in
+`plugins/frontend/tests/toolchain.rs`). `origin/main` at `2a698ed0` is merged in.
 
 Nothing here has been compiled or tested: builds and tests do not run on the writer's machine, and the
 lead sends them to the farm. Only `rustfmt --check` and the repository's own Gate check have run.
