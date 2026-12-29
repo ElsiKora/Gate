@@ -163,6 +163,8 @@ reference for every ported rule is the reference implementation, outside this re
 | T-135 | next core | `gate check` no longer hangs on `git check-attr` with an attributes file and many paths: input is written while output is read | planned | none |
 | T-136 | later typescript | `typescript/tsconfig-parts`: a type check split into tsconfig parts covers each project file once, shared paths in every part | planned, after T-127 to T-135 | T-134 |
 | T-137 | repository | One shared procedure to build, check, publish and pin a product's own plugin inside the product's release | planned, after T-127 to T-135 | none |
+| T-138 | later ledger | `ledger/roadmap-rows`: every roadmap row names an implementation record or stands as not built, and carries no state of its own | planned, after T-127 to T-135 | T-130 |
+| T-139 | later frontend | `frontend/messages` reports missing base messages and unread files instead of passing silently; area-file layout | planned, after T-127 to T-135 | T-128 |
 
 ## Open after rc.1
 
