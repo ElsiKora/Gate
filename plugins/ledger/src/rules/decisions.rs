@@ -171,25 +171,7 @@ impl Rule<crate::LedgerCall> for Decisions {
                     );
                 }
 
-                for reference in &covered.references {
-                    let adr = join(&[&options.adr_directory, reference]);
-
-                    match linked.get(&adr) {
-                        None => findings.emit_keyed(
-                            "decision-coverage",
-                            &covered.location,
-                            format!("{id}/{reference}#missing-adr"),
-                            format!("{id} references missing ADR {adr}"),
-                        ),
-                        Some(linked) if !linked.contains(id) => findings.emit_keyed(
-                            "decision-coverage",
-                            &At::file(&adr),
-                            format!("{id}#unlinked"),
-                            format!("{adr} must link {id}"),
-                        ),
-                        Some(_) => {}
-                    }
-                }
+                adr_references(id, covered, options, &linked, &mut findings);
             }
 
             body_statuses(
@@ -221,6 +203,36 @@ fn check_options(options: &Options, entries: &Entries) -> gate_sdk::Result<()> {
         )));
     }
     Ok(())
+}
+
+/// Checks that every ADR the coverage row `covered` names for the decision `id` exists and links it.
+/// `linked` holds the decision identifiers each ADR links.
+fn adr_references(
+    id: &str,
+    covered: &Row,
+    options: &Options,
+    linked: &HashMap<String, BTreeSet<String>>,
+    findings: &mut Findings,
+) {
+    for reference in &covered.references {
+        let adr = join(&[&options.adr_directory, reference]);
+
+        match linked.get(&adr) {
+            None => findings.emit_keyed(
+                "decision-coverage",
+                &covered.location,
+                format!("{id}/{reference}#missing-adr"),
+                format!("{id} references missing ADR {adr}"),
+            ),
+            Some(linked) if !linked.contains(id) => findings.emit_keyed(
+                "decision-coverage",
+                &At::file(&adr),
+                format!("{id}#unlinked"),
+                format!("{adr} must link {id}"),
+            ),
+            Some(_) => {}
+        }
+    }
 }
 
 /// Compares the status of every decision of the index with the one in its canonical file. A

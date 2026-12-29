@@ -430,7 +430,7 @@ fn entries_of_one_decision_that_contradict_each_other_are_reported() {
     ] {
         assert_eq!(
             decisions(&canonical(&ids, &body(first, second))),
-            Vec::from_iter(expected),
+            expected.into_iter().collect::<Vec<_>>(),
             "{first}, then {second}"
         );
     }
