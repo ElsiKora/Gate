@@ -1,10 +1,11 @@
 //! `ledger/decisions`.
 
-use crate::{Files, findings, input, seen};
+use crate::{Files, error, findings, input, keys, seen, targets};
 
 const INDEX: &str = "docs/ledger/decision-index.md";
 const COVERAGE: &str = "docs/adr/decision-coverage.md";
 const ADR: &str = "docs/adr/0001-one.md";
+const BODY: &str = "docs/ledger/decisions/one.md";
 
 const ADR_TEXT: &str = "# 0001 One\n\
                         \n\
@@ -32,7 +33,7 @@ fn tree() -> Files {
              \n\
              | `D-ONE-001` | `accepted` | `0001-one.md` | `decisions/one.md` |\n",
         ),
-        ("docs/ledger/decisions/one.md", "- `D-ONE-001`: one\n"),
+        (BODY, "- `D-ONE-001`: one\n  - Status: `accepted`.\n"),
         (ADR, ADR_TEXT),
         ("docs/adr/0000-template.md", "# Template\n"),
     ])
@@ -40,6 +41,70 @@ fn tree() -> Files {
 
 fn decisions(files: &Files) -> Vec<crate::Seen> {
     findings("decisions", "", "", files)
+}
+
+/// The tree of decisions `ids`, each with its status in the index and the coverage, all in the
+/// canonical file `BODY` that holds `body`.
+fn canonical(ids: &[(&str, &str)], body: &str) -> Files {
+    let rows = |middle: &str| {
+        let rows: Vec<String> = ids
+            .iter()
+            .map(|(id, status)| {
+                format!("| `{id}` | `{status}` | {middle} | `decisions/one.md` |\n")
+            })
+            .collect();
+        rows.concat()
+    };
+    let linked: Vec<String> = ids.iter().map(|(id, _)| format!("`{id}`")).collect();
+    tree()
+        .with(INDEX, &rows("One"))
+        .with(COVERAGE, &rows("`0001-one.md`"))
+        .edit(ADR, "`D-ONE-001`", &linked.join(", "))
+        .with(BODY, body)
+}
+
+fn no_entry(id: &str) -> crate::Seen {
+    seen(
+        "decision-body-status",
+        BODY,
+        None,
+        &format!(
+            "{BODY} has no entry for {id}, although {INDEX} names it as the canonical file; start one with a \"- `{id}`: <title>\" item or a \"## `{id}`\" heading"
+        ),
+    )
+}
+
+fn no_status(id: &str, line: u32) -> crate::Seen {
+    seen(
+        "decision-body-status",
+        BODY,
+        Some(line),
+        &format!(
+            "{id} has no status in its entry; write \"- Status: `<status>`\" directly below the entry's first line or beside its other fields, with the status {INDEX} gives it (one of accepted, deferred, proposed, rejected, superseded)"
+        ),
+    )
+}
+
+fn unknown(id: &str, line: u32, written: &str) -> crate::Seen {
+    seen(
+        "decision-body-status",
+        BODY,
+        Some(line),
+        &format!(
+            "{id} has the status \"{written}\" in its entry, which is not one of accepted, deferred, proposed, rejected, superseded; write the status {INDEX} gives it"
+        ),
+    )
+}
+
+fn differs(id: &str, line: u32, written: &str, indexed: &str) -> crate::Seen {
+    seen(
+        "decision-body-status",
+        BODY,
+        Some(line),
+        &format!(
+            "{id} is {written} in its entry and {indexed} in {INDEX}; write the same status in both"
+        ),
+    )
 }
 
 #[test]
@@ -128,6 +193,8 @@ fn decision_coverage_a_row_missing_on_one_side_and_a_disagreement() {
                 None,
                 "docs/adr/decision-coverage.md is missing decision D-TWO-001"
             ),
+            differs("D-ONE-001", 2, "accepted", "proposed"),
+            no_entry("D-TWO-001"),
         ]
     );
 }
@@ -204,10 +271,10 @@ fn the_paths_sections_and_statuses_are_options() {
             "adr/coverage.md",
             "| `D-A-001` | `open` | `0001-a.md` | `a.md` |\n",
         ),
-        ("records/a.md", "a\n"),
+        ("records/a.md", "## D-A-001\n\nState: open\n"),
         ("adr/0001-a.md", "Links: `D-A-001`\n# Why\n"),
     ]);
-    let options = r##"{"ledger-root":"records","adr-directory":"adr","coverage":"adr/coverage.md","adr-sections":["# Why"],"statuses":["open"],"linked-ids-prefix":"Links:"}"##;
+    let options = r##"{"ledger-root":"records","adr-directory":"adr","coverage":"adr/coverage.md","adr-sections":["# Why"],"statuses":["open"],"linked-ids-prefix":"Links:","status-prefix":"State:"}"##;
     assert_eq!(
         findings(
             "decisions",
@@ -225,4 +292,224 @@ fn the_paths_sections_and_statuses_are_options() {
             "[plugins.ledger] options decisions"
         )]
     );
+}
+
+#[test]
+fn a_canonical_file_of_items_and_headings_that_agree_passes() {
+    let files = canonical(
+        &[
+            ("D-ONE-001", "accepted"),
+            ("D-TWO-001", "superseded"),
+            ("D-SIX-001", "proposed"),
+            ("D-TEN-001", "deferred"),
+        ],
+        "# Decisions\n\
+         \n\
+         - `D-ONE-001`: One.\n\
+         \x20 - Date: 2026-01-02\n\
+         \x20   - Status: `rejected` at first\n\
+         \x20 - Status: `accepted` for the first release\n\
+         - `D-TWO-001`: Two.\n\
+         \x20 - Status: `superseded by D-ONE-001`\n\
+         \n\
+         ## D-SIX-001\n\
+         \n\
+         - Date: 2026-01-02\n\
+         - Status: proposed\n\
+         \n\
+         ### `D-TEN-001`: Ten\n\
+         \n\
+         - Status: `deferred`.\n",
+    );
+    assert_eq!(decisions(&files), []);
+}
+
+#[test]
+fn decision_body_status_no_entry_no_status_and_another_status() {
+    let files = canonical(
+        &[
+            ("D-ONE-001", "accepted"),
+            ("D-SIX-001", "accepted"),
+            ("D-TEN-001", "accepted"),
+            ("D-TWO-001", "accepted"),
+        ],
+        "| `D-ONE-001` | `accepted` |\n\
+         - `D-SIX-001`: Six.\n\
+         \x20 - Date: 2026-01-02\n\
+         - `D-TEN-001`: Ten.\n\
+         \x20 - Status: `settled`\n\
+         - `D-TWO-001`: Two.\n\
+         \x20 - Date: 2026-01-02\n\
+         \x20 - Status: `proposed`.\n",
+    );
+    assert_eq!(
+        decisions(&files),
+        [
+            no_entry("D-ONE-001"),
+            no_status("D-SIX-001", 2),
+            unknown("D-TEN-001", 5, "settled"),
+            differs("D-TWO-001", 8, "proposed", "accepted"),
+        ]
+    );
+    let keyed = |line: Option<u32>, key: &str| {
+        (
+            "decision-body-status".to_owned(),
+            BODY.to_owned(),
+            line,
+            Some(key.to_owned()),
+        )
+    };
+    assert_eq!(
+        keys("decisions", "", "", &files),
+        [
+            keyed(None, "D-ONE-001#entry"),
+            keyed(Some(2), "D-SIX-001#status"),
+            keyed(Some(5), "D-TEN-001#status"),
+            keyed(Some(8), "D-TWO-001#differs"),
+        ]
+    );
+    assert_eq!(
+        targets("decisions", &files),
+        ["D-ONE-001", "D-SIX-001", "D-TEN-001", "D-TWO-001"].map(|id| Some(format!("{BODY}:{id}")))
+    );
+}
+
+#[test]
+fn a_status_that_is_none_of_the_statuses_is_named() {
+    for (line, expected) in [
+        ("- Status: Accepted", unknown("D-ONE-001", 2, "Accepted")),
+        (
+            "- Status: **accepted**",
+            unknown("D-ONE-001", 2, "**accepted**"),
+        ),
+        ("- Status:", no_status("D-ONE-001", 2)),
+    ] {
+        let files = canonical(
+            &[("D-ONE-001", "accepted")],
+            &format!("- `D-ONE-001`: One.\n  {line}\n"),
+        );
+        assert_eq!(decisions(&files), [expected], "{line}");
+    }
+}
+
+#[test]
+fn a_list_of_the_decisions_above_their_entries_only_mentions_them() {
+    let ids = [("D-ONE-001", "accepted"), ("D-TWO-001", "proposed")];
+    let list = "# Decisions\n\n- `D-ONE-001`: One\n- `D-TWO-001`: Two\n";
+    let entries = "\n## D-ONE-001\n\n- Status: accepted\n\n## D-TWO-001\n\n- Status: proposed\n";
+    assert_eq!(decisions(&canonical(&ids, &format!("{list}{entries}"))), []);
+    assert_eq!(
+        decisions(&canonical(&ids, list)),
+        [no_status("D-ONE-001", 3), no_status("D-TWO-001", 4)]
+    );
+}
+
+#[test]
+fn entries_of_one_decision_that_contradict_each_other_are_reported() {
+    let ids = [("D-ONE-001", "accepted")];
+    let body = |first: &str, second: &str| {
+        format!("- `D-ONE-001`: One.\n  - Status: {first}\n\n## D-ONE-001\n\n- Status: {second}\n")
+    };
+    for (first, second, expected) in [
+        ("accepted", "accepted", None),
+        (
+            "accepted",
+            "proposed",
+            Some(differs("D-ONE-001", 6, "proposed", "accepted")),
+        ),
+        (
+            "rejected",
+            "proposed",
+            Some(differs("D-ONE-001", 2, "rejected", "accepted")),
+        ),
+        (
+            "accepted",
+            "settled",
+            Some(unknown("D-ONE-001", 6, "settled")),
+        ),
+    ] {
+        assert_eq!(
+            decisions(&canonical(&ids, &body(first, second))),
+            expected.into_iter().collect::<Vec<_>>(),
+            "{first}, then {second}"
+        );
+    }
+}
+
+#[test]
+fn a_status_under_a_subheading_is_not_the_status_of_the_entry() {
+    let files = canonical(
+        &[("D-ONE-001", "accepted")],
+        "## D-ONE-001\n\nText.\n\n### State\n\n- Status: accepted\n",
+    );
+    assert_eq!(decisions(&files), [no_status("D-ONE-001", 1)]);
+}
+
+#[test]
+fn an_identifier_that_starts_another_one_is_a_decision_of_its_own() {
+    let ids = [("D-AREA-001", "accepted"), ("D-AREA-0010", "proposed")];
+    for (longer, shorter) in [
+        ("- `D-AREA-0010`: Ten.\n  -", "- `D-AREA-001`: One.\n  -"),
+        ("## D-AREA-0010\n-", "## D-AREA-001\n-"),
+    ] {
+        let both = format!("{longer} Status: proposed\n{shorter} Status: accepted\n");
+        assert_eq!(decisions(&canonical(&ids, &both)), [], "{both}");
+        let one = format!("{longer} Status: proposed\n");
+        assert_eq!(
+            decisions(&canonical(&ids, &one)),
+            [no_entry("D-AREA-001")],
+            "{one}"
+        );
+    }
+}
+
+#[test]
+fn decision_body_status_reads_the_index_and_leaves_what_other_aspects_report() {
+    let aspects = |files: &Files| -> Vec<String> {
+        decisions(files)
+            .into_iter()
+            .map(|(aspect, ..)| aspect)
+            .collect()
+    };
+    let proposed = tree().edit(BODY, "`accepted`", "`proposed`");
+    assert_eq!(
+        aspects(&proposed.clone().with(COVERAGE, "# Coverage\n")),
+        ["decision-coverage", "decision-body-status"],
+        "a decision the coverage does not list is compared"
+    );
+    assert_eq!(
+        aspects(&proposed.clone().without(BODY)),
+        ["decision-canonical-file"],
+        "an untracked canonical file"
+    );
+    let invalid =
+        proposed
+            .edit(INDEX, "`accepted`", "`maybe`")
+            .edit(COVERAGE, "`accepted`", "`maybe`");
+    assert_eq!(
+        aspects(&invalid),
+        ["decision-status", "decision-status"],
+        "an index status that is none of the statuses"
+    );
+}
+
+#[test]
+fn a_status_prefix_that_can_start_no_line_is_an_error() {
+    for (prefix, shown) in [
+        ("", r#""""#),
+        ("  - Status:", r#""  - Status:""#),
+        ("## Status", r###""## Status""###),
+    ] {
+        assert_eq!(
+            error(
+                "decisions",
+                &format!(r#"{{"status-prefix":"{prefix}"}}"#),
+                "",
+                &tree()
+            ),
+            format!(
+                "rule decisions: ledger/decisions option status-prefix {shown} is empty, starts with white space or is a heading; write the start of the status line without its indentation, such as \"- Status:\""
+            )
+        );
+    }
 }

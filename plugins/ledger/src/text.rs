@@ -384,7 +384,7 @@ pub fn blank_fenced(content: &str, blank_comments: bool) -> String {
 }
 
 /// The marker of a closing fence line: up to three spaces, a run of backticks or tildes, and
-/// only spaces or tabs after it.
+/// only spaces, tabs or the carriage return of a Windows line ending after it.
 fn closing_marker(line: &str) -> Option<&str> {
     let rest = strip_indent(line)?;
     let character = *rest.as_bytes().first()?;
@@ -396,7 +396,7 @@ fn closing_marker(line: &str) -> Option<&str> {
     let length = rest.bytes().take_while(|byte| *byte == character).count();
     rest[length..]
         .bytes()
-        .all(|byte| byte == b' ' || byte == b'\t')
+        .all(|byte| matches!(byte, b' ' | b'\t' | b'\r'))
         .then(|| &rest[..length])
 }
 
@@ -429,6 +429,17 @@ mod tests {
         let blanked = blank_fenced(text, true);
         assert_eq!(blanked.len(), text.len());
         assert_eq!(blanked, "a\n      \n   \n \n    \nb       \n      e\n");
+    }
+
+    #[test]
+    fn a_fence_closes_at_a_line_with_a_windows_line_ending() {
+        assert_eq!(
+            blank_fenced(
+                "```text\r\na\r\n```\r\nb\r\n~~~\r\nc\r\n~~~ \r\nd\r\n",
+                true
+            ),
+            "        \n  \n    \nb\r\n    \n  \n     \nd\r\n"
+        );
     }
 
     #[test]

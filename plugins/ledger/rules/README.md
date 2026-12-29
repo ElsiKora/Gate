@@ -6,7 +6,7 @@ The rules of this plugin keep those records consistent with each other.
 
 | Rule | What it holds true |
 | --- | --- |
-| [`ledger/decisions`](decisions.md) | ADRs have their sections and linked decisions, and the decision index agrees with the ADR coverage |
+| [`ledger/decisions`](decisions.md) | ADRs have their sections and linked decisions, and the decision index agrees with the ADR coverage and the canonical files |
 | [`ledger/manifest`](manifest.md) | The ledger manifest is well formed, its files and identifier families exist, and no file names a forbidden ledger path |
 | [`ledger/records`](records.md) | Ledger records keep their fields, counterparts, commits, dependencies and closure evidence |
 | [`ledger/record-status`](record-status.md) | A paired plan record, its implementation and its verification share one allowed status |

@@ -155,7 +155,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-127 | next core | The staged check and `run --staged` refuse a partly staged file, an intent-to-add entry and a temporary index, once `gate.toml` names it | planned | none |
 | T-128 | next frontend | `frontend` pack `tanstack-start`: entry files, `tanstackStart` in `route-config`, an environment module, a server-function boundary | planned | none |
 | T-129 | next node | `node/peer-versions`: every locked package's peers are locked in a version that meets their range, whatever `.npmrc` says | planned | none |
-| T-130 | next ledger | `ledger/decisions` compares the status in a decision's canonical file with the index | planned | none |
+| T-130 | next ledger | `ledger/decisions` compares the status in a decision's canonical file with the index | merged 2026-12-29 | none |
 | T-131 | next git | `git/commit-message` judges a push to main in CI; default ignores read the header only; `git/branch-name` ignores by pattern | merged 2026-12-29 | none |
 | T-132 | next core | A push or rev range that changes no file still runs the rules that read history | merged 2026-12-29 | none |
 | T-133 | next nestjs | A `nestjs` generator writes the advisory lock registry from its manifest, as Prettier formats it | merged 2026-12-29 | none |

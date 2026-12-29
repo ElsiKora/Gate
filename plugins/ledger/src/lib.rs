@@ -13,6 +13,7 @@
 mod block;
 mod call;
 mod catalog;
+mod entry;
 pub mod generators;
 mod index;
 mod input;

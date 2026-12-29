@@ -169,6 +169,31 @@ pub(crate) type Keyed = (String, String, Option<u32>, Option<String>);
 
 /// The findings of a run that must succeed, with their keys.
 pub(crate) fn keys(rule: &str, options: &str, plugin_options: &str, files: &Files) -> Vec<Keyed> {
+    reported(rule, options, plugin_options, files)
+        .into_iter()
+        .map(|finding| {
+            let Some(Location::File(location)) = finding.location else {
+                panic!("every ledger finding names a file: {:?}", finding.location);
+            };
+            (
+                finding.aspect,
+                location.path,
+                location.span.map(|span| span.line),
+                finding.key,
+            )
+        })
+        .collect()
+}
+
+/// The targets of the findings of a run that must succeed, with default options.
+pub(crate) fn targets(rule: &str, files: &Files) -> Vec<Option<String>> {
+    reported(rule, "", "", files)
+        .into_iter()
+        .map(|finding| finding.target)
+        .collect()
+}
+
+fn reported(rule: &str, options: &str, plugin_options: &str, files: &Files) -> Vec<Finding> {
     let request = CheckRequest {
         project: String::new(),
         rules: vec![RuleRun {
@@ -183,21 +208,7 @@ pub(crate) fn keys(rule: &str, options: &str, plugin_options: &str, files: &File
         rule_decisions: Vec::new(),
         config_file: String::new(),
     };
-    gate_sdk::check(&ledger::PLUGIN, files, &request)
-        .expect("the rule runs")
-        .into_iter()
-        .map(|finding: Finding| {
-            let Some(Location::File(location)) = finding.location else {
-                panic!("every ledger finding names a file: {:?}", finding.location);
-            };
-            (
-                finding.aspect,
-                location.path,
-                location.span.map(|span| span.line),
-                finding.key,
-            )
-        })
-        .collect()
+    gate_sdk::check(&ledger::PLUGIN, files, &request).expect("the rule runs")
 }
 
 /// The findings of a run that must succeed.
