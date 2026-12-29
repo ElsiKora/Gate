@@ -31,8 +31,15 @@ interface, so they keep their versions.
   plugin versions), three that should be (a family wildcard turns the new rules of `typescript` and
   `node` on, an example in the lock module, the guide's row of `ledger/decisions`) and nine nits. All are
   taken in but the last, the date, which holds only when the tags are pushed on 2026-12-30.
+- **The round on `2b8f8238`**, on the farm with git 2.54.0: fmt 0, clippy 0, `cargo deny` 0, the release
+  build 0, the components of all 13 plugins 0, and `cargo test --locked -p gate` 0. `cargo test --locked
+  --workspace --exclude gate` exited 101 for one test: 1,890 passed, 1 failed, 7 ignored. The test runs a
+  file it has just installed and met "Text file busy", because other tests fork beside it. On
+  `db3c87f0`, the whole test binary failed so in 1 of 40 runs and the test alone in 0 of 100; no other
+  test failed. T-150 makes the test immune; the core is not affected.
+- After `2b8f8238` only documents and one line of a comment changed.
 - For later: `release-check.sh` does not compare the plugin versions in the README's note.
 
 ## Resume point
 
-2026-12-29: the review's points are in. Next: the round's exit codes, then the merge and the tags.
+2026-12-29: merged by the lead. Next: the workflows on `main`, the tags, the published assets.
