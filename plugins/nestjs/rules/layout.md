@@ -1,8 +1,8 @@
 # The `layout` block
 
-Every rule of the plugin reads one block: where the service keeps its sources, what its folders mean,
-and which packages and decorators the rules recognise. A service that departs from the conventional
-layout says so once, here.
+Every rule and generator of the plugin reads one block: where the service keeps its sources, what its
+folders mean, and which packages and decorators the rules recognise. A service that departs from the
+conventional layout says so once, here.
 
 ```toml
 [plugins.nestjs]

@@ -5712,6 +5712,90 @@ fn a_nestjs_option_its_rule_refuses_is_a_configuration_error() {
     );
 }
 
+#[test]
+fn sync_check_reports_each_stale_advisory_lock_file_until_sync_writes_it() {
+    const MANIFEST: &str =
+        include_str!("../../../plugins/nestjs/tests/advisory_lock_registry/small.manifest.json");
+    const ENUM: &str = "src/common/advisory-lock/enum/family.enum.ts";
+    const REGISTRY: &str = "src/common/advisory-lock/generated/registry.constant.ts";
+    let manifest = "src/common/advisory-lock/registry.manifest.json";
+    let repo = Repo::empty();
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nnestjs = {{ source = \"acme/rules:nestjs@0.1.0\" }}\n\n[generate]\n\"nestjs/advisory-lock-registry\" = {{}}\n"
+        ),
+    );
+    repo.write(manifest, MANIFEST);
+    repo.commit("a manifest");
+    let plugin = format!(
+        "nestjs={}",
+        component("gate-plugin-nestjs", "nestjs").0.display()
+    );
+    let run = |arguments: &[&str]| {
+        let mut arguments = arguments.to_vec();
+        arguments.extend(["--plugin", plugin.as_str()]);
+        let output = repo.gate(&arguments);
+        (
+            output.status.code(),
+            format!("{}{}", text(&output.stdout), text(&output.stderr)),
+        )
+    };
+    let read = |path: &str| std::fs::read_to_string(repo.path().join(path)).expect("written");
+    let error = "error[gate/sync#nestjs/advisory-lock-registry]";
+
+    let (code, said) = run(&["sync"]);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(
+        read(ENUM),
+        include_str!(
+            "../../../plugins/nestjs/tests/advisory_lock_registry/small-80-2.family-enum.ts"
+        )
+    );
+    assert_eq!(
+        read(REGISTRY),
+        include_str!("../../../plugins/nestjs/tests/advisory_lock_registry/small-80-2.registry.ts")
+    );
+    repo.commit("synced");
+    let (code, said) = run(&["sync", "--check"]);
+    assert_eq!(code, Some(0), "{said}");
+
+    // A family's identifier stands in the enum alone, a resource's in the registry alone.
+    for (from, to, stale, fresh) in [
+        ("\"familyId\": 7", "\"familyId\": 8", ENUM, REGISTRY),
+        ("\"resourceId\": 70", "\"resourceId\": 71", REGISTRY, ENUM),
+    ] {
+        let changed = read(manifest).replace(from, to);
+        repo.write(manifest, &changed);
+        let (code, said) = run(&["sync", "--check"]);
+        assert_eq!(code, Some(1), "{said}");
+        assert!(
+            said.contains(&format!(
+                "{error} {stale}: {stale} differs from what gate sync writes"
+            )) && !said.contains(fresh),
+            "{said}"
+        );
+        let (code, said) = run(&["sync"]);
+        assert_eq!(code, Some(0), "{said}");
+        let (code, said) = run(&["sync", "--check"]);
+        assert_eq!(code, Some(0), "{said}");
+    }
+
+    // A manifest the files cannot be written from leaves both as they are.
+    let written = (read(ENUM), read(REGISTRY));
+    let broken = read(manifest).replace("\"rank\": 1", "\"rank\": \"1\"");
+    repo.write(manifest, &broken);
+    for arguments in [&["sync"][..], &["sync", "--check"]] {
+        let (code, said) = run(arguments);
+        assert_eq!(code, Some(1), "{said}");
+        assert!(
+            said.contains(&format!("{error} {manifest}: ")) && said.contains("families[0].rank"),
+            "{said}"
+        );
+    }
+    assert_eq!((read(ENUM), read(REGISTRY)), written);
+}
+
 /// The frontend plugin's component, built once.
 fn frontend() -> &'static (PathBuf, Vec<u8>) {
     component("gate-plugin-frontend", "frontend")

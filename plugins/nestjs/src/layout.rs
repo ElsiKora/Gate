@@ -15,9 +15,9 @@
 
 use std::collections::BTreeMap;
 
-use gate_sdk::Run;
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
+use gate_sdk::{Generate, Run};
 
 use crate::shared::paths::{self, Form};
 
@@ -42,9 +42,21 @@ impl PluginOptions {
     /// When the table has a key the plugin does not know or a value of the wrong type, or a layout
     /// path is not in its normalized form; the error names the key.
     pub fn read<O>(run: &Run<'_, O, crate::Nest>) -> gate_sdk::Result<Self> {
-        let options = run.plugin_options::<Self>()?;
-        options.layout.check_paths()?;
-        Ok(options)
+        run.plugin_options::<Self>()?.checked()
+    }
+
+    /// The options of the `[plugins.nestjs]` entry, for a generator.
+    ///
+    /// # Errors
+    /// As [`PluginOptions::read`].
+    pub fn read_for_generator<O>(run: &Generate<'_, O>) -> gate_sdk::Result<Self> {
+        run.plugin_options::<Self>()?.checked()
+    }
+
+    /// The options, once every layout path is in its normalized form.
+    fn checked(self) -> gate_sdk::Result<Self> {
+        self.layout.check_paths()?;
+        Ok(self)
     }
 }
 

@@ -73,5 +73,7 @@ error nestjs/advisory-lock-manifest#marker src/stock/rebuild.ts:1
 
 ## How to fix it
 
-Correct the manifest and regenerate the registry from it; keep the operation enum exact; write each
-marker with the identifiers the manifest gives its resource, in the files `marker-paths` lists.
+Correct the manifest and regenerate the registry from it, with `gate sync` where the project turns on
+[`nestjs/advisory-lock-registry`](../generators/advisory-lock-registry.md); keep the operation enum
+exact; write each marker with the identifiers the manifest gives its resource, in the files
+`marker-paths` lists.
