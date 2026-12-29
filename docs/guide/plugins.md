@@ -498,7 +498,7 @@ a configuration error that names the four packs. The plugin's page is
 | `frontend/style-files` | global styles in one place; CSS modules beside their component |
 | `frontend/route-files` | the route folder holds route files with their required exports |
 | `frontend/client-boundary` | Next.js route files stay server components |
-| `frontend/server-boundary` | a TanStack Start app keeps server-only code out of the browser build |
+| `frontend/server-boundary` | in a TanStack Start app, server functions sit in `api` segments and server-only code stays out of the browser build |
 | `frontend/colocated-files` | tests and stories sit beside the file they are about |
 | `frontend/import-alias` | `@/` for `src/` in the tsconfig and the Vite configuration, and no other alias |
 | `frontend/route-config` | a Vite app runs TanStack Router's plugin, or TanStack Start's, on the standard's route folders |

@@ -116,6 +116,32 @@ const VITE_APP: &[(&str, &str)] = &[
     ("src/entities/invoice/index.ts", "export {};\n"),
 ];
 
+/// A `TanStack` Start app laid out as the standard says, with every optional entry and module.
+const START_APP: &[(&str, &str)] = &[
+    ("vite.config.ts", "export default {};\n"),
+    ("src/router.tsx", "export function getRouter() {}\n"),
+    ("src/start.ts", "export const startInstance = 1;\n"),
+    ("src/client.tsx", "export {};\n"),
+    ("src/server.ts", "export default {};\n"),
+    ("src/vite-env.d.ts", "export {};\n"),
+    ("src/app/route-tree.gen.ts", "export {};\n"),
+    ("src/app/routes/__root.tsx", "export const Route = 1;\n"),
+    (
+        "src/app/routes/invoices/$invoiceId.tsx",
+        "export const Route = 1;\n",
+    ),
+    ("src/app/styles/globals.css", ""),
+    ("src/pages/user/index.ts", "export {};\n"),
+    ("src/entities/user/index.ts", "export {};\n"),
+    ("src/entities/user/index.server.ts", "export {};\n"),
+    ("src/entities/user/api/get-user.ts", "export {};\n"),
+    ("src/entities/user/api/find-user.server.ts", "export {};\n"),
+    ("src/shared/config/index.ts", "export {};\n"),
+    ("src/shared/config/index.server.ts", "export {};\n"),
+    ("src/shared/config/environment.ts", "export {};\n"),
+    ("src/shared/config/server-environment.ts", "export {};\n"),
+];
+
 /// A library laid out as the standard says.
 const LIBRARY_TREE: &[(&str, &str)] = &[
     ("src/index.ts", "export {};\n"),
@@ -140,6 +166,11 @@ fn the_standard_tree_of_each_pack_passes_the_path_rules() {
     ] {
         assert_eq!(check(rule, NEXT, NEXT_APP), vec![], "{rule}, nextjs");
         assert_eq!(check(rule, VITE, VITE_APP), vec![], "{rule}, react-vite");
+        assert_eq!(
+            check(rule, START, START_APP),
+            vec![],
+            "{rule}, tanstack-start"
+        );
         assert_eq!(
             check(rule, LIBRARY, LIBRARY_TREE),
             vec![],
@@ -186,6 +217,56 @@ fn each_piece_of_the_standard_tree_is_required() {
     assert_eq!(
         check("layout", NEXT, &next),
         vec![row("app", "src/app/route-tree.gen.ts", None)]
+    );
+}
+
+#[test]
+fn layout_holds_a_start_app_to_start_s_entries() {
+    // Start does not build without its router; every other entry is optional.
+    assert_eq!(
+        check("layout", START, &without(START_APP, "src/router.tsx")),
+        vec![row("root-file", "src", None)]
+    );
+    for optional in [
+        "src/start.ts",
+        "src/client.tsx",
+        "src/server.ts",
+        "src/vite-env.d.ts",
+        "src/shared/config/environment.ts",
+        "src/shared/config/server-environment.ts",
+    ] {
+        assert_eq!(
+            check("layout", START, &without(START_APP, optional)),
+            vec![],
+            "{optional}"
+        );
+    }
+    // A Vite app's entry is none of Start's, and an entry has Start's name and extension.
+    let mut departed = START_APP.to_vec();
+    departed.push(("src/main.tsx", "export {};\n"));
+    departed.push(("src/middleware.ts", "export {};\n"));
+    assert_eq!(
+        check("layout", START, &departed),
+        vec![
+            row("root-file", "src/main.tsx", None),
+            row("root-file", "src/middleware.ts", None),
+        ]
+    );
+    // Start's entries are not a Vite app's, and a Vite app needs no router file.
+    let mut vite = VITE_APP.to_vec();
+    vite.push(("src/router.tsx", "export {};\n"));
+    assert_eq!(
+        check("layout", VITE, &vite),
+        vec![row("root-file", "src/router.tsx", None)]
+    );
+    // A slice needs its index.ts beside an index.server.ts too.
+    assert_eq!(
+        check(
+            "layout",
+            START,
+            &without(START_APP, "src/entities/user/index.ts")
+        ),
+        vec![row("slice", "src/entities/user", None)]
     );
 }
 

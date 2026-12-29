@@ -5577,9 +5577,54 @@ fn list_and_explain_show_the_rules_a_preset_turns_on_with_the_preset_as_their_or
     );
 }
 
+/// The standard tree of a `TanStack` Start app: its router, a server function in an `api` segment, and
+/// both environment modules behind their public APIs.
+const START_TREE: &[(&str, &str)] = &[
+    (
+        "vite.config.ts",
+        "import { tanstackStart } from \"@tanstack/react-start/plugin/vite\";\nexport default { resolve: { tsconfigPaths: true }, plugins: [tanstackStart({ router: { routesDirectory: \"./app/routes\", generatedRouteTree: \"./app/route-tree.gen.ts\" } })] };\n",
+    ),
+    (
+        "src/router.tsx",
+        "import { routeTree } from \"@/app/route-tree.gen\";\nexport function getRouter() { return routeTree; }\n",
+    ),
+    (
+        "src/app/route-tree.gen.ts",
+        "export const routeTree = 1;\nimport type { getRouter } from '../router.tsx'\n",
+    ),
+    (
+        "src/app/routes/__root.tsx",
+        "import { getUser } from \"@/entities/user\";\nexport const Route = getUser;\n",
+    ),
+    (
+        "src/entities/user/index.ts",
+        "export { getUser } from \"./api/get-user\";\n",
+    ),
+    (
+        "src/entities/user/api/get-user.ts",
+        "import { createServerFn } from \"@tanstack/react-start\";\nimport { databaseUrl } from \"@/shared/config/index.server\";\nexport const getUser = createServerFn().handler(() => databaseUrl());\n",
+    ),
+    (
+        "src/shared/config/index.ts",
+        "export { apiUrl } from \"./environment\";\n",
+    ),
+    (
+        "src/shared/config/environment.ts",
+        "export const apiUrl = import.meta.env.VITE_API_URL;\n",
+    ),
+    (
+        "src/shared/config/index.server.ts",
+        "export { databaseUrl } from \"./server-environment\";\n",
+    ),
+    (
+        "src/shared/config/server-environment.ts",
+        "import \"@tanstack/react-start/server-only\";\nexport const databaseUrl = () => process.env.DATABASE_URL;\n",
+    ),
+];
+
 #[test]
 fn the_frontend_component_passes_each_standard_tree_and_reports_a_departure() {
-    let trees: [(&str, &[(&str, &str)]); 3] = [
+    let trees: [(&str, &[(&str, &str)]); 4] = [
         (
             "react-vite",
             &[
@@ -5591,6 +5636,7 @@ fn the_frontend_component_passes_each_standard_tree_and_reports_a_departure() {
                 ("src/app/routes/__root.tsx", "export const Route = 1;\n"),
             ],
         ),
+        ("tanstack-start", START_TREE),
         (
             "nextjs",
             &[

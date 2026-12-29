@@ -179,7 +179,11 @@ fn import_paths_holds_imports_from_outside_to_the_public_api() {
             .map(|line| row("public-api", header, Some(*line)))
             .collect::<Vec<_>>()
     );
-    // index.server is a public API in Next.js only, of a slice and of a shared segment.
+    // index.server is a public API in Next.js and TanStack Start, of a slice and of a shared segment.
+    assert_eq!(
+        check("import-paths", START, &files),
+        check("import-paths", NEXT, &files)
+    );
     let mut vite: Vec<_> = sidesteps
         .iter()
         .chain(&[10, 13])
@@ -230,6 +234,67 @@ fn import_paths_lets_the_app_and_the_entry_reach_the_route_tree() {
     assert_eq!(
         check("import-paths", VITE, &files),
         vec![row("relative-exit", "src/main.tsx", Some(2))]
+    );
+}
+
+#[test]
+fn a_start_app_s_router_reaches_the_route_tree_by_either_form() {
+    for specifier in ["@/app/route-tree.gen", "./app/route-tree.gen"] {
+        let router = format!(
+            "import {{ routeTree }} from \"{specifier}\";\nexport function getRouter() {{ return routeTree; }}\n"
+        );
+        let files = [
+            // The footer Start's generator writes.
+            (
+                "src/app/route-tree.gen.ts",
+                "export const routeTree = 1;\nimport type { getRouter } from '../router.tsx'\nimport type { startInstance } from '../start.ts'\n",
+            ),
+            ("src/router.tsx", router.as_str()),
+            ("src/start.ts", "export const startInstance = 1;\n"),
+        ];
+        for rule in ["import-paths", "import-direction"] {
+            assert_eq!(check(rule, START, &files), vec![], "{rule} {specifier}");
+        }
+    }
+}
+
+#[test]
+fn only_the_generated_route_tree_reaches_a_start_app_s_entries_by_a_relative_path() {
+    let files = [
+        (
+            "src/app/route-tree.gen.ts",
+            "import type { handler } from \"../server\";\n",
+        ),
+        (
+            "src/app/providers/providers.tsx",
+            "import { getRouter } from \"../../router\";\n",
+        ),
+        (
+            "src/router.tsx",
+            "import { user } from \"./entities/user\";\nexport function getRouter() {}\n",
+        ),
+        ("src/server.ts", "export const handler = 1;\n"),
+        ("src/entities/user/index.ts", "export const user = 1;\n"),
+    ];
+    assert_eq!(
+        check("import-paths", START, &files),
+        vec![
+            row("relative-exit", "src/app/providers/providers.tsx", Some(1)),
+            row("relative-exit", "src/app/route-tree.gen.ts", Some(1)),
+            row("relative-exit", "src/router.tsx", Some(1)),
+        ]
+    );
+    // A plain Vite app's generator writes neither import.
+    let vite = [
+        (
+            "src/app/route-tree.gen.ts",
+            "import type { getRouter } from \"../router\";\n",
+        ),
+        ("src/router.tsx", "export function getRouter() {}\n"),
+    ];
+    assert_eq!(
+        check("import-paths", VITE, &vite),
+        vec![row("relative-exit", "src/app/route-tree.gen.ts", Some(1))]
     );
 }
 
@@ -497,6 +562,30 @@ fn api_boundary_keeps_the_network_in_the_api_segment() {
 }
 
 #[test]
+fn api_boundary_opens_the_client_to_a_start_app_s_middleware_and_server() {
+    let import = "import { client } from \"@/shared/api\";\n";
+    let files = [
+        ("src/shared/api/index.ts", "export const client = 1;\n"),
+        ("src/start.ts", import),
+        ("src/server.ts", import),
+        ("src/client.tsx", import),
+        ("src/router.tsx", import),
+        (
+            "src/entities/user/api/get-user.ts",
+            "import { createServerFn } from \"@tanstack/react-start\";\nexport const getUser = createServerFn().handler(() => fetch(\"/user\"));\n",
+        ),
+    ];
+    let rest = [
+        row("client-import", "src/client.tsx", Some(1)),
+        row("client-import", "src/router.tsx", Some(1)),
+        row("raw-call", "src/entities/user/api/get-user.ts", Some(2)),
+    ];
+    assert_eq!(check("api-boundary", START, &files), rest);
+    // The two files are Start's; in a Vite app they are any other file of the source root.
+    assert_eq!(check("api-boundary", VITE, &files).len(), rest.len() + 2);
+}
+
+#[test]
 fn env_access_keeps_literal_public_reads_in_the_environment_module() {
     let vite = [
         (
@@ -549,6 +638,109 @@ fn env_access_keeps_literal_public_reads_in_the_environment_module() {
     assert_eq!(
         check("env-access", LIBRARY, &library),
         vec![row("outside", "src/lib/config.ts", Some(1))]
+    );
+}
+
+#[test]
+fn env_access_reads_a_start_app_s_environment_in_two_modules() {
+    let environment = "src/shared/config/environment.ts";
+    let server = "src/shared/config/server-environment.ts";
+    let guard = "import \"@tanstack/react-start/server-only\";\n";
+    let good = format!("{guard}export const databaseUrl = () => process.env.DATABASE_URL;\n");
+    let files = [
+        (
+            environment,
+            "export const api = import.meta.env.VITE_API_URL;\nexport const server = import.meta.env.SSR;\n",
+        ),
+        (server, good.as_str()),
+    ];
+    assert_eq!(check("env-access", START, &files), vec![]);
+    // Both are optional: an app that reads no environment has neither.
+    assert_eq!(
+        check("env-access", START, &[("src/router.tsx", "export {};\n")]),
+        vec![]
+    );
+    for file in files {
+        assert_eq!(check("env-access", START, &[file]), vec![], "{}", file.0);
+    }
+
+    let wrong_server = format!(
+        "{guard}const {{ TOKEN }} = process.env;\nexport const api = import.meta.env.VITE_API_URL;\n"
+    );
+    let wrong = [
+        (
+            environment,
+            "export const secret = import.meta.env.DATABASE_URL;\nexport const node = process.env.DATABASE_URL;\nexport const all = import.meta.env;\n",
+        ),
+        (server, wrong_server.as_str()),
+        // The other packs' names are no environment module here.
+        (
+            "src/shared/config/env.ts",
+            "export const api = import.meta.env.VITE_API_URL;\n",
+        ),
+        (
+            "src/entities/user/api/find-user.server.ts",
+            "export const url = process.env.DATABASE_URL;\n",
+        ),
+    ];
+    assert_eq!(
+        check("env-access", START, &wrong),
+        vec![
+            row("dynamic", environment, Some(3)),
+            row("dynamic", server, Some(2)),
+            row(
+                "outside",
+                "src/entities/user/api/find-user.server.ts",
+                Some(1)
+            ),
+            row("outside", "src/shared/config/env.ts", Some(1)),
+            row("prefix", environment, Some(1)),
+            row("prefix", environment, Some(2)),
+            row("prefix", server, Some(3)),
+        ]
+    );
+
+    // The marker is Start's, and the first statement.
+    for text in [
+        "export const databaseUrl = process.env.DATABASE_URL;\n",
+        "import \"server-only\";\nexport const databaseUrl = process.env.DATABASE_URL;\n",
+        "import { user } from \"./user\";\nimport \"@tanstack/react-start/server-only\";\nexport const databaseUrl = process.env.DATABASE_URL;\n",
+    ] {
+        assert_eq!(
+            check("env-access", START, &[(server, text)]),
+            vec![row("server-guard", server, None)],
+            "{text}"
+        );
+    }
+
+    // The long names are this pack's alone.
+    let read = [(
+        environment,
+        "export const api = import.meta.env.VITE_API_URL;\n",
+    )];
+    for pack in [VITE, NEXT, LIBRARY] {
+        assert_eq!(
+            check("env-access", pack, &read),
+            vec![row("outside", environment, Some(1))],
+            "{pack}"
+        );
+    }
+}
+
+#[test]
+fn env_access_names_the_module_a_start_app_s_read_belongs_in() {
+    let files = [(
+        "src/entities/user/model/store.ts",
+        "export const key = process.env.KEY;\nexport const url = import.meta.env.VITE_URL;\n",
+    )];
+    let mut helps = support::helps("env-access", START, &files);
+    helps.sort();
+    assert_eq!(
+        helps,
+        [
+            "read the key in src/shared/config/environment.ts and import the typed value from there",
+            "read the key in src/shared/config/server-environment.ts and import the typed value from there",
+        ]
     );
 }
 
@@ -796,6 +988,163 @@ fn client_boundary_keeps_route_files_on_the_server() {
         ]
     );
     assert_eq!(check("client-boundary", VITE, &files), vec![]);
+}
+
+/// A `TanStack` Start app whose calls and server imports are all where the standard puts them.
+const START_SERVER_TREE: &[(&str, &str)] = &[
+    (
+        "src/start.ts",
+        "import { createMiddleware, createServerOnlyFn, createStart } from \"@tanstack/react-start\";\nimport { session } from \"@/shared/api/index.server\";\nexport const log = createMiddleware().server(({ next }) => next());\nexport const only = createServerOnlyFn(() => session);\nexport const startInstance = createStart(() => ({ requestMiddleware: [log] }));\n",
+    ),
+    (
+        "src/server.ts",
+        "import { getRequest } from \"@tanstack/react-start/server\";\nimport { createServerOnlyFn } from \"@tanstack/react-start\";\nexport const only = createServerOnlyFn(() => getRequest());\n",
+    ),
+    (
+        "src/app/routes/users.tsx",
+        "import { getUser } from \"@/entities/user\";\nimport { findUser } from \"@/entities/user/index.server\";\nexport const Route = createFileRoute(\"/users\")({ server: { handlers: { GET: () => findUser(1) } } });\n",
+    ),
+    (
+        "src/entities/user/index.ts",
+        "export { getUser } from \"./api/get-user\";\nexport type { User } from \"./api/find-user.server\";\nexport { type User as Again } from \"./api/find-user.server\";\n",
+    ),
+    (
+        "src/entities/user/index.server.ts",
+        "export { findUser } from \"./api/find-user.server\";\n",
+    ),
+    (
+        "src/entities/user/api/get-user.ts",
+        "import { createMiddleware, createServerFn as define, createServerOnlyFn } from \"@tanstack/react-start\";\nimport { getRequest } from \"@tanstack/react-start/server\";\nimport { findUser } from \"./find-user.server\";\nexport const audit = createMiddleware({ type: \"function\" });\nexport const only = createServerOnlyFn(() => getRequest());\nexport const getUser = define().handler(({ data }) => findUser(data));\n",
+    ),
+    (
+        "src/entities/user/api/find-user.server.ts",
+        "import { databaseUrl } from \"@/shared/config/index.server\";\nexport type User = { id: number };\nexport const findUser = (id: number) => databaseUrl;\n",
+    ),
+    (
+        "src/entities/user/model/find-user.test.ts",
+        "import { findUser } from \"../api/find-user.server\";\nfindUser(1);\n",
+    ),
+    (
+        "src/entities/user/ui/user-card.tsx",
+        "import { getUser } from \"../api/get-user\";\nimport type { User } from \"../api/find-user.server\";\nimport { createIsomorphicFn, createClientOnlyFn } from \"@tanstack/react-start\";\nexport const where = createIsomorphicFn();\nexport const width = createClientOnlyFn(() => 1);\nexport function UserCard() { return null; }\n",
+    ),
+    (
+        "src/shared/api/index.server.ts",
+        "export const session = 1;\n",
+    ),
+    (
+        "src/shared/config/index.server.ts",
+        "export { databaseUrl } from \"./server-environment\";\n",
+    ),
+    (
+        "src/shared/config/server-environment.ts",
+        "import \"@tanstack/react-start/server-only\";\nexport const databaseUrl = 1;\n",
+    ),
+];
+
+#[test]
+fn server_boundary_passes_server_code_where_the_standard_puts_it() {
+    assert_eq!(check("server-boundary", START, START_SERVER_TREE), vec![]);
+}
+
+#[test]
+fn server_boundary_places_the_calls_of_start() {
+    let files = [
+        (
+            "src/app/routes/index.tsx",
+            "import { createServerFn } from \"@tanstack/react-start\";\nexport const load = createServerFn().handler(() => 1);\nexport const Route = 1;\n",
+        ),
+        (
+            "src/entities/user/ui/user-card.tsx",
+            "import * as start from \"@tanstack/react-start\";\nexport const save = start.createServerFn({ method: \"POST\" });\nexport const only = start.createServerOnlyFn(() => 1);\nexport const log = start.createMiddleware();\nexport function UserCard() { return null; }\n",
+        ),
+        // In a server module the browser could not import the server function.
+        (
+            "src/entities/user/api/get-user.server.ts",
+            "import { createServerFn } from \"@tanstack/react-start\";\nexport const getUser = createServerFn();\n",
+        ),
+        (
+            "src/entities/user/api/create-start.ts",
+            "import { createStart } from \"@tanstack/react-start\";\nexport const startInstance = createStart(() => ({}));\n",
+        ),
+        (
+            "src/start.ts",
+            "import { createServerFn } from \"@tanstack/react-start\";\nexport const load = createServerFn();\n",
+        ),
+        // Not Start's: another package, and a function of the file.
+        (
+            "src/shared/lib/other.ts",
+            "import { createServerFn } from \"other-start\";\nfunction createMiddleware() {}\nexport const a = createServerFn();\nexport const b = createMiddleware();\n",
+        ),
+    ];
+    assert_eq!(
+        check("server-boundary", START, &files),
+        vec![
+            row("placement", "src/app/routes/index.tsx", Some(2)),
+            row(
+                "placement",
+                "src/entities/user/api/create-start.ts",
+                Some(2)
+            ),
+            row(
+                "placement",
+                "src/entities/user/api/get-user.server.ts",
+                Some(2)
+            ),
+            row("placement", "src/entities/user/ui/user-card.tsx", Some(2)),
+            row("placement", "src/entities/user/ui/user-card.tsx", Some(3)),
+            row("placement", "src/entities/user/ui/user-card.tsx", Some(4)),
+            row("placement", "src/start.ts", Some(2)),
+        ]
+    );
+}
+
+#[test]
+fn server_boundary_keeps_server_modules_out_of_browser_code() {
+    let mut files = START_SERVER_TREE.to_vec();
+    files.extend([
+        (
+            "src/router.tsx",
+            "import { getRequest } from \"@tanstack/react-start/server\";\nexport function getRouter() {}\n",
+        ),
+        (
+            "src/pages/user/ui/user-page.tsx",
+            "import { findUser } from \"@/entities/user/index.server\";\nconst later = import(\"@/entities/user/index.server\");\nexport function UserPage() { return null; }\n",
+        ),
+        // A server module by its marker, whatever its name.
+        (
+            "src/shared/config/index.ts",
+            "export { databaseUrl } from \"./server-environment\";\n",
+        ),
+        // A file that may import a server module still does not re-export one.
+        (
+            "src/entities/user/api/index.ts",
+            "export * from \"./find-user.server\";\n",
+        ),
+        // A story runs in the browser.
+        (
+            "src/entities/user/ui/user-card.stories.tsx",
+            "import { findUser } from \"../api/find-user.server\";\n",
+        ),
+    ]);
+    assert_eq!(
+        check("server-boundary", START, &files),
+        vec![
+            row("server-import", "src/entities/user/api/index.ts", Some(1)),
+            row(
+                "server-import",
+                "src/entities/user/ui/user-card.stories.tsx",
+                Some(1)
+            ),
+            row("server-import", "src/pages/user/ui/user-page.tsx", Some(1)),
+            row("server-import", "src/pages/user/ui/user-page.tsx", Some(2)),
+            row("server-import", "src/router.tsx", Some(1)),
+            row("server-import", "src/shared/config/index.ts", Some(1)),
+        ]
+    );
+    for pack in [VITE, NEXT, LIBRARY] {
+        assert_eq!(check("server-boundary", pack, &files), vec![], "{pack}");
+    }
 }
 
 #[test]

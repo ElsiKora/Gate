@@ -13,10 +13,14 @@ root `app/` and Next.js's root files (`middleware.ts`, `proxy.ts`, `instrumentat
   reference to a global of `globals` that the file does not declare, also as a member of `window`,
   `globalThis` or `self` (`window.fetch`). Target `<path>#<package or global>`.
 - `client-import`: an import that resolves into `src/shared/api/` from a file outside an `api`
-  segment and the app layer (and a library's `src/index.ts`, which re-exports it). Endpoints live in
-  the `api` segments of slices; components and hooks call those. Target `<path>#<specifier>`.
+  segment and the app layer (and a library's `src/index.ts`, which re-exports it, and the entries
+  `src/start.ts` and `src/server.ts` of a TanStack Start app). Endpoints live in the `api` segments of
+  slices; components and hooks call those. Target `<path>#<specifier>`.
 
-Packs: all three.
+A TanStack Start server function is held to the same: it calls another service through the client of
+`src/shared/api/`, not with a `fetch` of its own.
+
+Packs: all four.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `raw-call`, `client-import`. Findings
 name their path as the target unless the text above names another.

@@ -45,6 +45,25 @@ Vite 8 or later. It is for Start on Vite: an app built with Rsbuild, Start's oth
 another configuration file and another public prefix for its environment keys, and is outside the
 pack.
 
+It holds what `react-vite` holds, with these differences:
+
+- **Entries.** `src/` holds Start's entries in place of `main.tsx`: `router.tsx`, which is required, and
+  the optional `start.ts`, `client.tsx` and `server.ts` ([`frontend/layout`](layout.md)).
+- **Vite plugin.** `tanstackStart` in place of `tanstackRouter`, with `routesDirectory` and
+  `generatedRouteTree` under `router`, resolved from `src/`
+  ([`frontend/route-config`](route-config.md)).
+- **Server code.** `createServerFn` is called only in `api` segments. Server-only files carry `.server`
+  in their name, and a slice or a shared segment offers them through `index.server.ts`
+  ([`frontend/server-boundary`](server-boundary.md)).
+- **Environment.** Two optional modules, `src/shared/config/environment.ts` for the browser and
+  `src/shared/config/server-environment.ts` for the server. The names differ from `env.ts` and
+  `server-env.ts` of the other packs on purpose: a common ESLint rule, `unicorn/name-replacements`,
+  refuses `env` in a file name ([`frontend/env-access`](env-access.md)).
+- **Smaller ones.** Vite's `resolve.tsconfigPaths: true` declares the alias
+  ([`frontend/import-alias`](import-alias.md)), a stylesheet may be imported with `?url`
+  ([`frontend/style-files`](style-files.md)), and a route's name may escape a dot,
+  `sitemap[.]xml.ts` ([`frontend/file-names`](file-names.md)).
+
 ## The tree
 
 The tree is Feature-Sliced Design, with closed lists where the methodology leaves a choice open:
@@ -52,7 +71,7 @@ The tree is Feature-Sliced Design, with closed lists where the methodology leave
 ```
 src/
   app/           the application, one slice: entrypoint, providers, store, styles, config, lib,
-                 and routes in a Vite app
+                 and routes in a Vite or TanStack Start app
   pages/         screens, one slice each
   widgets/       blocks of a page, one slice each
   features/      user actions, one slice each
@@ -61,7 +80,7 @@ src/
 ```
 
 A slice is a kebab-case folder with an `index.ts`, its public API (and `index.server.ts` in
-Next.js), and the segments `ui`, `model`, `api`, `lib` and `config`. `widgets`, `features` and
+Next.js and TanStack Start), and the segments `ui`, `model`, `api`, `lib` and `config`. `widgets`, `features` and
 `entities` may group slices one level deep (`features/auth/sign-in/`). An entity may offer another
 entity a cross-import file, `entities/user/@x/order.ts`. A segment of `shared` is reached through its
 `index.ts`, except `ui` and `lib`, which are reached one level down (`@/shared/ui/button`). The app
@@ -115,7 +134,7 @@ above.
 | [`frontend/style-files`](style-files.md) | one global stylesheet place; CSS modules beside their component |
 | [`frontend/route-files`](route-files.md) | the route folder holds route files with their required exports |
 | [`frontend/client-boundary`](client-boundary.md) | Next.js route files stay server components |
-| [`frontend/server-boundary`](server-boundary.md) | a TanStack Start app keeps server-only code out of the browser build |
+| [`frontend/server-boundary`](server-boundary.md) | in a TanStack Start app, server functions sit in `api` segments and server-only code stays out of the browser build |
 | [`frontend/colocated-files`](colocated-files.md) | tests and stories sit beside the file they are about |
 | [`frontend/import-alias`](import-alias.md) | `@/` for `src/` is declared in the tsconfig and the Vite configuration, and no other alias |
 | [`frontend/route-config`](route-config.md) | a Vite app runs TanStack Router's plugin, or TanStack Start's, on the standard's route folders |

@@ -14,7 +14,7 @@ use crate::options::{PACK, Pack};
 use crate::rules::{Found, report};
 use crate::standard::{
     CROSS_IMPORT, FileName, Groups, Layer, NEXT_APP, NEXT_PAGES_README, OPEN_SEGMENTS,
-    SLICE_SEGMENTS, SOURCE_ROOT, VITE_ROUTE_TREE, kebab, name_of, within,
+    SLICE_SEGMENTS, SOURCE_ROOT, START_ROUTER, VITE_ROUTE_TREE, kebab, name_of, within,
 };
 
 /// The rule.
@@ -79,6 +79,22 @@ fn check(project: &Project<'_, '_>) -> Vec<Found> {
                 ),
             )
             .named("README.md"),
+        );
+    }
+
+    if tree.pack == Pack::TanstackStart && !tree.tracked.contains(START_ROUTER) {
+        tree.found.push(
+            Found::at(
+                "root-file",
+                SOURCE_ROOT,
+                format!(
+                    "the project has no {START_ROUTER}, without which TanStack Start does not build"
+                ),
+                format!(
+                    "add {START_ROUTER} and export getRouter from it, which returns the router"
+                ),
+            )
+            .named(name_of(START_ROUTER)),
         );
     }
 

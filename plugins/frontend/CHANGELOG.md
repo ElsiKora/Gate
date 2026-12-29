@@ -11,14 +11,24 @@ configuration error for a missing or unknown `pack`, which lists four packs.
 ### Added
 
 - The pack `tanstack-start`, for a TanStack Start app built with Vite.
+  - `frontend/layout` allows Start's entries in `src/` and requires `src/router.tsx`.
+  - `frontend/env-access` reads the environment in `src/shared/config/environment.ts` and
+    `src/shared/config/server-environment.ts`, both optional. The other packs keep `env.ts` and
+    `server-env.ts`.
+  - `index.server.ts` is a public API of a slice and a shared segment, as in Next.js
+    (`frontend/layout`, `frontend/import-paths`, `frontend/file-names`).
+  - `frontend/import-paths` passes what Start's generator writes into the route tree, and
+    `frontend/api-boundary` lets `src/start.ts` and `src/server.ts` import the API client.
   - `frontend/route-config` requires `tanstackStart` with the standard's route folder and route
     tree, reports `tanstackRouter` beside it, and with the new aspect `entry` an option that moves the
     source directory or one of Start's entries.
   - `frontend/import-alias` also passes Vite's own `resolve.tsconfigPaths: true`, `frontend/style-files`
     reads a stylesheet imported with `?url`, and `frontend/file-names` and `frontend/route-files` take
     an escaped dot in a route's name (`sitemap[.]xml.ts`).
-- `frontend/server-boundary`, in both presets: a TanStack Start app keeps Start's import protection
-  on. It reports nothing for the other packs.
+- `frontend/server-boundary`, in both presets: in a TanStack Start app, `createServerFn` and Start's
+  other server calls sit in `api` segments, `src/start.ts` or server-only modules (`placement`), browser
+  code imports no server-only module (`server-import`), and Start's import protection stays on
+  (`protection`). It reports nothing for the other packs.
 
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.3.1...plugin-frontend-v0.3.2) (2026-12-15)
 

@@ -101,6 +101,14 @@ pub const JAVASCRIPT_EXTENSIONS: [&str; 4] = ["js", "jsx", "mjs", "cjs"];
 /// part, `gen`, is the generator's.
 pub const VITE_ROUTE_TREE: &str = "src/app/route-tree.gen.ts";
 
+/// The entries of a `TanStack` Start app, where Start looks for them: the router, which it requires,
+/// the global middleware, and the server entry.
+pub const START_ROUTER: &str = "src/router.tsx";
+/// See [`START_ROUTER`].
+pub const START_MIDDLEWARE: &str = "src/start.ts";
+/// See [`START_ROUTER`].
+pub const START_SERVER: &str = "src/server.ts";
+
 /// The App Router folder of a Next.js app, at the project root.
 pub const NEXT_APP: &str = "app";
 
@@ -121,7 +129,14 @@ impl Pack {
     #[must_use]
     pub fn root_files(self) -> &'static [&'static str] {
         match self {
-            Self::ReactVite | Self::TanstackStart => &["main.tsx", "vite-env.d.ts"],
+            Self::ReactVite => &["main.tsx", "vite-env.d.ts"],
+            Self::TanstackStart => &[
+                "router.tsx",
+                "start.ts",
+                "client.tsx",
+                "server.ts",
+                "vite-env.d.ts",
+            ],
             Self::Nextjs => &[],
             Self::ReactLibrary => &["index.ts"],
         }
@@ -172,12 +187,13 @@ impl Pack {
         }
     }
 
-    /// The dotted parts a file name may carry: `.server` too in Next.js (`index.server.ts`).
+    /// The dotted parts a file name may carry: `.server` too in Next.js (`index.server.ts`) and in
+    /// `TanStack` Start, which keeps every file with that part out of the browser build.
     #[must_use]
     pub fn dotted_parts(self) -> &'static [&'static str] {
         match self {
-            Self::Nextjs => &["test", "stories", "module", "d", "server"],
-            Self::ReactVite | Self::TanstackStart | Self::ReactLibrary => &DOTTED_PARTS,
+            Self::Nextjs | Self::TanstackStart => &["test", "stories", "module", "d", "server"],
+            Self::ReactVite | Self::ReactLibrary => &DOTTED_PARTS,
         }
     }
 
@@ -195,12 +211,20 @@ impl Pack {
         Cow::Owned(rest.replace(ESCAPED_DOT, "-"))
     }
 
+    /// Whether a slice and a shared segment may have a second public API for server code,
+    /// `index.server.ts`.
+    #[must_use]
+    pub fn server_api(self) -> bool {
+        matches!(self, Self::Nextjs | Self::TanstackStart)
+    }
+
     /// The names of a slice's public API files.
     #[must_use]
     pub fn public_files(self) -> &'static [&'static str] {
-        match self {
-            Self::Nextjs => &["index.ts", "index.server.ts"],
-            Self::ReactVite | Self::TanstackStart | Self::ReactLibrary => &["index.ts"],
+        if self.server_api() {
+            &["index.ts", "index.server.ts"]
+        } else {
+            &["index.ts"]
         }
     }
 

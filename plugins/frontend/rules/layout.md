@@ -23,14 +23,14 @@ that departs:
   file: `features/auth/index.ts` beside `features/auth/sign-in/`), and a group inside a group, are
   reported; one level of groups is allowed (`features/auth/sign-in/`).
 - `segment`: a file in a slice root other than its public API (`index.ts`, and `index.server.ts` in
-  Next.js); a folder of a slice that is not one of `ui`, `model`, `api`, `lib`, `config`; a segment
+  Next.js and TanStack Start); a folder of a slice that is not one of `ui`, `model`, `api`, `lib`, `config`; a segment
   folder directly on a sliced layer (`features/ui/`).
 - `reserved`: a folder inside a segment named after a segment (`ui/model/`, `lib/api/`); a segment
   name says the kind of a whole segment. The generated client, `src/shared/api/generated/` (a
   library's `src/api/generated/`), keeps the tree its generator writes and is not read for it.
 - `app`: a file directly in `src/app/` (other than the generated `src/app/route-tree.gen.ts` of a Vite
-  app); a folder of it that is not one of its segments: `entrypoint`, `providers`, `store`, `styles`,
-  `config`, `lib`, and `routes` in a Vite app. The app layer has no `ui` segment.
+  or TanStack Start app); a folder of it that is not one of its segments: `entrypoint`, `providers`,
+  `store`, `styles`, `config`, `lib`, and `routes` in a Vite or TanStack Start app. The app layer has no `ui` segment.
 - `shared`: a file directly in `src/shared/`; a folder of it that is not one of `api`, `ui`, `lib`,
   `config`, `i18n`, `routes` (shared holds no slices); a segment other than `ui` and `lib` without
   `index.ts` (target `<segment>#index.ts`). In a library, a folder of `src/` that is not one of its
@@ -38,11 +38,14 @@ that departs:
 - `cross-import`: an `@x` folder outside an entity, and a file in `@x` that is not an `<entity>.ts`
   directly in it.
 - `root-file`: a file directly in `src/` that the pack does not allow: `main.tsx` and `vite-env.d.ts`
-  for `react-vite`, `index.ts` for `react-library`, none for `nextjs`. Dotfiles are not read.
+  for `react-vite`, `index.ts` for `react-library`, none for `nextjs`. Dotfiles are not read. For
+  `tanstack-start` the files are the entries Start looks up in `src/`, `router.tsx`, `start.ts`,
+  `client.tsx` and `server.ts`, and `vite-env.d.ts`; a project without `src/router.tsx`, which Start
+  needs to build, is reported too (target `src#router.tsx`), and the others are optional.
 
 `[languages.typescript] skip-folders` are skipped.
 
-Packs: all three; a library has no layers, so its `src/` folders are checked as segments; `next-pages` for `nextjs`.
+Packs: all four; a library has no layers, so its `src/` folders are checked as segments; `next-pages` for `nextjs`.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `source-root`, `next-pages`, `layer`, `slice`, `group`, `segment`, `reserved`, `app`, `shared`, `cross-import`, `root-file`. Findings
 name their path as the target unless the text above names another.

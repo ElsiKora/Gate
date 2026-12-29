@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: the consumer's answer on part of the design is open |
+| Status | in progress: the design is agreed and written; not yet compiled or tested |
 | Release | next `frontend` (0.3.3) |
 | Writer | a writer session on `task/T-128-frontend-tanstack-start` |
 | Reviewer | an independent review session, and the consumer's lead on the pack's shape |
 | Depends on | `main` at `3b8c83a0` or later |
-| Touches | `plugins/frontend` (the pack, the rules it changes, their pages and tests), `plugins/frontend/CHANGELOG.md`, `crates/gate/tests/plugins.rs` (the error that lists the packs), `docs/guide/plugins.md` (the fourth pack and the new rule), `docs/plan.md`, this task file |
+| Touches | `plugins/frontend` (the pack, the rules it changes, their pages and tests), `plugins/frontend/CHANGELOG.md`, `crates/gate/tests/plugins.rs` (the error that lists the packs, the pack's example tree), `docs/guide/plugins.md` (the fourth pack and the new rule), `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -50,8 +50,8 @@ Every other part of the standard holds as it does for `react-vite`.
 
 ## Design
 
-Written on 2026-12-29. The lead agreed to it the same day, and took points 1 to 3 of "To agree" to the
-consumer.
+Written on 2026-12-29. The lead and the consumer agreed to it the same day, with one change: the
+environment modules have long names (item 3). The answers are under "Agreed" below.
 
 ### What was read
 
@@ -83,6 +83,10 @@ Any other file directly in `src/` is reported, `main.tsx` too: a Start app has n
 generated route tree stays at `src/app/route-tree.gen.ts` and the routes in `src/app/routes/`, as in
 `react-vite`, so a project that moves between the two packs moves no route.
 
+`src/router.tsx` imports the generated tree as `@/app/route-tree.gen` or as `./app/route-tree.gen`;
+`import-paths` and `import-direction` accept both forms, since some projects' linters refuse the
+relative one there.
+
 ### 2. `frontend/route-config`
 
 The rule requires `tanstackStart` of `@tanstack/react-start/plugin/vite`:
@@ -111,17 +115,22 @@ cannot set either: Start always passes its own value over that file's.
 
 ### 3. The environment
 
-Two modules, the same paths as in the Next.js pack:
+Two modules, both optional: an app that reads no environment has neither, and no aspect reports a
+missing one.
 
 | Module | Reads | Loaded by |
 | --- | --- | --- |
-| `src/shared/config/env.ts` | `import.meta.env.VITE_<KEY>`, and Vite's `MODE`, `DEV`, `PROD`, `SSR`, `BASE_URL` | browser and server |
-| `src/shared/config/server-env.ts` | `process.env.<KEY>`, any key | server only |
+| `src/shared/config/environment.ts` | `import.meta.env.VITE_<KEY>`, and Vite's `MODE`, `DEV`, `PROD`, `SSR`, `BASE_URL` | browser and server |
+| `src/shared/config/server-environment.ts` | `process.env.<KEY>`, any key | server only |
 
-`server-env.ts` starts with `import "@tanstack/react-start/server-only"`, Start's file marker, which
+The names are a deliberate difference between the packs. `react-vite` and `nextjs` keep `env.ts` and
+`server-env.ts`; a common ESLint rule, `unicorn/name-replacements`, refuses `env` in a file name, so
+with the short names one of the two tools would always fail. A later task aligns the other packs.
+
+`server-environment.ts` starts with `import "@tanstack/react-start/server-only"`, Start's file marker, which
 makes a client build that reaches the module fail. `frontend/env-access` holds this with its four
 existing aspects: `outside`, `dynamic`, `prefix` (also the other module's syntax: `process.env` in
-`env.ts`, `import.meta.env` in `server-env.ts`) and `server-guard`. Other code reaches the server module
+`environment.ts`, `import.meta.env` in `server-environment.ts`) and `server-guard`. Other code reaches the server module
 through `src/shared/config/index.server.ts`, and `index.ts` never re-exports it (item 4).
 
 Start's documentation asks edge runtimes to read `process.env` per request, not when the module loads.
@@ -167,7 +176,7 @@ src/entities/user/
   index.ts                  export { getUser } from "./api/get-user"
   index.server.ts           export { findUser } from "./api/find-user.server"
   api/get-user.ts           createServerFn().handler(({ data }) => findUser(data.id))
-  api/find-user.server.ts   the query, with the server client and server-env
+  api/find-user.server.ts   the query, with the server client and the server's environment
 ```
 
 **`protection`: Start's own check stays on.** The rule does not follow whether an `api` file uses a
@@ -188,7 +197,7 @@ variables.
 | `layout` | differs: the root files above, `src/router.tsx` required, `index.server.ts` allowed beside a slice's `index.ts` as in Next.js; app segments and the route tree as `react-vite` |
 | `file-names` | differs: TanStack route names as `react-vite`; the dotted part `server`; in `src/app/routes/` an escaped dot, `sitemap[.]xml.ts` for the server route `/sitemap.xml` |
 | `typescript-sources` | unchanged |
-| `import-direction` | unchanged |
+| `import-direction` | unchanged; files directly in `src/` are above the layers and not read, so `src/router.tsx` may import the route tree |
 | `import-paths` | differs: `/index.server` is a public API, as in Next.js; `src/app/route-tree.gen.ts` may import `../router` and `../start`, which Start's generator writes into it |
 | `component-names` | unchanged |
 | `hook-names` | unchanged |
@@ -215,23 +224,24 @@ presets, `error` in `recommended` and `warning` in `adoption`, and reports nothi
 `crates/gate/tests/plugins.rs` expects the error that lists the packs, and `docs/guide/plugins.md` names
 them; both change with the fourth name. No code of the core changes.
 
-### To agree
+### Agreed
 
-For the consumer:
+By the consumer, through the lead, on 2026-12-29:
 
-1. The entries stay in `src/` under Start's names, `src/router.tsx` required (item 1).
-2. `createServerFn` is written only in `api` segments, never inline in a route file (item 4). This is
-   the choice most likely to move existing code.
-3. Server keys are read in `src/shared/config/server-env.ts`, and server-only files carry `.server` in
-   their name (items 3 and 4).
+1. The entries stay in `src/` under Start's names: `src/router.tsx` required, `start.ts`, `client.tsx`
+   and `server.ts` optional (item 1). `src/router.tsx` must be able to import the generated tree as
+   `@/app/route-tree.gen`; the relative form stays allowed.
+2. `createServerFn` is written only in `api` segments, never inline in a route file (item 4).
+3. Server keys are read in a module of their own, and server-only files carry `.server` in their name
+   (items 3 and 4). The two environment modules have the long names, in this pack only, and neither is
+   required.
 
-For the lead:
+By the lead:
 
-4. The boundary is a new rule, the plugin's twenty-first, in both presets of a 0.3.x release. Agreed,
-   for 0.3.3.
+4. The boundary is a new rule, the plugin's twenty-first, in both presets, for 0.3.3.
 5. `resolve.tsconfigPaths: true` and `?url` stylesheets are just as valid in a `react-vite` app, where
-   today the first is reported and the second is not read. Agreed: this task leaves `react-vite` as it
-   is, and these two differences are for a later task that aligns the packs.
+   today the first is reported and the second is not read. This task leaves `react-vite` as it is, and
+   these two differences are for a later task that aligns the packs.
 
 ## Done when
 
@@ -243,20 +253,11 @@ For the lead:
 
 ## Resume point
 
-2026-12-29T19:37:25+00:00: the lead agreed to the design; the consumer's answer on points 1 to 3 is open.
+2026-12-29T21:33:37+00:00: every part of the design is written, with its tests and pages, and the
+pack's example tree is in `crates/gate/tests/plugins.rs`. `origin/main` at `67b5c637` is merged in.
 
-Written at `23b92a29` and after, not yet compiled or tested (the first run was stopped in the queue
-before it started; builds and tests no longer run on this machine, and the lead sends the command
-that replaces the lane): the pack's name and its configuration error, `route-config` with `entry`, `import-alias`, `style-files`, the escaped dot in
-`file-names` and `route-files`, `server-boundary` with `protection`, their pages, tests and changelog.
+Nothing here has been compiled or tested: builds and tests do not run on the writer's machine, and the
+lead sends them to the farm. Only `rustfmt --check` and the repository's own Gate check have run.
 
-Waiting for the consumer: the root files of `layout`, `placement` and `server-import` of
-`server-boundary`, `env-access`, and `index.server` in `layout`, `file-names` and `import-paths`. Until
-then these behave as under `react-vite` (`main.tsx` in `src/`, one environment module), and their pages
-do not name the pack. With them go the two smaller differences that rest on the same points: the
-route tree's imports of `../router` and `../start` in `import-paths`, and the client import from
-`src/start.ts` and `src/server.ts` in `api-boundary`; and the pack's tree in
-`crates/gate/tests/plugins.rs`.
-
-Next: run the frontend tests and clippy by the lead's command, fix, then implement the waiting parts
-after the consumer's answer.
+Next: the lead's first run (clippy and the tests of `gate-plugin-frontend`), fixes, the review, then the
+full round on the final tip. The exit codes go here.
