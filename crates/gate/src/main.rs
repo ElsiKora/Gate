@@ -890,11 +890,7 @@ fn run(arguments: &RunCommandArgs) -> Result<u8, Error> {
         eprintln!("{line}");
     })?;
 
-    let mut text: String = report
-        .refused
-        .iter()
-        .map(gate_host::report::render_finding)
-        .collect();
+    let mut text: String = report.refused.iter().map(render_finding).collect();
     for step in &report.steps {
         let _ = writeln!(
             text,

@@ -188,8 +188,10 @@ the other rebases.
 
 2026-12-29: the design is approved. The code (`crates/gate-host/src/staging.rs` and its callers), the
 tests (`crates/gate/tests/cli.rs`, one in `plugins.rs` with the git plugin), the guide, the
-architecture note and the changelog entry are written and pushed. **Nothing has been compiled or
-tested**: the focused lane run was stopped while it waited, and cargo no longer runs on the shared
-machine. The code was read against clippy's limits and the core's messages meanwhile. Next: the lead
-sends the command of the build farm; then the focused tests, one full round on the pushed tip, and its
-commit id and exit codes to the lead.
+architecture note and the changelog entry are written and pushed. The first run on the build farm, at
+`d215250c`: `cargo test --locked -p gate-host` exit 0, 247 passed; `cargo test --locked -p gate` with
+the filters `stag whole index hook` exit 0, 24 passed; clippy exit 101 on one unnecessary
+qualification in `crates/gate/src/main.rs`, removed since. Not run yet: clippy on the fix, the `gate`
+tests outside those filters (among them the intent-to-add and the submodule test), `cargo deny` and
+the release build. Next: one full round on the pushed tip and the independent review, both started by
+the lead; a rebase when the lead says T-135 is on `main`.
