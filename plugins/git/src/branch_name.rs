@@ -244,7 +244,8 @@ impl<'o> Policy<'o> {
     }
 
     /// The first check `name` fails, in the reference's order (prohibited, ignore and
-    /// `ignore-patterns`, min length, max length, pattern), as a message and its help; `None` when it passes.
+    /// `ignore-patterns`, min length, max length, pattern), as a message and its help; `None` when
+    /// it passes.
     fn verdict(&self, name: &str, hook: bool) -> Option<(String, String)> {
         let options = self.options;
         let rename = "rename the branch: git branch -m <new-name>, then push it under the new name";

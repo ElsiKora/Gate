@@ -177,6 +177,8 @@ first.
 
 ## Resume point
 
-2026-12-29: the code, the tests, the pages and the changelog are written. Next: the plugin's own
-tests and clippy in the lane, then the full lane round on the pushed tip, then the lead starts the
-review.
+2026-12-29: the code, the tests, the pages and the changelog are pushed. No test, clippy or build
+has run on them: the queued job was stopped before it started, because builds no longer run on the
+writer's machine. Only `rustfmt --check` ran (exit 0). Next: the lead sends the command for the remote
+build machines; there the git plugin's tests and clippy run first, then the full round on the pushed
+tip. The lead then starts the review.
