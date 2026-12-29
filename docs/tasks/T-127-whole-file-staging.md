@@ -142,7 +142,7 @@ are compared with links resolved, a relative answer from the repository top. In 
 | deletion (`git rm`), and `git rm --cached` that keeps the file | passes: the index holds no content to differ |
 | intent to add over a path `HEAD` has | refused, partly staged (its removal is staged and the file differs) |
 | unmerged path | `check --staged` stops with exit 2 as today; `gate run --staged` refuses it as partly staged |
-| submodule | compared by commit: refused when its checked-out commit is not the staged one, because it moved after it was staged or because a merge staged the other branch's commit; its help names both ways out, `git submodule update` and `git add`; changes inside it, which `git add` cannot stage, pass; an `ignore` setting does not hide it |
+| submodule | compared by commit: refused when its checked-out commit is not the staged one, because it moved after it was staged or because a merge staged the other branch's commit; its help names both ways out, `git submodule update --checkout` and `git add`; changes inside it, which `git add` cannot stage, pass; an `ignore` setting does not hide it |
 | sparse checkout, a staged path outside it | passes: git reports no difference, and no step gets the path, since there is no file |
 | `git update-index --assume-unchanged` or `--skip-worktree` | passes: git was told not to look |
 | linked worktree | its own index, `.git/worktrees/<name>/index`, is the repository's own index there |
@@ -195,7 +195,7 @@ exit 101 on one unnecessary qualification, removed in `43152e94`.
 The independent review of `43152e94` found 1 M, 1 S and 7 N. The one fix round is written:
 
 - M1: a submodule has its own message and help, which name the way to each commit; a test makes a real
-  merge that moves one.
+  merge that moves one, under `update = none`, which only `--checkout` overrides.
 - S1: the listings run with `diff.autoRefreshIndex=true`, tested with a new timestamp.
 - N1 to N5 and N7: the help names one path to git, whatever its name; the guide names the cases that
   pass; the core's rules "cannot be chosen or skipped"; a failing `git rev-parse` says what git said; the

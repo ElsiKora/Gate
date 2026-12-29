@@ -107,7 +107,8 @@ fn path_finding(aspect: &str, message: &str, path: &str) -> Finding {
 
 /// A submodule whose staged commit is not the checked-out one. A merge stages the other branch's
 /// commit and leaves the checkout as it was, so `git add` alone would undo what was merged: the help
-/// names the way to each commit.
+/// names the way to each commit, with `--checkout` because a submodule's own `update = none` would
+/// make the first do nothing.
 fn submodule_finding(path: &str) -> Finding {
     let named = pathspec(path);
     finding(
@@ -115,7 +116,7 @@ fn submodule_finding(path: &str) -> Finding {
         "the submodule is not checked out at the staged commit, so a tool that reads it checks content the commit does not hold".to_owned(),
         Some(file(path)),
         format!(
-            "to keep the staged commit, as after a merge, run git submodule update -- {named}; to commit the checked-out one instead, run git add -- {named}; then commit with plain git commit"
+            "to keep the staged commit, as after a merge, run git submodule update --checkout -- {named}; to commit the checked-out one instead, run git add -- {named}; then commit with plain git commit"
         ),
     )
 }

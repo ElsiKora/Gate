@@ -4255,20 +4255,22 @@ fn a_whole_file_merge_that_moves_a_submodule_says_how_to_keep_the_merged_commit(
     repo.git(&["submodule", "--quiet", "update", "--", "vendor"]);
     assert_ne!(git_in(repo.path(), &["rev-parse", "HEAD:vendor"]), bumped);
 
-    // The merge stages the other branch's commit and leaves the submodule's checkout as it was.
+    // The merge stages the other branch's commit and leaves the submodule's checkout as it was. With
+    // this setting git submodule update does nothing unless it is told to check out.
+    repo.git(&["config", "submodule.vendor.update", "none"]);
     pre_commit(&repo, "check --staged --hook");
     repo.git(&["merge", "-q", "--no-ff", "--no-commit", "bump"]);
     let (committed, text) = git_commit(&repo, repo.path(), &[]);
     assert!(!committed, "{text}");
     assert!(
         text.contains(
-            "error[gate/whole-files#partly-staged] vendor: the submodule is not checked out at the staged commit, so a tool that reads it checks content the commit does not hold\n  help: to keep the staged commit, as after a merge, run git submodule update -- vendor; to commit the checked-out one instead, run git add -- vendor; then commit with plain git commit\n"
+            "error[gate/whole-files#partly-staged] vendor: the submodule is not checked out at the staged commit, so a tool that reads it checks content the commit does not hold\n  help: to keep the staged commit, as after a merge, run git submodule update --checkout -- vendor; to commit the checked-out one instead, run git add -- vendor; then commit with plain git commit\n"
         ),
         "{text}"
     );
     assert!(text.contains("0 rules, 1 error, 0 warnings"), "{text}");
 
-    repo.git(&["submodule", "--quiet", "update", "--", "vendor"]);
+    repo.git(&["submodule", "update", "--checkout", "--", "vendor"]);
     let (committed, text) = git_commit(&repo, repo.path(), &[]);
     assert!(committed, "{text}");
     assert_eq!(git_in(repo.path(), &["rev-parse", "HEAD:vendor"]), bumped);
@@ -4337,7 +4339,7 @@ fn whole_files_is_read_from_the_index_by_check_and_from_the_working_tree_by_run(
 
     // A staged gate.toml that is edited again is itself partly staged.
     for (staged, edited, check, run) in [(&on, &off, 1, 0), (&off, &on, 0, 1)] {
-        let repo = with_root("");
+        let repo = monorepo();
         repo.write("gate.toml", staged);
         repo.git(&["add", "gate.toml"]);
         repo.write("gate.toml", edited);

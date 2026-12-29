@@ -621,8 +621,8 @@ git commit -i src/main.ts
 - A submodule is compared by its commit: changes inside it pass, and it is refused when the commit it is
   checked out at is not the staged one. A merge that moves a submodule does this, because git stages
   the merged commit and leaves the checkout as it was. To keep the staged commit, run
-  `git submodule update -- <path>`. `git add -- <path>` stages the checked-out commit instead, which
-  after a merge drops the merged one.
+  `git submodule update --checkout -- <path>`. `git add -- <path>` stages the checked-out commit
+  instead, which after a merge drops the merged one.
 
 ### Before a Tool That Stages Files
 
