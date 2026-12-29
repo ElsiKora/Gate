@@ -487,7 +487,8 @@ all = ["lint", "unit"]
   natively. `tree`, `changed-paths` (a diff of two trees, read one level at a time), `read-at` and
   `is-ancestor` (a walk of the commit graph by generation, the ancestry loaded with one `git
   rev-list`, left to git past 200 000 commits) go through one `git cat-file --batch` reader per run,
-  not one git process per question, and `merge-tree` through one `git merge-tree --stdin`. Each
+  not one git process per question, and `merge-tree` through one `git merge-tree --stdin`, or, with
+  a git before 2.49, which holds those answers until its input closes, one git process per merge. Each
   answer about full commit ids (`tree`, `changed-paths`, `merge-tree` with git's version,
   `is-ancestor` outside a shallow clone, `read-at` as the id of the blob, whose content is stored
   once by that id) is asked once per run and stored, except a no or a missing file at a commit the
