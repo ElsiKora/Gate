@@ -2047,6 +2047,44 @@ fn doctor_names_each_failing_check_and_what_to_do() {
 }
 
 #[test]
+fn doctor_asks_for_the_git_the_readme_names() {
+    let (repo, cache) = ready("");
+    let cache = cache.path().to_string_lossy().into_owned();
+    let directory = tempfile::tempdir().expect("a directory");
+    let git = directory.path().join("git");
+    let path = format!(
+        "{}:{}",
+        directory.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    for (version, code, line) in [
+        (
+            "2.35.8",
+            1,
+            "fix  git: git version 2.35.8 is older than 2.36; update git\n",
+        ),
+        ("2.36.0", 0, "ok   git: git version 2.36.0\n"),
+    ] {
+        std::fs::write(
+            &git,
+            format!(
+                "#!/bin/sh\nPATH=${{PATH#*:}}\nif [ \"$*\" = --version ]; then echo 'git version {version}'; exit 0; fi\nexec git \"$@\"\n"
+            ),
+        )
+        .expect("write the stand-in");
+        std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .expect("make the stand-in executable");
+        let environment = [("GATE_CACHE_DIR", cache.as_str()), ("PATH", path.as_str())];
+        let output = repo.gate_with(&["doctor"], &environment);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(code), "{text}");
+        assert!(text.contains(line), "{text}");
+    }
+    let readme = include_str!("../../../README.md");
+    assert!(readme.contains("- `git` 2.36 or later on `PATH`"));
+}
+
+#[test]
 fn doctor_says_the_hooks_are_not_written_before_the_first_sync_and_do_not_run_once_written() {
     let (repo, directory) = ready("\n[hooks]\npre-commit = [\"check --staged\"]\n");
     let cache = directory.path().to_string_lossy().into_owned();

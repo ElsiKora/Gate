@@ -8,10 +8,19 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
+use crate::doctor::parse_git_version;
 use crate::error::{Error, Result};
 
 /// The number of the next temporary object directory of this process.
 static SCRATCH: AtomicU64 = AtomicU64::new(0);
+
+/// The first git whose `merge-tree --stdin` writes each answer out before it reads the next
+/// question (git's commit 344a107b5576), unless `GIT_FLUSH` turns that off. An older one keeps its
+/// answers in a buffer until its input closes, so whoever waits for an answer first waits for ever.
+const ANSWERING_MERGE_TREE: (u32, u32) = (2, 49);
+
+/// The first git with `merge-tree --write-tree`.
+const WRITING_MERGE_TREE: (u32, u32) = (2, 38);
 
 /// The all-zero object id git uses for "no object" (a new branch in a pre-push hook).
 pub const ZERO_OID: &str = "0000000000000000000000000000000000000000";
@@ -106,10 +115,12 @@ impl Git {
         }
     }
 
-    /// Runs git with `input` on its standard input and returns its standard output.
+    /// Runs git with `input` on its standard input and returns its standard output. The input is
+    /// written while the output is read, so neither pipe fills while the other waits.
     ///
     /// # Errors
-    /// Fails when git cannot start or exits with a non-zero status.
+    /// Fails when git cannot start, exits with a non-zero status, or stops reading before the end
+    /// of `input`.
     pub fn output_with_input(&self, arguments: &[&str], input: &[u8]) -> Result<Vec<u8>> {
         let mut child = self
             .command()
@@ -118,24 +129,48 @@ impl Git {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
-        {
-            let mut stdin = child
-                .stdin
-                .take()
-                .ok_or_else(|| Error::environment("git has no standard input"))?;
-            stdin.write_all(input)?;
-        }
-        let output = child.wait_with_output()?;
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| Error::environment("git has no standard input"))?;
+        let (output, written) = std::thread::scope(|scope| {
+            // The writer owns the pipe: git sees the end of its input when the write is over.
+            let writer = scope.spawn(move || stdin.write_all(input));
+            (child.wait_with_output(), writer.join())
+        });
+        let output = output?;
 
-        if output.status.success() {
-            Ok(output.stdout)
-        } else {
-            Err(Error::environment(format!(
+        // A git that failed says why; the writer's broken pipe follows from it.
+        if !output.status.success() {
+            return Err(Error::environment(format!(
                 "git {} failed: {}",
                 arguments.join(" "),
                 String::from_utf8_lossy(&output.stderr).trim()
-            )))
+            )));
         }
+        written
+            .map_err(|_| Error::environment("the git input writer panicked"))?
+            .map_err(|error| {
+                Error::environment(format!(
+                    "git {} stopped reading its input: {error}",
+                    arguments.join(" ")
+                ))
+            })?;
+        Ok(output.stdout)
+    }
+
+    /// When this git is older than `minimum` (major, minor), the error that says `purpose` needs a
+    /// newer one; a git that is new enough, or whose version cannot be read, gives none.
+    pub(crate) fn older_than(&self, minimum: (u32, u32), purpose: &str) -> Option<Error> {
+        let output = self.output(&["version"]).ok()?;
+        let text = String::from_utf8_lossy(&output);
+        let found = text.split_whitespace().nth(2)?;
+        (parse_git_version(&text)? < minimum).then(|| {
+            Error::environment(format!(
+                "{purpose} needs git {}.{} or later (found {found}); install a newer git and put it on PATH",
+                minimum.0, minimum.1
+            ))
+        })
     }
 
     /// Runs git and returns its trimmed output, or `None` on a non-zero exit.
@@ -217,10 +252,14 @@ impl Git {
         match (output.status.code(), tree) {
             (Some(0), Some(tree)) => Ok(Some(tree)),
             (Some(1), Some(_)) => Ok(None),
-            _ => Err(Error::environment(format!(
-                "git merge-tree {first} {second} failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ))),
+            _ => Err(self
+                .older_than(WRITING_MERGE_TREE, "comparing merges")
+                .unwrap_or_else(|| {
+                    Error::environment(format!(
+                        "git merge-tree {first} {second} failed: {}",
+                        String::from_utf8_lossy(&output.stderr).trim()
+                    ))
+                })),
         }
     }
 
@@ -321,6 +360,8 @@ impl Git {
         self.cat_file_in("--batch-check").map(ObjectSizes)
     }
 
+    /// Without `--buffer`, every git writes each answer of `cat-file` out before it reads the next
+    /// question: that is documented, and what tells the two modes apart.
     fn cat_file_in(&self, mode: &str) -> Result<CatFile> {
         let mut child = self
             .command()
@@ -346,11 +387,16 @@ impl Git {
     }
 
     /// Starts a `git merge-tree --stdin --write-tree` process, which answers every merge of a run
-    /// as [`Git::merge_tree`] does, without a git process per merge.
+    /// as [`Git::merge_tree`] does, without a git process per merge. `None` when this git would
+    /// hold its answers until its input closes (before 2.49), or does not say its version: ask
+    /// [`Git::merge_tree`] then.
     ///
     /// # Errors
     /// Fails when git cannot start.
-    pub fn merges(&self) -> Result<Merges> {
+    pub fn merges(&self) -> Result<Option<Merges>> {
+        if !answers_each_merge(&decode(self.output(&["--version"])?)?) {
+            return Ok(None);
+        }
         let mut child = self
             .command()
             .args([
@@ -360,6 +406,8 @@ impl Git {
                 "--no-messages",
                 "--name-only",
             ])
+            // With `GIT_FLUSH=0` in the caller's environment git would hold its answers.
+            .env("GIT_FLUSH", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -373,11 +421,11 @@ impl Git {
             .take()
             .ok_or_else(|| Error::environment("git merge-tree has no standard output"))?;
 
-        Ok(Merges {
+        Ok(Some(Merges {
             child,
             stdin: Some(stdin),
             stdout: BufReader::new(stdout),
-        })
+        }))
     }
 }
 
@@ -576,6 +624,12 @@ impl Drop for Merges {
         // The process exits when its input closes; its status carries nothing to report.
         let _status = self.child.wait();
     }
+}
+
+/// Whether the git that prints `version` answers each merge of `merge-tree --stdin` while its input
+/// stays open. A version that does not parse counts as one that does not.
+fn answers_each_merge(version: &str) -> bool {
+    parse_git_version(version).is_some_and(|version| version >= ANSWERING_MERGE_TREE)
 }
 
 fn decode(bytes: Vec<u8>) -> Result<String> {
@@ -1341,6 +1395,21 @@ mod tests {
             child,
             stdin,
             stdout,
+        }
+    }
+
+    #[test]
+    fn only_a_git_that_answers_each_merge_at_once_is_asked_many_in_one_process() {
+        for (version, answers) in [
+            ("git version 2.43.0\n", false),
+            ("git version 2.48.2\n", false),
+            ("git version 2.49.0\n", true),
+            ("git version 2.54.0 (Apple Git-157)\n", true),
+            ("git version 3.0.0\n", true),
+            ("git version unknown\n", false),
+            ("", false),
+        ] {
+            assert_eq!(answers_each_merge(version), answers, "{version:?}");
         }
     }
 

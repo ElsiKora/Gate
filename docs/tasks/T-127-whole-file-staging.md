@@ -202,5 +202,6 @@ The independent review of `43152e94` found 1 M, 1 S and 7 N. The one fix round i
   four promises have tests.
 - N6 is left: the lead keeps the table in `docs/plan.md`.
 
-The fix round is not compiled or tested yet. Next: a rebase when the lead says T-135 is on `main`, then
-one full round on that tip, started by the lead.
+The fix round is not compiled or tested yet. `origin/main` with T-135 is merged in, at the lead's word
+without a rebase, so the reviewed commits keep their ids. Next: one full round on that tip, started by
+the lead.
