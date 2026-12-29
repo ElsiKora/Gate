@@ -18,6 +18,9 @@ use crate::ChangeRequest;
 use crate::changes::{ChangeSet, Selection};
 use crate::config::{Name, Settings, Sourced, Step, StepFiles};
 use crate::error::{Error, Result};
+use crate::findings::{Finding, attach_core_norms};
+use crate::report::{EXIT_CLEAN, EXIT_ERRORS};
+use crate::staging;
 use crate::workspace::Workspace;
 
 /// What `gate run` was asked to do.
@@ -125,6 +128,8 @@ pub struct RunReport {
     pub name: String,
     /// `tree`, `staged`, `changed since <base>`, `push <range>`.
     pub mode: String,
+    /// Why the run was refused before any step (`[staged] whole-files`); empty when it was not.
+    pub refused: Vec<Finding>,
     /// Every step, in the order they ran.
     pub steps: Vec<StepRun>,
     /// The projects that ran and that were skipped.
@@ -141,15 +146,26 @@ impl RunReport {
             .count()
     }
 
-    /// 1 when a step failed, else 0.
+    /// 1 when a step failed or the run was refused, else 0.
     #[must_use]
     pub fn exit_code(&self) -> i32 {
-        i32::from(self.failures() > 0)
+        if self.failures() > 0 || !self.refused.is_empty() {
+            EXIT_ERRORS
+        } else {
+            EXIT_CLEAN
+        }
     }
 
-    /// `gate run <name> (<mode>): N steps, F failed; projects: ran a; skipped b`.
+    /// `gate run <name> (<mode>): N steps, F failed; projects: ran a; skipped b`, or
+    /// `gate run <name> (<mode>): refused, no step ran`.
     #[must_use]
     pub fn summary(&self) -> String {
+        if !self.refused.is_empty() {
+            return format!(
+                "gate run {} ({}): refused, no step ran",
+                self.name, self.mode
+            );
+        }
         let names = |decisions: &[crate::changes::Decision]| {
             if decisions.is_empty() {
                 "none".to_owned()
@@ -196,7 +212,9 @@ struct Scope<'a> {
 /// Runs `request.name` in every selected scope that defines it. Just before a step that names tools
 /// runs, `install` receives its set (once per set; a step that is skipped or not run installs
 /// nothing), and the step's `PATH` starts with its own tools. `progress` receives a line before and after each step; the
-/// steps' own output goes to the inherited standard output and error.
+/// steps' own output goes to the inherited standard output and error. A run that works on the staged
+/// change ([`ChangeRequest::Staged`], or a step with `files = "staged"`) runs no step when
+/// `[staged] whole-files` refuses the index; [`RunReport::refused`] says why.
 ///
 /// # Errors
 /// Fails when no scope defines the name, a scope defines it as both a step and a suite, the
@@ -231,6 +249,16 @@ pub fn run(
         .map_or_else(|| "tree".to_owned(), |set| set.description.clone());
 
     let planned = plan(workspace, &selection, &request.name)?;
+    let refused = refusals(workspace, request, &planned)?;
+    if !refused.is_empty() {
+        return Ok(RunReport {
+            name: request.name.clone(),
+            mode,
+            refused,
+            steps: Vec::new(),
+            selection,
+        });
+    }
 
     let mut tools = Tools {
         install,
@@ -239,12 +267,7 @@ pub fn run(
 
     let staged = match (&request.changes, &changes) {
         (ChangeRequest::Staged, Some(set)) => Some(set.clone()),
-        _ if planned
-            .iter()
-            .any(|item| item.step.value.files == Some(StepFiles::Staged)) =>
-        {
-            Some(ChangeSet::staged(git)?)
-        }
+        _ if takes_staged(&planned) => Some(ChangeSet::staged(git)?),
         _ => None,
     };
     let wrapper = workspace
@@ -296,9 +319,33 @@ pub fn run(
     Ok(RunReport {
         name: request.name.clone(),
         mode,
+        refused: Vec::new(),
         steps,
         selection,
     })
+}
+
+/// Whether a planned step is given the staged paths.
+fn takes_staged(planned: &[Planned<'_>]) -> bool {
+    planned
+        .iter()
+        .any(|item| item.step.value.files == Some(StepFiles::Staged))
+}
+
+/// Why the run may not start: it works on the staged change, and `[staged] whole-files` refuses the
+/// index.
+fn refusals(
+    workspace: &Workspace,
+    request: &RunRequest,
+    planned: &[Planned<'_>],
+) -> Result<Vec<Finding>> {
+    if request.changes != ChangeRequest::Staged && !takes_staged(planned) {
+        return Ok(Vec::new());
+    }
+    let mut refused = staging::refusals(workspace)?;
+    refused.sort();
+    attach_core_norms(&mut refused, workspace.repository());
+    Ok(refused)
 }
 
 /// Every step to run, in order: the repository scope's, then each selected project's.

@@ -243,7 +243,7 @@ fn core_rules_take_only_norm_and_norms_in_the_root_rules() {
             "\"gate/everything\" = { norm = \"D-1\" }",
             &[
                 "\"gate/everything\" is not a core rule",
-                "gate/baseline, gate/budget, gate/exceptions, gate/sync",
+                "gate/baseline, gate/budget, gate/exceptions, gate/sync, gate/whole-files",
             ][..],
         ),
     ] {
@@ -355,7 +355,7 @@ fn rule_filters_name_configured_rules_only() {
     );
     assert_eq!(
         check("gate/exceptions", true),
-        Err("--rule gate/exceptions: the core's own rules always run; name a plugin's rule or <plugin>/*".to_owned())
+        Err("--rule gate/exceptions: the core's own rules cannot be chosen or skipped; name a plugin's rule or <plugin>/*".to_owned())
     );
 }
 
@@ -650,6 +650,15 @@ fn root_only_section_in_a_project_file() {
     assert_all(
         &message,
         &["apps/a/gate.toml:1: [hooks] is allowed only in the repository root"],
+    );
+
+    let message = error(&[
+        ("gate.toml", ROOT),
+        ("apps/a/gate.toml", "[staged]\nwhole-files = true\n"),
+    ]);
+    assert_all(
+        &message,
+        &["apps/a/gate.toml:1: [staged] is allowed only in the repository root"],
     );
 }
 
@@ -1576,6 +1585,7 @@ fn schema_covers_every_section_and_has_no_null() {
         "decision-policy",
         "profiles",
         "run",
+        "staged",
         "hooks",
         "ci",
         "tools",

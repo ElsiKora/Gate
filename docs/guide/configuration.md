@@ -8,7 +8,7 @@ the file, which editors use for completion through the `#:schema` line.
 
 | File | Where | Holds |
 | --- | --- | --- |
-| `gate.toml` (root) | the repository root | `[gate]`, `[workspace]`, repository-scope plugins and rules, `[[profiles]]`, root steps and suites, `[run]`, hooks, CI, tools |
+| `gate.toml` (root) | the repository root | `[gate]`, `[workspace]`, repository-scope plugins and rules, `[[profiles]]`, root steps and suites, `[run]`, `[staged]`, hooks, CI, tools |
 | `gate.toml` (project) | a project's root | `[project]`, that project's plugins, languages, rules, generators, steps and suites, `[decision-policy]` |
 | `gate.exceptions.toml` | beside a `gate.toml` | the `[[exception]]` entries of that file's scope |
 | `gate.lock` | the repository root, written by `gate lock` | the resolved URL and sha256 of the core per platform and of every plugin |
@@ -516,7 +516,8 @@ ci = { steps = ["lint", "unit"], fail-fast = true }
 ```
 
 `gate run <suite or step>` runs them; `--staged`, `--changed --base <rev>` and `--push <base>..<tip>`
-limit the run to the projects the change touches.
+limit the run to the projects the change touches. A step reads the working tree; to refuse a commit
+whose staged content differs from it, see [`[staged]`](#staged).
 
 `gate run <name> -- <argument>...` gives every step the arguments as `$1`, `$2`, ..., and
 `gate run --stdin` gives every step what gate read on its standard input; otherwise a step's standard
@@ -558,6 +559,100 @@ of the executable itself, `https`, or plain `http` to this machine only (`127.0.
 A step names the tools it calls in `tools`: `gate run` downloads a step's tools for this machine just
 before the step runs, once into the cache, verifies them, and puts them first on that step's `PATH`
 only, so the step calls them by name. A tool that no step names is never fetched. Root file only.
+
+## `[staged]`
+
+```toml
+[staged]
+whole-files = true
+```
+
+`check --staged` reads the index, the content the commit will hold. A step reads the working tree. When
+the two differ, a tool passes or fails on content that is not in the commit. `whole-files = true`
+refuses such a commit; it is `false` by default. Root file only.
+
+| Refused | `gate/whole-files` aspect |
+| --- | --- |
+| a staged file that also differs in the working tree: staged in part, or edited or deleted after `git add` | `partly-staged` |
+| a file named with `git add -N`, whose content the index does not hold | `intent-to-add` |
+| a commit that does not use the repository's own index | `temporary-index` |
+
+Each is an error finding of the core's own rule `gate/whole-files`, and the exit code is `1`:
+
+```text
+error[gate/whole-files#partly-staged] src/main.ts: the staged content differs from the working tree, so a tool that reads the file checks content the commit does not hold
+  help: stage the whole file with git add -- src/main.ts, then commit with plain git commit
+```
+
+These commits pass:
+
+```sh
+git add src/main.ts && git commit
+git mv src/old.ts src/new.ts && git commit
+git rm src/old.ts && git commit
+git add src/main.ts && git commit --amend
+```
+
+These are refused, because git gives the hook a temporary index, even when every file in it is whole:
+
+```sh
+git commit -a
+git commit -p
+git commit src/main.ts
+git commit -o src/main.ts
+git commit -i src/main.ts
+```
+
+- It covers `gate check --staged`, `gate run <name> --staged`, and `gate run <name>` when a step it
+  would run has `files = "staged"`, in a hook and by hand. Other runs are as without it. By hand, only
+  the first two rows can apply, unless you set `GIT_INDEX_FILE` to another file yourself.
+- `gate check --staged` reads `[staged]` from the index, with the rest of the configuration. `gate run`
+  reads it from the working tree, so an unstaged `whole-files = false` turns the refusal off there.
+- `gate check --staged` still runs its other rules and reports everything at once. `gate run` runs no
+  step.
+- No exception, baseline entry, `--rule` or `--skip-rule` leaves it out. `[rules]` can give
+  `gate/whole-files` a `norm` and `norms`.
+- An unstaged edit of a file the commit does not touch passes. A tool that reads more than the staged
+  files, such as a type checker, still sees that edit. With `git commit --amend`, a file that only the
+  amended commit changed counts as not touched.
+- A file that `git update-index --skip-worktree` or `--assume-unchanged` marks passes when it is edited
+  after it was staged, because git does not look at it.
+- `git rm --cached <file>` passes and leaves the file on disk. A step with `files = "staged"` is still
+  given that file, although the commit removes it.
+- A submodule is compared by its commit: changes inside it pass, and it is refused when the commit it is
+  checked out at is not the staged one. A merge that moves a submodule does this, because git stages
+  the merged commit and leaves the checkout as it was. To keep the staged commit, run
+  `git submodule update --checkout -- <path>`. `git add -- <path>` stages the checked-out commit
+  instead, which after a merge drops the merged one.
+
+### Before a Tool That Stages Files
+
+Some tools run `git add` on what they changed; lint-staged is one. After such a tool a partly staged file
+looks whole, and nothing is left to refuse. So the hook's first gate command must run before the tool.
+Either make the tool a step and run it with `--staged`, which refuses before the step starts:
+
+```toml
+[steps]
+fix-staged = { run = "pnpm lint-staged" }
+
+[hooks]
+pre-commit = ["run fix-staged --staged", "check --staged"]
+```
+
+or, in a hook written by hand, put the check before the tool:
+
+```sh
+#!/bin/sh
+set -e
+bin/gate check --staged --hook
+pnpm lint-staged
+```
+
+In the second form the check does not see what the tool changes, so prefer the first when the tool
+edits files.
+
+A step like `fix-staged` finds the staged files on its own and has no `files = "staged"`, so
+`gate run fix-staged` alone does not refuse anything. It needs `--staged` on the command line.
 
 ## `[hooks]`
 

@@ -415,6 +415,19 @@ fn index_entries(git: &Git) -> Result<BTreeMap<String, BlobId>> {
     Ok(entries)
 }
 
+/// The paths the index holds as submodules. An unmerged path is none of them: which commit it holds
+/// is not settled.
+pub(crate) fn submodules(git: &Git) -> Result<BTreeSet<String>> {
+    let mut paths = BTreeSet::new();
+    for record in split_nul(&git.output(&["ls-files", "-z", "--stage"])?)? {
+        let record = parse_stage_record(&record)?;
+        if record.mode == GITLINK && record.stage == "0" {
+            paths.insert(record.path.to_owned());
+        }
+    }
+    Ok(paths)
+}
+
 /// The working tree's entries; the paths among them whose file matches its index entry, with the
 /// index's blob id; and the regular files among them git converts.
 type WorkTreeListing = (

@@ -34,6 +34,7 @@ pub mod projects;
 pub mod report;
 pub mod run;
 pub mod snapshot;
+mod staging;
 pub mod sync;
 pub mod tools;
 pub mod workspace;
@@ -221,10 +222,16 @@ pub fn check(start: &Path, request: &CheckRequest) -> Result<Checked> {
     let finished = found.finish_counted(workspace.exceptions(), workspace.baseline(), &ran);
     let mut findings = finished.findings;
 
-    if let Some(finding) = over_budget(started.elapsed(), &run.ran.loads, &request.options) {
-        findings.push(finding);
-        findings.sort();
+    // As the budget's, these are added last: no exception, baseline entry or rule filter drops one.
+    if *workspace.snapshot().source() == Source::Index && !request.list_changed_projects {
+        findings.extend(staging::refusals(&workspace)?);
     }
+    findings.extend(over_budget(
+        started.elapsed(),
+        &run.ran.loads,
+        &request.options,
+    ));
+    findings.sort();
     attach_core_norms(&mut findings, workspace.repository());
 
     let report = Report {

@@ -71,6 +71,16 @@ impl Git {
         Ok(PathBuf::from(decode(output)?.trim_end()))
     }
 
+    /// The index git uses: the file `GIT_INDEX_FILE` names, else the work tree's own.
+    ///
+    /// # Errors
+    /// Fails when git cannot be run or prints something that is not a path.
+    pub fn index_file(&self) -> Result<PathBuf> {
+        let output = self.output(&["rev-parse", "--git-path", "index"])?;
+        // A relative answer is relative to the top of the work tree, where git runs.
+        Ok(self.root.join(decode(output)?.trim_end()))
+    }
+
     /// The top-level directory of the work tree.
     #[must_use]
     pub fn root(&self) -> &Path {

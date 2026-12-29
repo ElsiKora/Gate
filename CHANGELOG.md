@@ -19,6 +19,14 @@ exception of theirs that no longer accepts anything is reported there too.
 `--rev` with `--changed --base` can newly fail on such a range as well. `git/commit-message` judges
 no commit of the range there, since no branch is pushed: use `--push` with `--target-ref` for that.
 
+### Features
+
+- **host:** `[staged] whole-files = true` in the root `gate.toml` refuses a commit whose index is not
+  whole files: a staged file that also differs in the working tree, a `git add -N` entry, and the
+  temporary index of `git commit <path>`, `-a`, `-i`, `-o` and `-p`. `check --staged` reports each as an
+  error of the core rule `gate/whole-files`, and `gate run --staged`, or a run with a step that takes
+  `files = "staged"`, runs no step. Off by default.
+
 ### Security
 
 - **deps:** `wasmtime` and `wasmtime-wasi` move from 50.0.4 to 50.0.5, with the 28 other crates of the

@@ -10661,6 +10661,81 @@ pre-commit = ["check --staged --skip-rule git/main-history"]
     );
 }
 
+/// The pre-commit line of a repository that leaves its history rules to the push: the skip leaves
+/// out the plugin's rules, never `gate/whole-files`.
+#[test]
+fn a_hook_that_skips_every_git_rule_still_refuses_a_partly_staged_file() {
+    let git = GitOptions::new();
+    let repo = &git.repo;
+    repo.write(
+        "gate.toml",
+        &format!(
+            r#"[gate]
+version = "{VERSION}"
+
+[plugins.git]
+source = "acme/rules:git@0.1.0"
+options = {{ activation = "{}", main = ["refs/heads/main"], {RELEASE_SUBJECT}, branch-pattern = "^feature/[a-z0-9-]+$", branch-length = [5, 50], documentation = ["docs/**", "*.md"], dependabot = ["package.json"] }}
+
+[rules]
+"git/main-history" = {{ level = "error" }}
+{NO_CI_SKIP}
+
+[staged]
+whole-files = true
+"#,
+            git.root
+        ),
+    );
+    // A direct commit of code on main: git/main-history would report it in every run.
+    repo.commit("chore(core): configure gate");
+    let gate = env!("CARGO_BIN_EXE_gate").replace('\'', "'\\''");
+    let plugin = git.plugin.replace('\'', "'\\''");
+    repo.write(
+        ".git/hooks/pre-commit",
+        &format!(
+            "#!/bin/sh\ngate() {{ '{gate}' \"$@\" --plugin '{plugin}'; }}\ngate check --staged --skip-rule 'git/*' --hook\n"
+        ),
+    );
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = repo.path().join(".git/hooks/pre-commit");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    let commit = || {
+        let output = isolated(Command::new("git").arg("-C").arg(repo.path()).args([
+            "commit",
+            "-q",
+            "-m",
+            "feat(core): add the work",
+        ]))
+        .env("GATE_CACHE_DIR", repo.cache.path())
+        .output()
+        .expect("git");
+        let said = format!("{}{}", text(&output.stdout), text(&output.stderr));
+        (output.status.success(), said)
+    };
+
+    repo.write("work.txt", "staged\n");
+    repo.git(&["add", "work.txt"]);
+    repo.write("work.txt", "staged\nedited again\n");
+    let (committed, said) = commit();
+    assert!(!committed, "{said}");
+    assert!(
+        said.contains("error[gate/whole-files#partly-staged] work.txt: ")
+            && said.contains("(skipped git/main-history, git/no-ci-skip), 1 error, 0 warnings"),
+        "{said}"
+    );
+
+    repo.git(&["add", "work.txt"]);
+    let (committed, said) = commit();
+    assert!(committed, "{said}");
+    assert!(
+        said.contains("(skipped git/main-history, git/no-ci-skip), 0 errors, 0 warnings"),
+        "{said}"
+    );
+}
+
 #[test]
 fn a_skip_of_a_rule_one_project_enables_by_its_file_a_profile_or_a_preset_leaves_it_out() {
     for (how, profile, two, rule) in [

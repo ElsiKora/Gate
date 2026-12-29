@@ -66,6 +66,8 @@ pub struct ConfigFile {
     pub profiles: Vec<Spanned<Profile>>,
     /// Root only: how `gate run` runs steps.
     pub run: Option<RunSection>,
+    /// Root only: what a run on the staged change asks of the index.
+    pub staged: Option<StagedSection>,
     /// Root only: git hooks and the gate commands they run.
     pub hooks: Option<HooksSection>,
     /// Root only: CI workflow jobs.
@@ -613,6 +615,18 @@ pub struct RunSection {
     /// The command that prefixes every step marked `heavy`; `$GATE_HEAVY_WRAPPER` takes its place
     /// when it is unset.
     pub heavy_wrapper: Option<String>,
+}
+
+/// `[staged]`.
+#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct StagedSection {
+    /// Refuse, as `gate/whole-files` errors, a commit whose index is not whole files: a staged path
+    /// that also differs in the working tree, an intent-to-add entry, or a temporary index. It
+    /// holds in `gate check --staged`, in `gate run --staged`, and in a `gate run` with a step that
+    /// takes `files = "staged"`.
+    #[serde(default)]
+    pub whole_files: bool,
 }
 
 /// The check-time thresholds of the checks a hook or a job runs, in seconds: at least one, each
