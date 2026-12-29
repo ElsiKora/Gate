@@ -171,6 +171,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-143 | later git | `git/commit-message` reads a stored message as it is: a line that starts with `#` is no comment there | planned, after T-127 to T-135 | T-131 |
 | T-144 | later core | The generated workflow judges every push to main, also when pushes come quickly | planned, after T-127 to T-135 | T-131 |
 | T-145 | later frontend | The packs agree on `environment.ts`, `resolve.tsconfigPaths` and `?url` stylesheets | planned, after T-127 to T-135 | T-128, T-139 |
+| T-146 | later core | The core checks a generator's options against its schema, as it does a rule's; generator pages name the full finding id | planned, after T-127 to T-135 | T-133 |
 
 ## Open after rc.1
 
