@@ -47,11 +47,13 @@ fn decisions(files: &Files) -> Vec<crate::Seen> {
 /// canonical file `BODY` that holds `body`.
 fn canonical(ids: &[(&str, &str)], body: &str) -> Files {
     let rows = |middle: &str| {
-        ids.iter()
+        let rows: Vec<String> = ids
+            .iter()
             .map(|(id, status)| {
                 format!("| `{id}` | `{status}` | {middle} | `decisions/one.md` |\n")
             })
-            .collect::<String>()
+            .collect();
+        rows.concat()
     };
     let linked: Vec<String> = ids.iter().map(|(id, _)| format!("`{id}`")).collect();
     tree()
