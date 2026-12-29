@@ -213,7 +213,25 @@ enum ListFormat {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let result = match cli.command {
+    // On a thread with room for them, the calls into plugins need no thread each.
+    let result = gate_host::with_room(|| dispatch(cli.command)).unwrap_or_else(|error| {
+        Err(Error::environment(format!(
+            "cannot start a thread: {error}; free some memory and run gate again"
+        )))
+    });
+
+    match result {
+        Ok(code) => ExitCode::from(code),
+        Err(error) => {
+            eprintln!("gate: {error}");
+            ExitCode::from(exit_byte(EXIT_FAILURE))
+        }
+    }
+}
+
+/// Runs one command; its exit code.
+fn dispatch(command: Command) -> Result<u8, Error> {
+    match command {
         Command::Check(arguments) => check(&arguments),
         Command::List(arguments) => list(&arguments),
         Command::Explain { rule, plugins } => explain(&rule, &plugins),
@@ -237,14 +255,6 @@ fn main() -> ExitCode {
             };
             distribution::prune(&arguments.repositories, &bounds, arguments.yes)
                 .and_then(|text| print(&text))
-        }
-    };
-
-    match result {
-        Ok(code) => ExitCode::from(code),
-        Err(error) => {
-            eprintln!("gate: {error}");
-            ExitCode::from(exit_byte(EXIT_FAILURE))
         }
     }
 }

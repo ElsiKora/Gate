@@ -60,6 +60,7 @@ pub use fetch::{FetchConfig, Fetcher};
 pub use findings::{
     Finding, Findings, Finished, Level, Location, RuleFilter, RulesRan, Span, attach_core_norms,
 };
+pub use gate_runtime::with_room;
 pub use git::Git;
 pub use lock::{LOCK_FILE, Lock, Pin, Wanted};
 pub use plugins::{

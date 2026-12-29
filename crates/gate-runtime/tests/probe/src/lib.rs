@@ -32,9 +32,9 @@ fn descend(depth: u64) -> u64 {
 /// is set, one at commit `commit`, and, with `at_options_file`, one at the file its options came
 /// from, whose message is what reading that file answers; with `recurse`, first recurses without
 /// end; with `fail`, fails with that text after reading, behind the path of its options file as the
-/// rule addresses it. The finding at `at` reads `at_message` (default `at`) and carries the key `key` when it is set; with `line_of` as well, the
-/// finding is at the first line of `at` that holds `line_of`, reads `<at>:<line> <line_of>` and
-/// carries the key `line_of`.
+/// rule addresses it. The finding at `at` reads `at_message` (default `at`) and carries the key
+/// `key` when it is set; with `line_of` as well, the finding is at the first line of `at` that holds
+/// `line_of`, reads `<at>:<line> <line_of>` and carries the key `line_of`.
 #[derive(Debug, Default)]
 pub struct Read;
 

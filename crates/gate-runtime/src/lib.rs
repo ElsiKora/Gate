@@ -15,6 +15,7 @@ mod grant;
 mod host;
 mod read_set;
 mod runtime;
+mod stack;
 mod state;
 
 pub use self::error::{Error, ErrorKind};
@@ -24,6 +25,7 @@ pub use self::read_set::{GitQuery, ReadSet};
 pub use self::runtime::{
     Call, CallOutcome, CallTime, Config, HostTime, INTERFACE, Invocation, LoadTime, Plugin, Runtime,
 };
+pub use self::stack::with_room;
 
 /// The result of a runtime operation.
 pub type Result<T> = std::result::Result<T, Error>;

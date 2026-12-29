@@ -1,15 +1,16 @@
 //! The runtime's sandbox, limits, read set and cache, against the probe plugin in `tests/probe`,
 //! built for `wasm32-wasip2` once per process.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::thread::ThreadId;
 
 #[path = "support/component.rs"]
 mod built;
 
 use gate_runtime::{
     Blob, Call, CallOutcome, Config, ErrorKind, GitQuery, Grant, History, HostError, Plugin,
-    ReadSet, Runtime, Tree,
+    ReadSet, Runtime, Tree, with_room,
 };
 use gate_sdk::{CheckRequest, Commit, CommitRange, Location, RuleRun, SyncState};
 
@@ -1027,5 +1028,156 @@ fn a_project_scope_rule_that_declares_the_message_does_not_load() {
             && error.to_string().contains("reads-message")
             && error.to_string().contains("repository-scope"),
         "{error}"
+    );
+}
+
+/// Asserts that a call that recurses without end is the plugin's trap. A call without room for its
+/// stack ends the test process instead.
+fn exhausts_the_stack<T: std::fmt::Debug>(answer: gate_runtime::Result<T>) {
+    let error = answer.expect_err("it recurses without end");
+    assert_eq!(error.kind(), ErrorKind::Trap, "{error}");
+    assert!(
+        error.to_string().contains("call stack exhausted"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_call_has_room_for_its_stack_on_any_thread() {
+    // This thread has Rust's default of 2 MiB, and a call may use 8 MiB.
+    let runtime = runtime(Config::default());
+    let plugin = load(&runtime);
+    let recurse = r#"{"recurse": true}"#;
+    exhausts_the_stack(runtime.check(&call(&plugin, "read", recurse, tree(), Grant::repository())));
+    exhausts_the_stack(runtime.generate(
+        &plugin,
+        tree(),
+        &Grant::repository(),
+        "write",
+        recurse,
+        "",
+    ));
+}
+
+/// Runs `work` once this thread's stack is `bytes` deeper than `start`, an address in it.
+fn deeper<T>(start: usize, bytes: usize, work: impl FnOnce() -> T) -> T {
+    let block = std::hint::black_box([0_u8; 4096]);
+    let answer = if start.abs_diff(block.as_ptr().addr()) < bytes {
+        deeper(start, bytes, work)
+    } else {
+        work()
+    };
+    std::hint::black_box(&block);
+    answer
+}
+
+#[test]
+fn a_call_made_deep_in_a_stack_with_room_still_has_its_own() {
+    let runtime = runtime(Config::default());
+    let plugin = load(&runtime);
+    // As a question of a check that runs a generator: most of the room is used already.
+    let answer = with_room(|| {
+        let start = 0_u8;
+        deeper(std::ptr::from_ref(&start).addr(), 10 << 20, || {
+            runtime.generate(
+                &plugin,
+                tree(),
+                &Grant::repository(),
+                "write",
+                r#"{"recurse": true}"#,
+                "",
+            )
+        })
+    })
+    .expect("the thread starts");
+    exhausts_the_stack(answer);
+}
+
+/// A snapshot that remembers which threads read it: a plugin's reads run on its call's thread.
+struct Readers {
+    files: Arc<Files>,
+    threads: Mutex<HashSet<ThreadId>>,
+}
+
+impl Readers {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            files: tree(),
+            threads: Mutex::default(),
+        })
+    }
+
+    fn threads(&self) -> HashSet<ThreadId> {
+        self.threads.lock().expect("the readers").clone()
+    }
+}
+
+impl Tree for Readers {
+    fn paths(&self) -> &[String] {
+        self.files.paths()
+    }
+
+    fn read(&self, path: &str) -> Result<Option<Blob>, HostError> {
+        self.threads
+            .lock()
+            .expect("the readers")
+            .insert(std::thread::current().id());
+        self.files.read(path)
+    }
+
+    fn changed(&self) -> Option<&[String]> {
+        None
+    }
+}
+
+#[test]
+fn calls_take_a_thread_of_their_own_only_where_the_callers_has_no_room() {
+    let runtime = runtime(Config {
+        workers: 1,
+        ..Config::default()
+    });
+    let plugin = load(&runtime);
+    let reading = |readers: &Arc<Readers>| {
+        call(
+            &plugin,
+            "read",
+            r#"{"paths": ["docs/other.md"]}"#,
+            Arc::clone(readers) as Arc<dyn Tree>,
+            Grant::repository(),
+        )
+    };
+
+    let bare = Readers::new();
+    runtime.check(&reading(&bare)).expect("the call runs");
+    let threads = bare.threads();
+    assert_eq!(threads.len(), 1);
+    assert!(
+        !threads.contains(&std::thread::current().id()),
+        "2 MiB is no room for a call"
+    );
+
+    let roomy = Readers::new();
+    let caller = with_room(|| {
+        for _ in 0..3 {
+            runtime.check(&reading(&roomy)).expect("the call runs");
+        }
+        std::thread::current().id()
+    })
+    .expect("the thread starts");
+    assert_eq!(
+        roomy.threads(),
+        HashSet::from([caller]),
+        "every call ran on the caller's thread"
+    );
+
+    let pooled = Readers::new();
+    let calls = [reading(&pooled), reading(&pooled), reading(&pooled)];
+    for outcome in runtime.check_all(&calls) {
+        outcome.expect("the call runs");
+    }
+    assert_eq!(
+        pooled.threads().len(),
+        1,
+        "the calls of one worker share its thread"
     );
 }

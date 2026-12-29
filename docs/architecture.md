@@ -483,6 +483,11 @@ all = ["lint", "unit"]
   lasting failure. The deadline is only a backstop for a machine that stalls: on the machine the
   defaults were measured on, the default fuel (10^12) runs out first, at about 355 s of the 600 s;
   on a machine more than 1.7 times slower, the deadline can come first, and that failure may pass.
+- **Every call has the stack its limit promises.** WebAssembly may use 8 MiB of native stack in a
+  call; past that the call traps, and the trap is the plugin's error. A thread with a smaller stack
+  would end the process first, so the runtime measures what the calling thread has left and runs the
+  call there only when that is enough, else on a thread of its own. `gate` runs each command, and the
+  worker pool its calls, on threads with that room, so a run does not start a thread for each call.
 - **History is immutable, so its answers are cached for good.** The host answers `git` calls
   natively. `tree`, `changed-paths` (a diff of two trees, read one level at a time), `read-at` and
   `is-ancestor` (a walk of the commit graph by generation, the ancestry loaded with one `git

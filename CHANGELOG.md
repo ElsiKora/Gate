@@ -28,6 +28,12 @@ Each shared plugin keeps its own changelog next to its code.
 - **host:** `gate doctor` asks for git 2.36 or later, as the README does; it accepted 2.25, with
   which `gate cache prune` does not work. The README now also says that a rule that compares merges
   needs git 2.38.
+- **runtime:** a plugin that recurses without end in `describe` or in a generator is now that plugin's
+  error, "call stack exhausted", with exit code 2, as it already was in a check. Before, `gate` ended
+  with "has overflowed its stack" and SIGABRT: a plugin may use 8 MiB of stack, and those calls ran on
+  threads with less. Only someone who runs a plugin with such a fault could meet it; no released shared
+  plugin is known to. Every call into a plugin now has the stack its limit promises, and the limits
+  stay as they were.
 
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (2026-12-15)
 
