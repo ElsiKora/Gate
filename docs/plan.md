@@ -166,7 +166,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-138 | later ledger | `ledger/roadmap-rows`: every roadmap row names an implementation record or stands as not built, and carries no state of its own | planned, after T-127 to T-135 | T-130 |
 | T-139 | later frontend | `frontend/messages` reports missing base messages and unread files instead of passing silently; area-file layout | planned, after T-127 to T-135 | T-128 |
 | T-140 | later ledger | `ledger/decisions` reports a decision written in a decisions file that the index does not list | planned, after T-127 to T-135 | T-130 |
-| T-141 | next core | wasmtime 50.0.5, which fixes RUSTSEC-2026-0691, -0692 and -0693 | planned | T-135 |
+| T-141 | next core | wasmtime 50.0.5, which fixes RUSTSEC-2026-0691, -0692 and -0693 | in progress | T-135 |
 
 ## Open after rc.1
 

@@ -10,6 +10,16 @@ Each shared plugin keeps its own changelog next to its code.
 
 ## Unreleased
 
+### Security
+
+- **deps:** `wasmtime` and `wasmtime-wasi` move from 50.0.4 to 50.0.5, with the 28 other crates of the
+  `wasmtime` family one patch up, out of RUSTSEC-2026-0691 (a nested call on an async fiber gets a
+  fresh stack limit, so a guest can abort the host), RUSTSEC-2026-0692 (the Winch compiler can let a
+  guest corrupt host memory) and RUSTSEC-2026-0693 (a garbage collection on another thread misses
+  references). No released Gate meets any of the three: it runs plugins with synchronous calls, never
+  on an async fiber, and is built without Winch and without `wasmtime`'s garbage collector. The move
+  changes the core binary only: no plugin depends on `wasmtime`.
+
 ### Bug Fixes
 
 - **host:** `gate check` no longer hangs in a repository with an attributes file (`.gitattributes`,
