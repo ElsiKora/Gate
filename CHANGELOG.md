@@ -10,8 +10,32 @@ Each shared plugin keeps its own changelog next to its code.
 
 ## Unreleased
 
+A push that passed before can now fail: one whose range has an empty net change (a commit with no
+file change, that commit reworded, a commit and its revert, or no commit at all, such as a branch
+moved back). No rule ran on such a push. Now `git/branch-name`, `git/main-history`,
+`git/commit-message` and `git/no-ci-skip` run on it when they are on, and report what they find. An
+exception of theirs that no longer accepts anything is reported there too.
+
+`--rev` with `--changed --base` can newly fail on such a range as well. `git/commit-message` judges
+no commit of the range there, since no branch is pushed: use `--push` with `--target-ref` for that.
+
+### Security
+
+- **deps:** `wasmtime` and `wasmtime-wasi` move from 50.0.4 to 50.0.5, with the 28 other crates of the
+  `wasmtime` family one patch up, out of RUSTSEC-2026-0691 (a nested call on an async fiber gets a
+  fresh stack limit, so a guest can abort the host), RUSTSEC-2026-0692 (the Winch compiler can let a
+  guest corrupt host memory) and RUSTSEC-2026-0693 (a garbage collection on another thread misses
+  references). No released Gate meets any of the three: it runs plugins with synchronous calls, never
+  on an async fiber, and is built without Winch and without `wasmtime`'s garbage collector. The move
+  changes the core binary only: no plugin depends on `wasmtime`.
+
 ### Bug Fixes
 
+- **host:** a commit range (`--push`, or `--rev` with `--changed --base`) that changes no file runs
+  the repository-scope rules that read history; it ran no rule. Rules that read only the tree, the
+  projects and the steps of `gate run` stay skipped. The text report says
+  `repository: only the rules that read history (no change)`, and the JSON report has
+  `projects.history` beside `projects.repository`.
 - **host:** `gate check` no longer hangs in a repository with an attributes file (`.gitattributes`,
   `core.attributesFile` or `info/attributes`) and many paths. The core wrote every path to
   `git check-attr` before it read an answer; git answers while it reads, so with enough paths both

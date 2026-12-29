@@ -24,7 +24,8 @@ The checks run in the reference's order, and the first one that fails is reporte
    by default `main`, `master` and `release`, so no one commits or pushes to them from a working
    copy. The generated hooks pass `--hook` to every `check`; a plain `gate check`, and a CI job,
    which checks main out and checks a push to main, do not, and there the list does not apply.
-2. **ignore**: a name listed in `ignore` (by default `dev`) passes every other check.
+2. **ignore**: a name listed in `ignore` (by default `dev`), or one that a pattern of
+   `ignore-patterns` matches, passes every other check.
 3. **min-length** and **max-length**: the name is at least `min-length` and at most `max-length`
    long (by default 5 and 50); 0 turns a limit off. A length is counted as the reference counts it,
    in UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts
@@ -51,8 +52,8 @@ removed. So `:type/:ticket-:name` takes `feature/proj-12-login` and `feature/log
 other characters are regular-expression source, as in the reference: `.` matches any character
 but a line terminator.
 
-`template`, `pattern` and `subject` mean what they mean in the reference, a JavaScript regular
-expression without flags, read in the subset that
+`template`, `pattern` and `subject` mean what they mean in the reference, and `ignore-patterns` is
+read the same way: a JavaScript regular expression without flags, in the subset that
 [`git/commit-message`](commit-message.md#regular-expressions) lists for its patterns: `\w`, `\d`
 and `\b` (and `\W`, `\D`, `\B`) are ASCII, so `subject = "[\\w-]+"` takes `cafe` and refuses
 `café`, and syntax of Rust's `regex` crate such as `\A` or `[[:alpha:]]` means what JavaScript
@@ -76,7 +77,8 @@ The rule reads `main` from `[plugins.git] options`, and has its own options. Exa
 | `types` | list of strings | `["bugfix", "feature", "hotfix", "release", "support"]` | The values of `:type`. |
 | `subject` | string (regex), or a table of them by placeholder name | `"[a-z0-9-]+"` | The pattern of the other placeholders. |
 | `prohibited` | list of strings | `["main", "master", "release"]` | Names refused in a hook run. |
-| `ignore` | list of strings | `["dev"]` | Names that pass every check but `prohibited`. |
+| `ignore` | list of strings | `["dev"]` | Exact names that pass every check but `prohibited`. |
+| `ignore-patterns` | list of strings (regex) | `[]` | Names that pass every check but `prohibited`; each pattern is searched anywhere in the name unless anchored with `^…$`. An empty pattern is refused. |
 | `min-length` | integer | `5` | The shortest name, in UTF-16 code units; 0 for no limit. |
 | `max-length` | integer | `50` | The longest name, in UTF-16 code units; 0 for no limit. A `min-length` above it is refused. |
 
@@ -89,6 +91,14 @@ main = ["refs/remotes/origin/main", "refs/heads/main"]
 
 [rules]
 "git/branch-name" = { level = "error", options = { template = ":type/:ticket-:name", types = ["feature", "bugfix", "hotfix", "release"], subject = { name = "[a-z0-9]+(?:-[a-z0-9]+)*" } } }
+```
+
+A bot names its branches its own way. `ignore-patterns` lets them pass, so that `template` or
+`pattern` describes people's branches only, and a wrong name is reported against that:
+
+```toml
+[rules]
+"git/branch-name" = { level = "error", options = { template = ":type/:name", ignore-patterns = ["^dependabot/"] } }
 ```
 
 ## Example findings
@@ -124,6 +134,7 @@ The rule gives the verdicts of `@elsikora/git-branch-lint` 1.2.2 (commit 9718c1a
   of the run and refuses `main` in CI too.
 - The patterns are read in that subset: lookaround, backreferences and the other constructs it
   leaves out are a configuration error that names the construct.
+- `ignore-patterns` has no counterpart in the reference, whose `ignore` takes exact names only.
 - A `$` in `subject` or `types` is taken literally; the reference reads `$&`, `` $` `` and `$'` in
   them as JavaScript replacement patterns.
 
@@ -136,8 +147,8 @@ git branch -m feature/proj-12-short-description
 git push -u origin feature/proj-12-short-description
 ```
 
-A branch that keeps its name, such as a long-lived support branch, is listed in `ignore`, or gets an
-exception by its name:
+Branches a tool names are matched by `ignore-patterns`. A branch that keeps its name, such as a
+long-lived support branch, is listed in `ignore`, or gets an exception by its name:
 
 ```toml
 [[exception]]
