@@ -5,7 +5,7 @@
 use gate_sdk::serde_json::{self, json};
 
 /// The rules no preset turns on, each with the reason the plugins guide gives.
-const LEFT_OUT: &[(&str, &str)] = &[];
+const LEFT_OUT: &[(&str, &str)] = &[("forbidden-calls", "`calls` has no default")];
 
 #[test]
 fn both_presets_turn_on_every_rule_but_the_ones_left_out() {

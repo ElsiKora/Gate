@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design proposed, waiting for the lead |
+| Status | in progress |
 | Release | next `typescript` (0.3.3) |
 | Writer | a writer session on `task/T-134-typescript-forbidden-member-calls` |
 | Reviewer | an independent review session |
 | Depends on | `main` at `c3d5c2ef` or later |
-| Touches | `plugins/typescript` (a new rule, its page and tests, the README), `plugins/typescript/CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `plugins/typescript` (a new rule, its page and tests), `README.md`, `plugins/typescript/CHANGELOG.md`, `docs/guide/plugins.md`, `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -40,7 +40,7 @@ that a type-aware match would not, and the reverse.
    `plugins/typescript/CHANGELOG.md`.
 4. Change nothing else: not the core, not the interface, and no other rule.
 
-## Design (proposed; no code until the lead's yes)
+## Design (approved by the lead)
 
 ### Options
 
@@ -64,7 +64,7 @@ options.calls = [
 The scope calls the last key a message. The design names it `help`, because that is where it is
 printed: the rule writes the message (what is wrong) and the project writes the help (what to do).
 
-An empty list, an empty or repeated name, an empty `help`, a glob that does not parse and an unknown
+An empty list, an empty or repeated name, a name that is not an identifier, an empty `help`, a glob that does not parse and an unknown
 key are configuration errors.
 
 **Files.** Every file the plugin parses (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`,
@@ -143,15 +143,22 @@ not the whole file. One call gives one finding, by the first entry that matches 
 
 None. `LEFT_OUT` in `plugins/typescript/tests/presets.rs` gets the rule with its reason (`calls` has
 no default), and so does `docs/guide/plugins.md`, which lists each plugin's rules and the ones no
-preset turns on. The guide is not in `Touches` above; the change needs it.
+preset turns on.
 
-### Questions for the lead
+### The lead's answers
 
-1. `#reference` as an aspect, on by default: yes? Without it, `const { query } = x` passes.
-2. `help` instead of `message` for the project's text: yes?
-3. `#unused-path`: keep it? It is beyond the scope's text.
-4. The member as a template tag counts as a call. A library whose safe form is a tag of the same name
-   would then need another rule. Agreed?
+The design at `d0e23d6b` was approved on 2026-12-29, with yes to `#reference` on by default, `help`,
+`#unused-path` and the template tag as a call, and to `docs/guide/plugins.md`. Added by the lead:
+
+- The page puts the known false report, `const filter = request.query`, beside its two ways out.
+- `#unused-path` judges a glob against the project's whole tree, never the changed files only, with a
+  test; a glob that matches only files under `skip-folders` counts as unused, and the page says so.
+- The page says that a library whose safe form is a tag of the same member name cannot use the rule
+  for that member.
+- The page says that the order of overlapping entries decides which `help` is shown, with a test.
+
+Settled while writing: a name in `members` or `receivers` must be an identifier, because
+`this.dataSource` would never match; and a glob that several entries name is reported unused once.
 
 ## Done when
 
@@ -163,5 +170,6 @@ preset turns on. The guide is not in `Touches` above; the change needs it.
 
 ## Resume point
 
-2026-12-29T19:26:46+00:00: the design above is proposed on `task/T-134-typescript-forbidden-member-calls`; no code is
-written. Next: the lead answers the four questions, then the writer implements.
+2026-12-29T19:35:37+00:00: the rule, its tests, its page, the guide and the changelog are written, but nothing has been
+compiled: the first lane job was stopped with a TERM while it waited. Next: compile and run the
+plugin's tests and clippy in the lane, fix what they find, then one full lane round on the pushed tip.
