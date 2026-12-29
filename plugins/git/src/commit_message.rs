@@ -148,9 +148,14 @@ impl Rule for CommitMessage {
         }
         let git = run.git()?;
         let pushed = pushed(run, &git)?;
-        let bound = if pushed.unbounded { SET_ACTIVATION } else { "" };
         for commit in &pushed.commits {
-            judged.extend(report(run, &patterns, &commit.message, Some(commit), bound));
+            judged.extend(report(
+                run,
+                &patterns,
+                &commit.message,
+                Some(commit),
+                &pushed.advice,
+            ));
         }
         let head = git.range().map(|range| range.head).or_else(|| git.head());
         // An excepted commit outside the run's own targets is re-judged for its exceptions only:
@@ -176,11 +181,12 @@ impl Rule for CommitMessage {
 struct Pushed {
     /// Oldest first.
     commits: Vec<Commit>,
-    /// They are the whole history of main, which no `activation` bounds.
-    unbounded: bool,
+    /// What to add to the help of their findings: how to bound main's history with `activation`,
+    /// when it does not.
+    advice: String,
 }
 
-/// What to add to the help of a commit judged only because nothing bounds main's history.
+/// The advice when nothing bounds main's history.
 const SET_ACTIVATION: &str = "; or set activation in [plugins.git] options to the commit of main \
                               the policy starts after";
 
@@ -189,12 +195,10 @@ const SET_ACTIVATION: &str = "; or set activation in [plugins.git] options to th
 /// rebase onto it judges the branch's own commits only. A new branch's set is `main..head`, the
 /// set `git/no-ci-skip` judges.
 ///
-/// A push to main that main already holds (CI after the push, or a hook whose main is the local
-/// branch) has no commit main lacks: it judges `base..head`. Without a base (the first push of
-/// main, or an old tip the clone does not hold) it judges main since `activation`, or the whole
-/// history when the head's history has no such commit. A pull request's run in CI also names main
-/// as its target, but main does not hold its head, so main's own commits stay out of it however
-/// old its base is.
+/// A push to main that main already holds (CI after the push, a hook whose main is the local
+/// branch, or main pushed to a second remote) has no commit main lacks: see [`held_by_main`]. A
+/// pull request's run in CI also names main as its target, but main does not hold its head, so
+/// main's own commits stay out of it however old its base is.
 ///
 /// None for a run that is not a push to a `refs/heads/` reference: `--rev`, or a pushed tag.
 ///
@@ -215,50 +219,74 @@ fn pushed(run: &Run<'_, Options>, git: &Git<'_>) -> Result<Pushed> {
     let main = main_reference(git, &settings)?;
     let head = range.head.as_str();
     if settings.is_main(target) && git.is_ancestor(head, &main) {
-        let from = range.base.as_deref().or_else(|| {
-            settings
-                .activation
-                .as_deref()
-                .filter(|activation| git.is_ancestor(activation, head))
-        });
-        return Ok(match from {
-            Some(from) => Pushed {
-                commits: ahead(git, from, head),
-                unbounded: false,
-            },
-            None => Pushed {
-                commits: git.log(head).into_iter().rev().map(Commit::new).collect(),
-                unbounded: true,
-            },
-        });
+        return Ok(held_by_main(
+            git,
+            range.base.as_deref(),
+            head,
+            settings.activation.as_deref(),
+        ));
     }
     let mut commits = ahead(git, &main, head);
     if let Some(base) = &range.base {
-        let sent: HashSet<String> = git
-            .log(&format!("{base}..{head}"))
-            .into_iter()
-            .map(|commit| commit.id)
-            .collect();
-        commits.retain(|commit| sent.contains(&commit.id));
+        keep_since(git, &mut commits, base, head);
     }
     Ok(Pushed {
         commits,
-        unbounded: false,
+        advice: String::new(),
     })
+}
+
+/// The commits of a push to main that main already holds: `base..head`, and of those only the
+/// commits after `activation`, where the policy starts. Without a base (the first push of main, or
+/// an old tip the clone does not hold) they are main's history after `activation`. An `activation`
+/// the head's history does not hold bounds nothing, so without a base the whole history is judged.
+fn held_by_main(git: &Git<'_>, base: Option<&str>, head: &str, activation: Option<&str>) -> Pushed {
+    let start = activation.filter(|activation| git.is_ancestor(activation, head));
+    let advice = match (activation, start) {
+        (Some(missing), None) => format!(
+            "; the activation commit {missing} is not in this history: fetch the full history \
+             (fetch-depth: 0), or correct activation in [plugins.git] options"
+        ),
+        (None, _) if base.is_none() => SET_ACTIVATION.to_owned(),
+        _ => String::new(),
+    };
+    let commits = match (base, start) {
+        (Some(base), start) => {
+            let mut commits = ahead(git, base, head);
+            // A base at or after `activation` leaves out every commit up to it already.
+            if let Some(start) = start.filter(|start| !git.is_ancestor(start, base)) {
+                keep_since(git, &mut commits, start, head);
+            }
+            commits
+        }
+        (None, Some(start)) => ahead(git, start, head),
+        (None, None) => git.log(head).into_iter().rev().map(Commit::new).collect(),
+    };
+    Pushed { commits, advice }
+}
+
+/// Keeps the `commits` of `from..head`.
+fn keep_since(git: &Git<'_>, commits: &mut Vec<Commit>, from: &str, head: &str) {
+    let since: HashSet<String> = git
+        .log(&format!("{from}..{head}"))
+        .into_iter()
+        .map(|commit| commit.id)
+        .collect();
+    commits.retain(|commit| since.contains(&commit.id));
 }
 
 /// Reports what `message` fails: the message being written when `commit` is `None`, else the
 /// message of the pushed commit `commit`, whose findings are on that commit, name it as their
 /// target, are keyed by it and start with its short id. Answers the targets and keys judged: the
 /// commit's id and the keys of its body lines and trailers (`<id> <line>`), or the header, body
-/// lines and trailers of the message being written. `bound` is added to the help of a pushed
+/// lines and trailers of the message being written. `more` is added to the help of a pushed
 /// commit's findings.
 fn report(
     run: &mut Run<'_, Options>,
     patterns: &Patterns,
     message: &str,
     commit: Option<&Commit>,
-    bound: &str,
+    more: &str,
 ) -> Vec<String> {
     let location = commit.map(Commit::location);
     let text = |text: String| match commit {
@@ -267,18 +295,25 @@ fn report(
     };
     // A pushed commit is reworded in history, or excepted when others already have it.
     let advice = |help: &str| match commit {
-        Some(commit) => format!(
-            "{help}; reword the commit with git rebase -i {}^ and push the branch again, or, when \
-             others already have it, add an exception for its id{bound}",
-            commit.short()
-        ),
+        Some(commit) => {
+            // The first commit has no parent to rebase onto.
+            let onto = if commit.parents.is_empty() {
+                "--root".to_owned()
+            } else {
+                format!("{}^", commit.short())
+            };
+            format!(
+                "{help}; reword the commit with git rebase -i {onto} and push the branch again, \
+                 or, when others already have it, add an exception for its id{more}"
+            )
+        }
         None => help.to_owned(),
     };
     let mut judged = match commit {
         Some(commit) => vec![commit.id.clone()],
         None => Vec::new(),
     };
-    if let Some((header, found)) = verdicts(message, run.options(), patterns) {
+    if let Some((header, found)) = verdicts(message, commit.is_some(), run.options(), patterns) {
         if let (None, Some(header)) = (commit, &header) {
             judged.push(header.clone());
         }
@@ -365,9 +400,10 @@ fn report(
 
 /// The header of `message` and the checks it fails, as aspect, message and help, in [`ASPECTS`]
 /// order; `None` for a message that is blank, has no line but comments, or is of a form the
-/// reference does not check.
+/// reference does not check. `stored` says that git has stored the message, as a pushed commit's.
 fn verdicts(
     message: &str,
+    stored: bool,
     options: &Options,
     patterns: &Patterns,
 ) -> Option<(Option<String>, Vec<Failure>)> {
@@ -376,10 +412,15 @@ fn verdicts(
     }
     // `commitlint --edit` appends a line feed to the file it reads.
     let raw = format!("{message}\n");
-    // The first line git would store: the header, below any comment and blank line.
-    let first = message_lines(&raw)
-        .into_iter()
-        .find(|line| !trim(line).is_empty());
+    // The default ignores read the first line that is not blank. In a message being written, git
+    // may still drop a comment above it; in a stored one, a `#` line is the commit's subject, and
+    // the body below it does not say what the commit is.
+    let read = if stored {
+        lines(&raw)
+    } else {
+        message_lines(&raw)
+    };
+    let first = read.into_iter().find(|line| !trim(line).is_empty());
     if (options.default_ignores && first.is_some_and(|first| ignored(first, patterns)))
         || patterns.ignores.iter().any(|ignore| ignore.is_match(&raw))
     {

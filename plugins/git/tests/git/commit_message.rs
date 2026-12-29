@@ -344,7 +344,7 @@ fn a_default_ignore_reads_the_header_only() {
     }
     // A merge header wrapped before its `into`.
     assert!(aspects(Some("Merge a long name\ninto main"), "{}").contains(&"type-empty".to_owned()));
-    // The header is the first line that is neither a comment nor blank, as git stores it.
+    // In the message being written, git may drop a comment or blank line above the header.
     for message in [
         "# a comment\nfixup! feat(core): add the thing",
         "\nfixup! feat(core): add the thing",
@@ -1039,6 +1039,32 @@ fn a_merge_and_a_fixup_in_a_push_are_skipped_by_the_default_ignores() {
     );
 }
 
+#[test]
+fn a_pushed_commit_s_subject_may_start_with_a_hash_and_its_body_ignores_nothing() {
+    let messages = [
+        "#12 Fix it\n\nRevert the cache change, it was slow.",
+        "#12 Fix it\n\nMerge this into that",
+        "#12 Fix it\n\nfixup! the cache",
+    ];
+    let (mut repo, base, ids) = branch(messages);
+    repo.set_push(Some(&base), &ids[2], "refs/heads/feat/the-thing");
+    let mut untyped: Vec<String> = pushed(&repo, "{}")
+        .into_iter()
+        .filter(|(aspect, ..)| aspect == "type-empty")
+        .map(|(.., key, _)| key)
+        .collect();
+    untyped.dedup();
+    assert_eq!(untyped, ids);
+    // The same text as the message being written: the `#` line may be a comment git drops.
+    for message in messages {
+        assert_eq!(
+            aspects(Some(message), "{}"),
+            Vec::<String>::new(),
+            "{message}"
+        );
+    }
+}
+
 /// The keys of `repo`'s findings, in their order.
 fn pushed_keys(repo: &Repo) -> Vec<String> {
     pushed(repo, "{}")
@@ -1073,22 +1099,28 @@ fn a_push_to_main_judges_the_pushed_range_before_and_after_main_holds_it() {
     assert_eq!(pushed_keys(&repo), Vec::<String>::new());
 }
 
-/// The findings of a push without a base to main, which main holds, with `settings`: key and help.
-fn first_push(settings: &str, hook: bool) -> (Vec<(String, String)>, [String; 4]) {
+/// A push of main's head to main: who holds it, and the old tip of the target.
+#[derive(Clone, Copy)]
+struct Held {
+    /// The reference of main that is at the head.
+    main: &'static str,
+    hook: bool,
+    /// The target's old tip is the first commit, before the activation commit; else there is none.
+    based: bool,
+}
+
+/// The findings of the push `held` with `settings`, as key and help, and the commits: the first,
+/// `START`, one with a type no policy names, and the head.
+fn held_push(settings: &str, held: Held) -> (Vec<(String, String)>, [String; 4]) {
     let mut repo = Repo::default();
     let old = repo.commit(&[], "start", &[("README.md", Some("# r\n"))]);
     let start = repo.commit(&[&old], "activate", &[("a.txt", Some("a\n"))]);
     let bad = repo.commit(&[&start], ONE_BAD[1], &[("b.txt", Some("b\n"))]);
     let head = repo.commit(&[&bad], ONE_BAD[0], &[("c.txt", Some("c\n"))]);
-    let main = if hook {
-        "refs/heads/main"
-    } else {
-        "refs/remotes/origin/main"
-    };
-    repo.set_ref(main, &head);
+    repo.set_ref(held.main, &head);
     repo.set_head(&head);
-    repo.set_hook(hook);
-    repo.set_push(None, &head, "refs/heads/main");
+    repo.set_hook(held.hook);
+    repo.set_push(held.based.then_some(old.as_str()), &head, "refs/heads/main");
     let settings = settings.replace("START", &start);
     let mut found: Vec<(String, String)> = repo
         .check("commit-message", &settings, "{}")
@@ -1105,17 +1137,38 @@ fn first_push(settings: &str, hook: bool) -> (Vec<(String, String)>, [String; 4]
     (found, [old, start, bad, head])
 }
 
+/// CI after the push; the hook of a first push, where the only main is the local one; the hook of
+/// a push to a second remote, where the first remote's main is at the head.
+const HOLDERS: [(&str, bool); 3] = [
+    ("refs/remotes/origin/main", false),
+    ("refs/heads/main", true),
+    ("refs/remotes/origin/main", true),
+];
+
+/// `MAIN` with `activation`.
+fn activated(activation: &str) -> String {
+    MAIN.replace('}', &format!(r#", "activation": "{activation}"}}"#))
+}
+
+/// An activation no history here holds.
+fn foreign() -> String {
+    "0123456789".repeat(4)
+}
+
 #[test]
 fn a_push_to_main_without_a_base_judges_main_since_activation_or_all_of_it() {
-    // In CI, and in the hook of a first push, where the only main is the local one.
-    for hook in [false, true] {
-        let activated = MAIN.replace('}', r#", "activation": "START"}"#);
-        let (found, [_, _, bad, _]) = first_push(&activated, hook);
+    for (main, hook) in HOLDERS {
+        let held = Held {
+            main,
+            hook,
+            based: false,
+        };
+        let (found, [_, _, bad, _]) = held_push(&activated("START"), held);
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].0, bad);
         assert!(!found[0].1.contains("activation"), "{found:?}");
 
-        let (found, [old, start, bad, _]) = first_push(MAIN, hook);
+        let (found, [old, start, bad, _]) = held_push(MAIN, held);
         let keys: Vec<&String> = found.iter().map(|(key, _)| key).collect();
         assert_eq!(keys, [&old, &start, &bad]);
         assert!(
@@ -1124,15 +1177,65 @@ fn a_push_to_main_without_a_base_judges_main_since_activation_or_all_of_it() {
                 .all(|(_, help)| help.contains("set activation in [plugins.git] options")),
             "{found:?}"
         );
-
-        // An activation the head's history does not hold bounds nothing.
-        let foreign = MAIN.replace(
-            '}',
-            &format!(r#", "activation": "{}"}}"#, "0123456789".repeat(4)),
+        // The first commit has no parent to rebase onto.
+        assert!(found[0].1.contains("git rebase -i --root "), "{found:?}");
+        assert!(
+            found[1]
+                .1
+                .contains(&format!("git rebase -i {}^ ", &start[..12])),
+            "{found:?}"
         );
-        let (found, [old, ..]) = first_push(&foreign, hook);
-        assert_eq!(found[0].0, old);
+
+        // An activation the head's history does not hold bounds nothing, and the help says why.
+        let (found, [old, start, bad, _]) = held_push(&activated(&foreign()), held);
+        let keys: Vec<&String> = found.iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, [&old, &start, &bad]);
+        assert_missing_activation(&found);
     }
+}
+
+#[test]
+fn a_push_to_main_from_a_base_before_activation_judges_main_since_activation() {
+    for (main, hook) in HOLDERS {
+        let held = Held {
+            main,
+            hook,
+            based: true,
+        };
+        let (found, [_, _, bad, _]) = held_push(&activated("START"), held);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, bad);
+        assert!(!found[0].1.contains("activation"), "{found:?}");
+
+        // Without it, the base alone bounds the push.
+        let (found, [_, start, bad, _]) = held_push(MAIN, held);
+        let keys: Vec<&String> = found.iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, [&start, &bad]);
+        assert!(
+            found.iter().all(|(_, help)| !help.contains("activation")),
+            "{found:?}"
+        );
+
+        let (found, [_, start, bad, _]) = held_push(&activated(&foreign()), held);
+        let keys: Vec<&String> = found.iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, [&start, &bad]);
+        assert_missing_activation(&found);
+    }
+}
+
+/// Every help says that the activation commit is missing, and none to set one.
+fn assert_missing_activation(found: &[(String, String)]) {
+    let missing = format!(
+        "the activation commit {} is not in this history: fetch the full history (fetch-depth: \
+         0), or correct activation in [plugins.git] options",
+        foreign()
+    );
+    assert!(
+        found
+            .iter()
+            .all(|(_, help)| help.contains(&missing) && !help.contains("set activation")),
+        "{found:?}"
+    );
 }
 
 #[test]

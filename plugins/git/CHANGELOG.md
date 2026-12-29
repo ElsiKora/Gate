@@ -19,29 +19,39 @@ it passed before; both cases are under Bug Fixes.
 
 - `git/commit-message` judges a push to main that main already holds. It took the commits the pushed
   head adds to main, and after the push main is that head, so the CI job judged none. It now judges
-  the pushed range, `<base>..<head>`. A push to any other branch, a pull request's run, and a push to
-  main that main does not hold yet judge the same commits as before.
+  the pushed range, `<base>..<head>`, without the commits up to `activation` of `[plugins.git]
+  options`, the commit the policy starts after. A push to any other branch, a pull request's run, and
+  a push to main that main does not hold yet judge the same commits as before.
 
   For a consumer, a run that passed can now fail:
 
   - the CI job after a push to main reports a commit of that push whose message breaks the rule, a
     web edit or a squash merge included;
-  - the `pre-push` hook reports the same where `main` of `[plugins.git] options` names only the local
-    branch, or the remote's main does not exist yet, as in the first push of an existing repository;
+  - the `pre-push` hook reports the same where `main` of `[plugins.git] options` resolves to the
+    local branch, as in the first push of an existing repository;
+  - the `pre-push` hook also reports commits the first remote already has, when main is pushed to a
+    second remote (a mirror, a fork) that is behind: the rule cannot tell that push from the CI job;
   - a push to main with no base (the first push of main to a new remote, or a force push whose old
-    tip the clone does not hold) judges main's history after `activation` of `[plugins.git] options`,
-    and the whole history when there is no `activation`. Set `activation` to the commit the policy
-    starts after to bound it; the help of those findings says so.
+    tip the clone does not hold) judges main's history after `activation`, and the whole history
+    when there is no `activation`.
 
-  Reword a commit nobody else has, or give it an exception by its commit id. The next push starts at
-  the pushed head, so it does not judge the commit again.
+  Set `activation` to bound all of these; the help of a finding says so where nothing bounds the
+  push. When `activation` is set and the pushed history does not hold it, the help says to fetch the
+  full history or to correct the id. Reword a commit nobody else has, or give it an exception by its
+  commit id. The next push starts at the pushed head, so it does not judge the commit again.
+- The help for a pushed commit without a parent says `git rebase -i --root`; `<id>^` names no commit
+  there.
 - The default ignores of `git/commit-message` read the header only. As in commitlint, `Merge branch
   ...`, `Merge pull request ...`, `Merge tag ...` and `Merge ... into ...` matched any line, so one
   body line such as `Merge this into that` turned every check of the message off. This is now a
   deliberate difference from commitlint. For a consumer, a message that was skipped only for a line
-  of its body is judged, in the `commit-msg` hook and in a push. A message whose header is one of
-  these forms is still ignored, and the patterns of `ignores` are still searched in the whole
-  message.
+  of its body is judged, in the `commit-msg` hook and in a push. So is a merge whose subject is
+  wrapped before `into`. A message whose header is one of these forms is still ignored, and the
+  patterns of `ignores` are still searched in the whole message.
+
+  A default ignore below a blank line, and in the message being written below a comment too, is now
+  read as the header, so such a message is ignored where it was judged. In a pushed commit a `#` line
+  is the header itself: `#12 Fix it` with a body line `Merge this into that` is judged.
 
 ## [0.3.1](https://github.com/ElsiKora/Gate/compare/plugin-git-v0.3.0...plugin-git-v0.3.1) (2026-12-15)
 

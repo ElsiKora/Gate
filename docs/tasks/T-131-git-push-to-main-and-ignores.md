@@ -67,7 +67,7 @@ the pushed tip and `base` the target's old tip:
 | --- | --- | --- |
 | a branch that is not main | either | `M..head`, and within `base..head` when there is a base: unchanged |
 | main (`Settings::is_main`) | no: the hook, a pull request's run in CI | the same set: unchanged |
-| main | yes: CI after the push | `base..head` |
+| main | yes: CI after the push | `base..head`, without the commits up to `activation` when it is an ancestor of `head` |
 | main, no base | yes | `activation..head` when `activation` is set and is an ancestor of `head`, else every commit of `head` |
 
 - **Why not `base..head` for every push to main.** The generated workflow gives a pull request's run
@@ -172,13 +172,34 @@ Nothing else gets stricter. A push that changes no file runs no rule until T-132
 ### Found while writing the code
 
 An ignored header can stand below a comment and then a blank line. The parser reads no header there,
-so the default ignores read the first line that is neither a comment nor blank, the one git stores
-first.
+so in the message being written the default ignores read the first line that is neither a comment nor
+blank. A pushed commit is read otherwise: see M1 below.
+
+### The review's findings and what became of them
+
+The independent review of `fbf272c6` found 1 M, 3 S and 6 N. This is the one fix round.
+
+- **M1, fixed.** A pushed commit with the subject `#12 Fix it` could turn its checks off through a body
+  line such as `Revert the cache change, it was slow.` For a stored message the default ignores read
+  the first line that is not blank as it is; the step over comments is only for the message being
+  written.
+- **S1, the lead's decision.** Main pushed to a second remote that is behind is judged: the rule
+  cannot tell that push from CI. The page and the changelog say so. One change to the design:
+  `activation` bounds every push to main that main already holds, also one whose base is older.
+- **S2, fixed.** When `activation` is set and the pushed history does not hold it, the help says to
+  fetch the full history or to correct the id.
+- **S3, fixed.** The `activation` row of `git/main-history`'s page and the option's description name
+  `git/commit-message`.
+- **N1, N2, N4, N5, N6, fixed:** the changelog says what is ignored from now on; the help for a commit
+  without a parent says `git rebase -i --root`; the `main` row says full references; the page says
+  that git's own `Merge commit` is no default ignore; the resume point is current.
+- **N3, left:** a CI run that a newer push cancels leaves its commits unjudged. The generated
+  workflow's `concurrency` group does that, which is the core's, and this task changes nothing there.
 
 ## Resume point
 
-2026-12-29: the code, the tests, the pages and the changelog are pushed. No test, clippy or build
-has run on them: the queued job was stopped before it started, because builds no longer run on the
-writer's machine. Only `rustfmt --check` ran (exit 0). Next: the lead sends the command for the remote
-build machines; there the git plugin's tests and clippy run first, then the full round on the pushed
-tip. The lead then starts the review.
+2026-12-29: at `fbf272c6` the first run on the build machines exited 0 for
+`cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings` and for
+`cargo test --locked -p gate-plugin-git --no-fail-fast -- --test-threads=8` (126 tests passed). The fix
+round after the review is pushed on top of it; of its checks only `rustfmt --check` has run (exit 0).
+Next: the full round on the pushed tip, whose exit codes go here, then the lead merges.

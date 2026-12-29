@@ -31,18 +31,36 @@ that names a commit:
   are not checked: the developer cannot reword them.
 - A new branch checks every commit it adds to main (`main..head`), the commits `git/no-ci-skip`
   reads for it.
-- A push to main that main already holds checks `<base>..<head>`, the pushed range. That is the CI
-  job after the push, where main already is the pushed head or a later one, and the `pre-push` hook
-  of a repository whose only main reference is the local branch. A pull request's run in CI, whose
-  target is main too, checks `main..head` like any branch: main does not hold its merge commit yet,
-  and a commit main gained since is not the author's to reword.
+- A push to main that main already holds checks `<base>..<head>`, the pushed range, without the
+  commits up to `activation` (below). See "A push to main that main already holds".
+- A pull request's run in CI, whose target is main too, checks `main..head` like any branch: main
+  does not hold its merge commit yet, and a commit main gained since is not the author's to reword.
 - A push whose target is not a branch (`refs/heads/…`), such as a tag, checks nothing.
 
-A push to main can have no base: the first push of main to a new remote, and a force push whose old
-tip the clone does not hold. Where main already holds the pushed head, that push checks main's
-history after `activation` of `[plugins.git] options`, the commit the policy starts after. Without
-`activation`, or when the pushed history does not hold that commit, it checks the whole history. In a
-repository older than the policy, set it:
+A finding of a pushed commit is on that commit, starts with its short id, and names the commit as
+its target. Its help says to reword the commit with `git rebase -i <id>^` (`--root` for the first
+commit) and push the branch again, or, when others already have it, to add an exception for its id;
+where the whole history was checked for want of an `activation`, it says to set one. A `--rev` run,
+and a run with neither `--commit-message` nor `--push`, check nothing.
+
+### A push to main that main already holds
+
+Main, the first reference of `main` that names a commit, already holds the pushed head in:
+
+- the CI job after the push, where main is the pushed head or a later one;
+- the `pre-push` hook of a repository whose `main` resolves to the local branch;
+- the `pre-push` hook when main is pushed to a second remote, such as a mirror or a fork, whose main
+  is behind. The rule cannot tell that push from the CI job, so it checks every commit the second
+  remote lacks, although the first remote has them.
+
+`activation` of `[plugins.git] options` is the commit the policy starts after: no commit up to it is
+checked in such a push, even with an older base. When the pushed history does not hold that commit,
+as in a shallow clone, it bounds nothing, and the help of the findings says to fetch the full history
+or to correct `activation`.
+
+Such a push has no base when it is the first push of main to a new remote, and when it is a force
+push whose old tip the clone does not hold. It then checks main's history after `activation`, and
+without `activation` the whole history. In a repository older than the policy, set it:
 
 ```toml
 [plugins.git.options]
@@ -50,11 +68,7 @@ main = ["refs/remotes/origin/main", "refs/heads/main"]
 activation = "<the output of git rev-parse HEAD>"
 ```
 
-A finding of a pushed commit is on that commit, starts with its short id, and names the commit as
-its target. Its help says to reword the commit with `git rebase -i <id>^` and push the branch again,
-or, when others already have it, to add an exception for its id; where the whole history was checked,
-it names `activation` too. A `--rev` run, and a run with
-neither `--commit-message` nor `--push`, check nothing.
+### How a message is read
 
 The message is read as `commitlint --edit` reads it:
 
@@ -65,8 +79,14 @@ The message is read as `commitlint --edit` reads it:
   `Auto-merged … into …`), reverts (`Revert …`, `Reapply …`), `amend!`, `fixup!` and `squash!`
   commits, and a release whose header is a version (`chore(release): 1.2.0 [skip ci]`, `v1.2.3`) are
   not checked: commitlint's default ignores, read in the header only. A body line such as
-  `Merge this into that` turns nothing off. `default-ignores = false` checks them too, and a message
-  one of `ignores` matches is not checked either.
+  `Merge this into that` turns nothing off. The header is the first line that is not blank; in the
+  message being written, comment lines above it are skipped too. In a pushed commit git has stored
+  the message, so a first line such as `#12 Fix it` is not skipped: a `Revert …` below it is body and
+  turns nothing off.
+  `default-ignores = false` checks the ignored forms too, and a message one of `ignores` matches is
+  not checked either.
+- Git's own `Merge commit '<id>'` and `Merge branches 'a' and 'b'` are not default ignores, as in
+  commitlint: `ignores = ["^Merge "]` skips every merge.
 - The first line is the header: `type(scope): subject`, with a `!` before the colon for a breaking
   change. A custom `header-pattern` alone decides the header, so the `!` is the pattern's to allow;
   without one, a breaking header is read with the conventional breaking pattern first, as the
