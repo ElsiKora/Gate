@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned |
+| Status | design proposed, waiting for the lead |
 | Release | next `typescript` (0.3.3) |
 | Writer | a writer session on `task/T-134-typescript-forbidden-member-calls` |
 | Reviewer | an independent review session |
@@ -40,6 +40,119 @@ that a type-aware match would not, and the reverse.
    `plugins/typescript/CHANGELOG.md`.
 4. Change nothing else: not the core, not the interface, and no other rule.
 
+## Design (proposed; no code until the lead's yes)
+
+### Options
+
+One option, `calls`, a list of entries. It has no default and must hold at least one entry.
+
+| Key of an entry | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `paths` | list of globs, at least one | none, required | The files the entry covers, relative to the project root; `*` does not cross `/`. |
+| `members` | list of names, at least one | none, required | The member names nobody may call there, compared exactly. |
+| `receivers` | list of names | `[]`: any receiver | Only a member of a receiver with one of these names is reported. |
+| `help` | string, not empty | none, required | What to do instead, printed as the finding's `help:` line. |
+
+```toml
+[rules."typescript/forbidden-calls"]
+level = "error"
+options.calls = [
+  { paths = ["src/reports/**"], members = ["query"], receivers = ["dataSource", "manager", "queryRunner"], help = "write the statement with the sql tag, which binds its parameters" },
+]
+```
+
+The scope calls the last key a message. The design names it `help`, because that is where it is
+printed: the rule writes the message (what is wrong) and the project writes the help (what to do).
+
+An empty list, an empty or repeated name, an empty `help`, a glob that does not parse and an unknown
+key are configuration errors.
+
+**Files.** Every file the plugin parses (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`,
+`.cjs`) that `paths` matches, outside `[languages.typescript] skip-folders`. A file that does not
+parse is skipped; `typescript/parse` reports it.
+
+### The receiver's name
+
+It is the last name of the expression before the member, read through parentheses, `as`,
+`satisfies`, `!`, `await` and optional chaining:
+
+| Code | Receiver |
+| --- | --- |
+| `dataSource.query()`, `this.dataSource.query()`, `this.#dataSource.query()` | `dataSource` |
+| `source.manager.query()`, `source["manager"].query()` | `manager` |
+| `source.createQueryRunner().query()` | `createQueryRunner`, the function called |
+| `new orm.DataSource(options).query()` | `DataSource`, the class constructed |
+| `this.query()`, `super.query()` | `this`, `super` |
+| `runners[index].query()`, `(first ?? second).query()` | none |
+
+A receiver without a name is reported only by an entry without `receivers`. So an entry without
+`receivers` is the strict form: it misses no direct call, and it also reports unrelated members with
+the same name.
+
+### Aspects
+
+- **`#call`**: the member is called. `x.query(...)`, `x["query"](...)`, `` x[`query`](...) ``,
+  `x?.query(...)`, `x.query?.(...)`, `x.query!(...)`, `x.query<Row>(...)`; `x.query.call(...)`,
+  `.apply(...)` and `.bind(...)`, also by a literal key; `new x.query(...)`; and the member as a
+  template tag.
+- **`#reference`**: the member is read without being called, which is how a call escapes the first
+  aspect: `const run = x.query`, `execute(x.query)`, `Reflect.apply(x.query, ...)`,
+  `const { query } = x`, `const { query: run } = x`, `({ query } = x)`. In a nested pattern,
+  `const { manager: { query } } = x`, the receiver is `manager`. A destructured parameter has no
+  receiver name.
+- **`#unused-path`**: a glob of `paths` that matches no file the rule reads. Without it, renaming
+  the folder would turn the rule off without a word.
+
+`#reference` does not report a write (`x.query = stub`), a `delete`, a type (`typeof x.query` in a type),
+or a member read further (`request.query.page`), which is data and not a function. It does report
+`const filter = request.query`, because a name cannot tell the two apart. A project where that is
+noise names `receivers`, or turns the one aspect off with `"typescript/forbidden-calls#reference" = "off"`.
+This is why the read is an aspect of its own and not an option.
+
+### What it cannot see
+
+- A call through a name bound earlier: the rule reports the read (`const run = x.query`), not
+  `run()`. When the read is in a file outside `paths`, nothing is reported.
+- A key that is not a literal: `x[name]()`, also when `name` is a constant.
+- A receiver under another name, when `receivers` is set: `const db = dataSource; db.query()`.
+- A helper outside `paths` that calls the member itself, `Reflect.get(x, "query")`, and spreading
+  or copying the object.
+- A private member, `this.#query()`, is another member and is not reported.
+
+Against a type-aware match of the declaring type:
+
+- The name match also catches a call on a value typed `any`, on a wrapper with the same member name,
+  and on an unrelated object with that name (`receivers` narrows it).
+- The type-aware match also catches a renamed receiver, the later call of a bound name, and a key
+  whose type is a literal.
+
+### Findings
+
+| Aspect | Location | Target | Key | Message |
+| --- | --- | --- | --- | --- |
+| `call` | the member name's line | `<path>:<receiver>.<member>` | `<receiver>.<member>#<n>` | `<path> calls dataSource.query, which is forbidden in src/reports/**` |
+| `reference` | the member name's line | the same | the same | `<path> reads dataSource.query without calling it, and its call is forbidden in src/reports/**` |
+| `unused-path` | the options file, or the project's `gate.toml` | the glob | the glob | `paths names src/reports/**, which matches no source file` |
+
+Without a receiver name the target is `<path>:<member>` and the message says `calls query`. `<n>`
+counts the findings of one aspect with the same receiver and member in one file, in source order, as
+`nestjs/process-clock` does. The target lets an exception accept one receiver's member in one file and
+not the whole file. One call gives one finding, by the first entry that matches it.
+
+### Presets
+
+None. `LEFT_OUT` in `plugins/typescript/tests/presets.rs` gets the rule with its reason (`calls` has
+no default), and so does `docs/guide/plugins.md`, which lists each plugin's rules and the ones no
+preset turns on. The guide is not in `Touches` above; the change needs it.
+
+### Questions for the lead
+
+1. `#reference` as an aspect, on by default: yes? Without it, `const { query } = x` passes.
+2. `help` instead of `message` for the project's text: yes?
+3. `#unused-path`: keep it? It is beyond the scope's text.
+4. The member as a template tag counts as a call. A library whose safe form is a tag of the same name
+   would then need another rule. Agreed?
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny, the release build and the
@@ -50,4 +163,5 @@ that a type-aware match would not, and the reverse.
 
 ## Resume point
 
-2026-12-29: planned by the lead. Next: the writer writes the design and messages the lead.
+2026-12-29T19:26:46+00:00: the design above is proposed on `task/T-134-typescript-forbidden-member-calls`; no code is
+written. Next: the lead answers the four questions, then the writer implements.
