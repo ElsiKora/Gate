@@ -289,6 +289,10 @@ pub struct Selection {
     pub skipped: Vec<Decision>,
     /// Whether repository-scope rules run: always in a full run, else when any path changed.
     pub repository: bool,
+    /// Whether the repository-scope rules that declare `reads-history` run: whenever `repository`
+    /// is true, and in a run with a commit range (see [`Selection::with_range`]). A range that
+    /// changes no path can still bring commits. A project's history rules run with the project.
+    pub history: bool,
 }
 
 impl Selection {
@@ -305,6 +309,7 @@ impl Selection {
                 .collect(),
             skipped: Vec::new(),
             repository: true,
+            history: true,
         }
     }
 
@@ -330,6 +335,7 @@ impl Selection {
                     .collect(),
                 skipped: Vec::new(),
                 repository: true,
+                history: true,
             };
         }
 
@@ -400,7 +406,26 @@ impl Selection {
             ran,
             skipped,
             repository: !changes.is_empty(),
+            history: !changes.is_empty(),
         }
+    }
+
+    /// The selection of a run with a commit range (`--push`, `--rev`), whose rules get it from
+    /// `git.range`: the repository-scope history rules judge the range whether or not it changes
+    /// a path.
+    #[must_use]
+    pub fn with_range(self) -> Self {
+        Self {
+            history: true,
+            ..self
+        }
+    }
+
+    /// Whether only the history rules of the repository scope run: the run has a commit range and
+    /// no path changed.
+    #[must_use]
+    pub fn only_history(&self) -> bool {
+        self.history && !self.repository
     }
 
     /// Whether the project named `name` runs.

@@ -2,21 +2,23 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waiting for the lead's yes |
+| Status | in work: design approved, code and tests written |
 | Release | next core (0.3.8) |
 | Writer | a writer session on `task/T-132-history-rules-without-file-changes` |
 | Reviewer | an independent review session |
 | Depends on | `main` at `651f7623` or later. T-127 also changes `crates/gate-host`; whichever merges second rebases on the other. |
-| Touches | `crates/gate-host` (project and repository selection in `changes.rs` and its callers), the configuration guide, `CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `crates/gate-host` (project and repository selection in `changes.rs` and its callers), the configuration guide, one sentence each in `docs/architecture.md` and `docs/guide/monorepo.md`, `CHANGELOG.md`, `docs/plan.md`, this task file |
 
 ## Goal
 
 `check --push` runs no rule when the pushed range changes no file. The summary says
 `skipped ...: no change`, and the `Selection` makes repository-scope rules run only "when any path
-changed". A push whose commits change no file still brings commits, for example after a commit is
-only reworded, which `git/commit-message` itself advises. So `git/commit-message`, `git/no-ci-skip`,
-`git/main-history` and every other rule that declares `reads-history` must still judge them. A
-consumer found this when the reworded commit's push passed with no rule run.
+changed". A push whose net change is empty still brings commits: a commit with no file change, that
+commit reworded, or a commit and its revert. (A reworded commit that changes a file is judged
+already, because the diff starts at the merge base; see [When it happens](#when-it-happens).) So
+`git/commit-message`, `git/no-ci-skip`, `git/main-history` and every other repository-scope rule
+that declares `reads-history` must still judge them. A consumer found this when a reworded commit's
+push passed with no rule run.
 
 ## Scope
 
@@ -37,6 +39,10 @@ consumer found this when the reworded commit's push passed with no rule run.
 4. Change nothing else: no plugin, and no change to the interface.
 
 ## Design
+
+Approved by the lead on 2026-12-29, with the repository call only, the two sentences outside the
+first `Touches` row, and three additions: the changelog names the pushes that can newly fail, the
+guide describes the `history` field, and a test covers an empty range.
 
 ### When it happens
 
@@ -116,9 +122,8 @@ change is empty, and `--rev <rev> --changed --base <rev>` has it too. The tests 
 ### Documents
 
 `docs/guide/configuration.md` (what runs when a push changes no file) and the `CHANGELOG.md` entry.
-Two sentences elsewhere become wrong, "Repository-scope rules run when any path changed" in
-`docs/architecture.md` and its twin in `docs/guide/monorepo.md`; each gets the exception. Neither
-file is in the `Touches` row, so this needs the lead's yes too.
+Two sentences elsewhere become incomplete, "Repository-scope rules run when any path changed" in
+`docs/architecture.md` and its twin in `docs/guide/monorepo.md`; each gets the exception.
 
 ## Done when
 
@@ -130,4 +135,5 @@ file is in the `Touches` row, so this needs the lead's yes too.
 
 ## Resume point
 
-2026-12-29: the design above is written; no code yet. Next: the lead's yes on it, then the code.
+2026-12-29: the code, tests, guides and changelog entry are written on the branch. Next: a focused
+lane run of the new tests, then one full lane round on the pushed tip, then the report to the lead.

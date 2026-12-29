@@ -1,6 +1,7 @@
 //! Change selection: which projects run, and why.
 
-use gate_host::{ChangeSet, Decision, Git, Reason, Selection, Source, Workspace};
+use gate_host::report::render_selection;
+use gate_host::{ChangeSet, Decision, Git, Reason, Selection, SelectionFormat, Source, Workspace};
 
 use crate::fixture::{ROOT, Repo, monorepo};
 
@@ -200,6 +201,45 @@ fn no_change_runs_nothing() {
     assert_eq!(selection.ran, Vec::<Decision>::new());
     assert_eq!(selection.skipped.len(), 3);
     assert!(!selection.repository);
+    assert!(!selection.history);
+}
+
+#[test]
+fn a_range_with_no_change_selects_only_the_repository_s_history_rules() {
+    let repo = monorepo();
+    let git = Git::discover(repo.path()).expect("git");
+    let (changes, _) = ChangeSet::push(&git, "HEAD..HEAD", None).expect("push");
+    let selection = select(&repo, &changes).with_range();
+    assert_eq!(selection.ran, Vec::<Decision>::new());
+    assert!(!selection.repository);
+    assert!(selection.history);
+    assert!(selection.only_history());
+
+    let list = |format| render_selection(&selection, format).expect("render");
+    assert_eq!(
+        list(SelectionFormat::Text),
+        "skipped @acme/shared: no change\n\
+         skipped server: no change\n\
+         skipped web: no change\n\
+         repository: only the rules that read history (no change)\n"
+    );
+    let json: serde_json::Value = serde_json::from_str(&list(SelectionFormat::Json)).expect("json");
+    assert_eq!(json["repository"], false);
+    assert_eq!(json["selection"]["history"], true);
+    // Which jobs start does not change: none needs the tree.
+    assert_eq!(
+        list(SelectionFormat::GithubOutput),
+        "projects=[]\nrepository=false\n"
+    );
+
+    // A full run, and a run in which a path changed, run the whole repository scope.
+    let workspace = Workspace::open(repo.path(), Source::WorkTree).expect("open");
+    let full = Selection::full(workspace.projects());
+    assert!(full.repository && full.history && !full.only_history());
+    repo.write("docs/guide.md", "# Guide, revised\n");
+    let changes = ChangeSet::since(&git, "HEAD", &Source::WorkTree).expect("since");
+    let changed = select(&repo, &changes);
+    assert!(changed.repository && changed.history && !changed.only_history());
 }
 
 #[test]

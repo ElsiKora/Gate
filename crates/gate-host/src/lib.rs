@@ -475,6 +475,12 @@ fn run(start: &Path, request: &CheckRequest) -> Result<Run> {
         None => Selection::full(workspace.projects()),
         Some(set) => Selection::select(workspace.projects(), set, workspace.inputs()),
     };
+    // A run of a commit has a range (see `commit_range`), which the history rules judge even when
+    // no path changed.
+    let selection = match &source {
+        Source::Commit(_) => selection.with_range(),
+        Source::WorkTree | Source::Index => selection,
+    };
     phase("selection", at);
 
     let at = Instant::now();

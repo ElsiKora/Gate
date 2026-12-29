@@ -68,6 +68,7 @@ fn report(findings: Vec<Finding>) -> Report {
             }],
             skipped: Vec::new(),
             repository: true,
+            history: true,
         },
         overrides: Vec::new(),
         skipped_rules: Vec::new(),

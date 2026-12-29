@@ -4376,6 +4376,194 @@ fn a_rebase_and_force_push_judges_only_the_branch_s_rewritten_commits() {
     assert_eq!(targets, BTreeSet::from([rebased]));
 }
 
+/// A repository on branch `feat/the-thing` with two history rules on, `git/branch-name` and
+/// `git/commit-message`, and a tree rule that fails on its tree, `agents/no-claude-md`: the
+/// repository, the `--plugin` arguments, and the branch's pushed tip.
+fn history_and_tree_rules() -> (Repo, [String; 2], String) {
+    let repo = Repo::empty();
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins.git]\nsource = \"acme/rules:git@0.1.0\"\noptions = {{ main = [\"refs/heads/main\"] }}\n\n[plugins.agents]\nsource = \"acme/rules:agents@0.1.0\"\n\n[rules]\n\"git/commit-message\" = \"error\"\n\"git/branch-name\" = {{ level = \"error\", options = {{ pattern = \"^feat/[a-z-]+$\" }} }}\n\"agents/no-claude-md\" = \"error\"\n"
+        ),
+    );
+    repo.write("CLAUDE.md", "# Rules\n");
+    repo.commit("chore(repo): configure the gate");
+    repo.git(&["checkout", "-q", "-b", "feat/the-thing"]);
+    repo.write("a.txt", "a\n");
+    let pushed = repo.commit("feat(core): add the thing");
+    (
+        repo,
+        [
+            format!("git={}", git_component().0.display()),
+            format!("agents={}", agents().0.display()),
+        ],
+        pushed,
+    )
+}
+
+/// `gate check` with both `plugins` and `arguments`: its exit code and output.
+fn check_with(repo: &Repo, plugins: &[String; 2], arguments: &[&str]) -> (Option<i32>, String) {
+    let mut all = vec!["check", "--plugin", &plugins[0], "--plugin", &plugins[1]];
+    all.extend_from_slice(arguments);
+    let output = repo.gate(&all);
+    assert_eq!(text(&output.stderr), "", "{arguments:?}");
+    (output.status.code(), text(&output.stdout))
+}
+
+/// The report's line for the repository scope when a range changes no path.
+const ONLY_HISTORY: &str = "repository: only the rules that read history (no change)\n";
+
+#[test]
+fn a_push_that_changes_no_file_runs_the_history_rules_and_no_tree_rule() {
+    let (repo, plugins, pushed) = history_and_tree_rules();
+    let push = |range: &str, more: &[&str]| {
+        let mut arguments = vec!["--push", range, "--target-ref", "refs/heads/feat/the-thing"];
+        arguments.extend_from_slice(more);
+        check_with(&repo, &plugins, &arguments)
+    };
+
+    // The tree rule fails on this tree, so a run that includes it exits 1.
+    let (code, full) = check_with(&repo, &plugins, &[]);
+    assert_eq!(code, Some(1), "{full}");
+    assert!(full.contains("error[agents/no-claude-md"), "{full}");
+    assert!(full.contains("): 3 rules, "), "{full}");
+    assert!(!full.contains("repository: "), "{full}");
+
+    // A commit with no file change, pushed and then reworded: first badly, then well.
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "chore(core): mark"]);
+    let marked = revision(&repo, "HEAD");
+    let reword = |message: &str| {
+        repo.git(&["commit", "-q", "--amend", "--allow-empty", "-m", message]);
+        revision(&repo, "HEAD")
+    };
+    let bad = reword("mark the point");
+    let (code, out) = push(&format!("{marked}..{bad}"), &[]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains(&format!(
+            "error[git/commit-message#type-empty] commit {}",
+            &bad[..7]
+        )),
+        "{out}"
+    );
+    assert!(!out.contains("agents/no-claude-md"), "{out}");
+    assert!(
+        out.contains(&format!("skipped .: no change\n{ONLY_HISTORY}")),
+        "{out}"
+    );
+    assert!(out.contains("): 2 rules, "), "{out}");
+
+    // The same range under --rev, whose range has no target ref: the rules run as well.
+    let (code, out) = check_with(
+        &repo,
+        &plugins,
+        &["--rev", &bad, "--changed", "--base", &marked],
+    );
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains(ONLY_HISTORY), "{out}");
+    assert!(out.contains("): 2 rules, 0 errors"), "{out}");
+
+    let good = reword("chore(core): mark the point");
+    let range = format!("{marked}..{good}");
+    let (code, out) = push(&range, &[]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.ends_with(&format!(
+            "skipped .: no change\n{ONLY_HISTORY}gate check (push {range}): 2 rules, 0 errors, 0 warnings; projects: ran none; skipped .; override {}={} sha256 {}; override {}={} sha256 {}\n",
+            "git",
+            git_component().0.display(),
+            sha256(&git_component().1),
+            "agents",
+            agents().0.display(),
+            sha256(&agents().1),
+        )),
+        "{out}"
+    );
+    let (_, json) = push(&range, &["--format", "json"]);
+    let report: serde_json::Value = serde_json::from_str(&json).expect("json");
+    assert_eq!(report["rules"], 2, "{report:#}");
+    assert_eq!(report["projects"]["repository"], false, "{report:#}");
+    assert_eq!(report["projects"]["history"], true, "{report:#}");
+
+    // --rule and --skip-rule narrow the history rules as in any run.
+    let (code, out) = push(&range, &["--skip-rule", "git/branch-name"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("): 1 rule (skipped git/branch-name), "),
+        "{out}"
+    );
+
+    // A commit and its revert change nothing between them, and both are judged.
+    repo.write("b.txt", "b\n");
+    let added = repo.commit("add b");
+    repo.git(&["rm", "-q", "b.txt"]);
+    repo.commit("revert(core): drop b");
+    let (code, out) = push(&format!("{good}..HEAD"), &[]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains(&format!(" commit {}", &added[..7])), "{out}");
+    assert!(out.contains(ONLY_HISTORY), "{out}");
+
+    // A push that changes a file runs every rule, as before.
+    let (code, out) = push(&format!("{pushed}^..{pushed}"), &[]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("error[agents/no-claude-md"), "{out}");
+    assert!(!out.contains("repository: "), "{out}");
+    assert!(out.contains("): 3 rules, "), "{out}");
+}
+
+#[test]
+fn a_push_of_no_commit_runs_the_history_rules() {
+    let (repo, plugins, pushed) = history_and_tree_rules();
+    let range = format!("{pushed}..{pushed}");
+    let push =
+        |target: &str| check_with(&repo, &plugins, &["--push", &range, "--target-ref", target]);
+
+    let (code, out) = push("refs/heads/feat/the-thing");
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains(ONLY_HISTORY), "{out}");
+    assert!(out.contains("): 2 rules, 0 errors"), "{out}");
+
+    let (code, out) = push("refs/heads/wip_1");
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("error[git/branch-name"), "{out}");
+}
+
+#[test]
+fn a_run_without_a_range_that_changes_no_file_still_runs_no_rule() {
+    let (repo, plugins, _) = history_and_tree_rules();
+    for arguments in [&["--staged"][..], &["--changed", "--base", "HEAD"][..]] {
+        let (code, out) = check_with(&repo, &plugins, arguments);
+        assert_eq!(code, Some(0), "{out}");
+        assert!(
+            out.starts_with("skipped .: no change\ngate check ("),
+            "{out}"
+        );
+        assert!(out.contains("): 0 rules, "), "{out}");
+    }
+}
+
+#[test]
+fn a_project_s_history_rule_is_skipped_with_its_project() {
+    let (repo, _, tip) = history();
+    let plugin = format!("probe={}", probe().0.display());
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "no file"]);
+    let output = repo.gate(&[
+        "check",
+        "--push",
+        &format!("{tip}..HEAD"),
+        "--plugin",
+        &plugin,
+    ]);
+    let out = text(&output.stdout);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert!(
+        out.starts_with(&format!("skipped one: no change\n{ONLY_HISTORY}")),
+        "{out}"
+    );
+    assert!(out.contains("): 0 rules, "), "{out}");
+}
+
 /// `diverged()` with the pushed commit, which others already have, accepted by an exception keyed
 /// by its id, as the rule's page says, committed on the branch: the repository, the `--plugin`
 /// argument, the pushed commit and the commit that adds the exception.

@@ -646,6 +646,35 @@ with the first failing check's code, so git stops the commit or the push.
 `[hooks] budget = { warn-after = 3, fail-after = 10 }` corresponds to `--warn-after 3 --fail-after 10`
 before `--hook`, and `pre-commit = ["check --staged"]` to `bin/gate check --staged --hook`.
 
+### A Push That Changes No File
+
+A push can bring commits and change no file: a commit made with `--allow-empty`, such a commit
+reworded, or a commit and its revert. Its commits, its ref and the history are still judged. When a
+run has a commit range (`--push`, or `--rev` with `--changed --base`) and no path changed in it:
+
+- the enabled repository-scope rules that declare that they read history run, such as
+  `git/commit-message`, `git/branch-name`, `git/main-history` and `git/no-ci-skip`;
+- no other rule runs, no project runs, and `gate run` starts no step.
+
+The report says so:
+
+```text
+skipped web: no change
+repository: only the rules that read history (no change)
+gate check (push origin/main..HEAD): 4 rules, 0 errors, 0 warnings; projects: ran none; skipped web
+```
+
+In the JSON report, `projects.repository` says whether every repository-scope rule ran, and
+`projects.history` whether those that read history did: `false` and `true` in such a run.
+`--list-changed-projects` prints the same line in text and has the same field in JSON, under
+`selection`. Its `github-output` form says `repository=false`, since no job needs the tree.
+
+A project-scope rule that reads history is skipped with its project: a commit belongs to no project.
+Make a plugin's rule repository-scope when it must judge every pushed commit.
+
+`--staged`, and `--changed` on the working tree, have no commit range: with no path changed they run
+no rule.
+
 ### Leaving Rules Out of a Hook
 
 `--rule <id>` narrows a `check` to the rules it names; `--skip-rule <id>` leaves the rules it names

@@ -31,6 +31,9 @@ pub const EXIT_ERRORS: i32 = 1;
 /// The exit code of a configuration or environment failure.
 pub const EXIT_FAILURE: i32 = 2;
 
+/// What the text formats say of the repository scope when [`Selection::only_history`] holds.
+const ONLY_HISTORY: &str = "only the rules that read history (no change)";
+
 /// The outcome of a `gate check`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct Report {
@@ -152,6 +155,9 @@ impl Report {
             }
             for decision in &self.selection.skipped {
                 let _ = writeln!(out, "skipped {}: {}", decision.project, decision.reason);
+            }
+            if self.selection.only_history() {
+                let _ = writeln!(out, "repository: {ONLY_HISTORY}");
             }
         }
 
@@ -390,6 +396,8 @@ pub fn render_selection(selection: &Selection, format: SelectionFormat) -> Resul
                 "repository: {}",
                 if selection.repository {
                     "runs"
+                } else if selection.history {
+                    ONLY_HISTORY
                 } else {
                     "skipped"
                 }

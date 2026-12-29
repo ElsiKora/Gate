@@ -8,6 +8,21 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+A push that passed before can now fail: one whose range has an empty net change (a commit with no
+file change, that commit reworded, a commit and its revert, or no commit at all). No rule ran on
+such a push. Now `git/branch-name`, `git/main-history`, `git/commit-message` and `git/no-ci-skip`
+run on it when they are on, and report what they find.
+
+### Bug Fixes
+
+- **host:** a commit range (`--push`, or `--rev` with `--changed --base`) that changes no file runs
+  the repository-scope rules that read history; it ran no rule. Rules that read only the tree, the
+  projects and the steps of `gate run` stay skipped. The text report says
+  `repository: only the rules that read history (no change)`, and the JSON report has
+  `projects.history` beside `projects.repository`.
+
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/v0.3.6...v0.3.7) (2026-12-15)
 
 The plugin interface stays `gate:plugin@0.3.0`. This release moves `serde_json` out of three RustSec
