@@ -1045,7 +1045,8 @@ fn exhausts_the_stack<T: std::fmt::Debug>(answer: gate_runtime::Result<T>) {
 #[test]
 fn a_call_has_room_for_its_stack_on_any_thread() {
     // A test's thread has 2 MiB unless RUST_MIN_STACK or a single test thread says otherwise, and a
-    // call may use 8 MiB. The next test does not depend on that.
+    // call may use 8 MiB. `a_call_made_deep_in_a_stack_with_room_still_has_its_own` does not depend
+    // on that.
     let runtime = runtime(Config::default());
     let plugin = load(&runtime);
     let recurse = r#"{"recurse": true}"#;

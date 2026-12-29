@@ -63,6 +63,15 @@ test comments. Left, with the reasons given to the lead: the advice to run again
 overflow in the `describe` of a plugin another commit pins (N3, a follow-up), and an overflow of the
 size for a limit no caller sets (N6).
 
+## The first compile of the fix
+
+`73cd2384`, before `main` was merged in, run by the lead on the farm with git 2.54.0. Each exits 0:
+
+- `cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings`;
+- `cargo test --locked -p gate-runtime`: 39 passed, 1 ignored;
+- `cargo test --locked -p gate recurses_without_end`: the three tests above, all passed;
+- the stack tests of `gate-runtime` with a release host and with an unoptimised one: 3 passed each.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip for fmt, clippy, test, deny and the release build.
@@ -71,6 +80,5 @@ size for a limit no caller sets (N6).
 
 ## Resume point
 
-2026-12-29T21:32:22+00:00: the review's fix round is written, not built or tested yet. Next: the
-lead runs clippy, the `gate-runtime` tests and the recursion tests on the farm; once T-141 is on
-`main`, merge `main` in and have the full round on that tip; then record the exit codes here.
+2026-12-29T21:50:13+00:00: reviewed, the fix round confirmed, and `main` with T-141 merged in. Next: the lead runs
+the full round on this tip and merges.
