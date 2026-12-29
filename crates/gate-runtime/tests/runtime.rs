@@ -1044,7 +1044,8 @@ fn exhausts_the_stack<T: std::fmt::Debug>(answer: gate_runtime::Result<T>) {
 
 #[test]
 fn a_call_has_room_for_its_stack_on_any_thread() {
-    // This thread has Rust's default of 2 MiB, and a call may use 8 MiB.
+    // A test's thread has 2 MiB unless RUST_MIN_STACK or a single test thread says otherwise, and a
+    // call may use 8 MiB. The next test does not depend on that.
     let runtime = runtime(Config::default());
     let plugin = load(&runtime);
     let recurse = r#"{"recurse": true}"#;
@@ -1057,6 +1058,24 @@ fn a_call_has_room_for_its_stack_on_any_thread() {
         recurse,
         "",
     ));
+}
+
+#[test]
+fn a_describe_that_recurses_deeply_within_the_limit_loads() {
+    let deep = probe_with("describe-recurses-deep");
+    // It needs more than 2 MiB, the stack of the threads that load plugins...
+    exhausts_the_stack(
+        runtime(Config {
+            wasm_stack_bytes: 2 << 20,
+            ..Config::default()
+        })
+        .load("other", deep),
+    );
+    // ...and less than the 8 MiB a call may use.
+    let plugin = runtime(Config::default())
+        .load("other", deep)
+        .expect("the limit leaves it room");
+    assert_eq!(plugin.info().rules[0].name, "undescribable");
 }
 
 /// Runs `work` once this thread's stack is `bytes` deeper than `start`, an address in it.

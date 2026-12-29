@@ -41,8 +41,8 @@ The three tests at `5d3143df`, on the core of `67b5c637`, run by the lead on the
 
 - **One place.** Every call into a plugin already goes through `Runtime::invoke`. It now runs the call
   through `with_room_for` (`crates/gate-runtime/src/stack.rs`), whatever kind of call it is.
-- **What it measures.** A thread the runtime made knows the lowest address of its stack. A call runs
-  there when 12 MiB are left: 8 MiB for WebAssembly and 4 MiB for the host's answers on top of it. On
+- **What it measures.** A thread the runtime made knows about where its stack ends. A call runs there
+  when 12 MiB are left: 8 MiB for WebAssembly and 4 MiB for the host's answers on top of it. On
   any other thread, or deeper in the stack, the call gets a thread of its own, of 16 MiB. That also
   covers a call inside a call, such as a check that asks for `sync-state`, which runs generators: a
   flag "this thread is large" would not.
@@ -50,6 +50,18 @@ The three tests at `5d3143df`, on the core of `67b5c637`, run by the lead on the
   size. `main` runs each command on one, for `gate sync` and for the questions a run asks again before
   it starts. What still takes a thread each is `describe`: once for each plugin loaded.
 - **Limits.** Unchanged, and the plugin interface too.
+- **Deep recursion within the limit.** It ended the process too, in `describe` past 2 MiB and in a
+  generator past what the main thread had left. Now it succeeds; a test loads a plugin whose
+  `describe` needs more than 2 MiB and less than 8 MiB.
+
+## Review
+
+`e902198c`: nothing that must be fixed, two points that should be, six small ones. Fixed: the
+changelog's account of who could meet the crash; what to do when a thread cannot start; the reason
+for 4 MiB beside the number; the estimate of the stack's end; `describe` in the architecture page; two
+test comments. Left, with the reasons given to the lead: the advice to run again after a stack
+overflow in the `describe` of a plugin another commit pins (N3, a follow-up), and an overflow of the
+size for a limit no caller sets (N6).
 
 ## Done when
 
@@ -59,5 +71,6 @@ The three tests at `5d3143df`, on the core of `67b5c637`, run by the lead on the
 
 ## Resume point
 
-2026-12-29T21:25:42+00:00: the fix, its tests and the documents are written, not built or tested
-yet. Next: the lead runs the round on the farm; then record its exit codes here.
+2026-12-29T21:32:22+00:00: the review's fix round is written, not built or tested yet. Next: the
+lead runs clippy, the `gate-runtime` tests and the recursion tests on the farm; once T-141 is on
+`main`, merge `main` in and have the full round on that tip; then record the exit codes here.

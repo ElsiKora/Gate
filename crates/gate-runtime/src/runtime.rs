@@ -607,11 +607,7 @@ impl Runtime {
                 {
                     done.push((
                         usize::MAX,
-                        Err(Error::new(
-                            "",
-                            ErrorKind::Setup,
-                            format!("cannot start a worker: {error}"),
-                        )),
+                        Err(Error::new("", ErrorKind::Setup, error.to_string())),
                     ));
                 }
             }
@@ -729,7 +725,7 @@ impl Runtime {
             Error::new(
                 &plugin.name,
                 ErrorKind::Setup,
-                format!("cannot start a thread for the call {label}: {error}"),
+                format!("the call {label}: {error}"),
             )
         })?
     }

@@ -727,11 +727,12 @@ fn report_config_file<O>(run: &mut Run<'_, O>) {
 }
 
 /// Options whose schema cannot be built: `describe` traps building it, never ends, or recurses
-/// without end.
+/// without end. With `describe-recurses-deep` it recurses deeply and builds it.
 #[cfg(any(
     feature = "describe-traps",
     feature = "describe-spins",
-    feature = "describe-recurses"
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep"
 ))]
 #[derive(Debug, serde::Deserialize)]
 pub struct Unschemable {}
@@ -739,7 +740,8 @@ pub struct Unschemable {}
 #[cfg(any(
     feature = "describe-traps",
     feature = "describe-spins",
-    feature = "describe-recurses"
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep"
 ))]
 impl schemars::JsonSchema for Unschemable {
     fn schema_name() -> std::borrow::Cow<'static, str> {
@@ -756,6 +758,11 @@ impl schemars::JsonSchema for Unschemable {
         if cfg!(feature = "describe-recurses") {
             recurse();
         }
+        if cfg!(feature = "describe-recurses-deep") {
+            // At the 32 to 64 bytes a frame of `descend` takes, 3 to 6 MiB of native stack.
+            std::hint::black_box(descend(std::hint::black_box(100_000)));
+            return schemars::json_schema!({ "type": "object" });
+        }
         panic!("the probe's describe traps on purpose")
     }
 }
@@ -764,7 +771,8 @@ impl schemars::JsonSchema for Unschemable {
 #[cfg(any(
     feature = "describe-traps",
     feature = "describe-spins",
-    feature = "describe-recurses"
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep"
 ))]
 #[derive(Debug, Default)]
 pub struct Undescribable;
@@ -772,7 +780,8 @@ pub struct Undescribable;
 #[cfg(any(
     feature = "describe-traps",
     feature = "describe-spins",
-    feature = "describe-recurses"
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep"
 ))]
 impl Rule for Undescribable {
     type Options = Unschemable;
@@ -787,7 +796,8 @@ impl Rule for Undescribable {
 #[cfg(any(
     feature = "describe-traps",
     feature = "describe-spins",
-    feature = "describe-recurses"
+    feature = "describe-recurses",
+    feature = "describe-recurses-deep"
 ))]
 gate_sdk::plugin! {
     name: "other",
@@ -840,6 +850,7 @@ gate_sdk::plugin! {
     feature = "describe-traps",
     feature = "describe-spins",
     feature = "describe-recurses",
+    feature = "describe-recurses-deep",
     feature = "writer",
     feature = "message-in-project"
 )))]

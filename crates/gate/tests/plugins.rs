@@ -10258,8 +10258,9 @@ fn a_skip_of_a_rule_one_project_enables_by_its_file_a_profile_or_a_preset_leaves
     }
 }
 
-/// Runs `gate` in `repo` on a main thread of 8 MiB, the usual limit, and asserts that a plugin that
-/// recurses without end is that plugin's error, as any trap is, and not the end of the process.
+/// Runs `gate` in `repo` and asserts that a plugin that recurses without end is that plugin's error,
+/// as any trap is, and not the end of the process. The main thread gets 8 MiB, the usual limit, so
+/// that a call made on it would have no room, whatever this machine's limit is.
 fn recursion_is_an_error(repo: &Repo, arguments: &[&str]) {
     let output = isolated(
         Command::new("sh")

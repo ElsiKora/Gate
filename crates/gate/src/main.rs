@@ -214,11 +214,8 @@ enum ListFormat {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     // On a thread with room for them, the calls into plugins need no thread each.
-    let result = gate_host::with_room(|| dispatch(cli.command)).unwrap_or_else(|error| {
-        Err(Error::environment(format!(
-            "cannot start a thread: {error}; free some memory and run gate again"
-        )))
-    });
+    let result = gate_host::with_room(|| dispatch(cli.command))
+        .unwrap_or_else(|error| Err(Error::environment(error.to_string())));
 
     match result {
         Ok(code) => ExitCode::from(code),
