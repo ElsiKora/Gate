@@ -7,7 +7,7 @@
 | Writer | a writer session on `task/T-133-nestjs-advisory-lock-registry` |
 | Reviewer | an independent review session |
 | Depends on | `main` at `c3d5c2ef` or later |
-| Touches | `plugins/nestjs` (a new generator, its page and tests, the README), `plugins/nestjs/CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `plugins/nestjs` (a new generator, its page and tests, the README), `plugins/nestjs/CHANGELOG.md`, `docs/guide/plugins.md` (the generator's entry; the plugin has no README), `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -130,6 +130,9 @@ runs the lints on samples kept outside this repository. An option for both shape
 - Proof for the implementation: fixtures in the plugin's tests hold Prettier's output for synthetic
   manifests at 100/1, 80/2 and 120/4. Outside the repository, the built component runs over random
   manifests at the same settings and must equal both Prettier versions with no difference.
+- That comparison covers 800 random manifests at five kinds of setting (100/1, 80/2, 120/4, 80/8 and
+  random ones). It runs on the build farm with the `gate` built from the same commit, not with the
+  released core, and with the component `scripts/build-component.sh` builds.
 - A later Prettier that formats these files differently fails the project's own Prettier check, so
   it cannot go unnoticed where that check runs.
 
@@ -145,6 +148,10 @@ runs the lints on samples kept outside this repository. An option for both shape
 The last two are findings because writing nothing in silence would let `gate sync --check` pass over
 a stale registry when the rule is off.
 
+The generator hands the core both files or neither. The core writes files one after another, so an
+I/O error between the two leaves the first one changed; the run then fails, `gate sync --check`
+reports the stale file, and the next `gate sync` repairs it.
+
 ### Tests
 
 - Both files byte for byte: a manifest with every field, both kinds, both scopes, a `null` rank, a
@@ -156,7 +163,7 @@ a stale registry when the rule is off.
 ## Resume point
 
 2026-12-29: the lead approved the design; the code, tests and page are written on
-`task/T-133-nestjs-advisory-lock-registry`. **Nothing has been compiled or tested yet**: the first
-build was stopped, because builds and tests no longer run on this machine. Next, once the lead gives
-the route to the build farm: compile and test, compare the built component with both Prettier versions
-outside the repository, run the round, then the independent review.
+`task/T-133-nestjs-advisory-lock-registry`. **Nothing has been compiled or tested yet.** Builds and
+tests run on the build farm, started by the lead. The first full round, on `ec058612`, is queued
+there. Next: fix what it finds; run the comparison of 800 manifests there; replace the samples with
+the component's output and show `gate sync --check` on stale and fresh files; then the review.
