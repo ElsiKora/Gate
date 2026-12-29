@@ -187,7 +187,10 @@ The fuel and time of the component on a synthetic lockfile of about 1.5 MB are m
 
 ## Resume point
 
-2026-12-29T19:43:04+00:00: the rule, its tests, its page, the guide and the changelog are written;
-`cargo test --locked -j 4 -p gate-plugin-node -- --test-threads=4` exits 0. Next: the component on a
-large lockfile (fuel and time), one full lane round, the consumers' findings outside this
-repository, then the report to the lead.
+2026-12-29T21:51:50+00:00: the rule, its tests, its page, the guide and the changelog are written. At
+`92d6231a`, `cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings` exits 0 and
+`cargo test --locked -p gate-plugin-node --no-fail-fast -- --test-threads=8` exits 0 (21 unit and 87
+integration tests). Not run yet: the tests of the other packages, `cargo deny`, the release build and
+the component. The independent review of `92d6231a` is running. Next: its findings, one fix round, the
+component on a large lockfile (fuel and time), the consumers' findings outside this repository, then
+the report to the lead.
