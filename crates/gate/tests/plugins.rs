@@ -10257,3 +10257,58 @@ fn a_skip_of_a_rule_one_project_enables_by_its_file_a_profile_or_a_preset_leaves
         );
     }
 }
+
+/// Runs `gate` in `repo` on a main thread of 8 MiB, the usual limit, and asserts that a plugin that
+/// recurses without end is that plugin's error, as any trap is, and not the end of the process.
+fn recursion_is_an_error(repo: &Repo, arguments: &[&str]) {
+    let output = isolated(
+        Command::new("sh")
+            .args(["-c", "ulimit -s 8192 && exec \"$0\" \"$@\""])
+            .arg(env!("CARGO_BIN_EXE_gate"))
+            .args(arguments)
+            .current_dir(repo.path())
+            .env("GATE_CACHE_DIR", repo.cache.path()),
+    )
+    .output()
+    .expect("gate");
+    let said = format!("{}{}", text(&output.stdout), text(&output.stderr));
+    assert_eq!(output.status.code(), Some(2), "{}: {said}", output.status);
+    assert!(said.contains("call stack exhausted"), "{said}");
+}
+
+#[test]
+fn a_check_that_recurses_without_end_is_the_plugins_error() {
+    let repo = probe_repo(r#""probe/read" = { level = "error", options = { recurse = true } }"#);
+    repo.commit("a rule that recurses");
+    let plugin = format!("probe={}", probe().0.display());
+    recursion_is_an_error(&repo, &["check", "--plugin", &plugin]);
+}
+
+#[test]
+fn a_describe_that_recurses_without_end_is_the_plugins_error() {
+    let repo = probe_repo(r#""probe/undescribable" = { level = "error" }"#);
+    for file in ["gate.toml", "gate.lock"] {
+        let probe = std::fs::read_to_string(repo.path().join(file)).expect(file);
+        repo.write(file, &probe.replace("probe", "other"));
+    }
+    repo.commit("a plugin whose describe recurses");
+    let (component, _) = component_with(
+        "gate-runtime-probe",
+        "gate_runtime_probe",
+        "describe-recurses",
+    );
+    let plugin = format!("other={}", component.display());
+    recursion_is_an_error(&repo, &["check", "--plugin", &plugin]);
+}
+
+#[test]
+fn a_generator_that_recurses_without_end_is_the_plugins_error() {
+    let repo = Repo::empty();
+    repo.write(
+        "gate.toml",
+        concat!("[gate]\nversion = \"", env!("CARGO_PKG_VERSION"), "\"\n\n[plugins]\nprobe = { source = \"acme/rules:probe@0.1.0\" }\n\n[generate]\n\"probe/write\" = { options = { recurse = true } }\n"),
+    );
+    repo.commit("a generator that recurses");
+    let plugin = format!("probe={}", probe().0.display());
+    recursion_is_an_error(&repo, &["sync", "--plugin", &plugin]);
+}

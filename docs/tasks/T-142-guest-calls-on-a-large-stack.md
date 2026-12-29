@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned |
+| Status | in progress |
 | Release | next core (0.3.8) if it is ready in time, else the one after |
 | Writer | the writer session of T-141, on `task/T-142-guest-calls-on-a-large-stack` |
 | Reviewer | an independent review session |
@@ -34,4 +34,9 @@ not reproduced yet.
 
 ## Resume point
 
-2026-12-29: planned by the lead, from a finding of T-141's writer.
+2026-12-29T21:16:36+00:00: step 1 is written, no fix yet. Three tests in
+`crates/gate/tests/plugins.rs` run `gate` with a plugin that recurses without end in `check` (the
+control: its thread has 16 MiB), in `describe` and in `generate`, and ask for exit code 2 and "call
+stack exhausted". The recursion uses native stack only, so the plugin's own 1 MiB stack in linear
+memory does not end first. Next: the lead runs them on the farm against the present core; record what
+each does here, then fix it or say why none crashes.
