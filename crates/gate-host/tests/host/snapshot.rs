@@ -1,5 +1,8 @@
 //! Snapshots: tracked files only, from the working tree, the index or a commit, with git blob ids.
 
+use std::sync::mpsc;
+use std::time::Duration;
+
 use gate_host::{Git, Snapshot, Source};
 
 use crate::fixture::Repo;
@@ -204,7 +207,7 @@ fn a_touched_or_modified_filtered_file_has_the_size_of_the_blob_git_would_store(
         .write(true)
         .open(repo.file("media.bin"))
         .expect("open");
-    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(120))
+    file.set_modified(std::time::SystemTime::now() + Duration::from_secs(120))
         .expect("set the modification time");
     drop(file);
     assert_eq!(
@@ -226,5 +229,82 @@ fn a_touched_or_modified_filtered_file_has_the_size_of_the_blob_git_would_store(
         repo.git(&["count-objects", "-v"]),
         objects,
         "the repository's object database is unchanged"
+    );
+}
+
+/// What `work` returns; a panic when it is not done after two minutes, so a hang fails the test. A
+/// panic of `work` is passed on as it is.
+fn in_time<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    let (sender, receiver) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let _sent = sender.send(work());
+    });
+    match receiver.recv_timeout(Duration::from_secs(120)) {
+        Ok(answer) => answer,
+        Err(mpsc::RecvTimeoutError::Timeout) => panic!("not done within two minutes"),
+        Err(mpsc::RecvTimeoutError::Disconnected) => match worker.join() {
+            Err(panic) => std::panic::resume_unwind(panic),
+            Ok(()) => panic!("the work ended without an answer"),
+        },
+    }
+}
+
+#[test]
+fn many_paths_with_an_attributes_file_do_not_block_on_a_full_pipe() {
+    let repo = Repo::new();
+    // `git check-attr` answers six attributes for each path while it still reads paths: 600 kB of
+    // paths and over 3 MB of answers, where a pipe holds 64 kB.
+    let name = "long-name-".repeat(19);
+    for number in 0..3000 {
+        repo.write(&format!("files/{name}{number:04}.txt"), "same\n");
+    }
+    // The last path git answers for is the one it converts.
+    repo.write(".gitattributes", "zz.txt text\n")
+        .write("zz.txt", "line\r\n");
+    repo.commit("many files");
+
+    let git = Git::discover(repo.path()).expect("git");
+    let tree = in_time(move || Snapshot::open(&git, Source::WorkTree)).expect("snapshot");
+
+    assert_eq!(tree.len(), 3002);
+    let raw = repo.git(&["hash-object", "--no-filters", "zz.txt"]);
+    assert_ne!(raw, repo.git(&["rev-parse", "HEAD:zz.txt"]), "converted");
+    assert_eq!(
+        tree.blob_id("zz.txt").map(ToString::to_string),
+        Some(raw),
+        "the last answer was read"
+    );
+}
+
+#[test]
+fn a_git_that_stops_before_the_end_of_its_input_reports_its_own_error() {
+    let repo = Repo::new();
+    let git = Git::discover(repo.path()).expect("git");
+    let input = vec![b'x'; 1 << 20];
+
+    let error =
+        in_time(move || git.output_with_input(&["hash-object", "--no-such-option"], &input))
+            .expect_err("git refuses the option")
+            .to_string();
+
+    assert!(
+        error.contains("git hash-object --no-such-option failed: error: unknown option"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_git_that_succeeds_without_reading_its_input_is_an_error_naming_the_command() {
+    let repo = Repo::new();
+    let git = Git::discover(repo.path()).expect("git");
+    let input = vec![b'x'; 1 << 20];
+
+    let error = in_time(move || git.output_with_input(&["version"], &input))
+        .expect_err("git reads no input for its version")
+        .to_string();
+
+    assert!(
+        error.contains("git version stopped reading its input: "),
+        "{error}"
     );
 }
