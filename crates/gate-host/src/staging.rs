@@ -8,11 +8,16 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::findings::{Finding, Level, Location, WHOLE_FILES_RULE};
 use crate::git::Git;
 use crate::run::quote;
+use crate::snapshot;
 use crate::workspace::Workspace;
+
+/// How every listing asks git. A file whose timestamp alone changed is no difference, whatever
+/// `diff.autoRefreshIndex` says.
+const DIFF: &[&str] = &["-c", "diff.autoRefreshIndex=true", "diff"];
 
 /// The options every listing takes. A submodule is compared by its commit: what is changed inside
 /// it is not this repository's to stage, and an `ignore` setting must not hide a moved commit.
@@ -56,12 +61,22 @@ pub(crate) fn refusals(workspace: &Workspace) -> Result<Vec<Finding>> {
     let staged = listing(git, &["--cached", "--ita-invisible-in-index"])?;
     let named = listing(git, &["--cached", "--ita-visible-in-index"])?;
     let edited = listing(git, &[])?;
-    for path in staged.intersection(&edited) {
-        findings.push(path_finding(
-            "partly-staged",
-            "the staged content differs from the working tree, so a tool that reads the file checks content the commit does not hold",
-            path,
-        ));
+    let partly: Vec<&String> = staged.intersection(&edited).collect();
+    let submodules = if partly.is_empty() {
+        BTreeSet::new()
+    } else {
+        snapshot::submodules(git)?
+    };
+    for path in partly {
+        findings.push(if submodules.contains(path) {
+            submodule_finding(path)
+        } else {
+            path_finding(
+                "partly-staged",
+                "the staged content differs from the working tree, so a tool that reads the file checks content the commit does not hold",
+                path,
+            )
+        });
     }
     for path in named.difference(&staged) {
         findings.push(path_finding(
@@ -74,7 +89,7 @@ pub(crate) fn refusals(workspace: &Workspace) -> Result<Vec<Finding>> {
 }
 
 fn listing(git: &Git, arguments: &[&str]) -> Result<BTreeSet<String>> {
-    let arguments = [&["diff"][..], arguments, LISTING].concat();
+    let arguments = [DIFF, arguments, LISTING].concat();
     Ok(git.paths(&arguments)?.into_iter().collect())
 }
 
@@ -82,15 +97,44 @@ fn path_finding(aspect: &str, message: &str, path: &str) -> Finding {
     finding(
         aspect,
         message.to_owned(),
-        Some(Location::File {
-            path: path.to_owned(),
-            span: None,
-        }),
+        Some(file(path)),
         format!(
-            "stage the whole file with git add {}, then commit with plain git commit",
-            quote(path)
+            "stage the whole file with git add -- {}, then commit with plain git commit",
+            pathspec(path)
         ),
     )
+}
+
+/// A submodule whose staged commit is not the checked-out one. A merge stages the other branch's
+/// commit and leaves the checkout as it was, so `git add` alone would undo what was merged: the help
+/// names the way to each commit.
+fn submodule_finding(path: &str) -> Finding {
+    let named = pathspec(path);
+    finding(
+        "partly-staged",
+        "the submodule is not checked out at the staged commit, so a tool that reads it checks content the commit does not hold".to_owned(),
+        Some(file(path)),
+        format!(
+            "to keep the staged commit, as after a merge, run git submodule update -- {named}; to commit the checked-out one instead, run git add -- {named}; then commit with plain git commit"
+        ),
+    )
+}
+
+fn file(path: &str) -> Location {
+    Location::File {
+        path: path.to_owned(),
+        span: None,
+    }
+}
+
+/// `path` as an argument that names it alone to git and to `sh`: a leading `:` and the wildcards
+/// mean something else to git.
+fn pathspec(path: &str) -> String {
+    if path.starts_with(':') || path.contains(['*', '?', '[', '\\']) {
+        quote(&format!(":(literal){path}"))
+    } else {
+        quote(path)
+    }
 }
 
 fn finding(aspect: &str, message: String, location: Option<Location>, help: String) -> Finding {
@@ -112,11 +156,7 @@ fn finding(aspect: &str, message: String, location: Option<Location>, help: Stri
 /// inside it. `GIT_INDEX_FILE` being set says nothing alone: a plain `git commit` sets it to the
 /// repository's own index for its hooks.
 fn temporary_index(git: &Git) -> Result<Option<PathBuf>> {
-    let used = git
-        .try_text(&["rev-parse", "--git-path", "index"])?
-        .ok_or_else(|| Error::environment("git rev-parse --git-path index failed"))?;
-    // A relative answer is relative to the repository top, where git runs.
-    let used = git.root().join(used);
+    let used = git.index_file()?;
     let own = git.git_dir()?.join("index");
     if resolved(&used) == resolved(&own) {
         return Ok(None);

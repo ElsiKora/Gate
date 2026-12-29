@@ -355,7 +355,7 @@ impl Workspace {
             let plugin = key.plugin();
             if plugin == CORE_PLUGIN {
                 return Err(Error::config(format!(
-                    "{flag} {key}: the core's own rules always run; name a plugin's rule or <plugin>/*"
+                    "{flag} {key}: the core's own rules cannot be chosen or skipped; name a plugin's rule or <plugin>/*"
                 )));
             }
             let declared: Vec<(&Settings, &PluginName, &PluginSource)> = scopes

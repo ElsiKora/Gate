@@ -82,7 +82,7 @@ A finding of a new core rule, `gate/whole-files`, always an error, one per path 
 
 | Aspect | Location | Message | Help |
 | --- | --- | --- | --- |
-| `partly-staged` | the path | the staged content differs from the working tree, so a tool that reads the file checks content the commit does not hold | stage the whole file with `git add <file>`, then commit with plain `git commit` |
+| `partly-staged` | the path | the staged content differs from the working tree, so a tool that reads the file checks content the commit does not hold | stage the whole file with `git add -- <file>`, then commit with plain `git commit`; a submodule has its own message and help |
 | `intent-to-add` | the path | `git add -N` names the file in the index without its content, so the commit leaves it out | the same |
 | `temporary-index` | none | the commit uses a temporary index, `<file>`, not the repository's own; `git commit <path>`, `-a`, `-i`, `-o` and `-p` make one | stage whole files with `git add <file>`, then commit with plain `git commit` |
 
@@ -116,7 +116,8 @@ the third cannot occur. A `GIT_INDEX_FILE` that a person sets to another file is
 
 ### How each case is detected
 
-Paths come from three listings, each with `--name-only -z --no-renames --ignore-submodules=dirty`:
+Paths come from three listings, each run with `diff.autoRefreshIndex=true` and
+`--name-only -z --no-renames --ignore-submodules=dirty`:
 
 - S: `git diff --cached --ita-invisible-in-index`, what the commit changes;
 - V: `git diff --cached --ita-visible-in-index`, the same and the intent-to-add entries;
@@ -141,9 +142,9 @@ are compared with links resolved, a relative answer from the repository top. In 
 | deletion (`git rm`), and `git rm --cached` that keeps the file | passes: the index holds no content to differ |
 | intent to add over a path `HEAD` has | refused, partly staged (its removal is staged and the file differs) |
 | unmerged path | `check --staged` stops with exit 2 as today; `gate run --staged` refuses it as partly staged |
-| submodule | compared by commit: refused when its checked-out commit moved after it was staged; changes inside it, which `git add` cannot stage, pass; an `ignore` setting does not hide it |
+| submodule | compared by commit: refused when its checked-out commit is not the staged one, because it moved after it was staged or because a merge staged the other branch's commit; its help names both ways out, `git submodule update` and `git add`; changes inside it, which `git add` cannot stage, pass; an `ignore` setting does not hide it |
 | sparse checkout, a staged path outside it | passes: git reports no difference, and no step gets the path, since there is no file |
-| `git update-index --assume-unchanged` | passes: git was told not to look |
+| `git update-index --assume-unchanged` or `--skip-worktree` | passes: git was told not to look |
 | linked worktree | its own index, `.git/worktrees/<name>/index`, is the repository's own index there |
 | `core.autocrlf`, `.gitattributes`, a clean filter | git compares what `git add` would store, so line endings alone are no difference |
 
@@ -186,12 +187,20 @@ the other rebases.
 
 ## Resume point
 
-2026-12-29: the design is approved. The code (`crates/gate-host/src/staging.rs` and its callers), the
-tests (`crates/gate/tests/cli.rs`, one in `plugins.rs` with the git plugin), the guide, the
-architecture note and the changelog entry are written and pushed. The first run on the build farm, at
-`d215250c`: `cargo test --locked -p gate-host` exit 0, 247 passed; `cargo test --locked -p gate` with
-the filters `stag whole index hook` exit 0, 24 passed; clippy exit 101 on one unnecessary
-qualification in `crates/gate/src/main.rs`, removed since. Not run yet: clippy on the fix, the `gate`
-tests outside those filters (among them the intent-to-add and the submodule test), `cargo deny` and
-the release build. Next: one full round on the pushed tip and the independent review, both started by
-the lead; a rebase when the lead says T-135 is on `main`.
+2026-12-29: the design is approved, and the code, the tests, the guide, the architecture note and the
+changelog entry are pushed. The build farm at `d215250c`: `cargo test --locked -p gate-host` exit 0, 247
+passed; `cargo test --locked -p gate` with the filters `stag whole index hook` exit 0, 24 passed; clippy
+exit 101 on one unnecessary qualification, removed in `43152e94`.
+
+The independent review of `43152e94` found 1 M, 1 S and 7 N. The one fix round is written:
+
+- M1: a submodule has its own message and help, which name the way to each commit; a test makes a real
+  merge that moves one.
+- S1: the listings run with `diff.autoRefreshIndex=true`, tested with a new timestamp.
+- N1 to N5 and N7: the help names one path to git, whatever its name; the guide names the cases that
+  pass; the core's rules "cannot be chosen or skipped"; a failing `git rev-parse` says what git said; the
+  four promises have tests.
+- N6 is left: the lead keeps the table in `docs/plan.md`.
+
+The fix round is not compiled or tested yet. Next: a rebase when the lead says T-135 is on `main`, then
+one full round on that tip, started by the lead.

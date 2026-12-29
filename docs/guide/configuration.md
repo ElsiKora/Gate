@@ -580,7 +580,7 @@ Each is an error finding of the core's own rule `gate/whole-files`, and the exit
 
 ```text
 error[gate/whole-files#partly-staged] src/main.ts: the staged content differs from the working tree, so a tool that reads the file checks content the commit does not hold
-  help: stage the whole file with git add src/main.ts, then commit with plain git commit
+  help: stage the whole file with git add -- src/main.ts, then commit with plain git commit
 ```
 
 These commits pass:
@@ -603,16 +603,26 @@ git commit -i src/main.ts
 ```
 
 - It covers `gate check --staged`, `gate run <name> --staged`, and `gate run <name>` when a step it
-  would run has `files = "staged"`, in a hook and by hand. Other runs are as without it. By hand, git
-  sets no temporary index, so only the first two rows can apply.
+  would run has `files = "staged"`, in a hook and by hand. Other runs are as without it. By hand, only
+  the first two rows can apply, unless you set `GIT_INDEX_FILE` to another file yourself.
+- `gate check --staged` reads `[staged]` from the index, with the rest of the configuration. `gate run`
+  reads it from the working tree, so an unstaged `whole-files = false` turns the refusal off there.
 - `gate check --staged` still runs its other rules and reports everything at once. `gate run` runs no
   step.
 - No exception, baseline entry, `--rule` or `--skip-rule` leaves it out. `[rules]` can give
   `gate/whole-files` a `norm` and `norms`.
 - An unstaged edit of a file the commit does not touch passes. A tool that reads more than the staged
-  files, such as a type checker, still sees that edit.
-- A submodule is compared by its commit: changes inside it pass, a commit checked out after it was
-  staged is refused.
+  files, such as a type checker, still sees that edit. With `git commit --amend`, a file that only the
+  amended commit changed counts as not touched.
+- A file that `git update-index --skip-worktree` or `--assume-unchanged` marks passes when it is edited
+  after it was staged, because git does not look at it.
+- `git rm --cached <file>` passes and leaves the file on disk. A step with `files = "staged"` is still
+  given that file, although the commit removes it.
+- A submodule is compared by its commit: changes inside it pass, and it is refused when the commit it is
+  checked out at is not the staged one. A merge that moves a submodule does this, because git stages
+  the merged commit and leaves the checkout as it was. To keep the staged commit, run
+  `git submodule update -- <path>`. `git add -- <path>` stages the checked-out commit instead, which
+  after a merge drops the merged one.
 
 ### Before a Tool That Stages Files
 

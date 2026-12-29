@@ -355,7 +355,7 @@ fn rule_filters_name_configured_rules_only() {
     );
     assert_eq!(
         check("gate/exceptions", true),
-        Err("--rule gate/exceptions: the core's own rules always run; name a plugin's rule or <plugin>/*".to_owned())
+        Err("--rule gate/exceptions: the core's own rules cannot be chosen or skipped; name a plugin's rule or <plugin>/*".to_owned())
     );
 }
 
