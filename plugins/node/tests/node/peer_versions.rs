@@ -403,7 +403,7 @@ importers:
         version: file:packages/core
       ui:
         specifier: file:../../vendor/ui
-        version: file:vendor/ui(core@packages+core)
+        version: file:vendor/ui(core@1.0.0)
     dependenciesMeta:
       core:
         injected: true
@@ -419,7 +419,7 @@ packages:
       absent: ^5
     dev: false
 
-  file:vendor/ui(core@packages+core):
+  file:vendor/ui(core@1.0.0):
     resolution: {directory: vendor/ui, type: directory}
     id: file:vendor/ui
     name: ui

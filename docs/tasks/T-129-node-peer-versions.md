@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | reviewed (one fix round); round green on `004e782d`; ready to merge |
 | Release | next `node` (0.3.2) |
 | Writer | a writer session on `task/T-129-node-peer-versions` |
 | Reviewer | an independent review session |
@@ -184,6 +184,20 @@ The fuel and time of the component on a synthetic lockfile of about 1.5 MB are m
 - **How common a finding is.** A rough script with npm's rules over the 147 `package-lock.json` files
   of the machine, copies of one project included: 86 have no finding, 61 at least one. This is why
   no preset turns the rule on.
+- **Fuel and time.** The release component of `004e782d` in the released core 0.3.7, only this rule on,
+  one run each on a loaded machine (load average about 22), so the times are rough. The lockfiles are
+  generated, each with 1,334 packages that declare peers:
+
+  | Lockfile | Size | Fuel | Time of the call |
+  | --- | --- | --- | --- |
+  | `package-lock.json` | 1,578,442 bytes | 417,331,632 | 54 ms |
+  | `pnpm-lock.yaml` | 1,642,146 bytes | 954,014,021 | 118 ms |
+
+  The larger one is 0.1 % of the default limit (10^12). Real trees with one to four lockfiles took 58 to
+  248 million. On two of them the nine rules of `node/recommended` together took 121 and 16 million,
+  where this rule took 248 and 199: it reads whole lockfiles, which none of the nine does.
+- **Real lockfiles.** On the consumers' trees (19 lockfiles, 3,307 peer edges) the rule reports what a
+  separate script with npm's own `semver` reports, with no difference either way.
 
 ## Review and the fix round
 
@@ -200,11 +214,18 @@ nits. All seven are fixed in this one round:
 - The line of `stale-ignore`, the error for a repeated glob, and tests for a package nested in a workspace
   member and for pnpm 6 aliases, tarballs and links.
 
+## Round
+
+The whole round on `004e782d` exits 0 in every step: `cargo fmt --all --check`,
+`cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings`,
+`cargo test --locked -p gate --no-fail-fast -- --test-threads=8`,
+`cargo test --locked --workspace --exclude gate --no-fail-fast -- --test-threads=4`,
+`cargo deny --locked check`, `cargo build --release --locked` and
+`scripts/build-component.sh gate-plugin-node wasm32-wasip2`. 1,801 tests passed, 0 failed, 7 ignored.
+The reviewer confirmed the fix round. After it only this file and the text of one test changed: the
+set of peers in its pnpm 6 lockfile, which the rule drops.
+
 ## Resume point
 
-2026-12-29T21:56:11+00:00: at `92d6231a`, before the fix round,
-`cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings` exits 0 and
-`cargo test --locked -p gate-plugin-node --no-fail-fast -- --test-threads=8` exits 0 (21 unit and 87
-integration tests). The fix round is written and has not been compiled yet. Next: the whole round on
-the tip, the component on a large lockfile (fuel and time), the consumers' findings outside this
-repository, then the report to the lead.
+2026-12-29T23:02:19+00:00: finished on the writer's side. Next: a short run of the `node` tests on the tip,
+then the lead merges and releases.
