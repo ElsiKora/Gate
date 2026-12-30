@@ -187,6 +187,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-159 | later core | A plugin that cannot be instantiated for lack of memory is not stored as broken | planned, after the second batch | T-146, T-148, T-157 |
 | T-160 | later ledger | A code fence that is never closed in a ledger file is reported | planned, after the second batch | T-147 |
 | T-161 | later markdown, nestjs, agents | The three plugins read code fences as Markdown does | planned, after the second batch | T-147 |
+| T-162 | later nestjs | An `order` of several keys in a database read is written as a list, so that sorting an object's keys cannot change it | planned, after the second batch | T-156 |
 
 ## Open after rc.1
 
