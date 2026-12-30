@@ -905,10 +905,11 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-frontend"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "gate-sdk",
  "gate-typescript",
+ "globset",
  "regex-automata",
 ]
 
