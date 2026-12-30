@@ -612,6 +612,10 @@ fn a_tsconfig_base_above_the_project_is_read_through_the_source_and_its_paths_ap
     );
     // A target in another project reaches no file of this one.
     assert_eq!(resolve("@web/page"), None);
+    // The mapping of an alias alone, for a glob: no file has to be there.
+    let targets = |specifier: &str| typescript.alias_targets(specifier).expect("maps");
+    assert_eq!(targets("@api/*/order.*.ts"), ["src/*/order.*.ts"]);
+    assert_eq!(targets("@web/**/*.ts"), Vec::<String>::new());
     assert_eq!(typescript.unreadable_bases(), []);
 }
 

@@ -217,6 +217,25 @@ impl<'a> TypeScript<'a> {
         if let Some(known) = self.resolved.borrow().get(&key) {
             return Ok(known.clone());
         }
+
+        let resolved = self.resolver()?.resolve(importer, specifier)?;
+        self.resolved.borrow_mut().insert(key, resolved.clone());
+        Ok(resolved)
+    }
+
+    /// The project paths a specifier that is not relative stands for by the `paths` and the
+    /// `baseUrl` of the tsconfig [`TypeScript::resolve`] reads, whether or not a file is there: what
+    /// a glob pattern with an alias in front (`@/themes/*/theme.ts`) is matched as. Empty when
+    /// nothing maps it, and without the paths that leave the project.
+    ///
+    /// # Errors
+    /// As [`TypeScript::resolve`].
+    pub fn alias_targets(&self, specifier: &str) -> Result<Vec<String>> {
+        self.resolver()?.alias_targets(specifier)
+    }
+
+    /// The module resolver, made on the first use.
+    fn resolver(&self) -> Result<&Resolver> {
         if self.resolver.get().is_none() {
             if self.settings.tsconfig != Settings::default().tsconfig
                 && !self.source.contains(&self.settings.tsconfig)
@@ -236,13 +255,9 @@ impl<'a> TypeScript<'a> {
                 .set(Resolver::new(self.source, &self.project, tsconfig)?);
         }
 
-        let resolved = self
-            .resolver
+        self.resolver
             .get()
-            .ok_or_else(|| Error::new("the module resolver is unavailable"))?
-            .resolve(importer, specifier)?;
-        self.resolved.borrow_mut().insert(key, resolved.clone());
-        Ok(resolved)
+            .ok_or_else(|| Error::new("the module resolver is unavailable"))
     }
 
     /// The tsconfig bases of the configured tsconfig's `extends` chain that the source could not

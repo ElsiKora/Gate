@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design ready, waits for the lead's yes |
+| Status | written, waits for the short run |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-170-barrel-imports-late-imports` |
 | Reviewer | an independent review session |
@@ -35,7 +35,7 @@ That a folder must have a barrel at all belongs to T-169.
 ### The option
 
 `late-imports`, a boolean, `false` by default. With `true` the rule also reads `import()` and
-`import.meta.glob()`. It is off because an update must not surprise. Measured on 2026-12-30 with a script over
+`import.meta.glob()`, in tests as in other files; `exempt` leaves tests out. It is off because an update must not surprise. Measured on 2026-12-30 with a script over
 exports of eight real trees (41,182 TypeScript files), the rule's other options at their defaults:
 
 | | Count |
@@ -80,7 +80,7 @@ options, with a phase and without. The messages and the help stay those of today
 `<path> imports <specifier> (<target>) past the barrel <barrel> of <folder>`
 
 The key is `import(<specifier>)`, not the specifier alone. Else a baseline entry for a static import could take
-the late one of the same path in its place.
+the late one of the same path in its place. For the same reason the key of a name is `<name> from import(<specifier>)`.
 
 `#not-exported` speaks where the names are written at the import: `const { a, default: b } = await import("x")`.
 The reader gives these names today. It gives none for a rest element, a computed key, `import.source`,
@@ -97,7 +97,8 @@ The call is read as Vite reads it (its `importMetaGlob.ts`):
   start is an alias of the tsconfig `paths`. The option `base` moves the start of `./` and `../`. An alias that
   only Vite's configuration knows is not read.
 - **What it matches.** Tracked files a static import can name: TypeScript, JavaScript and JSON. Left out are the
-  importing file, `node_modules`, and, without `exhaustive: true`, a name that starts with `.`.
+  importing file, `node_modules`, and a name that starts with `.`, unless `exhaustive: true` is set or the
+  pattern writes the dot. When a pattern with `!` cannot be read, the call is not judged.
 - **Options.** `import: "name"` is the name taken from each file, so a glob of barrels that do not export it is
   `#not-exported`; `"*"` or no `import` takes no single name. `eager`, `with` and `caseSensitive: false` change
   nothing here, except that the last one matches without regard to case. With `query` (or the old `as`) the files
@@ -155,11 +156,11 @@ Rule, each with the option on, and all together with it off (no finding):
 9. the importing file itself, a name with a leading `.` with and without `exhaustive`, `caseSensitive: false`;
 10. `query`, a variable as the pattern, a pattern that matches nothing: none.
 
-### Questions for the lead
+### Decided by the lead, 2026-12-30
 
-1. The name `late-imports`, and one option for both forms.
-2. One finding per pattern, not one per folder.
-3. `module_loads` and `ImportBindings` stay out of this task.
+1. The name `late-imports`, and one option for both forms, `false` by default.
+2. One finding per pattern and aspect, not one per folder.
+3. `module_loads` and `ImportBindings` stay out of this task; they become a small `nestjs` task.
 
 ## Done when
 
@@ -170,5 +171,6 @@ Rule, each with the option on, and all together with it off (no finding):
 
 2026-12-30: planned by the lead, from a consumer's request.
 
-2026-12-30: the writer wrote the design above on `task/T-170-barrel-imports-late-imports`. No code yet: it waits for
-the lead's yes, and T-167 goes first.
+2026-12-30: the lead agreed to the design. The code, the tests, the page and the changelog are on
+`task/T-170-barrel-imports-late-imports`, not compiled yet. The library got `late_loads` and `alias_targets`; the
+rule's module became a folder with `globs.rs`. Next: the short run on the farm, then the review.

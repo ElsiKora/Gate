@@ -83,6 +83,8 @@ const DECLARATION_EXTENSIONS: [(&str, &str); 3] =
 /// the package is tracked, as an import of an untracked package resolves to nothing.
 pub struct Resolver {
     root: PathBuf,
+    /// The tsconfig in the virtual file system; `None` without one.
+    config_file: Option<PathBuf>,
     inner: ResolverGeneric<SourceFileSystem>,
     unreadable: Vec<UnreadableBase>,
 }
@@ -131,9 +133,10 @@ impl Resolver {
             Some(tsconfig) => file_system.read_chain(source, &root, tsconfig)?,
             None => Vec::new(),
         };
-        let tsconfig = tsconfig.map(|path| {
+        let config_file = tsconfig.map(|path| root.join(path));
+        let tsconfig = config_file.clone().map(|config_file| {
             TsconfigDiscovery::Manual(TsconfigOptions {
-                config_file: root.join(path),
+                config_file,
                 references: TsconfigReferences::Disabled,
             })
         });
@@ -161,6 +164,7 @@ impl Resolver {
         Ok(Self {
             inner: ResolverGeneric::new_with_file_system(file_system, options),
             root,
+            config_file,
             unreadable,
         })
     }
@@ -213,6 +217,33 @@ impl Resolver {
         }
 
         self.resolve_from(&directory, importer, specifier)
+    }
+
+    /// The project paths the `paths` and the `baseUrl` of the tsconfig map `specifier` to, whether
+    /// or not a file is there; empty without a tsconfig.
+    ///
+    /// # Errors
+    /// Fails when the tsconfig cannot be read or parsed.
+    pub(crate) fn alias_targets(&self, specifier: &str) -> Result<Vec<String>> {
+        let Some(config_file) = &self.config_file else {
+            return Ok(Vec::new());
+        };
+        let config = self.inner.resolve_tsconfig(config_file).map_err(|error| {
+            Error::new(format!(
+                "cannot resolve {specifier:?}: {}",
+                self.relative_text(&error.to_string())
+            ))
+        })?;
+        Ok(config
+            .resolve_path_alias_or_base_url(specifier)
+            .iter()
+            .filter_map(|path| {
+                normalize(path)
+                    .strip_prefix(&self.root)
+                    .ok()
+                    .and_then(relative_path)
+            })
+            .collect())
     }
 
     fn resolve_from(
