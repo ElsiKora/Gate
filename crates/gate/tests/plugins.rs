@@ -17,6 +17,11 @@ mod built;
 #[path = "../../gate-runtime/tests/support/startup.rs"]
 mod startup;
 
+#[path = "support/script.rs"]
+mod script;
+
+use script::write_script;
+
 /// The version of the core under test.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -5847,19 +5852,14 @@ fn a_git_option_no_enabled_rule_reads_may_be_missing() {
 fn the_commit_msg_hook_checks_the_message_being_written() {
     let git = GitOptions::new();
     let repo = &git.repo;
-    repo.write(
-        "bin/gate",
+    write_script(
+        &repo.path().join("bin/gate"),
         &format!(
             "#!/bin/sh\nexec '{}' \"$@\" --plugin '{}'\n",
             env!("CARGO_BIN_EXE_gate").replace('\'', "'\\''"),
             git.plugin.replace('\'', "'\\''")
         ),
     );
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let path = repo.path().join("bin/gate");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
-    }
     repo.write(
         "gate.toml",
         &format!(
@@ -7573,16 +7573,13 @@ fn merge_tree_answers_are_kept_per_git_version_and_never_from_a_shallow_clone() 
             .stdout,
     )
     .expect("utf-8");
-    std::fs::write(
+    write_script(
         &git,
-        format!(
+        &format!(
             "#!/bin/sh\nfor last; do :; done\nif [ \"$last\" = --version ]; then echo 'git version 0.0.0.test'; exit 0; fi\nexec {} \"$@\"\n",
             real.trim()
         ),
-    )
-    .expect("write the wrapper");
-    std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .expect("make the wrapper executable");
+    );
     let path = format!(
         "{}:{}",
         wrapper.path().display(),
@@ -7643,13 +7640,10 @@ fn check_merges_with_git(
     let repo = merging_repo();
     let directory = tempfile::tempdir().expect("a directory");
     let git = directory.path().join("git");
-    std::fs::write(
+    write_script(
         &git,
-        format!("#!/bin/sh\nPATH=${{PATH#*:}}\ncase \" $* \" in\n{cases}esac\nexec git \"$@\"\n"),
-    )
-    .expect("write the stand-in");
-    std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .expect("make the stand-in executable");
+        &format!("#!/bin/sh\nPATH=${{PATH#*:}}\ncase \" $* \" in\n{cases}esac\nexec git \"$@\"\n"),
+    );
     let path = format!(
         "{}:{}",
         directory.path().display(),
@@ -11462,19 +11456,14 @@ fn a_plugin_whose_every_rule_is_skipped_is_not_loaded_and_its_pin_is_still_check
 fn a_pre_commit_hook_that_skips_main_history_does_not_run_it() {
     let git = GitOptions::new();
     let repo = &git.repo;
-    repo.write(
-        "bin/gate",
+    write_script(
+        &repo.path().join("bin/gate"),
         &format!(
             "#!/bin/sh\nexec '{}' \"$@\" --plugin '{}'\n",
             env!("CARGO_BIN_EXE_gate").replace('\'', "'\\''"),
             git.plugin.replace('\'', "'\\''")
         ),
     );
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let path = repo.path().join("bin/gate");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
-    }
     repo.write(
         "gate.toml",
         &format!(
@@ -11571,17 +11560,12 @@ whole-files = true
     repo.commit("chore(core): configure gate");
     let gate = env!("CARGO_BIN_EXE_gate").replace('\'', "'\\''");
     let plugin = git.plugin.replace('\'', "'\\''");
-    repo.write(
-        ".git/hooks/pre-commit",
+    write_script(
+        &repo.path().join(".git/hooks/pre-commit"),
         &format!(
             "#!/bin/sh\ngate() {{ '{gate}' \"$@\" --plugin '{plugin}'; }}\ngate check --staged --skip-rule 'git/*' --hook\n"
         ),
     );
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let path = repo.path().join(".git/hooks/pre-commit");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
-    }
     let commit = || {
         let output = isolated(Command::new("git").arg("-C").arg(repo.path()).args([
             "commit",
