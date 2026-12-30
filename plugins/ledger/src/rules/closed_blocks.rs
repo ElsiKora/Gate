@@ -2,17 +2,18 @@
 //! records below it.
 
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use gate_markdown::{Kind, Unclosed, read};
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Location, Rule, Run, Tree};
 
-use crate::catalog::{Catalog, Document};
+use crate::catalog::Catalog;
+use crate::index::{Table, parse};
 use crate::input::{self, INPUT, Input};
+use crate::records::compile;
 use crate::settings::{Settings, check_path};
-use crate::text::{LineIndex, extension};
+use crate::text::{LineIndex, extension, join};
 
 /// The rule.
 #[derive(Debug, Default)]
@@ -31,26 +32,21 @@ pub struct Options {
     /// Files, and directories whose Markdown files are read at any depth, besides the files
     /// `[plugins.ledger] options` names; absent, it is `docs/ledger`.
     pub paths: Option<Vec<String>>,
-    /// Files and directories that `ledger/decisions` reads, without their comments; absent, it is
-    /// `docs/adr` and `docs/ledger/decisions`. The decision index is always read so.
+    /// The directory of the ADRs. Its numbered files but `0000-template.md` are read without their
+    /// comments, as `ledger/decisions` reads them, and its other Markdown files with them; absent, it
+    /// is `docs/adr`.
+    pub adr_directory: Option<String>,
+    /// The other files that `ledger/decisions` reads without their comments, and directories of such
+    /// files; absent, it is `docs/ledger/decisions` and `docs/adr/decision-coverage.md`. The decision
+    /// index and the canonical files it names are always read so.
     pub decision_paths: Option<Vec<String>>,
 }
 
-/// The option that names the files without comments.
-const DECISIONS: &str = "decision-paths";
-
 const PATHS: [&str; 1] = ["docs/ledger"];
-const DECISION_PATHS: [&str; 2] = ["docs/adr", "docs/ledger/decisions"];
-
-/// How a file is read.
-enum Source {
-    /// A record file, which the call's catalog keeps.
-    Record(Rc<Document>),
-    /// Another file whose comments are text.
-    Text,
-    /// A file whose comments are ignored.
-    Decisions,
-}
+const ADR_DIRECTORY: [&str; 1] = ["docs/adr"];
+const DECISION_PATHS: [&str; 2] = ["docs/ledger/decisions", "docs/adr/decision-coverage.md"];
+/// The ADR template, which `ledger/decisions` does not read.
+const TEMPLATE: &str = "/0000-template.md";
 
 impl Rule<crate::LedgerCall> for ClosedBlocks {
     type Options = Options;
@@ -63,11 +59,8 @@ impl Rule<crate::LedgerCall> for ClosedBlocks {
         run.with_call(|run, shared| {
             let settings = Settings::read(run)?;
             let tree = run.tree();
-            let Named { mut files, missing } = named(run.options(), &tree)?;
-            records(shared.catalog(), &settings, &mut files);
-            if tree.contains(&settings.decisions) {
-                files.insert(settings.decisions.clone(), Source::Decisions);
-            }
+            let catalog = shared.catalog();
+            let Files { files, missing } = Files::new(run.options(), &settings, catalog)?;
 
             if files.is_empty() && missing.is_empty() {
                 let inputs = [Input::shared("implementation", &settings.implementation)];
@@ -88,8 +81,8 @@ impl Rule<crate::LedgerCall> for ClosedBlocks {
                     .key(path);
             }
 
-            for (path, source) in files {
-                let Some((line, kind)) = unclosed(&tree, &path, &source) else {
+            for (path, ignores_comments) in files {
+                let Some((line, kind)) = unclosed(catalog, &path, ignores_comments) else {
                     continue;
                 };
                 let (aspect, message) = describe(kind);
@@ -103,48 +96,111 @@ impl Rule<crate::LedgerCall> for ClosedBlocks {
     }
 }
 
-/// What the rule's own options name.
-struct Named {
-    /// The files by path, each with how it is read.
-    files: BTreeMap<String, Source>,
-    /// The written paths that hold no file, each with the option that names it.
+/// What the rule reads.
+#[derive(Default)]
+struct Files {
+    /// The files by path, each with whether the rules read it without its comments.
+    files: BTreeMap<String, bool>,
+    /// The paths the project wrote that hold no file, each with the option that names it.
     missing: Vec<(String, &'static str)>,
 }
 
-/// Reads the options `paths` and `decision-paths`.
-fn named(options: &Options, tree: &Tree<'_>) -> gate_sdk::Result<Named> {
-    let mut files = BTreeMap::new();
-    let mut missing = Vec::new();
+impl Files {
+    fn new(
+        options: &Options,
+        settings: &Settings,
+        catalog: &Catalog<'_>,
+    ) -> gate_sdk::Result<Self> {
+        let tree = catalog.tree();
+        let adr = compile(r"/[0-9]{4}-.+\.md$")?;
+        let mut found = Self::default();
 
-    // The decision files come last: they are among the files of `paths` too.
-    for (name, written, default) in [
-        ("paths", &options.paths, &PATHS[..]),
-        (DECISIONS, &options.decision_paths, &DECISION_PATHS[..]),
-    ] {
+        for path in found.take(&tree, "paths", options.paths.as_deref(), &PATHS)? {
+            found.files.insert(path, false);
+        }
+        found.records(settings, catalog);
+
+        // A file that one rule reads without its comments and another with them counts as the first.
+        let written = options.adr_directory.as_ref().map(std::slice::from_ref);
+        for path in found.take(&tree, "adr-directory", written, &ADR_DIRECTORY)? {
+            let is_adr = adr.is_match(&path) && !path.ends_with(TEMPLATE);
+            found.files.insert(path, is_adr);
+        }
+        let written = options.decision_paths.as_deref();
+        for path in found.take(&tree, "decision-paths", written, &DECISION_PATHS)? {
+            found.files.insert(path, true);
+        }
+        found.index(settings, catalog)?;
+        Ok(found)
+    }
+
+    /// The files of the `written` paths of the option `name`, or of its `default`. A written path
+    /// without a file is missing.
+    fn take(
+        &mut self,
+        tree: &Tree<'_>,
+        name: &'static str,
+        written: Option<&[String]>,
+        default: &[&str],
+    ) -> gate_sdk::Result<Vec<String>> {
         let paths: Vec<&str> = match written {
             Some(written) => written.iter().map(String::as_str).collect(),
             None => default.to_vec(),
         };
+        let mut files = Vec::new();
 
         for path in paths {
             check_path(&format!("ledger/closed-blocks option {name}"), path)?;
             let found = markdown(tree, path);
 
             if found.is_empty() && written.is_some() {
-                missing.push((path.to_owned(), name));
+                self.missing.push((path.to_owned(), name));
             }
-            for file in found {
-                let source = if name == DECISIONS {
-                    Source::Decisions
-                } else {
-                    Source::Text
-                };
-                files.insert(file, source);
+            files.extend(found);
+        }
+
+        Ok(files)
+    }
+
+    /// Adds the files of the record collections, which every rule reads with their comments.
+    fn records(&mut self, settings: &Settings, catalog: &Catalog<'_>) {
+        let plan = settings.parity.as_ref().map(|parity| &parity.plan);
+
+        for entry in [
+            &settings.implementation,
+            &settings.verification,
+            &settings.follow_ups,
+            &settings.blockers,
+        ]
+        .into_iter()
+        .chain(plan)
+        {
+            for document in catalog.collection(entry) {
+                self.files.insert(document.path.clone(), false);
             }
         }
     }
 
-    Ok(Named { files, missing })
+    /// Adds the decision index and the canonical files it names, relative to its directory.
+    fn index(&mut self, settings: &Settings, catalog: &Catalog<'_>) -> gate_sdk::Result<()> {
+        let Some(index) = catalog.document(&settings.decisions) else {
+            return Ok(());
+        };
+        let root = settings
+            .decisions
+            .rsplit_once('/')
+            .map_or("", |(directory, _)| directory);
+
+        for row in parse(&Table::new()?, &index.content).rows() {
+            let path = join(&[root, &row.canonical]);
+
+            if self.files.get(&path) != Some(&true) && catalog.tree().contains(&path) {
+                self.files.insert(path, true);
+            }
+        }
+        self.files.insert(settings.decisions.clone(), true);
+        Ok(())
+    }
 }
 
 /// The tracked file `path`, or the tracked Markdown files below the directory `path`.
@@ -158,39 +214,17 @@ fn markdown(tree: &Tree<'_>, path: &str) -> Vec<String> {
         .collect()
 }
 
-/// Adds the files of the record collections, which every rule reads with their comments, to `files`.
-/// They come from the call's catalog, so a file is read and parsed once for all rules.
-fn records(catalog: &Catalog<'_>, settings: &Settings, files: &mut BTreeMap<String, Source>) {
-    let plan = settings.parity.as_ref().map(|parity| &parity.plan);
-
-    for entry in [
-        &settings.implementation,
-        &settings.verification,
-        &settings.follow_ups,
-        &settings.blockers,
-    ]
-    .into_iter()
-    .chain(plan)
-    {
-        for document in catalog.collection(entry) {
-            files.insert(document.path.clone(), Source::Record(document));
-        }
-    }
-}
-
-/// The line and the kind of the first fence or comment of a file that nothing closes.
-fn unclosed(tree: &Tree<'_>, path: &str, source: &Source) -> Option<(usize, Kind)> {
-    let ignores_comments = match source {
-        Source::Record(document) => {
-            let Unclosed { start, kind } = document.unclosed()?;
-            return Some((line(&document.content, start), kind));
-        }
-        Source::Text => false,
-        Source::Decisions => true,
+/// The line and the kind of the first fence or comment of a file that nothing closes. The catalog
+/// keeps the reading with comments, which the record rules share.
+fn unclosed(catalog: &Catalog<'_>, path: &str, ignores_comments: bool) -> Option<(usize, Kind)> {
+    let document = catalog.document(path)?;
+    let first = if ignores_comments {
+        read(&document.content, true).unclosed
+    } else {
+        document.unclosed()
     };
-    let text = tree.text(path)?;
-    let Unclosed { start, kind } = read(&text, ignores_comments).unclosed?;
-    Some((line(&text, start), kind))
+    let Unclosed { start, kind } = first?;
+    Some((line(&document.content, start), kind))
 }
 
 /// The 1-based line of a byte offset of `text`.

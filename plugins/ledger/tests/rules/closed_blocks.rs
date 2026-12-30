@@ -63,14 +63,49 @@ fn a_comment_mark_in_a_line_is_reported_only_where_comments_are_ignored() {
         .with("docs/ledger/decisions/one.md", text)
         .with(INDEX, text)
         .with("docs/ledger/notes.md", text)
-        .with(FOLLOW_UPS, text);
+        .with(FOLLOW_UPS, text)
+        // ledger/decisions reads neither of them.
+        .with("docs/adr/README.md", text)
+        .with("docs/adr/0000-template.md", text)
+        .with("docs/adr/decision-coverage.md", text);
     assert_eq!(
         check("", &files),
         [
             seen("comment", "docs/adr/0001-one.md", Some(1), MARK),
+            seen("comment", "docs/adr/decision-coverage.md", Some(1), MARK),
             seen("comment", INDEX, Some(1), MARK),
             seen("comment", "docs/ledger/decisions/one.md", Some(1), MARK),
         ]
+    );
+}
+
+#[test]
+fn a_file_below_the_adr_directory_that_is_no_adr_is_read_with_its_comments() {
+    let files = ledger()
+        .with("docs/adr/README.md", "a\n\n```\nx\n")
+        .with("docs/adr/0000-template.md", "<!-- a\n\nb\n");
+    assert_eq!(
+        check("", &files),
+        [
+            seen("comment", "docs/adr/0000-template.md", Some(1), COMMENT),
+            seen("fence", "docs/adr/README.md", Some(3), FENCE),
+        ]
+    );
+}
+
+#[test]
+fn a_canonical_file_is_read_wherever_the_index_names_it() {
+    let text = "a <!-- b\n\nc\n";
+    let files = ledger()
+        .with(
+            INDEX,
+            "| `D-ONE-001` | `accepted` | One | `../choices/one.md` |\n| `D-TWO-001` | `accepted` | Two | `gone.md` |\n",
+        )
+        .with("docs/choices/one.md", text)
+        .with("docs/choices/two.md", text);
+    assert_eq!(
+        check("", &files),
+        [seen("comment", "docs/choices/one.md", Some(1), MARK)]
     );
 }
 
@@ -125,17 +160,20 @@ fn the_own_options_name_files_and_directories() {
         .with("docs/reference/mechanisms.md", open)
         .with("plans/a/site.md", open)
         .with("plans/a/site.txt", open)
-        .with("decisions/one.md", "a <!-- b\n");
+        .with("decisions/one.md", "a <!-- b\n")
+        .with("records/adr/0001-one.md", "a <!-- b\n")
+        .with("records/adr/README.md", "a <!-- b\n");
     assert_eq!(paths("", &files), ["docs/ledger/notes.md"]);
     assert_eq!(
         paths(
-            r#"{"paths":["docs/reference/mechanisms.md","plans"],"decision-paths":["decisions"]}"#,
+            r#"{"paths":["docs/reference/mechanisms.md","plans"],"decision-paths":["decisions"],"adr-directory":"records/adr"}"#,
             &files
         ),
         [
             "decisions/one.md",
             "docs/reference/mechanisms.md",
-            "plans/a/site.md"
+            "plans/a/site.md",
+            "records/adr/0001-one.md"
         ]
     );
 }
@@ -156,13 +194,19 @@ fn a_written_path_without_a_file_is_reported_and_a_default_one_is_not() {
     assert_eq!(check("", &ledger()), []);
     assert_eq!(
         check(
-            r#"{"paths":["docs/ledgr"],"decision-paths":["adr"]}"#,
+            r#"{"paths":["docs/ledgr"],"adr-directory":"adr","decision-paths":["choices"]}"#,
             &ledger()
         ),
         [
             missing("docs/ledgr", "paths"),
-            missing("adr", "decision-paths")
+            missing("adr", "adr-directory"),
+            missing("choices", "decision-paths")
         ]
+    );
+    // With no other file to read, only the written path is reported.
+    assert_eq!(
+        check(r#"{"paths":["docs/ledgr"]}"#, &Files::default()),
+        [missing("docs/ledgr", "paths")]
     );
 }
 
@@ -186,11 +230,15 @@ fn a_finding_is_known_by_its_file() {
 
 #[test]
 fn a_path_must_be_in_normal_form() {
-    for option in ["paths", "decision-paths"] {
+    for (option, value) in [
+        ("paths", r#"["docs/ledger/"]"#),
+        ("adr-directory", r#""docs/ledger/""#),
+        ("decision-paths", r#"["docs/ledger/"]"#),
+    ] {
         assert_eq!(
             error(
                 RULE,
-                &format!(r#"{{"{option}":["docs/ledger/"]}}"#),
+                &format!(r#"{{"{option}":{value}}}"#),
                 PARITY,
                 &ledger()
             ),

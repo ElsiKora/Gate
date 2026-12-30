@@ -498,6 +498,7 @@ mod tests {
             ("~~~ a~b\nx\n~~~\nb\n", None),
             ("- a\n  ```\n  x\n  ```\n- b\n", None),
             ("> ```\n> x\n> ```\nb\n", None),
+            ("[^1]: a\n\n    ```\n    x\n    ```\n\nb\n", None),
             ("a ```x``` b\n", None),
             // An indented code block has no marker of its own.
             ("a\n\n    ```\n    x\n\nb\n", None),

@@ -14,8 +14,9 @@ at all, and a record that another file names is reported as missing although it 
 - `comment`: a `<!--` without its `-->`. In any file, one that starts a block and runs to the end of the
   file in Markdown. In a file whose comments the rules ignore, also one that Markdown shows as text, such as one
   in the middle of a line or in a code span: the rules read nothing below it.
-- `input`: a path of `paths` or `decision-paths` that holds no tracked Markdown file, reported at that path. When
-  the options name nothing and there is no file to read at all, the untracked `implementation` file is reported.
+- `input`: a path of `paths`, `adr-directory` or `decision-paths` that holds no tracked Markdown file, reported at
+  that path. When the options name nothing and there is no file to read at all, the untracked `implementation`
+  file is reported.
   Correct the path, or turn the input off with `levels = { input = "off" }` and a `decision`.
 
 A file has one finding, at the first fence or comment that is not closed. The others are often its echo: the
@@ -27,12 +28,16 @@ The rule reads:
   follow-up and blocker records and the plan `parity.plan`, each of these with the Markdown files of its
   same-stem directory;
 - the files of `paths`;
-- the files of `decision-paths`, without their comments, as `ledger/decisions` reads the ADRs, their coverage
-  and the canonical files.
+- the files of `adr-directory`, of which only the ADRs, numbered `NNNN-title.md` and not `0000-template.md`,
+  are read without their comments;
+- the files of `decision-paths` and the canonical files the decision index names, relative to its directory, without
+  their comments.
 
-A rule does not see another rule's options. When `ledger/decisions` has its own `ledger-root`,
-`decision-directory`, `adr-directory` or `coverage`, or a roadmap or a catalog of shared mechanisms stands
-elsewhere, name those places here too.
+These are the files that `ledger/decisions` reads without comments at its defaults. A rule does not see another
+rule's options, so a project that sets `adr-directory`, `coverage` or `decision-directory` there sets
+`adr-directory` and `decision-paths` here to the same places. With a `ledger-root` that is not the directory of the
+index, name the canonical files in `decision-paths`. A roadmap or a catalog of shared mechanisms outside
+`docs/ledger` goes into `paths`.
 
 What it does not see: a fence inside a comment, which hides nothing outside of it; a comment in a list item that
 ends with the item, in a file that is read with its comments; a fence that a later marker closes, where the last
@@ -45,9 +50,10 @@ Scope: project. Reads history: no. Aspects: `comment`, `fence`, `input`.
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `paths` | array of string | `["docs/ledger"]` | Files, and directories whose Markdown files are read at any depth. |
-| `decision-paths` | array of string | `["docs/adr", "docs/ledger/decisions"]` | Files and directories that are read without their comments; a file that `paths` names too is read so. |
+| `adr-directory` | string | `"docs/adr"` | The directory of the ADRs. Its other Markdown files are read with their comments. |
+| `decision-paths` | array of string | `["docs/ledger/decisions", "docs/adr/decision-coverage.md"]` | Other files, and directories of files, that are read without their comments; a file that another option names too is read so. |
 
-Each path is relative to the project and in normal form. A default directory that the project does not have is
+Each path is relative to the project and in normal form. A default path that the project does not have is
 left alone; a path the project writes must hold a file.
 
 ```toml

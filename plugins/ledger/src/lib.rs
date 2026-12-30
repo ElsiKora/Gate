@@ -1,8 +1,9 @@
 //! The `ledger` plugin: rules over a Markdown ledger of decisions, ADRs, plan, implementation,
 //! verification, follow-up and production blocker records, over the rows of a roadmap, over the
 //! fences and comments that would hide them, over the owners every exception and the decisions
-//! every rule entry and exception of the workspace names, and the generators that write the counts of a decision index and the review progress of a
-//! roadmap into their managed blocks and seed the manifest and the shared files of an empty ledger.
+//! every rule entry and exception of the workspace names, and the generators that write the counts
+//! of a decision index and the review progress of a roadmap into their managed blocks and seed the
+//! manifest and the shared files of an empty ledger.
 //!
 //! The shared paths, the parity plan and the status vocabularies are `[plugins.ledger] options`
 //! ([`Settings`]); each rule's own options are in its module. Every path is relative to the call's
