@@ -3,7 +3,8 @@
 # that holds the crate's source and the dep-info file beside it. The environment it got is kept in
 # ../state, since the command must hand it over clean. Files there change what it does: `outside` names a
 # manifest outside the crate, `libraries` the cdylibs, `reads` a file the build reads, `rewrites` one it
-# appends to, both from the crate's directory, and `version-ignored` makes a crate that does not read
+# appends to, both from the crate's directory, `keeps-path` makes a module that holds its directory,
+# `no-dep-info` a build without that file, and `version-ignored` makes a crate that does not read
 # the version while a dependency does.
 set -eu
 state=$(cd "$(dirname "$0")/../state" && pwd -P)
@@ -40,6 +41,7 @@ case $1 in
     {
       echo "version $GATE_PLUGIN_VERSION"
       cat src/lib.rs
+      [ ! -f "$state/keeps-path" ] || pwd -P
       [ ! -f "$state/reads" ] || cat "$(cat "$state/reads")"
     } > "$out/gate_plugin_sample.wasm"
     [ ! -f "$state/rewrites" ] || echo "# generated" >> "$(cat "$state/rewrites")"
@@ -51,6 +53,7 @@ case $1 in
     fi
     echo "# env-dep:GATE_PLUGIN_VERSION=$own" > "$out/deps/gate_plugin_sample.d"
     echo "# env-dep:GATE_PLUGIN_VERSION=$other" > "$out/deps/gate_sdk-0123.d"
+    [ ! -f "$state/no-dep-info" ] || rm -r "$out/deps"
     ;;
   *)
     echo "the stand-in for cargo does not know: $*" >&2

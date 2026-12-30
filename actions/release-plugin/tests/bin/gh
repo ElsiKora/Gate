@@ -4,7 +4,7 @@
 # the tag on GitHub names. Every write is one line in ../state/writes.
 #
 # Files in ../state change what it does: `refuse-writes` fails a write before it stores anything,
-# `damage` names a file to store damaged, `create-draft` leaves a new release a draft, `other-tag` holds
+# `damage` names a file to store damaged, `create-draft` leaves a new release a draft without a tag, `other-tag` holds
 # the object a new tag names instead of the target, `no-tag` makes none, `tags-unreachable` fails the
 # read of a tag, and `hide` holds how many reads after a write still answer that there is no release.
 set -eu
@@ -122,7 +122,7 @@ case $action in
     [ ! -f "$state/create-draft" ] || : > "$state/drafts/$tag"
     if [ -f "$state/other-tag" ]; then
       cp "$state/other-tag" "$state/tags/$tag"
-    elif [ ! -f "$state/no-tag" ] && [ ! -f "$state/tags/$tag" ]; then
+    elif [ ! -f "$state/no-tag" ] && [ ! -f "$state/create-draft" ] && [ ! -f "$state/tags/$tag" ]; then
       echo "$target" > "$state/tags/$tag"
     fi
     store

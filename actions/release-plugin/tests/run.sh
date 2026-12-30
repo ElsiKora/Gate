@@ -96,7 +96,7 @@ pin() {
 # start [<argument>...]: becomes the command for version 1.1.0 as a job would run it, with secrets under
 # known and unknown names in its environment.
 start() {
-  exec env PATH="$case_directory/bin:$PATH" GITHUB_REPOSITORY="${job_repository-acme/rules}" \
+  exec env CDPATH=. PATH="$case_directory/bin:$PATH" GITHUB_REPOSITORY="${job_repository-acme/rules}" \
     GITHUB_TOKEN="${job_token-planted-token}" NPM_TOKEN=planted-npm ACTIONS_RUNTIME_TOKEN=planted-runtime \
     ACTIONS_ID_TOKEN_REQUEST_TOKEN=planted-id SOME_OTHER_NAME=planted-unknown GITHUB_ENV="$state/planted-env" \
     GITHUB_PATH="$state/planted-path" GITHUB_OUTPUT="$state/output" TMPDIR="${job_tmp:-$state/tmp}" \
@@ -433,6 +433,8 @@ draft() {
   change_crate
   publish 1.1.0
   : > "$state/drafts/plugin-sample-v1.1.0"
+  rm "$state/tags/plugin-sample-v1.1.0"
+  git tag --delete plugin-sample-v1.1.0
   release
   refused "the release plugin-sample-v1.1.0 is a draft"
 }
@@ -575,6 +577,12 @@ root_key() {
   keyed house 'plugins.house.source = "acme/rules:sample@1.0.0"' '[gate]' 'version = "0.0.0"'
 }
 scenario "a dotted key outside every table" root_key
+
+crlf() {
+  keyed house "$(printf '[gate]\r\n\r\n[plugins.house]\r\nsource = "acme/rules:sample@1.0.0"\r')"
+  [ "$(grep -c "$(printf '\r')\$" gate.toml)" -eq 4 ] || wrong "gate.toml lost its line endings"
+}
+scenario "a gate.toml with CRLF keeps its line endings" crlf
 
 no_key() {
   change_crate
@@ -724,6 +732,75 @@ reads_ignored() {
   reads src/generated.rs
 }
 scenario "a build that reads a file git ignores is refused" reads_ignored
+
+reads_not_exported() {
+  echo '/build.rs export-ignore' > "$crate/.gitattributes"
+  echo 'fn main() {}' > "$crate/build.rs"
+  change_crate
+  echo build.rs > "$state/reads"
+  release
+  exits 0
+  pinned_to_published
+}
+scenario "a file that export-ignore names is built" reads_not_exported
+
+submodule() {
+  change_crate
+  mkdir "$crate/parts"
+  git update-index --add --cacheinfo "160000,$(git rev-parse HEAD),$crate/parts"
+  git commit --quiet --message submodule
+  release
+  refused "gate/plugins/sample holds the submodule parts"
+  builds_nothing
+}
+scenario "a crate with a submodule is refused" submodule
+
+filtered() {
+  echo '*.bin filter=lfs' > .gitattributes
+  echo pointer > "$crate/table.bin"
+  change_crate
+  release
+  refused "a git filter such as git-lfs changes a file of gate/plugins/sample (gate/plugins/sample/table.bin: filter: lfs)"
+  builds_nothing
+}
+scenario "a crate with a file of git-lfs is refused" filtered
+
+absolute_link() {
+  echo table > "$state/table.txt"
+  ln -s "$state/table.txt" "$crate/table.txt"
+  change_crate
+  release
+  refused "gate/plugins/sample holds table.txt, a link to an absolute path"
+  builds_nothing
+}
+scenario "a crate with an absolute link is refused" absolute_link
+
+staged_change() {
+  echo first > CHANGELOG.md
+  change_crate
+  echo second > CHANGELOG.md
+  git add CHANGELOG.md
+  release
+  exits 0
+  [ "$(git diff --cached --name-only)" = CHANGELOG.md ] || wrong "the index changed: $(git status --porcelain)"
+}
+scenario "the caller's index stays as it is" staged_change
+
+keeps_path() {
+  change_crate
+  : > "$state/keeps-path"
+  release
+  refused 'the usual cause is env!("CARGO_MANIFEST_DIR") in gate/plugins/sample'
+}
+scenario "a module that holds its build directory is refused" keeps_path
+
+no_dep_info() {
+  change_crate
+  : > "$state/no-dep-info"
+  release
+  refused "the build of gate/plugins/sample left no dep-info"
+}
+scenario "a build without dep-info is refused" no_dep_info
 
 rewrites_source() {
   change_crate

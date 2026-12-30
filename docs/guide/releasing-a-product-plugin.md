@@ -31,9 +31,13 @@ A published file is never replaced.
   `rust-toolchain.toml`, and its build reads no file outside its directory: no path dependency, no
   `include_str!`, no symbolic link out of it, and no file that git ignores. The command builds from an
   export of the crate's directory alone, so such a build fails, and a `.cargo/config.toml` above the
-  crate does not count. Bring the crate into this shape before you adopt the command: a pinned version
+  crate does not count. It also refuses a submodule in the crate, a file that git-lfs or another git
+  filter changes, and a link to an absolute path. Bring the crate into this shape before you adopt the command: a pinned version
   that was released in another way may have been built with a file outside, and a change in that file
   is then still taken for no change.
+- **The module does not hold the path it was built in.** Each run builds in a directory with a new name, so
+  such a module could never be built again. The usual cause is `env!("CARGO_MANIFEST_DIR")` outside of
+  tests. The command refuses it before anything is published.
 - **The build changes nothing in the checkout.** The command refuses a build that does. A build script
   writes to its `OUT_DIR`.
 - **The crate reports the version of the release.** The command passes it to the build as
@@ -49,12 +53,14 @@ A published file is never replaced.
 
   Pass `version: VERSION` to `gate_sdk::plugin!`.
 - **The root `gate.toml` names the plugin in one `source` line**, in double quotes, and that source is the
-  repository the job runs in.
+  repository the job runs in. A project's own `gate.toml` below the root must not declare the plugin
+  too: `gate lock` then finds two sources and refuses, which happens only after the build. Nothing is
+  published by then.
 - **The plugin has a pin already.** The command moves a pin and does not make the first one; see
   [The First Pin](#-the-first-pin).
 - **The release job** runs on `ubuntu-24.04`, checks out with `fetch-depth: 0`, and has
   `contents: write`. The runner image has every tool the command needs: `git`, `gh`, `jq`, `rustup`,
-  `cargo`, `sha256sum` and `tar`.
+  `cargo` and `sha256sum`.
 - **The token** is the job's own `GITHUB_TOKEN`; no other secret is needed. `gh` prefers `GH_TOKEN` when
   both are set. A tag made with a personal or an app token starts the workflows that listen to it, such
   as one for `plugin-*` tags; a tag made with the job's own token starts none.
@@ -88,9 +94,17 @@ on:
           sha256sum product.wasm > product.wasm.sha256
 ```
 
-The last step stays as it is there, with `product` in the place of `todo`. `build-component.sh` is copied into the
-crate's `scripts/`, as that guide describes; it builds the workspace it stands in. The tag pattern asks for
-a pre-release part, so the plugin's releases, whose tags `gate-release-plugin` makes, never start it.
+The last step takes `product` in the place of `todo`, and notes of its own in the place of
+`--notes-file CHANGELOG.md`, which would be the product's changelog here:
+
+```bash
+gh release create "$GITHUB_REF_NAME" product.wasm product.wasm.sha256 --title "$GITHUB_REF_NAME" --notes "The product plugin, built from $GITHUB_SHA." --prerelease
+```
+
+`build-component.sh` is copied into the crate's `scripts/`, as that guide describes; it builds the workspace
+it stands in. The tag pattern asks for a pre-release part, so the tag of a plain release does not start this
+workflow. The tag of a pre-release of the product matches it, but a tag that `gate-release-plugin` makes
+with the job's own token starts no workflow.
 
 1. Push the crate on a branch, tag its commit `plugin-product-v0.1.0-rc.1` and push the tag.
 2. When the pre-release is published, add the plugin on the branch and run `bin/gate lock`:
@@ -219,6 +233,12 @@ commit move this one pin.
 | --- | --- |
 | `gate check failed with the new build` | Fix what the check reports. Nothing is published. |
 | `already holds another <file>` | See below. |
+| `outside of a [plugins.<key>] table` | Write the plugin as a table `[plugins.<key>]` with `source` on a line below it. |
+| `has uncommitted changes` | An earlier step changed the crate or left a file in it. Commit it, or keep the step out of the crate. |
+| `holds the submodule`, `a git filter`, `a link to an absolute path` | Keep the file itself in the crate. |
+| `holds the path of its build directory` | Take `env!("CARGO_MANIFEST_DIR")` out of the plugin, or keep it to the tests. |
+| `exists without its tag` | Somebody deleted the tag. Look at the release on GitHub; release under another version. |
+| `made by someone else during the release` | The plugin may be published on another commit. Release under another version. |
 | `is a draft` | Publish or delete the draft by hand, then run again. |
 | `cannot create the release` | Read the line of `gh` above it. The job needs `contents: write`. GitHub also refuses the job's token when `main` got a change of a workflow file in the meantime; start a new run. |
 | `with another sha256 than the build` | The published file is damaged. Look at it, then release under another version. |

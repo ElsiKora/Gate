@@ -92,7 +92,7 @@ tag=plugin-$plugin-v$version
 
 # 1. Refuse a wrong start.
 
-for tool in git gh jq rustup cargo sha256sum tar; do
+for tool in git gh jq rustup cargo sha256sum; do
   command -v "$tool" > /dev/null 2>&1 || fail "$tool is not on the PATH; install it in the release job"
 done
 [ -n "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ] || fail "neither GITHUB_TOKEN nor GH_TOKEN is set; give the step the job's own token, GITHUB_TOKEN: \${{ github.token }}"
@@ -119,6 +119,7 @@ sources=$(PLUGIN=$plugin awk '
   BEGIN {
     pattern = "(^|[^A-Za-z0-9_-])source[ \t]*=[ \t]*\"[^\"/:@]+/[^\"/:@]+:" ENVIRON["PLUGIN"] "@[^\"]+\""
   }
+  { sub(/\r$/, "") }
   /^[ \t]*#/ { next }
   /^[ \t]*\[[^][]+\][ \t]*(#.*)?$/ {
     table = $0
@@ -151,7 +152,7 @@ count=$(printf '%s' "$sources" | grep -c . || true)
 IFS='	' read -r line source key << SOURCE
 $sources
 SOURCE
-[ -n "$key" ] || fail "line $line of gate.toml names $plugin outside of a [plugins.<key>] table; write it as the source of one"
+[ -n "$key" ] || fail "line $line of gate.toml names $plugin outside of a [plugins.<key>] table; write that table with source on a line below it"
 repository=${source%%:*}
 pinned=${source##*@}
 matches "$pinned" "$semver" || fail "gate.toml pins $source, whose version is not <major>.<minor>.<patch>[-<pre-release>]"
@@ -229,10 +230,30 @@ checkout_state() {
 }
 
 checkout_state > "$work/state-before"
+
+# What the export would hold in another form than the checkout, or would find only on this machine.
+git ls-tree -r "HEAD:$crate" > "$work/tree"
+while read -r mode _ object path; do
+  case $mode in
+    160000) fail "$crate holds the submodule $path, whose files are not in the commit; keep the files themselves in the crate" ;;
+    120000)
+      case $(git cat-file blob "$object") in
+        /*) fail "$crate holds $path, a link to an absolute path; a build may read only what the crate holds" ;;
+      esac
+      ;;
+  esac
+done < "$work/tree"
+git ls-files -- "$crate" > "$work/files"
+git check-attr --stdin filter < "$work/files" > "$work/filters"
+filtered=$(grep -vE ': filter: (unspecified|unset)$' "$work/filters" | head -n 1 || true)
+[ -z "$filtered" ] \
+  || fail "a git filter such as git-lfs changes a file of $crate ($filtered), so the commit does not hold what is built; keep the file itself in the crate"
+
+# An index of its own leaves the checkout's alone. git archive would leave out what export-ignore names.
 exported=$work/crate
 mkdir "$exported"
-git archive --format=tar "HEAD:$crate" > "$work/crate.tar"
-tar -xf "$work/crate.tar" -C "$exported"
+GIT_INDEX_FILE=$work/index git read-tree "HEAD:$crate"
+GIT_INDEX_FILE=$work/index git --work-tree="$exported" checkout-index --all
 
 (cd "$exported" && clean rustup toolchain install) || fail "cannot install the toolchain of $crate/rust-toolchain.toml"
 metadata=$(cd "$exported" && clean cargo metadata --locked --format-version 1) \
@@ -261,7 +282,8 @@ fi
 
 # rustc notes each variable that env! or option_env! reads, with its value, beside what it builds.
 built=$work/target/$module_target/release
-find "$built/deps" -name "${file%.wasm}.d" -o -name "${file%.wasm}-*.d" > "$work/dep-info"
+find "$built/deps" -name "${file%.wasm}.d" -o -name "${file%.wasm}-*.d" > "$work/dep-info" \
+  || fail "the build of $crate left no dep-info below its target directory; remove build-dir from the crate's cargo configuration"
 version_read=no
 while read -r dep_info; do
   if grep -qxF "# env-dep:GATE_PLUGIN_VERSION=$version" "$dep_info"; then
@@ -273,6 +295,9 @@ done < "$work/dep-info"
 
 mkdir "$work/built"
 cp "$built/$file" "$work/built/$module"
+# The directory has another name in each run, so a module that holds it could never be built again.
+! LC_ALL=C grep -aqF -- "$work" "$work/built/$module" \
+  || fail "the module holds the path of its build directory, so no other run gives the same file; the usual cause is env!(\"CARGO_MANIFEST_DIR\") in $crate or in a macro it uses"
 (cd "$work/built" && sha256sum "$module" > "$checksum")
 read -r module_sha256 _ < "$work/built/$checksum"
 
@@ -325,6 +350,8 @@ same_as_built() {
 }
 
 read_release || fail "cannot read the release $tag of $repository"
+# GitHub makes the tag of a draft when it is published, so this comes before the tag.
+[ -z "$release" ] || ! release_is_draft || fail "the release $tag is a draft; publish or delete it by hand, then run again"
 read_tag || fail "cannot read the tag $tag of $repository"
 local_tag=$(git rev-parse --verify --quiet "refs/tags/$tag" || true)
 [ -z "$tag_object" ] || [ "$tag_object" = "$local_tag" ] \
@@ -332,7 +359,6 @@ local_tag=$(git rev-parse --verify --quiet "refs/tags/$tag" || true)
 [ -n "$tag_object" ] || [ -z "$release" ] || fail "the release $tag exists without its tag; look at it on GitHub"
 missing=
 if [ -n "$release" ]; then
-  ! release_is_draft || fail "the release $tag is a draft; publish or delete it by hand, then run again"
   for file in "$module" "$checksum"; do
     if release_holds "$file"; then
       download "$file" || fail "cannot download $file of the release $tag"

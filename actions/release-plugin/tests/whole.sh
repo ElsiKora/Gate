@@ -6,7 +6,8 @@
 #   pushed: a second build, in a temporary directory at another depth and below a cargo configuration of
 #   the checkout, must give the same bytes. Once the release is committed there is nothing to do.
 # refuse: gate check runs the new build, so a file that breaks its rule stops the release.
-# outside: a crate that includes a file outside its directory does not build.
+# outside: a crate that includes a file outside its directory does not build, and one that keeps the
+#   path of its directory in the module is refused.
 #
 # It needs git, jq, rustup and cargo, and GITHUB_TOKEN with read access, which bin/gate may use.
 set -eu
@@ -78,6 +79,17 @@ case ${1:-} in
     cat "$work/said"
     [ "$code" -eq 1 ] || wrong "exit code $code, not 1"
     grep -qF "couldn't read" "$work/said" || wrong "the build did not miss the file"
+
+    git reset --quiet --hard HEAD~1
+    source=gate/plugins/sample/src/lib.rs
+    sed 's/"the line holds a tab"/concat!("the line holds a tab ", env!("CARGO_MANIFEST_DIR"))/' "$source" > "$work/lib.rs"
+    cat "$work/lib.rs" > "$source"
+    git commit --quiet --all --message "a crate that keeps its path"
+    code=0
+    release 0.1.0 > "$work/said" 2>&1 || code=$?
+    cat "$work/said"
+    [ "$code" -eq 1 ] || wrong "exit code $code, not 1"
+    grep -qF "the module holds the path of its build directory" "$work/said" || wrong "the path was not found"
     [ ! -s "$writes" ] || wrong "it wrote: $(cat "$writes")"
     [ -z "$(git status --porcelain)" ] || wrong "it left changes: $(git status --porcelain)"
     ;;

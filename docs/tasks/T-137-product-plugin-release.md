@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | the fix round after the review is done; the changed command waits for its second reading |
+| Status | both looks of the review are answered; the lead reads the last difference and merges |
 | Release | the Gate repository's release, with no core or plugin version |
 | Writer | a writer session on `task/T-137-product-plugin-release` |
 | Reviewer | an independent review session |
@@ -138,16 +138,20 @@ call.
 2. **Unchanged crate.** The tree of the crate at HEAD is compared with its tree at the tag of the
    pinned version. If they are equal and the pin is no pre-release, the command ends with
    `released=false`.
-3. **Build** from an export: `git archive HEAD:<crate>` goes into a temporary directory outside the
-   checkout. There run `rustup toolchain install`, `cargo metadata`, which gives the package and the
+3. **Build** from an export: `git read-tree HEAD:<crate>` into an index of its own, and `git
+   checkout-index` from it into a temporary directory outside the checkout. `git archive` would leave out
+   what `export-ignore` names. There run `rustup toolchain install`, `cargo metadata`, which gives the package and the
    file, and `build-component.sh`.
    - Nothing outside the crate's tree is there: an `include_str!` or a link out of the crate and a file
      git ignores make the build fail, and a cargo configuration above the crate does not count. So an
      unchanged tree is an unchanged build, but for the toolchain's and the registry's own content. That
      holds for a pinned version this command released. One released in another way may have been
      built with more than its tree, and a change there is still taken for no change.
-   - The build's bytes do not depend on the temporary directory: `build-component.sh` remaps the path.
-     The whole run builds the same commit in two directories of different depth and compares.
+   - Refused before the build, since the export would hold something else than the checkout or read this
+     machine: a submodule, a file with a git filter such as git-lfs, a link to an absolute path.
+   - The build's bytes do not depend on the temporary directory: `build-component.sh` remaps the path. It
+     cannot remap the value of `env!("CARGO_MANIFEST_DIR")`, so a module that holds the directory's path
+     is refused. The whole run builds the same commit in two directories of different depth and compares.
    - All of it runs under `env -i` with `PATH`, `HOME`, `TMPDIR`, `CARGO_HOME` and `RUSTUP_HOME`, as far as
      they are set, and the build with `CARGO_TARGET_DIR` and `GATE_PLUGIN_VERSION` too. So no secret of the
      job stands in its environment, whatever its name.
@@ -192,10 +196,15 @@ Each starts with `gate-release-plugin: ` and goes to the standard error, except 
 | Other repository | `gate.toml takes <name> from <source>, and this job runs in <repository>; a job releases only its own repository's plugin` |
 | Shallow clone | `the clone is shallow, so the tag of the pinned version cannot be read; check out with fetch-depth: 0` |
 | Uncommitted crate | `<crate> has uncommitted changes; the release must stand on a commit` |
-| No key | `line <n> of gate.toml names <name> outside of a [plugins.<key>] table; write it as the source of one` |
+| No key | `line <n> of gate.toml names <name> outside of a [plugins.<key>] table; write that table with source on a line below it` |
 | Not a workspace | `cargo cannot read <crate> on its own; make it a Cargo workspace of its own, with its own Cargo.lock and no path dependency outside it` |
 | Build failed | `the build of <crate> failed; it is built from its directory at HEAD alone, so a file outside it or one git ignores is not there` |
 | Checkout changed | `the build of <crate> changed the checkout; a build may write only below its own OUT_DIR` |
+| Submodule | `<crate> holds the submodule <path>, whose files are not in the commit; keep the files themselves in the crate` |
+| Git filter | `a git filter such as git-lfs changes a file of <crate> (<what>), so the commit does not hold what is built; keep the file itself in the crate` |
+| Absolute link | `<crate> holds <path>, a link to an absolute path; a build may read only what the crate holds` |
+| Path in the module | `the module holds the path of its build directory, so no other run gives the same file; the usual cause is env!("CARGO_MANIFEST_DIR") in <crate> or in a macro it uses` |
+| No dep-info | `the build of <crate> left no dep-info below its target directory; remove build-dir from the crate's cargo configuration` |
 | Version not read | `<crate> does not read GATE_PLUGIN_VERSION, so it cannot report the version <version>; report option_env!("GATE_PLUGIN_VERSION") as the plugin's version` |
 | Tag not in the clone | `<repository> has the tag <tag> and this clone does not have the same one; run git fetch --tags --force, then run again` |
 | Different file | `the release <tag> already holds another <file>; a published file is never replaced, so the pin stays` |
@@ -337,13 +346,26 @@ Left as they are:
 - A plugin that a project's own `gate.toml` declares too: `gate lock` refuses it and nothing is
   published. A search before the build would also find the `gate.toml` files of test fixtures.
 
+The second look at `be41aff9`: M0 S4 N7. Every S is fixed with a scenario, and N1 and N3 to N7 are taken. Left:
+
+- N2, a nested array on lines of its own and an inline table over several lines: both stay a safe refusal,
+  and the text now says which form to write.
+
+## Not proven yet
+
+- A write with the real `gh`: the release, the upload to an existing one and the read back.
+- semantic-release calling the command: that `@semantic-release/exec` hands on the `PATH` and the token.
+
+Nothing in this repository can show them without publishing. The first product's release is their proof;
+the page asks to read its log.
+
 ## Checks
 
 2026-12-30, on the writer's machine:
 
-- `actions/release-plugin/tests/run.sh`: exit 0, 68 passed, 0 failed; the same with `TEST_SHELL=dash`.
-- 37 copies of the command with one guard each taken out, run under `dash`: the scenario for that guard
-  failed in every one. For one of them the stand-in for cargo had to be corrected first.
+- `actions/release-plugin/tests/run.sh`: exit 0, 76 passed, 0 failed; the same with `TEST_SHELL=dash`.
+- 47 copies of the command with one guard each taken out, run under `dash`: the scenario for that guard
+  failed in every one.
 - `shellcheck` on the command, the tests and the stand-ins, and `actionlint` on the workflow: exit 0.
 
 On the farm, by the lead: `docs` built with this `scripts/build-component.sh` without the third argument and
@@ -386,5 +408,5 @@ unpinned release. The page describes both, with the command that shows that noth
 
 ## Resume point
 
-2026-12-30: the fix round is on `task/T-137-product-plugin-release` and its run is green. Open: the reviewer's
-second reading of the command, then the lead merges.
+2026-12-30: the second look is answered on `task/T-137-product-plugin-release`, and `main` is merged into it. Open: a
+green run of that tip, to be linked above. Then the lead reads the difference and merges.
