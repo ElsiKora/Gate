@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed; waiting for the full round |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-152-ledger-required-record-fields` |
 | Reviewer | an independent review session |
@@ -178,18 +178,14 @@ ledger, as the port said.
 - One round on the farm exits 0 on the pushed tip, with the `ledger` component.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+Thirteen tasks went through one full round together, joined on `task/T-146-merge` at `93f3ba84`: T-136 to
+T-140, T-143 to T-147, T-152, T-153 and T-157. On the farm, with git 2.54.0 (2026-12-30), every step exits 0:
+`cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo deny --locked check`, the release build, the components of `frontend`, `git`, `ledger`, `nestjs` and
+`typescript`, and `cargo test --locked` for the whole workspace: 2,027 passed, 0 failed, 7 ignored.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's ask.
-
-2026-12-30: the design above is written on `task/T-152-ledger-required-record-fields`, a branch cut from
-`task/T-140-ledger-decisions-not-indexed`. No product code before the lead's yes.
-
-2026-12-30: approved; the code, tests, page and changelog are written on top of T-140. Nothing is compiled
-yet. Next: a short run on the farm, then the review.
-
-2026-12-30, later: reviewed; the fix round is written, on top of T-140's. Next: the full round on the final
-tip.
-
-2026-12-30, last: the short run and the comparison are done, see the results above. Next: the full round on the top
-of the stack, together with other finished tasks; then the lead merges.
+2026-12-30: merged by the lead. The release is v0.3.9 and its plugins, T-164.

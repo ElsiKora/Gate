@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed, fix round pushed, waits for the round on the farm |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-145-frontend-packs-aligned` |
 | Reviewer | an independent review session |
@@ -124,8 +124,14 @@ is reported as `outside`, and no module can take the read. It was so before.
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+Thirteen tasks went through one full round together, joined on `task/T-146-merge` at `93f3ba84`: T-136 to
+T-140, T-143 to T-147, T-152, T-153 and T-157. On the farm, with git 2.54.0 (2026-12-30), every step exits 0:
+`cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo deny --locked check`, the release build, the components of `frontend`, `git`, `ledger`, `nestjs` and
+`typescript`, and `cargo test --locked` for the whole workspace: 2,027 passed, 0 failed, 7 ignored.
+
 ## Resume point
 
-2026-12-30: the fix rounds of T-139 and of this task are written and pushed; T-139's branch is merged in. Nothing
-of them has been compiled yet. Next: one full round
-on the farm on this tip, with the `frontend` component; the lead merges both tasks from it.
+2026-12-30: merged by the lead. The release is v0.3.9 and its plugins, T-164.
