@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waiting for the lead |
+| Status | in review |
 | Release | a later core |
 | Writer | a writer session on `task/T-144-ci-every-push-to-main-judged` |
 | Reviewer | an independent review session |
@@ -26,7 +26,7 @@ and the rules that judge a pushed range never see its commits.
 
 ## Design
 
-Waiting for the lead's yes. GitHub's behaviour is quoted from the source of its public documentation, read
+Approved by the lead as a choice of the project, not as the new default. GitHub's behaviour is quoted from the source of its public documentation, read
 on 2026-12-30: the page
 [Control workflow concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 and the [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency).
@@ -46,7 +46,7 @@ The shapes were not run on GitHub; both files were read by actionlint 1.7.12.
 
 | Shape | Every push judged | Cost | Verdict |
 | --- | --- | --- | --- |
-| **A. A group per run on the default branch** | yes | runs of quick pushes overlap (below) | **recommended** |
+| **A. A group per run on the default branch** | yes | each push takes a full run's minutes, and runs of quick pushes overlap (below) | **taken, as an option** |
 | A2. The same with `github.sha`, a group per commit | all but one case: main moved back to a commit and forward again gives two runs of one commit with different ranges, and those share a group | as A | no: `run_id` has no such case at the same size |
 | B. `queue: max` | yes, up to 100 waiting | main waits for each run in turn; GitHub allows the key only without cancelling, which every other ref needs; not on GitHub Enterprise Server; actionlint refuses it | no |
 | C. A range that starts at the last judged commit | the commits yes, each push no: a dropped run leaves its commit without a result | the job must find that commit: `actions: read` and a call to GitHub's API in every run, or a ref the workflow writes. Then an answer for a failed, cancelled or missing run, a force push, and two runs at once | no: much more to go wrong, and a check of the range then depends on the state of a service |
@@ -76,7 +76,10 @@ every user for a GitHub and a linter that know the key. A asks for neither: a `g
 
 ### The change
 
-One line of the generated file:
+One key in `[ci.github]`, `default-branch-runs`:
+
+- `"latest"`, the default, writes the block of 0.3.8, letter for letter.
+- `"every-push"` changes its `group` line alone:
 
 ```yaml
 concurrency:
@@ -84,35 +87,44 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 ```
 
+It is a choice because of money. A dropped run costs nothing, and a private repository pays for each run
+that is not dropped. An update of Gate must not raise that bill without a word.
+
+With `"every-push"`:
+
 - On the default branch each run has a group of its own. It waits for nothing, and nothing drops or
   cancels it. A rerun keeps its run id, so it is alone too.
-- Every other ref keeps its group, letter for letter, and a newer run still cancels the older one.
-- `cancel-in-progress` stays as it is, although no run of the default branch can meet another now. A
-  literal `true` would be shorter, but the shared rule `ci/concurrency` reports it in a workflow that
-  runs on pushes, and rightly: nothing in that line would then protect the default branch.
+- Every other ref keeps its group, and a newer run still cancels the older one.
+- `cancel-in-progress` stays as it is, although no run of the default branch can meet another. A literal
+  `true` would be shorter, but the shared rule `ci/concurrency` reports it in a workflow that runs on
+  pushes.
 - The range does not change. Each push is judged from its own previous tip, `github.event.before`, so
   the ranges of quick pushes follow each other without a gap.
 
-### What it costs
+An unknown value is a configuration error. The key does nothing when `branches` leaves the default branch
+out; the core cannot refuse that, since only GitHub knows the default branch, so the guide says it.
 
-- Runs of quick pushes to the default branch run at the same time, not one after the other. They use as
-  many minutes as the same runs would in turn. More jobs are asked for at once, which counts against
-  the account's limit of concurrent jobs.
+### What `"every-push"` costs
+
+- Each push takes the minutes of a full run, also the pushes whose run GitHub drops today.
+- Runs of quick pushes to the default branch run at the same time, not one after the other. More jobs
+  are asked for at once, which counts against the account's limit of concurrent jobs.
 - With `cache = true`, a run that starts before the previous one ends does not find that run's entry and
   starts from an older one. It is slower, never wrong.
 - **A job that writes outside its run**, one that deploys or publishes with an `environment`, could
   overlap with itself on the default branch, and an older push could deploy last. Today the group keeps
-  them apart and drops the ones in between. The generated workflow has no setting for this. The guide
-  says it, with the way out: put such a job in a workflow of its own, with a group of its own.
+  them apart and drops the ones in between. The guide says it, with the way
+  out: put such a job in a workflow of its own, with a group of its own.
 
 ### What changes for a user
 
-`gate sync --check` reports the workflow as drift after the upgrade, and `gate sync` rewrites the one
-line. The changelog says so, as it did in 0.3.2 for the `cancel-in-progress` line. A workflow without
-`[ci.github]` does not change.
+Nothing, until the key is set: `gate sync --check` passes on the workflow 0.3.8 wrote. With
+`"every-push"`, `gate sync` rewrites the one line.
 
 ### What stays unseen
 
+- With `"latest"`, a dropped push, as today. The guide now says so, and that only the rules that read
+  all of main since `activation` still see its commits.
 - Superseded pushes to any other branch are still cancelled, a `release/*` in `branches` included. A
   pull request is judged from its base, so only a long-lived branch that is pushed to directly leaves
   commits unjudged. This is as the guide says today.
@@ -120,26 +132,23 @@ line. The changelog says so, as it did in 0.3.2 for the `cancel-in-progress` lin
 
 ### Code, documents, tests
 
-- `concurrency_group` in `crates/gate-host/src/sync/github.rs`, and its comment.
-- The paragraph on concurrency in the `[ci.github]` section of the configuration guide, and the one in
-  the architecture. The sentence on the third push goes; the cost for a job that deploys comes in.
-- Tests in `crates/gate/tests/cli.rs`:
-  1. the generated `concurrency` block, letter for letter (the existing test, with its name and the
-     two drift cases kept);
-  2. a workflow of 0.3.8, which has the group per ref, is drift in `gate sync --check`, and `gate sync`
-     rewrites that line alone;
-  3. the comparison with the workflow of 0.3.0 gets the second line that differs.
+- `DefaultBranchRuns` in `crates/gate-host/src/config/file.rs`, and `concurrency_group` in
+  `crates/gate-host/src/sync/github.rs`, which takes it.
+- The guide: the key's row, and a section "Quick Pushes to the Default Branch". The architecture's
+  paragraph on the group.
+- One test in `crates/gate/tests/cli.rs`: without the key and with `"latest"`, the whole file is the one
+  0.3.8 writes; with `"every-push"`, only the `group` line differs, letter for letter; another value is
+  refused, and the error names the two that exist. The text the default is compared with was checked
+  against the released 0.3.8: `bin/gate sync` on the same configuration wrote the same bytes.
 
-  The expression is not evaluated in a test: the first test holds its whole text, and the evaluator the
-  tests have for a job's `if:` gives only true and false.
+  The expression is not evaluated in a test: the evaluator the tests have for a job's `if:` gives only
+  true and false.
 
-### Open questions
+### The lead's answer
 
-1. A job that deploys on the default branch: is the guide's sentence enough? The design says yes. The
-   other way is a job-level group for a job with an `environment`, which adds lines to the workflow and
-   lets GitHub drop a waiting deployment as it drops a waiting run today.
-2. Nothing in this repository can run the workflow before a release. Is the first push to `main` after
-   the upgrade enough as the proof on GitHub?
+Shape A as a choice, with `"latest"` as the default. The sentence in the guide is enough for a job that
+deploys. The proof on GitHub comes from this repository, which turns `"every-push"` on after the release;
+the lead reads the runs of the first quick pushes.
 
 ## Done when
 
@@ -148,4 +157,4 @@ line. The changelog says so, as it did in 0.3.2 for the `cancel-in-progress` lin
 
 ## Resume point
 
-2026-12-30: the design is written and waits for the lead's yes; no product code yet. T-153 comes first.
+2026-12-30: code, test, guide and changelog are written. Next: a short run on the farm, then the review.

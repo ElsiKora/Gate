@@ -747,7 +747,10 @@ The first readers raised these points; each is settled:
   (`${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}`): a
   superseded run of a pull request or of a pushed branch, `release/*` and every other long-lived
   branch included, stops, and a push to the default branch never cancels a running check of it; no
-  setting changes it.
+  setting changes that. GitHub drops a waiting run of a group when a newer one comes, so a quick push to
+  the default branch can go unjudged. `default-branch-runs = "every-push"` gives each run of that branch
+  a group of its own, by `github.run_id`. It is a choice, `"latest"` by default, because every run costs
+  its minutes.
 
 **Findings**
 - **Mandatory decisions on relaxations.** `[decision-policy] require-decision = true` makes a decision

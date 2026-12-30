@@ -860,6 +860,7 @@ run = ["run reports"]
 | `checkout` | required: the checkout action pinned by commit, with its release after ` # `: `actions/checkout@<40 hex digits> # v7.0.1`; the workflow carries the release as a comment |
 | `name` | the workflow's display name; defaults to `Gate` |
 | `branches` | branch globs whose pushes, and pull requests into them, run the workflow; defaults to `["main"]` |
+| `default-branch-runs` | what happens to pushes to the default branch that come quickly: `"latest"` runs the newest one waiting, `"every-push"` runs each (see [Quick pushes to the default branch](#quick-pushes-to-the-default-branch)); defaults to `"latest"` |
 | `runs-on` | the runner of the generated jobs; defaults to `ubuntu-24.04` |
 | `setup` | steps every job runs after the checkout, such as installing a toolchain |
 | `aggregate` | the id of one more generated job that needs every other job, always runs, and fails unless each of them succeeded or was skipped: the single check branch protection requires |
@@ -941,8 +942,8 @@ progress for the older commit:
 `cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}`.
 That holds for every long-lived branch other than the default one too, such as a `release/*` in
 `branches`: its superseded pushes are cancelled. A push to the default branch never cancels a running
-check of it, it waits for it. GitHub keeps one waiting run per group, so a third push while one run
-works and one waits replaces the waiting run. There is no setting for this. The `aggregate` job of a
+check of it; `default-branch-runs` says whether it waits for it
+([below](#quick-pushes-to-the-default-branch)). The `aggregate` job of a
 cancelled run still runs, since it runs always, and fails naming the cancelled jobs: the superseded
 commit shows a red check, the new head does not. It runs always because a skipped aggregate would count
 as passing.
@@ -952,6 +953,36 @@ when it is set, else the job's own token, `GATE_BRANCH`, the branch under test (
 checkout is a detached `HEAD`), and with `cache = true` `GATE_CACHE_DIR`. Set the secret to a token that can read the releases of private
 plugins. Actions and other steps get neither, and a `[steps]` command gets no `GATE_GITHUB_TOKEN` or
 `GITHUB_TOKEN` unless its `env` sets one.
+
+### Quick Pushes to the Default Branch
+
+GitHub runs one run of a `concurrency` group at a time and keeps one more waiting. A run that comes while
+another waits replaces it, and the replaced run never starts. `default-branch-runs` chooses what that
+means for the default branch:
+
+| `default-branch-runs` | A push to the default branch | Cost |
+| --- | --- | --- |
+| `"latest"`, the default | waits for the running check, and is dropped when a newer push comes before its turn | a dropped run takes no minutes |
+| `"every-push"` | has a run of its own at once, which nothing drops | every push takes the minutes of a full run, and runs of quick pushes overlap |
+
+With `"latest"`, a dropped push is not judged. The next run judges only its own range, from the tip before
+its own push. Only a rule that reads all of main since `activation`, such as `git/main-history`, still
+sees the dropped push's commits.
+
+With `"every-push"`, each push is judged from its own previous tip, so no commit is left out. Before you
+turn it on, consider:
+
+- A private repository pays for the minutes, and more jobs at once count against the account's limit of
+  concurrent jobs.
+- A job that deploys or publishes can overlap with itself, and the job of an older push can finish last.
+  Put such a job in a workflow of its own, with a `concurrency` group of its own.
+- With `cache = true`, a run that starts before the previous one ends starts from an older entry. It is
+  slower, never wrong.
+
+The setting changes the `group` line of the workflow alone:
+`<workflow>@${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.run_id || github.ref }}`.
+It does nothing when `branches` leaves the default branch out. Gate cannot report that, because only
+GitHub knows which branch is the default one.
 
 ### Pin Updates of the Generated Workflow
 
