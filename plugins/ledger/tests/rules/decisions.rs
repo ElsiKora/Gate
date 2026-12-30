@@ -400,7 +400,7 @@ fn decision_body_status_no_entry_no_status_and_another_status() {
         ]
     );
     assert_eq!(
-        targets("decisions", &files),
+        targets("decisions", "", "", &files),
         ["D-ONE-001", "D-SIX-001", "D-TEN-001", "D-TWO-001"].map(|id| Some(format!("{BODY}:{id}")))
     );
 }
@@ -567,7 +567,7 @@ fn decision_unlisted_an_entry_without_a_row_in_any_decision_file() {
         ]
     );
     assert_eq!(
-        targets("decisions", &files),
+        targets("decisions", "", "", &files),
         [
             Some(format!("{OTHER}:D-TWO-001")),
             Some(format!("{OTHER}:D-SIX-001")),

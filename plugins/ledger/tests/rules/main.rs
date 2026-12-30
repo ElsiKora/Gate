@@ -185,9 +185,14 @@ pub(crate) fn keys(rule: &str, options: &str, plugin_options: &str, files: &File
         .collect()
 }
 
-/// The targets of the findings of a run that must succeed, with default options.
-pub(crate) fn targets(rule: &str, files: &Files) -> Vec<Option<String>> {
-    reported(rule, "", "", files)
+/// The targets of the findings of a run that must succeed.
+pub(crate) fn targets(
+    rule: &str,
+    options: &str,
+    plugin_options: &str,
+    files: &Files,
+) -> Vec<Option<String>> {
+    reported(rule, options, plugin_options, files)
         .into_iter()
         .map(|finding| finding.target)
         .collect()

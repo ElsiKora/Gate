@@ -17,10 +17,13 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
   (when absent, `decisions` in `ledger-root`) and every canonical file the index names. Only an entry with a
   status line counts, so a mention of a decision is not reported. The target of a finding is
   `<path>:<identifier>`.
+- `ledger/records` requires fields of every implementation record, paired or not, by its status: the new
+  option `required-fields`, reported by the new aspect `required-field` with the target
+  `<path>:<identifier>`. Without the option nothing changes.
 
-The aspect is on wherever `ledger/decisions` is, at the rule's level, so a ledger that passed 0.3.5 can
-get new findings: one for each file that has an entry with a status line of a decision the index does not
-list. To turn it off, set its level
+The aspect `decision-unlisted` is on wherever `ledger/decisions` is, at the rule's level, so a ledger that
+passed 0.3.5 can get new findings: one for each file that has an entry with a status line of a decision
+the index does not list. To turn it off, set its level
 (`decision` is needed only under `[decision-policy] require-decision`):
 
 ```toml

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waiting for the lead's yes |
+| Status | code written, waiting for the first run |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-152-ledger-required-record-fields` |
 | Reviewer | an independent review session |
@@ -32,7 +32,7 @@ ended alike. Of its 905 implementation records, 865 have a `Commit`.
    and not paired, and a ledger without the option.
 3. Update the page and the changelog.
 
-## Design (waiting for the lead)
+## Design (approved by the lead, 2026-12-30)
 
 ### The option
 
@@ -139,7 +139,12 @@ over all implementation records, after `Status` and `Blocked by` are read.
   record too; a record in the directory of the collection has its own file as target.
 - Each configuration error.
 
-### Questions for the lead
+### The lead's answers
+
+Yes to all three. The page has an example of the baseline for old records and says that `Commit: pending`
+counts as a value.
+
+### The questions were
 
 1. The shape of `required-fields`, a list with optional `status-prefixes`: yes?
 2. A new aspect `required-field` with the target `<path>:<id>`, and `record-field` untouched: yes?
@@ -156,3 +161,6 @@ over all implementation records, after `Status` and `Blocked by` are read.
 
 2026-12-30: the design above is written on `task/T-152-ledger-required-record-fields`, a branch cut from
 `task/T-140-ledger-decisions-not-indexed`. No product code before the lead's yes.
+
+2026-12-30: approved; the code, tests, page and changelog are written on top of T-140. Nothing is compiled
+yet. Next: a short run on the farm, then the review.

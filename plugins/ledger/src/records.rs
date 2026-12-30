@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use regex::Regex;
 
 use crate::catalog::{At, Catalog, Findings, Match, first_locations, sections};
+use crate::rules::records::RequiredFields;
 use crate::settings::{Parity, Settings};
 use crate::text::{pattern, trim};
 
@@ -50,6 +51,29 @@ pub const PENDING_PATTERNS: [&str; 4] = [
 pub fn compile(source: &str) -> gate_sdk::Result<Regex> {
     pattern(source)
         .map_err(|error| gate_sdk::Error::new(format!("pattern {source} is invalid: {error}")))
+}
+
+/// The fields `record-field` requires of a paired implementation record.
+const PAIRED_FIELDS: [&str; 5] = [
+    "Status",
+    "Blocked by",
+    "Verification items",
+    "Commit",
+    "Owning repository",
+];
+
+/// The fields `record-field` reports on every implementation record when they are repeated or empty.
+const OPTIONAL_FIELDS: [&str; 2] = ["Status", "Blocked by"];
+
+/// The names a record may write the field `name` with, the one of [`PAIRED_FIELDS`] first.
+fn same_field(name: &str) -> Vec<&str> {
+    match name {
+        "Owning repository" | "Owning repositories" => {
+            vec!["Owning repository", "Owning repositories"]
+        }
+        "Verification items" | "Verification" => vec!["Verification items", "Verification"],
+        other => vec![other],
+    }
 }
 
 type Fields = HashMap<String, Vec<String>>;
@@ -258,6 +282,8 @@ pub struct Tracking<'a> {
     pub allowed: Option<&'a [String]>,
     /// An unfinished paired record keeps `Commit` `pending` in plan and implementation.
     pub unfinished_commit_pending: bool,
+    /// The fields of every implementation record, by its status.
+    pub required_fields: &'a [RequiredFields],
 }
 
 /// The patterns of the analysis.
@@ -594,6 +620,8 @@ impl Analysis<'_, '_> {
                 .optional(&fields, &["Status"], &entry, "Status")
                 .and_then(|value| self.leading_backticked(&value));
             let blocked_by = self.optional(&fields, &["Blocked by"], &entry, "Blocked by");
+            let is_paired = implementation_set.contains(&entry.id);
+            self.required_fields(&fields, &entry, status.as_deref(), is_paired);
 
             if let Some(status) = status {
                 known_statuses.insert(id.to_owned(), status);
@@ -1075,6 +1103,51 @@ impl Analysis<'_, '_> {
             ),
         );
         None
+    }
+
+    /// Reports each field that `required-fields` asks of an implementation record with `status` and
+    /// that the record does not have exactly once and not empty. Left out is what `record-field`
+    /// reports: the fields a paired record must have, and a repeated or empty `Status` or `Blocked by`.
+    fn required_fields(
+        &mut self,
+        fields: &Fields,
+        entry: &Entry,
+        status: Option<&str>,
+        is_paired: bool,
+    ) {
+        let tracking = self.tracking;
+        let At { path, .. } = &entry.location;
+        let id = &entry.id;
+
+        for name in tracking
+            .required_fields
+            .iter()
+            .filter(|required| required.holds(status))
+            .flat_map(|required| &required.fields)
+        {
+            let names = same_field(name);
+            let known = names[0];
+
+            if is_paired && PAIRED_FIELDS.contains(&known) {
+                continue;
+            }
+
+            let message = match values(fields, &names).as_slice() {
+                [] => format!(
+                    "{path} {id} has no {name} field; write \"  - {name}: <value>\" below the record's line"
+                ),
+                [value] if !value.is_empty() => continue,
+                _ if OPTIONAL_FIELDS.contains(&known) => continue,
+                _ => format!("{path} {id} must contain exactly one non-empty {name} field"),
+            };
+            self.findings.emit_targeted(
+                "required-field",
+                &entry.location,
+                format!("{id}/{name}#required"),
+                format!("{path}:{id}"),
+                message,
+            );
+        }
     }
 
     fn optional(
