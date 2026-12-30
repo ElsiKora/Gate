@@ -130,9 +130,20 @@ fn short(folder: &str) -> Found {
         message: format!("{folder} has a name too short to look for"),
         target: folder.to_owned(),
         help: format!(
-            "write the words that only this folder uses: words = {{ {name} = [\"{name}.example\"] }}"
+            "write the words that only this folder uses: words = {{ {} = [\"{name}.example\"] }}",
+            toml_key(name)
         ),
         key: name.to_owned(),
+    }
+}
+
+/// `name` as a key of a TOML table: in quotes unless it needs none.
+fn toml_key(name: &str) -> String {
+    let bare = |character: char| character.is_ascii_alphanumeric() || "-_".contains(character);
+    if name.chars().all(bare) {
+        name.to_owned()
+    } else {
+        format!("{name:?}")
     }
 }
 
@@ -143,6 +154,16 @@ struct Owner<'p> {
     home: &'p str,
     /// Its folders and its places.
     places: HashSet<&'p str>,
+    /// The folders above a place whose names `places` writes with the name: `src/app/acme` of
+    /// `src/app/<name>/theme.css`. Only their names may hold it.
+    above: HashSet<&'p str>,
+}
+
+impl Owner<'_> {
+    /// Whether the name of the file or folder `path` may hold its words, whatever stands beside it.
+    fn may_name(&self, path: &str) -> bool {
+        self.above.contains(path) || held(path, &self.places)
+    }
 }
 
 /// Who owns a word, and the words to look for.
@@ -157,6 +178,9 @@ struct Root<'p> {
     /// How many segments the entry writes out before its first glob character: they are the
     /// project's own words for the place, and are not judged.
     given: usize,
+    entry: &'p str,
+    /// Whether a file under it is read.
+    read: bool,
 }
 
 fn check(tree: &Tree<'_>, options: &Options) -> Result<Vec<Found>> {
@@ -166,34 +190,31 @@ fn check(tree: &Tree<'_>, options: &Options) -> Result<Vec<Found>> {
     let mut found = Vec::new();
 
     let search = search(options, &tracked, &mut found)?;
-    let roots = roots(options, &tracked, &mut found)?;
+    let mut roots = roots(options, &tracked, &mut found)?;
     let exempt = exempt(options, &tracked, &mut found)?;
 
     let mut seen = BTreeSet::new();
-    let (mut under_roots, mut with_extension) = (false, false);
+    let mut with_extension = false;
     for path in &paths {
-        let given = roots
-            .iter()
-            .filter(|root| held(path, &root.paths))
-            .map(|root| root.given)
-            .max();
-        let Some(given) = given else {
-            continue;
-        };
         if held(path, &exempt) {
             continue;
         }
-        under_roots = true;
+        let mut given: Option<usize> = None;
+        for root in roots.iter_mut().filter(|root| held(path, &root.paths)) {
+            root.read = true;
+            given = given.max(Some(root.given));
+        }
+        let Some(given) = given else {
+            continue;
+        };
         let allowed: Vec<bool> = search
             .owners
             .iter()
             .map(|owner| held(path, &owner.places))
             .collect();
         for step in steps(path).skip(given) {
-            for (_, word) in search.foreign(last(step), &allowed) {
-                if seen.insert((step, word)) {
-                    found.push(search.in_name(step, word));
-                }
+            if seen.insert(step) {
+                search.in_name(step, &mut found);
             }
         }
         if !has_extension(path, &options.extensions) {
@@ -205,7 +226,16 @@ fn check(tree: &Tree<'_>, options: &Options) -> Result<Vec<Found>> {
         }
     }
 
-    if under_roots && !with_extension {
+    for root in &roots {
+        if !root.read && !root.paths.is_empty() {
+            found.push(Found::unmatched(
+                "roots",
+                root.entry,
+                "and exempt takes every file under it",
+            ));
+        }
+    }
+    if !with_extension && roots.iter().any(|root| root.read) {
         found.push(Found::unmatched(
             "extensions",
             &options.extensions.join(", "),
@@ -249,10 +279,12 @@ fn search<'p>(
     for (name, own) in folders {
         let written = options.words.get(&name);
         let mut places: HashSet<&'p str> = own.iter().copied().collect();
+        let mut above = HashSet::new();
         for (place, used) in options.places.iter().zip(&mut place_used) {
             let matched = tracked.matching(&glob("places", &place.replace(NAME, &escape(&name)))?);
             *used |= !matched.is_empty();
             places.extend(matched);
+            above.extend(named_above(place, &name, tracked));
         }
         let Some(home) = own.first().or_else(|| places.iter().min()).copied() else {
             found.push(Found::unmatched(
@@ -272,7 +304,12 @@ fn search<'p>(
             }
             None => words.push((name.clone(), owners.len())),
         }
-        owners.push(Owner { name, home, places });
+        owners.push(Owner {
+            name,
+            home,
+            places,
+            above,
+        });
     }
     for (place, used) in options.places.iter().zip(place_used) {
         if any_name && !used {
@@ -290,9 +327,21 @@ fn search<'p>(
     })
 }
 
+/// The folders above what `place` matches whose names it writes with `name`.
+fn named_above<'p>(place: &str, name: &str, tracked: &Tracked<'p>) -> Vec<&'p str> {
+    place
+        .match_indices('/')
+        .map(|(at, _)| &place[..at])
+        .filter(|folder| last(folder).contains(NAME))
+        // A `/` between braces cuts the glob in two, which then names no folder.
+        .filter_map(|folder| glob("places", &folder.replace(NAME, &escape(name))).ok())
+        .flat_map(|glob| tracked.folders(&glob))
+        .collect()
+}
+
 /// The entries of `roots`.
 fn roots<'p>(
-    options: &Options,
+    options: &'p Options,
     tracked: &Tracked<'p>,
     found: &mut Vec<Found>,
 ) -> Result<Vec<Root<'p>>> {
@@ -306,7 +355,12 @@ fn roots<'p>(
             .split('/')
             .take_while(|segment| !segment.contains(['*', '?', '[', '{', '\\']))
             .count();
-        roots.push(Root { paths, given });
+        roots.push(Root {
+            paths,
+            given,
+            entry,
+            read: false,
+        });
     }
     Ok(roots)
 }
@@ -347,9 +401,21 @@ impl Search<'_> {
             .collect()
     }
 
-    /// The finding about the name of the file or folder `path`.
-    fn in_name(&self, path: &str, word: usize) -> Found {
-        self.finding("name", path, word, Location::file(path), "in its name")
+    /// A finding for each word in the name of the file or folder `path`.
+    fn in_name(&self, path: &str, found: &mut Vec<Found>) {
+        let allowed: Vec<bool> = self
+            .owners
+            .iter()
+            .map(|owner| owner.may_name(path))
+            .collect();
+        let words: BTreeSet<usize> = self
+            .foreign(last(path), &allowed)
+            .into_iter()
+            .map(|(_, word)| word)
+            .collect();
+        for word in words {
+            found.push(self.finding("name", path, word, Location::file(path), "in its name"));
+        }
     }
 
     /// A finding for each word of `text`, the contents of `path`, at the first line that holds it.

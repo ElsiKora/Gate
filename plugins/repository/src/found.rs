@@ -44,7 +44,7 @@ pub(crate) fn report(report: &mut Report, found: Vec<Found>) {
 }
 
 /// The folders the globs `folders` match, without those the globs `except` match, with a finding for
-/// each glob that matches none.
+/// each glob that does nothing: it matches none, or `except` takes all it matches.
 ///
 /// # Errors
 /// When a glob does not parse.
@@ -55,6 +55,7 @@ pub(crate) fn kept_folders<'p>(
     found: &mut Vec<Found>,
 ) -> Result<BTreeSet<&'p str>> {
     let mut kept = BTreeSet::new();
+    let mut by_entry = Vec::new();
     for entry in folders {
         let matched = tracked.folders(&glob("folders", entry)?);
         if matched.is_empty() {
@@ -64,7 +65,8 @@ pub(crate) fn kept_folders<'p>(
                 "which matches no folder",
             ));
         }
-        kept.extend(matched);
+        kept.extend(matched.iter().copied());
+        by_entry.push((entry, matched));
     }
     let mut left_out = BTreeSet::new();
     for entry in except {
@@ -84,5 +86,14 @@ pub(crate) fn kept_folders<'p>(
         left_out.extend(matched);
     }
     kept.retain(|folder| !left_out.contains(folder));
+    for (entry, matched) in by_entry {
+        if !matched.is_empty() && !matched.iter().any(|folder| kept.contains(folder)) {
+            found.push(Found::unmatched(
+                "folders",
+                entry,
+                "and except takes every folder it matches",
+            ));
+        }
+    }
     Ok(kept)
 }

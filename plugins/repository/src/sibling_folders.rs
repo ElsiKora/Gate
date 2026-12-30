@@ -12,7 +12,7 @@ use gate_sdk::serde_json::{self, Value};
 use gate_sdk::{Error, Location, Result, Rule, Run, Scope, Tree};
 use globset::{GlobMatcher, escape};
 
-use crate::compare::{Difference, Kind, Node, compare};
+use crate::compare::{Difference, Kind, Node, Presence, Shape, compare};
 use crate::css::properties;
 use crate::found::{Found, kept_folders, report};
 use crate::paths::{NAME, Tracked, glob, name_glob, steps, steps_by};
@@ -194,16 +194,16 @@ impl<'p> Folder<'p> {
         self.files.binary_search(&file).is_ok()
     }
 
-    /// Whether an entry of `optional` without a name takes `file`; marks each that does in `used`.
-    fn may_lack(&self, file: &str, used: &[Cell<bool>]) -> bool {
-        let mut optional = false;
-        for (entry, used) in self.optional.iter().zip(used) {
-            if entry.name.is_none() && takes(&entry.file, file) {
-                used.set(true);
-                optional = true;
-            }
-        }
-        optional
+    /// Whether one of its files is one `glob` takes.
+    fn meets(&self, glob: &GlobMatcher) -> bool {
+        self.files.iter().any(|file| takes(glob, file))
+    }
+
+    /// Whether an entry of `optional` without a name takes `file`.
+    fn may_lack(&self, file: &str) -> bool {
+        self.optional
+            .iter()
+            .any(|entry| entry.name.is_none() && takes(&entry.file, file))
     }
 
     /// Whether an entry of `optional` takes the property or key `name` of `file`, or a key that holds
@@ -266,13 +266,12 @@ impl Form {
         }
     }
 
-    /// The names `text`, the contents of `path`, holds, each with whether it is an object without
-    /// keys.
-    fn names(self, path: &str, text: &str) -> Result<Vec<(String, bool)>> {
+    /// The names `text`, the contents of `path`, holds: a group is an object without keys.
+    fn names(self, path: &str, text: &str) -> Result<Vec<(String, Shape)>> {
         match self {
             Self::Css => Ok(properties(text)
                 .into_iter()
-                .map(|name| (name.to_owned(), false))
+                .map(|name| (name.to_owned(), Shape::Single))
                 .collect()),
             Self::Json => {
                 let value: Value = serde_json::from_str(text).map_err(|error| {
@@ -289,8 +288,8 @@ impl Form {
 }
 
 /// The dotted paths of what `value` holds, down to what is no object; an object without keys is one
-/// itself, marked `true`.
-fn leaves(value: &Value, path: Option<&str>, keys: &mut Vec<(String, bool)>) {
+/// itself, a group.
+fn leaves(value: &Value, path: Option<&str>, keys: &mut Vec<(String, Shape)>) {
     match (value, path) {
         (Value::Object(object), _) if path.is_none() || !object.is_empty() => {
             for (key, value) in object {
@@ -298,7 +297,8 @@ fn leaves(value: &Value, path: Option<&str>, keys: &mut Vec<(String, bool)>) {
                 leaves(value, Some(&key), keys);
             }
         }
-        (_, Some(path)) => keys.push((path.to_owned(), value.is_object())),
+        (Value::Object(_), Some(path)) => keys.push((path.to_owned(), Shape::Group)),
+        (_, Some(path)) => keys.push((path.to_owned(), Shape::Single)),
         (_, None) => {}
     }
 }
@@ -333,12 +333,17 @@ fn check_set(
 
     for folder in folders {
         for (entry, glob) in &folder.required {
-            if !folder.files.iter().any(|file| takes(glob, file)) {
+            if !folder.meets(glob) {
                 found.push(folder.lacks(entry, set));
             }
         }
+        for (entry, used) in folder.optional.iter().zip(&used) {
+            if entry.name.is_none() && folder.meets(&entry.file) {
+                used.set(true);
+            }
+        }
     }
-    compare_files(set, folders, &used, found)?;
+    compare_files(set, folders, found)?;
     for (form, entries) in [(Form::Css, &set.css), (Form::Json, &set.json)] {
         for entry in entries {
             compare_names(tree, set, folders, (form, entry.as_str()), &used, found)?;
@@ -357,13 +362,9 @@ fn check_set(
     Ok(())
 }
 
-/// Compares the paths of the files that `files` takes, without those another option speaks for.
-fn compare_files(
-    set: &Set,
-    folders: &[Folder<'_>],
-    used: &[Cell<bool>],
-    found: &mut Vec<Found>,
-) -> Result<()> {
+/// Compares the paths of the files that `files` takes. The others, and those another option speaks for,
+/// are silent: their folders are there, and they make no difference by themselves.
+fn compare_files(set: &Set, folders: &[Folder<'_>], found: &mut Vec<Found>) -> Result<()> {
     let mut entry_used = vec![false; set.files.len()];
     let mut nodes = Vec::new();
     for folder in folders {
@@ -380,7 +381,6 @@ fn compare_files(
             .collect();
         let mut node = Node::default();
         for file in &folder.files {
-            let optional = folder.may_lack(file, used);
             let mut compared = false;
             for (glob, used) in globs.iter().zip(&mut entry_used) {
                 if takes(glob, file) {
@@ -388,13 +388,11 @@ fn compare_files(
                     compared = true;
                 }
             }
-            if compared
-                && !optional
-                && !read.iter().any(|path| path == file)
-                && !folder.required.iter().any(|(_, glob)| takes(glob, file))
-            {
-                node.insert(file, '/', false);
-            }
+            let taken_out = folder.may_lack(file)
+                || read.iter().any(|path| path == file)
+                || folder.required.iter().any(|(_, glob)| takes(glob, file));
+            let presence = counted(compared && !taken_out);
+            node.insert(file, '/', Shape::Single, presence);
         }
         nodes.push(node);
     }
@@ -441,11 +439,13 @@ fn compare_names(
     let mut subjects = Vec::new();
     for folder in folders {
         let file = entry.replace(NAME, folder.name);
-        let optional = folder.may_lack(&file, used);
         if !folder.holds(&file) {
-            // An entry of `required` that names the file has reported it.
-            let reported = folder.required.iter().any(|(entry, _)| *entry == file);
-            if !optional && !reported {
+            // An entry of `required` that takes the file and has none has reported it.
+            let reported = folder
+                .required
+                .iter()
+                .any(|(_, glob)| takes(glob, &file) && !folder.meets(glob));
+            if !reported && !folder.may_lack(&file) {
                 found.push(folder.lacks(&file, set));
             }
             continue;
@@ -455,10 +455,9 @@ fn compare_names(
             continue;
         };
         let mut node = Node::default();
-        for (name, group) in form.names(&path, text.trim_start_matches('\u{feff}'))? {
-            if !folder.may_differ(&file, &name, form, used) {
-                node.insert(&name, form.separator(), group);
-            }
+        for (name, shape) in form.names(&path, text.trim_start_matches('\u{feff}'))? {
+            let presence = counted(!folder.may_differ(&file, &name, form, used));
+            node.insert(&name, form.separator(), shape, presence);
         }
         nodes.push(node);
         subjects.push(path);
@@ -477,6 +476,15 @@ fn compare_names(
             .map(|difference| wording.finding(difference)),
     );
     Ok(())
+}
+
+/// The presence of what is there and `is_compared`, or may differ.
+fn counted(is_compared: bool) -> Presence {
+    if is_compared {
+        Presence::Counted
+    } else {
+        Presence::Silent
+    }
 }
 
 /// How a comparison speaks of its sides.
@@ -501,63 +509,70 @@ impl Wording<'_> {
             lack,
         } = difference;
         let stray = have.len() < lack.len();
-        let (small, large) = if stray { (have, lack) } else { (lack, have) };
-        let (first, other) = (self.subject(small), self.subject(large));
-        let (named, holds) = (self.listed(small), verb(small, "has", "have"));
-
-        let (message, help) = match kind {
-            Kind::Missing { group } => {
-                // A folder shows its slash; an object is a key like any other.
-                let slash = if *group && self.aspect == "file" {
-                    "/"
-                } else {
-                    ""
-                };
-                let message = if stray {
-                    format!(
-                        "only {named} {holds} {path}{slash}; {} {} it",
-                        self.listed(large),
-                        verb(large, "lacks", "lack")
-                    )
-                } else {
-                    format!(
-                        "{named} {} {path}{slash}, which {other} has",
-                        verb(small, "lacks", "lack")
-                    )
-                };
-                (
-                    message,
-                    "add it where it is missing, remove it where nothing needs it, or name it in `optional` when the folders may differ in it",
-                )
-            }
-            Kind::Form => {
-                let (mine, theirs) = if stray {
-                    (self.group, self.single)
-                } else {
-                    (self.single, self.group)
-                };
-                (
-                    format!("{named} {holds} {mine} at {path}, where {other} has {theirs}"),
-                    "give it the same form in every folder, or name it in `optional` when the folders may differ in it",
-                )
-            }
-        };
+        let first = self.subject(if stray { have } else { lack });
         let files = self.aspect == "file";
-        let target = if files {
+
+        // `mark` keeps the identities of two differences at one path apart.
+        let (thing, mark) = match kind {
+            // A folder shows its slash; an object is a key like any other.
+            Kind::Missing { group: true } if files => (format!("{path}/"), ""),
+            Kind::Missing { .. } => (path.clone(), ""),
+            Kind::Single => (format!("{} at {path}", self.single), ":value"),
+            Kind::Group => (format!("{} at {path}", self.group), ":keys"),
+            Kind::Form => (String::new(), ":form"),
+        };
+        let (message, help) = if *kind == Kind::Form {
+            let (small, large, mine, theirs) = if stray {
+                (have, lack, self.group, self.single)
+            } else {
+                (lack, have, self.single, self.group)
+            };
+            (
+                format!(
+                    "{} {} {mine} at {path}, where {} has {theirs}",
+                    self.listed(small),
+                    verb(small, "has", "have"),
+                    self.subject(large)
+                ),
+                "give it the same form in every folder, or name it in `optional` when the folders may differ in it",
+            )
+        } else {
+            let message = if stray {
+                format!(
+                    "{} {} {thing}, which {} {}",
+                    self.listed(have),
+                    verb(have, "has", "have"),
+                    self.listed(lack),
+                    verb(lack, "lacks", "lack")
+                )
+            } else {
+                format!(
+                    "{} {} {thing}, which {} has",
+                    self.listed(lack),
+                    verb(lack, "lacks", "lack"),
+                    self.subject(have)
+                )
+            };
+            (
+                message,
+                "add it where it is missing, remove it where nothing needs it, or name it in `optional` when the folders may differ in it",
+            )
+        };
+
+        // What is there is shown itself; what is missing, at the folder that lacks it.
+        let place = if files && (stray || *kind == Kind::Form) {
             format!("{first}/{path}")
         } else {
-            format!("{first}#{path}")
+            first.to_owned()
         };
-        // What is there is shown itself; what is missing, at the folder that lacks it.
-        let is_tracked = files && (stray || *kind == Kind::Form);
-        let place = if is_tracked { target.as_str() } else { first };
+        let joint = if files { '/' } else { '#' };
         Found {
             aspect: self.aspect,
             location: Some(Location::file(place)),
             message,
-            target,
+            target: format!("{first}{joint}{path}{mark}"),
             help: help.to_owned(),
-            key: path.clone(),
+            key: format!("{path}{mark}"),
         }
     }
 

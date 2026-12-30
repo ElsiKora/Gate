@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | code written, waits for the short run |
+| Status | review fixes done, waits for the runs |
 | Release | a later `repository`, with T-168 |
 | Writer | a writer session on `task/T-169-sibling-folders-hold-the-same-set` |
 | Reviewer | an independent review session |
@@ -110,13 +110,16 @@ The key of the first four is the entry, path, property or key; that of `unmatche
 
 With several folders on a side the text names up to three, each by its path, and counts the rest:
 `src/shared/themes/b and src/shared/themes/c lack logo.svg, which src/shared/themes/a has`. On the other side it turns
-round, and the finding stands at the stray file: `only src/shared/themes/a has extra.svg; src/shared/themes/b and
-src/shared/themes/c lack it`. A missing folder ends in a slash: `lacks images/`.
+round, and the finding stands at the stray file: `src/shared/themes/a has extra.svg, which src/shared/themes/b and
+src/shared/themes/c lack`. A missing folder ends in a slash: `lacks images/`.
 
 What is there in two forms is not missing. A key that holds keys in one file and a value in another is one finding,
 `src/shared/themes/b/words.json has a value at home, where src/shared/themes/a/words.json has keys`, turned round when
-fewer have keys. For `files`: `src/shared/themes/b has a file at logo, where src/shared/themes/a has a folder`. What is in
-the keys or the folder is compared among those that have them. The help is: "give it the same form in every folder, or
+fewer have keys. A file that has both, `"nav"` and `"nav.home"`, is compared for each: `lacks a value at nav`, `lacks
+keys at nav`. Target and key of these end in `:form`, `:value` and `:keys`, so that two differences at one path are
+two identities. For `files`: `src/shared/themes/b has a file at logo, where src/shared/themes/a has a folder`. What is in
+the keys or the folder is compared among those that have them. What `required` or `optional` takes out is silent: it shows
+that its folder or object is there and makes no difference by itself. The help is: "give it the same form in every folder, or
 name it in `optional` when the folders may differ in it".
 
 A new folder can move a finding from one folder to another, and a baseline entry or an exception then no longer
@@ -172,5 +175,6 @@ The union, with the finding on the smaller side. An entry of `optional` that not
 ## Resume point
 
 2026-12-30: planned by the lead, from a consumer's request. The lead approved the design the same day, with four
-points for the text, which are in it. The rule, its tests, its page and the end-to-end test are written and
-wait for the short run on the farm. The branch is cut from the tip of T-168, whose files it touches.
+points for the text, which are in it. The rule, its tests, its page and the end-to-end test are written.
+The review found two majors in the comparison and some minors; all are fixed in the one fix round, which holds the
+points on T-168 as well. It waits for the runs on the farm. The branch is cut from the tip of T-168, whose files it touches.

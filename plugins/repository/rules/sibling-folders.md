@@ -16,10 +16,11 @@ reports nothing.
 | `file` | one folder has a file or folder that another lacks | the folder, or the stray file | `<folder>/<path>` |
 | `css` | one stylesheet declares a custom property that another does not | the stylesheet | `<file>#<property>` |
 | `json` | one JSON file has a key that another lacks | the JSON file | `<file>#<key>` |
-| `unmatched` | an entry of an option matches nothing | none | `<option>:<entry>` |
+| `unmatched` | an entry of an option does nothing: it matches nothing, or `except` takes all it matches | none | `<option>:<entry>` |
 
 Scope: repository. Reads history: no. Aspects: `required`, `file`, `css`, `json`, `unmatched`. The key of a finding is
-the entry, path, property or key; that of `unmatched` its target.
+the entry, path, property or key; that of `unmatched` its target. Where a thing is there in two forms, target and key
+end in `:form`, `:value` or `:keys`, so an exception for one covers that one alone.
 
 ### What is right
 
@@ -30,9 +31,12 @@ it stands on the smaller side:
 - fewer have it: at the first folder that has it, so a stray file is named itself.
 
 A thing is compared among the folders that have what holds it. A folder without `images/` gets one finding for
-`images/` and none for the files in it, and words without the object `home` get one for `home`. A key that holds
-keys in one file and a value in another is one finding too, `has a value at home, where … has keys`, as is a file where
-another folder has a folder.
+`images/` and none for the files in it, and words without the object `home` get one for `home`. What `required` or
+`optional` takes out of the comparison still shows that its folder or object is there.
+
+A key that holds keys in one file and a value in another is one finding, `has a value at home, where … has keys`
+(`:form`), as is a file where another folder has a folder. A file that has both, `"nav"` and `"nav.home"`, is compared for
+each: `lacks a value at nav` (`:value`) or `lacks keys at nav` (`:keys`).
 
 A new folder can turn the smaller side round and move a finding to another folder; a baseline entry or an exception
 for it then matches no longer.

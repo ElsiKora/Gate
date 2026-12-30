@@ -143,6 +143,31 @@ fn a_folder_named_for_the_word_is_one_finding_and_the_root_itself_is_not_judged(
 }
 
 #[test]
+fn the_name_of_a_folder_above_is_judged_by_itself_whatever_else_it_holds() {
+    let options = r#"{"folders": ["apps/*/themes/*"], "roots": ["apps"]}"#;
+    let mut files = vec![("apps/acme-web/themes/acme/index.ts", "")];
+    let above = ["name apps/acme-web:0 acme"];
+    assert_eq!(rows(&check(&files, options)), above);
+    files.push(("apps/acme-web/package.json", "{}"));
+    assert_eq!(rows(&check(&files, options)), above);
+
+    // The folder that `places` writes with the name may hold it; the text beside the place may not.
+    let findings = check(
+        &[
+            ("src/shared/themes/acme/index.ts", ""),
+            ("src/app/acme/theme.css", "acme"),
+            ("src/app/acme/other.css", "acme"),
+        ],
+        r#"{
+            "folders": ["src/shared/themes/*"],
+            "places": ["src/app/<name>/theme.css"],
+            "roots": ["src"]
+        }"#,
+    );
+    assert_eq!(rows(&findings), ["text src/app/acme/other.css:1 acme"]);
+}
+
+#[test]
 fn each_name_stands_in_its_own_folder_alone_and_a_new_folder_needs_no_option() {
     let mut files = vec![
         ("src/shared/themes/acme/index.ts", "acme, not sample"),
@@ -263,6 +288,52 @@ fn a_name_of_two_letters_is_one_finding_until_words_answer_it() {
         rows(&findings),
         ["text src/shared/ui/footer.ts:1 go.example"]
     );
+
+    let findings = check(&[("src/shared/themes/v.2/index.ts", "")], THEMES);
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("write the words that only this folder uses: words = { \"v.2\" = [\"v.2.example\"] }")
+    );
+}
+
+#[test]
+fn a_folders_name_is_read_as_it_stands_and_names_that_differ_in_case_are_one_word() {
+    // `[slug]` is a set of characters to a glob, and here a name.
+    let findings = check(
+        &[
+            ("src/shared/themes/[slug]/index.ts", "slug"),
+            ("src/app/[slug].css", "slug"),
+            ("src/app/s.css", "slug"),
+        ],
+        r#"{
+            "folders": ["src/shared/themes/*"],
+            "places": ["src/app/<name>.css"],
+            "roots": ["src"]
+        }"#,
+    );
+    assert_eq!(rows(&findings), ["text src/app/s.css:1 [slug]"]);
+
+    let findings = check(
+        &[
+            ("src/shared/themes/Acme/index.ts", "acme"),
+            ("src/shared/themes/acme/index.ts", "Acme"),
+            ("src/shared/ui/footer.ts", "ACME"),
+        ],
+        THEMES,
+    );
+    assert_eq!(rows(&findings), ["text src/shared/ui/footer.ts:1 Acme"]);
+}
+
+#[test]
+fn windows_line_endings_count_as_one_line() {
+    let findings = check(
+        &[
+            ("src/shared/themes/acme/index.ts", ""),
+            ("src/shared/ui/footer.ts", "one\r\ntwo\r\nacme\r\n"),
+        ],
+        THEMES,
+    );
+    assert_eq!(rows(&findings), ["text src/shared/ui/footer.ts:3 acme"]);
 }
 
 #[test]
@@ -355,6 +426,37 @@ fn an_entry_that_matches_nothing_is_a_finding() {
         findings
             .iter()
             .any(|finding| finding.target.as_deref() == Some("folders:src/shared/theme/*"))
+    );
+}
+
+#[test]
+fn options_that_take_out_all_the_others_name_are_findings() {
+    let files = [
+        ("src/shared/themes/acme/index.ts", ""),
+        ("src/shared/ui/footer.ts", "acme"),
+        ("test/acme.ts", ""),
+    ];
+    let findings = check(
+        &files,
+        r#"{"folders": ["src/shared/themes/*"], "roots": ["src", "test"], "exempt": ["src"]}"#,
+    );
+    assert_eq!(
+        rows(&findings),
+        ["name test/acme.ts:0 acme", "unmatched :0 roots:src"]
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.message
+                == "roots names src, and exempt takes every file under it")
+    );
+    let findings = check(
+        &files,
+        r#"{"folders": ["src/shared/themes/*"], "except": ["src/shared/themes/acme"], "roots": ["src"]}"#,
+    );
+    assert_eq!(
+        rows(&findings),
+        ["unmatched :0 folders:src/shared/themes/*"]
     );
 }
 

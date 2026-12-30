@@ -139,7 +139,7 @@ fn a_finding_stands_on_the_smaller_side_and_names_the_others() {
     assert_eq!(
         messages(&findings),
         [
-            "only themes/a has stray.ts; themes/b and themes/c lack it",
+            "themes/a has stray.ts, which themes/b and themes/c lack",
             "themes/c lacks most.ts, which themes/a has",
         ]
     );
@@ -158,7 +158,7 @@ fn a_finding_stands_on_the_smaller_side_and_names_the_others() {
     );
     assert_eq!(
         messages(&findings),
-        ["only themes/a has stray.ts; themes/b, themes/c, themes/d and 2 more lack it"]
+        ["themes/a has stray.ts, which themes/b, themes/c, themes/d and 2 more lack"]
     );
 }
 
@@ -206,8 +206,8 @@ fn a_value_against_keys_and_a_file_against_a_folder_are_findings_of_their_own() 
     assert_eq!(
         rows(&findings),
         [
-            "file themes/b/logo:0 logo",
-            "json themes/b/words.json:0 home"
+            "file themes/b/logo:0 logo:form",
+            "json themes/b/words.json:0 home:form"
         ]
     );
 
@@ -230,6 +230,108 @@ fn a_value_against_keys_and_a_file_against_a_folder_are_findings_of_their_own() 
             "give it the same form in every folder, or name it in `optional` when the folders may differ in it"
         )
     );
+}
+
+#[test]
+fn a_key_with_a_value_and_keys_below_it_is_compared_for_each() {
+    let both = r#"{"nav": "N", "nav.home": "H"}"#;
+    let keys = r#"{"nav.home": "H"}"#;
+    let value = r#"{"nav": "N"}"#;
+    let at = |first: &str, second: &str| {
+        let findings = check(
+            &[
+                ("themes/a/words.json", first),
+                ("themes/b/words.json", second),
+            ],
+            r#""json": ["words.json"]"#,
+        );
+        assert_eq!(findings.len(), 1, "{first} {second}");
+        (findings[0].message.clone(), findings[0].key.clone())
+    };
+    let lacks_value = |one: &str, other: &str| {
+        (
+            format!(
+                "themes/{one}/words.json lacks a value at nav, which themes/{other}/words.json has"
+            ),
+            Some("nav:value".to_owned()),
+        )
+    };
+    let lacks_keys = |one: &str, other: &str| {
+        (
+            format!(
+                "themes/{one}/words.json lacks keys at nav, which themes/{other}/words.json has"
+            ),
+            Some("nav:keys".to_owned()),
+        )
+    };
+    assert_eq!(at(both, keys), lacks_value("b", "a"));
+    assert_eq!(at(keys, both), lacks_value("a", "b"));
+    assert_eq!(at(both, value), lacks_keys("b", "a"));
+    assert_eq!(at(value, both), lacks_keys("a", "b"));
+}
+
+#[test]
+fn what_required_or_optional_takes_out_still_shows_that_its_folder_is_there() {
+    let findings = check(
+        &[
+            ("themes/a/images/logo.svg", ""),
+            ("themes/a/images/x.png", ""),
+            ("themes/a/images/y.png", ""),
+            ("themes/b/images/logo.png", ""),
+        ],
+        r#""required": ["images/logo.*"], "files": ["**"]"#,
+    );
+    assert_eq!(
+        messages(&findings),
+        [
+            "themes/b lacks images/x.png, which themes/a has",
+            "themes/b lacks images/y.png, which themes/a has",
+        ]
+    );
+
+    let findings = check(
+        &[
+            (
+                "themes/a/words.json",
+                r#"{"notice": {"text": "", "title": ""}}"#,
+            ),
+            ("themes/b/words.json", r#"{"notice": {"text": ""}}"#),
+        ],
+        r#""json": ["words.json"], "optional": ["words.json#notice.text"]"#,
+    );
+    assert_eq!(
+        messages(&findings),
+        ["themes/b/words.json lacks notice.title, which themes/a/words.json has"]
+    );
+}
+
+#[test]
+fn two_differences_at_one_path_have_identities_of_their_own() {
+    let findings = check(
+        &[
+            ("themes/a/all.ts", ""),
+            ("themes/a/logo", ""),
+            ("themes/b/all.ts", ""),
+            ("themes/b/logo/x.svg", ""),
+            ("themes/c/all.ts", ""),
+            ("themes/d/all.ts", ""),
+            ("themes/e/all.ts", ""),
+        ],
+        r#""files": ["**"]"#,
+    );
+    assert_eq!(
+        messages(&findings),
+        [
+            "themes/a and themes/b have logo, which themes/c, themes/d and themes/e lack",
+            "themes/a has a file at logo, where themes/b has a folder",
+        ]
+    );
+    let mut targets: Vec<&str> = findings
+        .iter()
+        .filter_map(|finding| finding.target.as_deref())
+        .collect();
+    targets.sort_unstable();
+    assert_eq!(targets, ["themes/a/logo", "themes/a/logo:form"]);
 }
 
 #[test]
@@ -271,6 +373,49 @@ fn a_required_file_is_not_compared_and_may_hold_the_folders_name() {
 }
 
 #[test]
+fn the_name_of_a_folder_is_read_as_it_stands_in_every_option() {
+    // `[slug]` is a set of characters to a glob, and here a name.
+    let files = [
+        ("themes/[slug]/[slug].svg", ""),
+        ("themes/[slug]/[slug].json", r#"{"home": "", "more": ""}"#),
+        ("themes/[slug]/note-[slug].md", ""),
+        ("themes/b/b.svg", ""),
+        ("themes/b/b.json", r#"{"home": ""}"#),
+    ];
+    let findings = check(
+        &files,
+        r#""required": ["<name>.svg"], "json": ["<name>.json"], "files": ["**"],
+           "optional": ["note-<name>.md", "<name>.json#more"]"#,
+    );
+    assert_eq!(findings, Vec::<Finding>::new());
+    let findings = check(&files, r#""files": ["note-<name>.md"]"#);
+    assert_eq!(rows(&findings), ["file themes/b:0 note-[slug].md"]);
+}
+
+#[test]
+fn line_endings_and_a_byte_order_mark_make_no_difference() {
+    let findings = check(
+        &[
+            (
+                "themes/a/theme.css",
+                ":root {\n  --accent: 1;\n  --gap: 1;\n}\n",
+            ),
+            ("themes/a/words.json", "{\n  \"home\": \"\"\n}\n"),
+            (
+                "themes/b/theme.css",
+                "\u{feff}:root {\r\n  --accent: 1;\r\n  --gap: 1;\r\n}\r\n",
+            ),
+            (
+                "themes/b/words.json",
+                "\u{feff}{\r\n  \"home\": \"\"\r\n}\r\n",
+            ),
+        ],
+        r#""css": ["theme.css"], "json": ["words.json"]"#,
+    );
+    assert_eq!(findings, Vec::<Finding>::new());
+}
+
+#[test]
 fn a_named_file_is_required_once_unless_it_is_optional() {
     let files = [
         ("themes/a/words.json", r#"{"home": ""}"#),
@@ -295,6 +440,33 @@ fn a_named_file_is_required_once_unless_it_is_optional() {
         r#""json": ["words.json"], "optional": ["words.json"]"#,
     );
     assert_eq!(rows(&findings), ["json themes/a/words.json:0 more"]);
+
+    // An entry of `required` that takes the file has reported it, and one that has another has not.
+    let findings = check(&files, r#""json": ["words.json"], "required": ["words.*"]"#);
+    assert_eq!(
+        rows(&findings),
+        [
+            "json themes/a/words.json:0 more",
+            "required themes/b:0 words.*",
+        ]
+    );
+    let findings = check(
+        &[("themes/a/words.yaml", "")],
+        r#""json": ["words.json"], "required": ["words.*"]"#,
+    );
+    assert_eq!(rows(&findings), ["required themes/a:0 words.json"]);
+}
+
+#[test]
+fn an_optional_file_that_no_folder_has_is_a_dead_entry() {
+    let findings = check(
+        &[("themes/a/words.json", "{}"), ("themes/b/words.json", "{}")],
+        r#""json": ["word.json"], "optional": ["word.json"]"#,
+    );
+    assert_eq!(
+        messages(&findings),
+        ["optional names word.json, which nothing in the folders matches"]
+    );
 }
 
 #[test]
@@ -380,6 +552,15 @@ fn an_entry_that_matches_nothing_is_a_finding() {
         assert_eq!(finding.location, None);
         assert_eq!(finding.key, finding.target);
     }
+
+    let findings = check(
+        &[("themes/a/index.ts", "")],
+        r#""except": ["themes/*"], "files": ["**"]"#,
+    );
+    assert_eq!(
+        messages(&findings),
+        ["folders names themes/*, and except takes every folder it matches"]
+    );
 }
 
 #[test]

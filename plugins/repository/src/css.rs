@@ -14,31 +14,58 @@ pub(crate) fn properties(text: &str) -> BTreeSet<&str> {
         let Some(first) = rest.chars().next() else {
             return names;
         };
-        if starts && rest.starts_with("--") {
-            let end = rest.find(|part| !in_name(part)).unwrap_or(rest.len());
-            let (name, after) = rest.split_at(end);
-            if without_blank(after).starts_with(':') {
-                names.insert(name);
-            }
-            rest = after;
-            starts = false;
+        if !in_name(first) && first != '\\' {
+            starts = matches!(first, '{' | '}' | ';');
+            rest = match first {
+                '"' | '\'' => after_string(rest, first),
+                _ => &rest[first.len_utf8()..],
+            };
             continue;
         }
-        starts = matches!(first, '{' | '}' | ';');
-        rest = match first {
-            '"' | '\'' => after_string(rest, first),
-            '\\' => {
-                let mut characters = rest.chars();
-                characters.nth(1);
-                characters.as_str()
-            }
-            _ => &rest[first.len_utf8()..],
+        let (name, after) = rest.split_at(name_end(rest));
+        if starts && name.starts_with("--") && without_blank(after).starts_with(':') {
+            names.insert(name);
+        }
+        starts = false;
+        rest = match after.strip_prefix('(') {
+            Some(address) if name.eq_ignore_ascii_case("url") => after_address(address),
+            _ => after,
         };
     }
 }
 
+/// Where the name `text` starts with ends: a backslash takes the character after it into the name.
+fn name_end(text: &str) -> usize {
+    let mut characters = text.char_indices();
+    while let Some((at, character)) = characters.next() {
+        if character == '\\' {
+            characters.next();
+        } else if !in_name(character) {
+            return at;
+        }
+    }
+    text.len()
+}
+
 fn in_name(character: char) -> bool {
     character.is_alphanumeric() || matches!(character, '-' | '_') || !character.is_ascii()
+}
+
+/// `text`, which follows `url(`, after the address when it has no quotes: a `/*` or a `;` in it is a
+/// part of the address. A quoted address is a string like any other.
+fn after_address(text: &str) -> &str {
+    if text.trim_start().starts_with(['"', '\'']) {
+        return text;
+    }
+    let mut characters = text.chars();
+    while let Some(character) = characters.next() {
+        if character == '\\' {
+            characters.next();
+        } else if character == ')' {
+            break;
+        }
+    }
+    characters.as_str()
 }
 
 /// `text` after the white space and the comments it starts with.
@@ -80,6 +107,8 @@ mod tests {
             @property --registered { syntax: "<color>"; }
             a { content: '\'; --in-string: 1'; margin: --value; }
             .a\{b { --after-escape: 1 }
+            .b { background: url(https://cdn.example/*/a;--in-address:b.png); --spacing-1\.5: 1px }
+            .c { mask: URL( "a)b" ); --after-address: 1 }
         "#;
         let found: Vec<&str> = properties(text).into_iter().collect();
         assert_eq!(
@@ -87,10 +116,12 @@ mod tests {
             [
                 "--Gap",
                 "--accent",
+                "--after-address",
                 "--after-escape",
                 "--in-media",
                 "--last",
                 "--nested",
+                "--spacing-1\\.5",
             ]
         );
     }
@@ -104,9 +135,11 @@ mod tests {
             "--name",
             "\\",
             "{ --a",
+            "a { b: url(--c: 1;--d: 1",
         ] {
             assert_eq!(properties(text).len(), 0, "{text:?}");
         }
         assert_eq!(properties("--a:").len(), 1);
+        assert_eq!(properties("a {\r\n  --a: 1;\r\n  --b: 2\r\n}").len(), 2);
     }
 }

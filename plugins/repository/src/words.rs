@@ -119,7 +119,7 @@ impl Word {
         let mut from = 0;
         while let Some(found) = self.pattern.find_at(text, from) {
             let (start, end) = (found.start(), found.end());
-            if (splits(text, start) || escaped(text, start)) && splits(text, end) {
+            if starts(text, start) && splits(text, end) {
                 places.push(Place { start, end, word });
                 from = end;
             } else {
@@ -188,18 +188,21 @@ fn splits(text: &str, at: usize) -> bool {
         && (!previous.is_uppercase() || after.next().is_some_and(char::is_lowercase))
 }
 
-/// Whether an escape ends before the byte `at`, whose letter is no part of the word after it: `\n`,
-/// `\r` or `\t` in a string, `%2F` in an address.
-fn escaped(text: &str, at: usize) -> bool {
-    let before = &text.as_bytes()[..at];
-    match before {
-        [.., b'%', high, low] if high.is_ascii_hexdigit() && low.is_ascii_hexdigit() => true,
+/// Whether a word can start at the byte `at`: where the text splits, or after an escape, whose letters
+/// are no part of the word after it: `\n`, `\r` and `\t` in a string, `%2F` in an address. Not at the
+/// last letter of such an escape.
+fn starts(text: &str, at: usize) -> bool {
+    let bytes = text.as_bytes();
+    let escape_ends = |end: usize| match &bytes[..end] {
+        [.., b'%', high, low] => high.is_ascii_hexdigit() && low.is_ascii_hexdigit(),
         [rest @ .., b'n' | b'r' | b't'] => {
             let backslashes = rest.iter().rev().take_while(|byte| **byte == b'\\').count();
             backslashes % 2 == 1
         }
         _ => false,
-    }
+    };
+    let last_of_escape = at < bytes.len() && escape_ends(at + 1);
+    !last_of_escape && (splits(text, at) || escape_ends(at))
 }
 
 #[cfg(test)]
@@ -264,6 +267,12 @@ mod tests {
         ] {
             assert!(!stands("acme", text), "{text}");
         }
+        // The last letter of an escape is no part of the word after it.
+        assert!(!stands("fable", "a%2Fable"));
+        assert!(!stands("nova", "\"a\\nova\""));
+        assert!(stands("nova", "\"a\\\\nova\""));
+        assert!(stands("nova", "\"a\\nnova\""));
+        assert!(stands("acme", "100%acme and %ACME%"));
     }
 
     #[test]

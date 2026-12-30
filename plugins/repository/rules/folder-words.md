@@ -12,9 +12,9 @@ change of the options. Without options it reads nothing and reports nothing.
 | Aspect | Reported when | At |
 | --- | --- | --- |
 | `text` | a file holds a word that is not its own; one finding for each file and word, with the lines | the first line |
-| `name` | a file or folder has such a word in its name; a folder is one finding, whatever it holds | the file or folder |
+| `name` | a file or folder has such a word in its name; a folder is one finding, whatever it holds, also one above a folder of `folders` | the file or folder |
 | `short` | the name of a folder has fewer than three letters and digits, and `words` gives none for it | the folder |
-| `unmatched` | an entry of an option matches nothing | none |
+| `unmatched` | an entry of an option does nothing: it matches nothing, or `except` or `exempt` takes all it matches; `extensions` is judged as a whole, when no file under the roots has one of them | none |
 
 Scope: repository. Reads history: no. Aspects: `text`, `name`, `short`, `unmatched`. The target of `text` and
 `name` is `<path>:<word>` and their key the word, so an exception or a baseline entry keeps matching when lines
@@ -32,6 +32,7 @@ digit, and at a capital. A word starts and ends at such a split. Upper and lower
 | `AcmeLogo`, `isAcme`, `ACME_ID`, `acme_id`, `acme2` | `acme` | yes |
 | `"\nacme"` in a string, `%2Facme` in an address | `acme` | yes |
 | `pacmen`, `acmeology`, `acmeshop.example` | `acme` | no |
+| `"\nova"` in a string, `%2Fable` in an address | `nova`, `fable` | no: the first letter belongs to the escape |
 | `PaperKite`, `paper_kite`, `Paper Kite`, `paperkite.example` | `paper-kite` | yes |
 | `paper`, `kite` | `paper-kite` | no |
 
@@ -47,6 +48,9 @@ with `short`.
 
 - A name joined to other small letters (`acmeshop`), its plural (`acmes`), a misspelling, or the name in another
   alphabet. Write them in `words`, with the name itself.
+- A name in a script without spaces and capitals, such as Chinese or Thai, inside other text. It is found where it
+  stands alone, between characters that are no letters.
+- A name after a single backslash that starts with `n`, `r` or `t` (`C:\nova`): it reads like the escape of a string.
 - A name split over two strings or lines, or by markup, and one written with character codes.
 - Text in pictures and other binary files, which have a NUL byte in their first 8000 bytes. Their names are read.
 
@@ -59,7 +63,7 @@ all it holds.
 | --- | --- | --- | --- |
 | `folders` | list of globs | `[]` | The folders. The name of each is a word that may stand in that folder alone; two folders of one name are two places of it. |
 | `except` | list of globs | `[]` | Folders that `folders` matches and that are not one of the kind. |
-| `places` | list of globs | `[]` | More places of a name, with `<name>` in each. |
+| `places` | list of globs | `[]` | More places of a name, with `<name>` in each. A folder that an entry writes with `<name>` may have it in its name: `src/app/acme` for `src/app/<name>/theme.css`. |
 | `words` | table of lists | `{}` | The words of a name, which replace the name itself. A key that no folder has is a name of its own, and its place is the one `places` gives. |
 | `roots` | list of globs | `[]` | What is read. The part of a path that an entry writes out before its first glob character is not judged. |
 | `extensions` | list of strings | `[]` | The endings of the files whose text is read, without the dot; every text file when empty. The names of all files are read. |

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | code written, waits for the short run |
+| Status | review fixes done on the branch of T-169, waits for the runs |
 | Release | a later `repository` |
 | Writer | a writer session on `task/T-168-words-in-their-own-folder` |
 | Reviewer | an independent review session |
@@ -91,8 +91,9 @@ by one of `-`, `_`, `.`, a space, or the character the word itself has there.
 | `pacmen`, `acmeology`, `acmeshop.example` | `acme` | no: a longer word. A name written as one with another word goes into `words`. |
 | `PaperKite`, `paper_kite`, `Paper Kite`, `paperkite.example` | `paper-kite` | yes |
 | `paper`, `kite` | `paper-kite` | no: only the whole name |
-| `eBay`-like capitals (`aCme`) | `acme` | yes |
+| capitals inside a word (`aCme`) | `acme` | yes |
 | `"\nacme"`, `%2Facme` | `acme` | yes: an escape is not a part of the word after it |
+| `"\nova"`, `%2Fable` | `nova`, `fable` | no: the first letter belongs to the escape |
 
 Where two words overlap, the one that starts first counts, and of two that start together the longer: with the
 folders `acme` and `acme-shop`, the text `acme-shop` is a word of the second alone.
@@ -125,6 +126,12 @@ that only this folder uses: words = { go = ["go.example"] }". Of `unmatched`: "f
 which this rule does not ask for. An entry of `places` is unmatched only when it matches for no name at all. A
 name whose place does not exist yet is no finding here; that a folder lacks a file is `repository/sibling-folders`
 (T-169). An entry of `except` is unmatched when it matches none of the folders that `folders` matches.
+An entry of `folders` whose folders `except` takes out, and one of `roots` whose files `exempt` takes out, does nothing
+either: `folders names src/*, and except takes every folder it matches`, `roots names src, and exempt takes every file
+under it`.
+
+The name of a folder is judged by itself, whatever it holds: `apps/acme-web` above `apps/acme-web/themes/acme` is a
+finding with and without another file in it. A folder that `places` writes with `<name>` may have the name.
 
 A word is printed as the configuration or the folder writes it, in the output of the project that has it.
 
@@ -132,6 +139,8 @@ A word is printed as the configuration or the folder writes it, in the output of
 
 - a name joined to other lower-case letters (`acmeshop`), a plural (`acmes`), another alphabet, a misspelling;
 - a name split over two strings, two lines or by markup (`<b>Ac</b>me`), and one written as `\u0061`;
+- a name in a script without spaces and capitals, unless it stands alone; a name after a single
+  backslash that starts with `n`, `r` or `t` (`C:\nova`);
 - text inside pictures and other binary files (a NUL byte in the first 8000), whose names are read;
 - a second use of a word in a file that has an exception or a baseline entry for it.
 
@@ -167,6 +176,7 @@ that do not count, and one file that uses a common word takes an exception.
 
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's request. The lead approved the design the same day; the
-rule, its tests, its page and the end-to-end test are written and wait for the short run on the farm. The first
-version of the design had other example names; they were replaced by invented ones on the lead's word.
+2026-12-30: planned by the lead, from a consumer's request, and designed, approved and written the same day. The short
+run on the farm was green at `fc9d75f8`, with 29 findings (27 `text`, 2 `name`) in each of three runs over a synthetic
+tree of 3000 files. The review found minors only. They are fixed on the branch of T-169, which the lead merges for both
+tasks. Open: the time of the component, which the lead measures again.
