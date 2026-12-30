@@ -175,7 +175,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-147 | later ledger | The `ledger` rules read code fences as Markdown does: an indented fence, an inline span of three backticks | planned, after T-127 to T-135 | T-130 |
 | T-148 | later core | After a plugin's own fault the error does not advise running again | planned, after T-127 to T-135 | T-142 |
 | T-149 | v0.3.8 | The release of the core and of `git`, `ledger`, `nestjs`, `node`, `typescript` and `frontend` | released 2026-12-30 (every asset matches its published checksum) | T-127 to T-135, T-141, T-142 |
-| T-150 | - | The test that runs an installed tool no longer meets "Text file busy" when other tests fork beside it | planned, after T-127 to T-135 | none |
+| T-150 | - | The test that runs an installed tool no longer meets "Text file busy" when other tests fork beside it | merged 2026-12-30 | none |
 | T-151 | - | Gate checks itself with the released 0.3.8: `[gate] version = "0.3.8"` and `git` at 0.3.2 | done (lock, sync and check exit 0; sync writes nothing) | T-149 |
 | T-152 | later ledger | `ledger/records` requires named fields of every implementation record, by its status, not only of paired ones | planned, second batch | none |
 | T-153 | later core | The staged index is judged in every hook run, also when a commit touches a nested project alone | planned, second batch | none |

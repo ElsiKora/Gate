@@ -3,8 +3,10 @@
 //! machine without a target is told what to add, and `gate cache prune` keeps what gate.toml pins.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::ErrorKind;
 use std::path::Path;
-use std::time::Duration;
+use std::process::{Command, Output};
+use std::time::{Duration, Instant};
 
 use gate_host::cache::{CACHE_TAG, Cache, Sha256Sum};
 use gate_host::config::{Name, Tool, ToolTarget};
@@ -61,6 +63,25 @@ fn platform() -> Vec<String> {
     vec![PLATFORM.to_owned()]
 }
 
+/// Runs a file this process has just installed. The tests of this binary share the process: a child
+/// that another test forks while the file is open for writing holds it open until the child starts
+/// its own program, and Linux refuses to run the file until then ("Text file busy"). Only that error
+/// is tried again, for ten seconds at most. The file is closed here before its install returns, so
+/// no later child can hold it: once it has run, it is never busy again.
+fn output_of(installed: &Path) -> Output {
+    let limit = Instant::now() + Duration::from_secs(10);
+    loop {
+        match Command::new(installed).output() {
+            Err(error)
+                if error.kind() == ErrorKind::ExecutableFileBusy && Instant::now() < limit =>
+            {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            result => return result.expect("run"),
+        }
+    }
+}
+
 #[test]
 fn a_matching_download_is_installed_once_and_then_served_from_the_cache() {
     let cache = tempfile::tempdir().expect("cache");
@@ -74,7 +95,7 @@ fn a_matching_download_is_installed_once_and_then_served_from_the_cache() {
     assert_eq!(server.requests().len(), 1);
     let entry = installed.bin.join("fmt");
     assert_eq!(std::fs::read(&entry).expect("entry"), SCRIPT);
-    let output = std::process::Command::new(&entry).output().expect("run");
+    let output = output_of(&entry);
     assert_eq!(output.stdout, b"formatted\n");
 
     let again = install_for(&pinned, &fetcher(&server, cache.path()), &platform())
@@ -171,7 +192,7 @@ fn a_changed_unpacked_executable_or_link_is_replaced_by_the_verified_one() {
     std::fs::remove_file(&link).expect("remove the link");
     std::fs::write(&link, b"#!/bin/sh\necho tampered\n").expect("plant a file");
     install_for(&pinned, &fetcher(&server, cache.path()), &platform()).expect("rebuilt");
-    let output = std::process::Command::new(&link).output().expect("run");
+    let output = output_of(&link);
     assert_eq!(output.stdout, b"formatted\n");
 }
 
@@ -204,9 +225,7 @@ fn two_concurrent_first_installs_both_succeed_with_one_complete_entry() {
     let mut installed = Vec::new();
     for result in results {
         let tools = result.expect("install").expect("tools");
-        let output = std::process::Command::new(tools.bin.join("fmt"))
-            .output()
-            .expect("run");
+        let output = output_of(&tools.bin.join("fmt"));
         assert_eq!(output.stdout, b"formatted\n");
         installed.push(tools);
     }
@@ -385,7 +404,15 @@ stop = { steps = ["broken", "after"], fail-fast = true }
                     .filter(|(name, _)| names.contains(*name))
                     .map(|(name, tool)| (name.clone(), tool.clone()))
                     .collect();
-                Ok(install_for(&wanted, &fetcher, &platform())?.map(|installed| installed.bin))
+                let installed = install_for(&wanted, &fetcher, &platform())?;
+                // The step's shell does not try a busy file again, so wait here until each runs.
+                for executable in installed
+                    .iter()
+                    .flat_map(|installed| installed.tools.values())
+                {
+                    output_of(executable);
+                }
+                Ok(installed.map(|installed| installed.bin))
             },
             &mut |_| {},
         )
