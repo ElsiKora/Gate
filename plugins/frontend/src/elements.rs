@@ -9,9 +9,12 @@ use gate_typescript::oxc_ast::ast::{
     JSXMemberExpression, JSXMemberExpressionObject, JSXOpeningElement, ObjectPropertyKind,
     Statement, TemplateLiteral, VariableDeclarationKind,
 };
+use gate_typescript::oxc_span::{GetSpan, Span};
 use gate_typescript::oxc_syntax::operator::{BinaryOperator, LogicalOperator};
 use gate_typescript::oxc_syntax::symbol::SymbolId;
 use gate_typescript::value::unwrap;
+
+use crate::code::line_within;
 
 /// The function that makes an element without JSX.
 const CREATE: &str = "createElement";
@@ -71,8 +74,8 @@ pub struct Attribute<'a> {
 /// The value of an attribute.
 #[derive(Clone, Copy, Debug)]
 pub enum Value<'a> {
-    /// The text of `name="text"` and where it starts.
-    Text(&'a str, u32),
+    /// The text of `name="text"` and where it stands.
+    Text(&'a str, Span),
     /// An expression.
     Expression(&'a Expression<'a>),
     /// No value, or an element.
@@ -140,7 +143,7 @@ fn drawn<'a>(element: &'a JSXOpeningElement<'a>) -> Option<Element<'a>> {
 pub fn attribute_value<'a>(attribute: &'a JSXAttribute<'a>) -> Value<'a> {
     match &attribute.value {
         Some(JSXAttributeValue::StringLiteral(literal)) => {
-            Value::Text(literal.value.as_str(), literal.span.start)
+            Value::Text(literal.value.as_str(), literal.span)
         }
         Some(JSXAttributeValue::ExpressionContainer(container)) => container
             .expression
@@ -302,8 +305,8 @@ fn symbol_of(file: &SourceFile<'_>, identifier: &IdentifierReference<'_>) -> Opt
 pub struct Text {
     /// The text itself.
     pub content: String,
-    /// Where its literal starts.
-    pub start: u32,
+    /// Where its literal stands.
+    pub span: Span,
     /// Whether a computed piece stands right before it, so that its first word may be the end of
     /// another.
     pub cut: bool,
@@ -330,8 +333,8 @@ impl Text {
     /// out when it may be the end of another word.
     #[must_use]
     pub fn words(&self, file: &SourceFile<'_>) -> Vec<(&str, u32)> {
-        let mut line = file.line(self.start);
         let mut words = Vec::new();
+        let mut at = 0;
         for (index, piece) in self
             .content
             .split_inclusive(char::is_whitespace)
@@ -339,9 +342,9 @@ impl Text {
         {
             let word = piece.trim_end();
             if !word.is_empty() && (index > 0 || !self.cut) {
-                words.push((word, line));
+                words.push((word, line_within(file, self.span, &self.content, at)));
             }
-            line += u32::from(piece.ends_with('\n'));
+            at += piece.len();
         }
         words
     }
@@ -376,8 +379,8 @@ pub fn texts(value: Value<'_>, reach: Reach) -> Vec<Text> {
         texts: Vec::new(),
     };
     match value {
-        Value::Text(text, start) => {
-            reader.push(text, start, false);
+        Value::Text(text, span) => {
+            reader.push(text, span, false);
         }
         Value::Expression(expression) => {
             reader.expression(expression, false);
@@ -396,13 +399,13 @@ struct Reader {
 }
 
 impl Reader {
-    fn push(&mut self, text: &str, start: u32, cut: bool) -> bool {
+    fn push(&mut self, text: &str, span: Span, cut: bool) -> bool {
         if text.is_empty() {
             return cut;
         }
         self.texts.push(Text {
             content: text.to_owned(),
-            start,
+            span,
             cut,
             continued: false,
         });
@@ -419,7 +422,7 @@ impl Reader {
     fn expression(&mut self, expression: &Expression<'_>, cut: bool) -> bool {
         match unwrap(expression) {
             Expression::StringLiteral(literal) => {
-                self.push(literal.value.as_str(), literal.span.start, cut)
+                self.push(literal.value.as_str(), literal.span, cut)
             }
             Expression::TemplateLiteral(template) => self.template(template, cut),
             Expression::ConditionalExpression(choice) => {
@@ -451,7 +454,7 @@ impl Reader {
                     self.join(piece);
                 }
                 piece = self.texts.len();
-                cut = self.push(text, quasi.span.start, cut);
+                cut = self.push(text, quasi.span, cut);
             }
             if let Some(inner) = template.expressions.get(index) {
                 self.join(piece);
@@ -483,7 +486,7 @@ impl Reader {
                     if let ObjectPropertyKind::ObjectProperty(property) = property
                         && let Some(key) = property.key.static_name()
                     {
-                        self.push(&key, property.span.start, cut && index == 0);
+                        self.push(&key, property.key.span(), cut && index == 0);
                     }
                 }
             }

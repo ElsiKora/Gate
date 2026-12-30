@@ -458,6 +458,17 @@ fn kit_look_reports_a_look_and_lets_a_place_pass() {
         rows(&found),
         [3, 4].map(|line| row("class", SCREEN, Some(line)))
     );
+    // A line break that is written out moves nothing on to another line of the file.
+    let code = placed("className={cn(\"mt-2\\nbg-card\", `mt-2\\nitalic`)}");
+    assert_eq!(
+        rows(&findings(
+            "kit-look",
+            VITE,
+            "{}",
+            &[(SCREEN, code.as_str())]
+        )),
+        [2, 2].map(|line| row("class", SCREEN, Some(line)))
+    );
 }
 
 #[test]

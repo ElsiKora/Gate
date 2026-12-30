@@ -19,7 +19,7 @@ use gate_typescript::value::string_like;
 use gate_typescript::{LineIndex, SourceFile};
 use globset::GlobMatcher;
 
-use crate::code::Project;
+use crate::code::{Project, line_within};
 use crate::colors::{Hash, Names, literal_colors, prefixed};
 use crate::elements::{Reach, Value, attribute_value, texts};
 use crate::kit::{INPUT, globs, input};
@@ -350,7 +350,11 @@ impl Marks {
         } else {
             return;
         };
-        marked.extend(texts(value, Reach::Choice).iter().map(|text| text.start));
+        marked.extend(
+            texts(value, Reach::Choice)
+                .iter()
+                .map(|text| text.span.start),
+        );
     }
 
     /// Marks the values of the properties or attributes `named` of one object or element.
@@ -487,16 +491,7 @@ fn in_code(file: &SourceFile<'_>, prefix: Option<&str>) -> Vec<Written> {
     let mut found = Vec::new();
 
     for Piece { text, span, cut } in pieces(file) {
-        // A line break written as `\n` moves nothing on to another line of the file.
-        let broken = file.text(span).contains('\n');
-        let line = |at: usize| {
-            let above = if broken {
-                text[..at].matches('\n').count()
-            } else {
-                0
-            };
-            file.line(span.start) + u32::try_from(above).unwrap_or(u32::MAX)
-        };
+        let line = |at: usize| line_within(file, span, text, at);
         let colored = marks.colors.contains(&span.start);
         // The value of a color is read as a stylesheet's: an address in it names a file.
         let (value, names) = if colored {
