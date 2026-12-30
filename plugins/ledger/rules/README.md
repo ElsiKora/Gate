@@ -86,9 +86,9 @@ and GitHub do:
   the tag: GitHub needs it, too.
 
 HTML comments are ignored in the decision index, the ADR coverage table, the ADRs and the canonical files of
-decisions. Every other file, such as the records, the plan, the catalog of shared mechanisms and a
-roadmap, is read with its comments as text. `ledger/manifest` reads every file so, a decisions file that an
-identifier family names included.
+decisions. Every other file, such as the records, the plan, the catalog of shared mechanisms and the
+roadmap of `ledger/review-progress`, is read with its comments as text. `ledger/manifest` reads every file so,
+a decisions file that an identifier family names included. `ledger/roadmap-rows` ignores comments.
 
 One thing differs from CommonMark: in a file that is read with its comments, a fence inside a comment still
 hides its content. Otherwise the example record of a template that stands in a comment would count as a

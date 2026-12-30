@@ -39,9 +39,9 @@ pub use self::settings::{Parity, Settings};
 
 /// `ledger/recommended`: every rule a preset may turn on, at error, for a repository that follows
 /// the standard. It leaves out `closing-notes`, `reuses`, `roadmap-rows` and `record-status`, which
-/// stay off until the project sets `field`, `catalog`, `path` and the plugin option `parity`. A root that is not a project
-/// takes only its two repository-scope rules, `config-decisions` and `exception-owners`, from
-/// `[workspace] extends`.
+/// stay off until the project sets `field`, `catalog`, `path` and the plugin option `parity`. A root
+/// that is not a project takes only its two repository-scope rules, `config-decisions` and
+/// `exception-owners`, from `[workspace] extends`.
 const RECOMMENDED: &str = r#"{
     "blockers": { "level": "error" },
     "config-decisions": { "level": "error" },

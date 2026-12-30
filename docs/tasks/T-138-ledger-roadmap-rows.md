@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | code written, waiting for the first run |
+| Status | reviewed; fix round done, waiting for the full round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-138-ledger-roadmap-rows` |
 | Reviewer | an independent review session |
@@ -151,6 +151,27 @@ required option. The changelog says so.
 2. `roadmap-shape` as a fourth aspect: yes?
 3. One roadmap for each project (`path` is one string): enough?
 
+### Changes after the review
+
+The independent review of `c6389582` found two things that must be fixed, four that should be, and nine
+small ones. The first two, rows that the reader dropped without a finding, came from a table reader of its
+own. The rule now reads the file through `pulldown-cmark`, which T-147 brought into the plugin. That
+replaces the section "How a table is read" above:
+
+- Headings, tables, quotes, lists, comments and escaped `|` are what GitHub reads. A row without its first
+  `|` belongs to its table, a table in a quote or a list item is read, and a setext or indented heading ends
+  the section.
+- A line of the section that starts with `|` and stands in no table is a `roadmap-shape` finding (key
+  `unread/<first cell>`), and so is a section whose tables hold no row (key `rows`).
+- An identifier counts whole, as it is written: `I-BASE-002-b` is not `I-BASE-002`.
+- The marks of a row, a heading and a cell, give one finding. A row of empty cells is named `(empty)`.
+- A heading option with white space around it and a value of `not-built-cells` with backticks are
+  configuration errors, since neither could match.
+- The page says what the rule does not see and that headers are compared with their letter case.
+
+Left: the row in `docs/plan.md`, which is the lead's. The review's N6, `<!--` in inline code that starts a
+comment, no longer concerns this rule; the shared function `comments` still has it.
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny, the release build and the
@@ -166,3 +187,5 @@ required option. The changelog says so.
 
 2026-12-30: approved; the rule, its tests, page, README, guide and changelog are written on top of T-152.
 Nothing is compiled yet. Next: a short run on the farm, then the review.
+
+2026-12-30, later: reviewed; the fix round is written, on top of T-152's. Next: a run on the farm.

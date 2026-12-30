@@ -10,9 +10,9 @@ const OPTIONS: &str = r####"{"path":"docs/ledger/plans/site.md","not-built-headi
 const TEXT: &str = "\
 # The site
 
-| No | Outside the section |
+| No | Record |
 | --- | --- |
-| 9 | no record |
+| 9 | |
 
 ## Features
 
@@ -31,6 +31,12 @@ const TEXT: &str = "\
 | --- | --- |
 | 8 | an example |
 ```
+
+<!--
+| No | Record |
+| --- | --- |
+| 10 | in a comment |
+-->
 
 ### Later
 
@@ -132,7 +138,7 @@ fn row_record_a_row_without_a_record_and_without_a_mark() {
     let options = format!(r#"{{"path":"{ROADMAP}"}}"#);
     assert_eq!(
         rows(&options, &files),
-        [no_record(17, "3"), no_record(29, "4"), no_record(35, "5")]
+        [no_record(17, "3"), no_record(35, "4"), no_record(41, "5")]
     );
     assert_eq!(
         keys("roadmap-rows", &options, "", &files)[0],
@@ -174,6 +180,20 @@ fn unknown_record_a_record_that_does_not_exist() {
         keys("roadmap-rows", &options, "", &files)[0].3,
         Some("1/I-NOPE-001#unknown".to_owned())
     );
+    assert_eq!(
+        targets("roadmap-rows", &options, "", &files),
+        [Some(format!("{ROADMAP}:1"))]
+    );
+    for written in ["I-BASE-002-b", "I-BASE-002a", "I-BASE-0023"] {
+        let found = one("| No | Record |", &format!("| 1 | {written} |"), "");
+        assert_eq!(found.len(), 1, "{written}: {found:#?}");
+        assert!(
+            found[0]
+                .3
+                .contains(&format!("names {written}, which has no record")),
+            "the identifier as it is written: {found:#?}"
+        );
+    }
 }
 
 #[test]
@@ -187,6 +207,20 @@ fn row_state_a_state_beside_a_record() {
         let row = format!("| 1 | `I-BASE-002` | {empty} | |");
         assert_eq!(one(header, &row, ""), [], "{empty:?}");
     }
+    assert_eq!(
+        one("| Status | Record |", "| done | I-BASE-002 |", ""),
+        [state("done", "I-BASE-002", "Status", "done")]
+    );
+    assert_eq!(
+        one("| No | Record | status |", "| 1 | I-BASE-002 | done |", ""),
+        [],
+        "a header is compared with its letter case"
+    );
+    assert_eq!(
+        one("| No | Record |", "| 1 | I-BASE-002 | done |", ""),
+        [],
+        "a cell without a header is none, as on GitHub"
+    );
 
     let pattern = r#","state-columns":[],"state-patterns":["(?i)\\bmerged\\b"]"#;
     assert_eq!(
@@ -194,18 +228,35 @@ fn row_state_a_state_beside_a_record() {
         [],
         "no state column"
     );
+    let row = "| 1 | `I-BASE-002`, `I-ALPHA-ONE-001` | done | Merged in May |";
     assert_eq!(
-        one(
-            header,
-            "| 1 | `I-BASE-002`, `I-ALPHA-ONE-001` | done | Merged in May |",
-            pattern
-        ),
+        one(header, row, pattern),
         [state(
             "1",
             "I-BASE-002, I-ALPHA-ONE-001",
             "Note",
             "Merged in May"
         )]
+    );
+    let files = roadmap(&format!(
+        "## Features\n\n{header}\n| --- | --- | --- | --- |\n{row}\n"
+    ));
+    let options = format!(r#"{{"path":"{ROADMAP}"{pattern}}}"#);
+    assert_eq!(
+        keys("roadmap-rows", &options, "", &files)[0].3,
+        Some("1/Note#state".to_owned())
+    );
+    assert_eq!(
+        targets("roadmap-rows", &options, "", &files),
+        [Some(format!("{ROADMAP}:1"))]
+    );
+}
+
+#[test]
+fn a_record_in_another_column_is_not_the_record_of_the_row() {
+    assert_eq!(
+        one("| No | Needs | Record |", "| 1 | I-BASE-002 | |", ""),
+        [no_record(5, "1")]
     );
 }
 
@@ -234,7 +285,7 @@ fn row_state_a_row_marked_as_not_built_that_names_a_record() {
             seen(
                 "row-state",
                 ROADMAP,
-                Some(29),
+                Some(35),
                 "row \"4\" names I-BASE-002 and stands under \"### Later\", which marks it as not built; move the row out from under that heading, or remove the record from the row"
             ),
         ]
@@ -250,11 +301,126 @@ fn row_state_a_row_marked_as_not_built_that_names_a_record() {
 }
 
 #[test]
-fn a_mark_in_a_state_column_is_reported_once() {
+fn the_marks_of_a_row_are_reported_once() {
     let more = r#","not-built-cells":{"State":["later"]}"#;
     let header = "| No | Record | State |";
     assert_eq!(one(header, "| 1 | none | later |", more), []);
-    assert_eq!(one(header, "| 1 | I-BASE-002 | later |", more).len(), 1);
+    assert_eq!(
+        one(header, "| 1 | I-BASE-002 | later |", more),
+        [seen(
+            "row-state",
+            ROADMAP,
+            Some(5),
+            "row \"1\" names I-BASE-002 and is marked as not built by \"later\" in \"State\"; remove the mark, or remove the record from the row"
+        )],
+        "a mark in a state column"
+    );
+
+    let text = "## Features\n\n### Later\n\n| No | Record | Decision | State |\n| --- | --- | --- | --- |\n| 1 | I-BASE-002 | later | done |\n";
+    let found: Vec<Option<String>> = keys("roadmap-rows", OPTIONS, "", &roadmap(text))
+        .into_iter()
+        .map(|(.., key)| key)
+        .collect();
+    assert_eq!(
+        found,
+        ["1/### Later#state", "1/State#state"].map(|key| Some(key.to_owned())),
+        "the heading stands for the mark in the cell, and the state is another finding"
+    );
+}
+
+#[test]
+fn headings_are_read_as_markdown_does() {
+    let table = "| No | Record |\n| --- | --- |\n| 1 | |\n";
+    for text in [
+        format!("## Features\n\n### Later\n\n ### Next\n\n{table}"),
+        format!("## Features\n\n### Later\n\nNext\n---\n\n## Features\n\n{table}"),
+        format!("## Features\n\n> ### Later\n\n{table}"),
+        format!("## Work\n\n## Features ##\n\n## Features\n\n{table}"),
+    ] {
+        let found = rows(OPTIONS, &roadmap(&text));
+        assert_eq!(found.len(), 1, "{text}\n{found:#?}");
+        assert_eq!(found[0].0, "row-record", "{text}");
+    }
+    let row = "| No | Record |\n| --- | --- |\n| 2 | I-BASE-002 |\n";
+    for end in ["Questions\n---------", " ## Questions", "# Questions"] {
+        assert_eq!(
+            rows(
+                OPTIONS,
+                &roadmap(&format!("## Features\n\n{row}\n{end}\n\n{table}"))
+            ),
+            [],
+            "the section ends at {end}"
+        );
+    }
+}
+
+#[test]
+fn a_table_is_read_wherever_markdown_reads_one() {
+    for table in [
+        "No | Record\n--- | ---\n1 | none",
+        "> | No | Record |\n> | --- | --- |\n> | 1 | |",
+        "- The rows:\n\n    | No | Record |\n    | --- | --- |\n    | 1 | |",
+        "| No | Record |\n| --- | --- |\n| 2 | I-BASE-002 |\n1 | none |",
+    ] {
+        let found = rows(OPTIONS, &roadmap(&format!("## Features\n\n{table}\n")));
+        assert_eq!(found.len(), 1, "{table}\n{found:#?}");
+        assert_eq!(found[0].0, "row-record", "{table}");
+        assert!(found[0].3.starts_with("row \"1\" names no"), "{found:#?}");
+    }
+}
+
+#[test]
+fn roadmap_shape_a_row_that_stands_in_no_table() {
+    let unread = |line: u32, first: &str| {
+        seen(
+            "roadmap-shape",
+            ROADMAP,
+            Some(line),
+            &format!(
+                "the line starts with | and stands in no table, so its row \"{first}\" is not read; remove what separates it from the table above, or write a header and a delimiter line with the same number of cells"
+            ),
+        )
+    };
+    let good = "## Features\n\n| No | Record |\n| --- | --- |\n| 1 | I-BASE-002 |\n";
+    for (rest, expected) in [
+        ("\n| 2 | |\n| 3 | I-NOPE-001 |\n", unread(7, "2")),
+        ("<!-- a note -->\n| 2 | |\n", unread(7, "2")),
+        ("\n| Name | Record |\n| --- |\n| 2 | |\n", unread(7, "Name")),
+        ("\n      | 2 | |\n", unread(7, "2")),
+        ("\n| | |\n", unread(7, "(empty)")),
+    ] {
+        let files = roadmap(&format!("{good}{rest}"));
+        assert_eq!(rows(OPTIONS, &files), [expected], "{rest}");
+    }
+    let files = roadmap(&format!("{good}\n| 2 | |\n"));
+    assert_eq!(
+        keys("roadmap-rows", OPTIONS, "", &files)[0].3,
+        Some("unread/2".to_owned())
+    );
+    assert_eq!(
+        targets("roadmap-rows", OPTIONS, "", &files),
+        [Some(ROADMAP.to_owned())]
+    );
+    let outside = roadmap(&format!("| 0 | |\n\n{good}\n## Questions\n\n| 2 | |\n"));
+    assert_eq!(rows(OPTIONS, &outside), [], "outside the section");
+}
+
+#[test]
+fn roadmap_shape_a_table_without_a_row() {
+    let files = roadmap("## Features\n\n| No | Record |\n| --- | --- |\n");
+    assert_eq!(
+        rows(OPTIONS, &files),
+        [seen(
+            "roadmap-shape",
+            ROADMAP,
+            Some(1),
+            "docs/ledger/plans/site.md has no row in the table with the column \"Record\" under \"## Features\"; write a row for each feature, or turn the rule off"
+        )]
+    );
+    assert_eq!(
+        keys("roadmap-rows", OPTIONS, "", &files)[0].3,
+        Some("rows".to_owned())
+    );
 }
 
 #[test]
@@ -274,6 +440,10 @@ fn roadmap_shape_a_missing_heading_or_column() {
         targets("roadmap-rows", &options, "", &files),
         [Some(ROADMAP.to_owned())]
     );
+    assert_eq!(
+        keys("roadmap-rows", &options, "", &files)[0].3,
+        Some("heading".to_owned())
+    );
     let files = roadmap("# The site\n\n## Features\n\n| No | Slice |\n| --- | --- |\n| 1 | a |\n");
     assert_eq!(
         rows(&options, &files),
@@ -283,6 +453,10 @@ fn roadmap_shape_a_missing_heading_or_column() {
             Some(3),
             "docs/ledger/plans/site.md has no table with the column \"Record\" under \"## Features\"; add the column, or set the option record-column"
         )]
+    );
+    assert_eq!(
+        keys("roadmap-rows", &options, "", &files)[0].3,
+        Some("record-column".to_owned())
     );
     let moved =
         format!(r###"{{"path":"{ROADMAP}","heading":"## Work","record-column":"Slice"}}"###);
@@ -307,7 +481,15 @@ fn option_errors_name_the_option() {
         ),
         (
             r###"{"path":"site.md","not-built-headings":["## Later"]}"###,
-            r####"option not-built-headings has "## Later", which is no heading line below "## Features"; write a heading of the section, such as "### Later""####,
+            r####"option not-built-headings has "## Later", which is no heading line below "## Features"; write a heading of the section as the file does, with more # than that"####,
+        ),
+        (
+            r###"{"path":"site.md","heading":"## Features "}"###,
+            r###"option heading "## Features " is no heading line; write it as the file does, such as "## Features""###,
+        ),
+        (
+            r#"{"path":"site.md","not-built-cells":{"Decision":["no","`later`"]}}"#,
+            r#"option not-built-cells has "`later`"; write the text of the cell without backticks and without white space around it, such as "later""#,
         ),
     ] {
         assert_eq!(
