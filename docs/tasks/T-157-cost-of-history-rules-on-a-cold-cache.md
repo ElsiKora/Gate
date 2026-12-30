@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | the budget part is written; the measurement runs on the farm |
+| Status | the budget part is written; the proposal waits for the lead's yes |
 | Release | a later core; a later `git` if the rule changes |
 | Writer | a writer session on `task/T-157-cold-history-rules` |
 | Reviewer | an independent review session |
@@ -42,7 +42,7 @@ A budget that also left out a cold cache would no longer say that a job is slow.
 - One round on the farm exits 0 on the pushed tip, with the `git` component.
 - No tag is pushed. The lead releases.
 
-## Measurement (prepared)
+## Measurement
 
 ### The synthetic repository
 
@@ -74,14 +74,77 @@ A trial of the `empty` run with the released 0.3.8 on a loaded workstation, only
 exit 0, 35,920 ms in all, 25,034 ms of it in `git.sync-state` in 19 calls, 63 generators run and 17
 answered from the cache. The numbers to decide on come from the farm.
 
-### Read in the code, to be measured
+### The numbers (farm, 2026-12-30, main at `5213b133`)
 
-- An answer under the run's configuration runs every generator on that commit's tree. A generator's
-  stored result is used only when every file it read is the same, so one changed record file makes
-  `ledger/review-progress` read all of them again.
-- Plugins an old commit pins are fetched and compiled inside `git.sync-state`. The compile time the
-  budget leaves out is that of the run's own plugins only (`Loaded::loads`), so this compiling counts
-  toward `--fail-after`, although the guide says compiling does not count.
+`gate check --rule git/main-history --timings`, one run each, on 16 cores beside other jobs. The three
+runs gave the same findings.
+
+| Run | Wall | in `git.sync-state` | Calls that computed |
+| --- | --- | --- | --- |
+| `empty` | 23,129 ms | 18,163 ms | 19 |
+| `cold` | 15,664 ms | 14,598 ms | 19 |
+| `warm` | 1,621 ms | 1,286 ms | 0 |
+
+Where the 14,598 ms of the cold run go, over all 19 calls:
+
+| Part | Time |
+| --- | --- |
+| `ledger/review-progress`, on the commits' trees | 12,111 ms |
+| the run's own generators on the head's tree, for a cache key | about 980 ms |
+| loading the plugins two sets of pins name, their modules in the cache | 320 ms |
+| listing the commits' trees | 275 ms |
+| `agents/adapters`, `agents/agents-block`, `ledger/decision-counts` | 478 ms |
+| all other steps (configuration, lock, validation, comparison, the run's context) | under 200 ms |
+
+- One call takes 0.4 to 1.6 s here. The report's 3 s are of another machine, and its repository has
+  larger records.
+- `ledger/review-progress` read 506 MiB in 20 runs. Reading took 2.0 s in all; the rest is its own work.
+- In the `empty` run, loading the two sets of pins took 4,426 ms instead of 320 ms: that is the compiling
+  the budget leaves out now.
+- What successive commits share already: the listing and the file contents by id, one `git cat-file`,
+  the loaded plugins of a set of pins, and a generator's result when every file it read is the same. The
+  last answered 17 of 80 generator runs, but none of `ledger/review-progress`: each commit changes a
+  record file.
+- The warm run is not free: 1,179 of its 1,621 ms are `ledger/review-progress` on the head's tree. An
+  answer under the run's configuration is stored under a key that holds the paths the run's generators
+  write, so they run to build the key. Their stored result is lost each time, because the old commits
+  overwrite it.
+
+## Proposal (waiting for the lead's yes)
+
+| Part | Cold | Warm | Can an answer differ from one computed alone? |
+| --- | --- | --- | --- |
+| now | 14.6 s in `sync-state` | 1.3 s | |
+| 1. The run's outputs only when a generator failed (core) | about 1.0 s less | about 1.2 s less, so near 0 | no |
+| 2. `ledger/review-progress` reads only what it counts (`ledger`) | being measured | none after part 1 | no: the same table from the same text |
+| 3. The compiling left out of the budget (core, written) | 4.1 s less counted on an empty cache | none | no |
+
+**1. The run's outputs only when a generator failed.** An answer under the run's configuration depends on
+that configuration, and on the paths its generators write on the head's tree only when a generator
+failed at the commit: those paths then stand in for what it could not produce. Today every such answer
+is keyed by both. It would be stored under the hash of the configuration alone, and the outputs' paths
+would join the key only for an answer that used them. The entry of the first kind says which it is. The
+answers do not change, so `SYNC_STATE_VERSION` stays; answers stored under the old key are computed once
+more. Tests: a second run with stored answers runs no generator; a changed output path of the run still
+gives a new answer where a generator failed, and none where all of them ran.
+
+**2. The generator reads only what it counts.** It parses every record of the implementation and
+verification files and the follow-ups, with all their fields. Its table needs the `Status` of the
+implementation records. Reading only these halves the files, and a change of a verification file then
+leaves the stored result valid. This is a change in `plugins/ledger`, where other tasks are open, so it
+would be cut from their merged result, or go to their writer. Only commits that the run's configuration
+answers, or that pin the new version, gain from it.
+
+**Not proposed.** Running a commit's generators side by side: the others take 25 ms a commit together.
+Computing several commits at once: the rule asks for one at a time, and asking for a list needs another
+plugin interface. Leaving out generators whose files the commit does not touch: what a generator writes
+is known only after it ran, so an answer could miss a path.
+
+**The guide and the rule's page** then say: the cost of a cold run grows with the direct commits since
+`activation` that change a path outside `documentation`, and with what the generators read; such a rule
+gets a CI job of its own (`--rule 'git/main-history'` there, `--skip-rule git/main-history` in the job
+with the tight `fail-after`); `cache = true` keeps the answers between runs; and moving `activation`
+forward shortens the history.
 
 ## The budget leaves out everything compiled
 
@@ -101,5 +164,6 @@ generators. `over_budget` does not change.
 
 ## Resume point
 
-2026-12-30: the budget part is written and not compiled yet. The measuring job runs on the farm. Next:
-its numbers and a proposal for the rest in this file, then the lead's yes. No other product code before.
+2026-12-30: the budget part is written, its short run is queued. The first measurement and the proposal
+are in this file. Next: a second measurement for part 2, then the lead's yes. No other product code
+before.
