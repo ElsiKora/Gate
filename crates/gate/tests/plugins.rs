@@ -5789,7 +5789,7 @@ fn the_example_of_the_tsconfig_parts_page_loads_and_reports_a_file_in_no_part() 
         "{said}"
     );
     assert!(
-        said.contains("typescript/tsconfig-parts#uncovered test/smoke/start.ts"),
+        said.contains("[typescript/tsconfig-parts#uncovered] test/smoke/start.ts: "),
         "{said}"
     );
 }

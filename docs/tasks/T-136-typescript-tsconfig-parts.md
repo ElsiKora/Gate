@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in review: the fix round is made, the farm run is next |
+| Status | in review: reviewed and compared, the full round is next |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-136-typescript-tsconfig-parts` |
 | Reviewer | an independent review session |
@@ -237,8 +237,25 @@ Three scripts outside this repository, all run on 2026-12-30:
 
 A real tree, an export of a consumer whose test project is split into four parts:
 `tsc --listFilesOnly --noLib --noResolve -p <tsconfig>` gave 6,329 files for the project and 4,974, 4,715, 4,710 and
-4,875 for the parts, the same lists with 6.0.3 and 7.0.2 (`cmp`). The rule's lists are compared once the
-farm has built the component.
+4,875 for the parts, the same lists with 6.0.3 and 7.0.2 (`cmp`). The rule's side comes from the component
+the farm built at `a5215834`, run by the released core 0.3.8 on a copy of the export: `rule-lists.sh
+<typescript.wasm>`, a script outside this repository, sets each tsconfig as the project of a probe part that
+names one other file, so that every file of the tsconfig is an `uncovered` finding.
+
+| tsconfig | `tsc` 6.0.3 | `tsc` 7.0.2 | the rule | only `tsc` | only the rule |
+| --- | --- | --- | --- | --- | --- |
+| the project | 6,329 | 6,329 | 6,329 | 0 | 0 |
+| part 1 | 4,974 | 4,974 | 4,974 | 0 | 0 |
+| part 2 | 4,715 | 4,715 | 4,715 | 0 | 0 |
+| part 3 | 4,710 | 4,710 | 4,710 | 0 | 0 |
+| part 4 | 4,875 | 4,875 | 4,875 | 0 | 0 |
+
+The split as it is gives no finding and exit 0. Broken on purpose, in the copy:
+
+- without one `exclude` of the part that takes the rest: 142 `covered-twice`, and 142 is the number of files
+  of that folder in the other part's `tsc` list;
+- without one part: 659 `uncovered`, and 659 is the number of files outside the shared folder in that part's
+  `tsc` list.
 
 ### The review of `1ef97e7d`
 
@@ -281,5 +298,7 @@ One M and two N. The review of the code ends with it, by the lead's word.
 
 ## Resume point
 
-2026-12-30: the second look is answered on `task/T-136-typescript-tsconfig-parts`. Nothing is compiled yet.
-Next: the run on the farm with the component, then the comparison of the rule's lists on the real tree.
+2026-12-30: at `a5215834` clippy is clean, the component is built and the comparison with `tsc` is recorded
+above. Two tests of that run failed on what they expected, the form of a report line and the number of the
+plugin's rules; both are corrected. Next: the full round, in which the lead joins this with other finished
+tasks, then the merge.
