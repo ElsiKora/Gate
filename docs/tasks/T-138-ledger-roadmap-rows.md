@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed; fix round done, waiting for the full round |
+| Status | reviewed twice; waiting for the full round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-138-ledger-roadmap-rows` |
 | Reviewer | an independent review session |
@@ -178,6 +178,12 @@ Left: `**later**` as a value of `not-built-cells` loads and never matches, but i
 Also the row in `docs/plan.md`, which is the lead's, and N5, `\\|`, where the parser decides now. The review's N6, `<!--` in inline code that starts a
 comment, no longer concerns this rule; the shared function `comments` still has it.
 
+### Results of the short run
+
+The run on `fb474af2` is in the task file of T-147. The component gives no finding on the feature table (128 rows)
+and on the two queues (66 and 193 rows), each with its columns named in the options. A synthetic roadmap of 9,000
+rows with 9,000 records takes 0.73 billion units of fuel (measured by the lead); the limit is 1,000 billion.
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny, the release build and the
@@ -195,3 +201,6 @@ comment, no longer concerns this rule; the shared function `comments` still has 
 Nothing is compiled yet. Next: a short run on the farm, then the review.
 
 2026-12-30, later: reviewed; the fix round is written, on top of T-152's. Next: a run on the farm.
+
+2026-12-30, last: the short run and the comparison are done, see the results above. Next: the full round on the top
+of the stack, together with other finished tasks; then the lead merges.
