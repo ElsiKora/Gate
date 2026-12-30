@@ -519,7 +519,8 @@ Storybook writes `size-2`.
 
 ## Step 3: the comparison
 
-Run on 2026-12-30 with the component of `17bacabf`, in the same way.
+Run on 2026-12-30 with the component of `7ddc6689`, after the review's fix round, in the same way. The component of `17bacabf`
+gives the same findings, each with the same target, message and line.
 
 - **The consumer that has checks of its own**, with its file of values, its file of meanings and its prefix: no finding on its
   tree as it is, as its own checks have none. Of the 13 faults for colors and raw values that it plants in its own tests, one
@@ -528,7 +529,7 @@ Run on 2026-12-30 with the component of `17bacabf`, in the same way.
   consumer's patterns, applied by a small separate reader, match the same 20 lines and one more, a color made from a variable
   (`rgba(var(--…), 0.8)`), which the design leaves out. 4 of the 21 stand in a `mask`, and the page says what to write there.
 
-With the same component the tree of step 2 with its catalog moved to a nested project gives all 10 findings. The component of
+With the component of `17bacabf` the tree of step 2 with its catalog moved to a nested project gives all 10 findings. The component of
 `eaf2a1f1` lost 2 of them.
 
 ## Done when
@@ -558,5 +559,6 @@ too. Main with step 1, released as `frontend` 0.4.2, is merged in. Next: the ful
 and main merged in. The run of `17bacabf`: every test of the rule passes, and clippy stopped at one line of the stylesheet
 reader, which is mended. The comparison is above. The lead accepted three choices beyond the design: the first argument of a
 color function decides, `raw` covers a declaration too, and `.sass` is named as unread. The review of `fd81e525` had one major
-finding, seven minor ones and seven nits, all taken in one fix round. Next: its run, the comparison once more with its
-component, and a second look at the change.
+finding, seven minor ones and seven nits, all taken in one fix round. The run of `7ddc6689`: clippy stopped at one name, and
+one test did not expect the head of `@function`; both are mended. `kit-look` names the right line of a text with a line break
+that is written out. Next: a second look at the change and a clean run.

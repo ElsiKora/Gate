@@ -265,6 +265,7 @@ mod tests {
                 ("width", "calc(#{$c} + 1px)"),
                 ("color", "$main"),
                 ("@include", "tone(#000)"),
+                ("@function", "f()"),
                 ("@return", "#111"),
             ])
         );

@@ -220,8 +220,8 @@ pub fn literal_colors(text: &str, names: Names, hash: Hash) -> Vec<Written<'_>> 
             hexadecimal(text, at, hash)
         } else if starts_word(bytes, at) {
             let word = word_end(bytes, at);
-            let named = names == Names::All || (names == Names::Inside && depth > 0);
-            let color = color_word(text, at, word, named);
+            let counts = names == Names::All || (names == Names::Inside && depth > 0);
+            let color = color_word(text, at, word, counts);
             if color.is_none() {
                 at = word;
                 continue;
