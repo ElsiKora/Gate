@@ -3311,9 +3311,9 @@ fn a_project_that_turns_on_a_repository_scope_rule_the_root_never_names_is_a_con
             "apps/one/gate.toml:3 [project] extends: \"ledger/recommended\"",
         ),
         (
-            // The three rules that need options of their own are off; each level below its default
+            // The four rules that need options of their own are off; each level below its default
             // names a decision, for the run under a decision policy.
-            "[project]\nname = \"one\"\n\n[rules]\n\"ledger/*\" = { level = \"warning\", decision = \"D-API-001\" }\n\"ledger/closing-notes\" = { level = \"off\", decision = \"D-API-001\" }\n\"ledger/reuses\" = { level = \"off\", decision = \"D-API-001\" }\n\"ledger/record-status\" = { level = \"off\", decision = \"D-API-001\" }\n",
+            "[project]\nname = \"one\"\n\n[rules]\n\"ledger/*\" = { level = \"warning\", decision = \"D-API-001\" }\n\"ledger/closing-notes\" = { level = \"off\", decision = \"D-API-001\" }\n\"ledger/reuses\" = { level = \"off\", decision = \"D-API-001\" }\n\"ledger/record-status\" = { level = \"off\", decision = \"D-API-001\" }\n\"ledger/roadmap-rows\" = { level = \"off\", decision = \"D-API-001\" }\n",
             "apps/one/gate.toml:5 [rules]: \"ledger/*\"",
         ),
     ] {
@@ -3731,6 +3731,7 @@ fn a_ledger_rule_without_the_option_it_cannot_run_without_is_a_configuration_err
     for (rule, named) in [
         ("closing-notes", "field"),
         ("reuses", "catalog"),
+        ("roadmap-rows", "path"),
         ("record-status", "options has no parity"),
     ] {
         let repo = doc_repo("ledger", &format!("\"ledger/{rule}\" = \"error\"\n"), "");

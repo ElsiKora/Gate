@@ -13,6 +13,7 @@ The rules of this plugin keep those records consistent with each other.
 | [`ledger/blockers`](blockers.md) | A planned record names no closed blocker and a started record no blocker |
 | [`ledger/closing-notes`](closing-notes.md) | A temporary difference whose exact closer is closed carries a dated closing note |
 | [`ledger/reuses`](reuses.md) | Every open implementation record names the shared mechanisms it reuses |
+| [`ledger/roadmap-rows`](roadmap-rows.md) | Every roadmap row names its implementation record or is marked as not built, and leaves the state to the record |
 | [`ledger/exception-owners`](exception-owners.md) | The owner an exception names, in any `gate.exceptions.toml` of the workspace, is an open implementation record |
 | [`ledger/config-decisions`](config-decisions.md) | The decision a configuration entry names, in any `gate.toml` or `gate.exceptions.toml` of the workspace, is an accepted decision of the index |
 

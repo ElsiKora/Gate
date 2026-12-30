@@ -223,8 +223,8 @@ ledger's file paths, the closing statuses, the paired plan); see
 [the plugin's page](../../plugins/ledger/rules/README.md). An enabled rule reports each file it reads
 that is not tracked as `#input`, so a project without its ledger fails rather than passes; the ledger
 manifest is the one list of what a complete ledger holds. `ledger/closing-notes` needs its `field`,
-`ledger/reuses` its `catalog`, and `ledger/record-status` the shared `parity`: without them the run
-stops with exit 2. The generator [`ledger/layout`](../../plugins/ledger/generators/layout.md) seeds
+`ledger/reuses` its `catalog`, `ledger/roadmap-rows` its `path`, and `ledger/record-status` the shared
+`parity`: without them the run stops with exit 2. The generator [`ledger/layout`](../../plugins/ledger/generators/layout.md) seeds
 an empty ledger at the configured paths: the manifest and the five shared files. The rules then ask
 only for content: the files the project writes (`#input`) and its first implementation and
 production blocker records (`ledger/records`, keyed `#none`).
@@ -283,13 +283,14 @@ by repository path: its project-scope rules (`ledger/records` here) read the rec
 | `ledger/blockers` | a planned record names no closed blocker, and a started record no blocker |
 | `ledger/closing-notes` | a temporary difference whose closer is closed carries a dated closing note |
 | `ledger/reuses` | every open implementation record names the shared mechanisms it reuses |
+| `ledger/roadmap-rows` | every roadmap row names its implementation record or is marked as not built, and leaves the state to the record |
 | `ledger/exception-owners` | the owner an exception names, in any `gate.exceptions.toml` of the workspace, is an open implementation record; repository scope |
 | `ledger/config-decisions` | the decision a rule entry or an exception names, in any `gate.toml` or `gate.exceptions.toml` of the workspace, is an accepted decision of the index; repository scope; whether every one needs a decision is `[decision-policy] require-decision` |
 
 Presets: `ledger/recommended` turns on `decisions`, `manifest`, `records`, `blockers`,
 `exception-owners` and `config-decisions` at `error`, and
-`ledger/adoption` the same at `warning`. Both leave out `closing-notes`, `reuses` and
-`record-status`, which need the project's `field` and `catalog` and the plugin option `parity`. A
+`ledger/adoption` the same at `warning`. Both leave out `closing-notes`, `reuses`, `roadmap-rows` and
+`record-status`, which need the project's `field`, `catalog` and `path` and the plugin option `parity`. A
 root that is not a project takes only the two repository-scope rules, `config-decisions` and
 `exception-owners`, from `[workspace] extends`; a single-project repository takes them all.
 

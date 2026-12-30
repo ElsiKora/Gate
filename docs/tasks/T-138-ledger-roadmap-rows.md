@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waiting for the lead's yes |
+| Status | code written, waiting for the first run |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-138-ledger-roadmap-rows` |
 | Reviewer | an independent review session |
@@ -44,7 +44,7 @@ The rule demands two things:
 3. Write the rule page, add the rule to the README, and add an `## Unreleased` entry to the
    changelog. The rule goes in no preset.
 
-## Design (waiting for the lead)
+## Design (approved by the lead with one change, 2026-12-30)
 
 ### What real roadmaps look like
 
@@ -96,7 +96,7 @@ Without `path` the run stops with a configuration error (exit 2), as `ledger/clo
 | `roadmap-shape` | no table of the section has the record column | the heading | `record-column` | `docs/ledger/plans/site.md has no table with the column "Record" under "## Features"; add the column, or set the option record-column` |
 | `row-record` | the row names no record and is not marked as not built | the row | `<row>#record` | `row "17" names no implementation record in "Record"; name the record that builds it, or mark the row as not built the way not-built-headings or not-built-cells says` |
 | `unknown-record` | a named record does not exist | the row | `<row>/<id>#unknown` | `row "17" names I-SITE-HOME-016, which has no record in docs/ledger/implementation-slices.md; correct the identifier or write the record` |
-| `row-state` | the row names a record, and a state column has text or a pattern matches | the row | `<row>/<column>#state` | `row "17" names I-SITE-HOME-016 and also has a state of its own in "State": "done"; the record holds the state, so remove it here` |
+| `row-state` | the row names a record, and a state column has text or a pattern matches, or the row is marked as not built (the lead's change) | the row | `<row>/<column>#state`, `<row>/<heading>#state` for a heading | `row "17" names I-SITE-HOME-016 and also has a state of its own in "State": "done"; the record holds the state, so remove it here` |
 
 The target of the row aspects is `<path>:<row>`, so an exception covers one row; that of `roadmap-shape` is
 the path. A state cell that is empty or holds only dashes has no state. A row without the record cell, because
@@ -116,7 +116,6 @@ off without a word.
 
 ### What stays unseen
 
-- A row marked as not built that names a record after all, or a record that is closed.
 - A state in prose, unless a pattern finds it. A state column with another name, unless it is listed.
 - A record that no row names.
 - A table without a `|` at the start of its lines.
@@ -136,7 +135,16 @@ table; an escaped `|`; an identifier as a link; a table in a fence; a section th
 level; an empty and a dashed state cell; a pattern that does not compile. The preset test lists the rule among
 those left out.
 
-### Questions for the lead
+### The lead's answers
+
+Yes to all three, with one change: a row that is marked as not built and names a record is a `row-state`
+finding, for a cell and for a heading alike, and the message offers both ways out. Measured before the
+code: of the 35 marked rows of the one roadmap that marks rows, 0 name a record.
+
+A project that turns on `"ledger/*"` has to set `path` or turn the rule off, as for the other rules with a
+required option. The changelog says so.
+
+### The questions were
 
 1. `not-built-cells` beside `not-built-headings`: yes? Without it the largest feature table has to be cut into
    three.
@@ -155,3 +163,6 @@ those left out.
 
 2026-12-30: the design above is written on `task/T-138-ledger-roadmap-rows`, a branch cut from
 `task/T-152-ledger-required-record-fields`. No product code before the lead's yes.
+
+2026-12-30: approved; the rule, its tests, page, README, guide and changelog are written on top of T-152.
+Nothing is compiled yet. Next: a short run on the farm, then the review.

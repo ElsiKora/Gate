@@ -15,6 +15,7 @@ mod presets;
 mod record_status;
 mod records;
 mod reuses;
+mod roadmap_rows;
 
 use std::collections::BTreeMap;
 

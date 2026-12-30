@@ -20,6 +20,12 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
 - `ledger/records` requires fields of every implementation record, paired or not, by its status: the new
   option `required-fields`, reported by the new aspect `required-field` with the target
   `<path>:<identifier>`. Without the option nothing changes.
+- The new rule `ledger/roadmap-rows` reads the feature table of a roadmap. Each row names an implementation
+  record that exists or is marked as not built, by a heading or by the value of a cell, and a row that
+  names a record has no state of its own. Its option `path` is required, and no preset turns the rule on.
+
+A project that turns on every rule of the plugin with `"ledger/*"` sets `path` for `ledger/roadmap-rows` or
+turns that rule `off`; without either the run stops with exit 2.
 
 The aspect `decision-unlisted` is on wherever `ledger/decisions` is, at the rule's level, so a ledger that
 passed 0.3.5 can get new findings: one for each file that has an entry with a status line of a decision
