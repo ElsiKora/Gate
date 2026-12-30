@@ -280,8 +280,8 @@ impl GlobCall {
 
         Ok(globs
             .iter()
-            .filter_map(|glob| {
-                let matcher = GlobBuilder::new(glob)
+            .filter_map(|text| {
+                let glob = GlobBuilder::new(text)
                     .literal_separator(true)
                     .empty_alternates(true)
                     .case_insensitive(!self.options.case_sensitive)
@@ -289,9 +289,9 @@ impl GlobCall {
                     .ok()?
                     .compile_matcher();
                 Some(Matcher {
-                    matcher,
+                    glob,
                     prefix: if self.options.case_sensitive {
-                        fixed_folder(glob)
+                        fixed_folder(text)
                     } else {
                         String::new()
                     },
@@ -324,7 +324,7 @@ impl GlobCall {
 
 /// One glob of project paths.
 struct Matcher {
-    matcher: GlobMatcher,
+    glob: GlobMatcher,
     /// What every path it matches starts with: the folder the glob writes out, with a slash at the
     /// end, or nothing.
     prefix: String,
@@ -334,7 +334,7 @@ struct Matcher {
 
 impl Matcher {
     fn matches(&self, path: &str) -> bool {
-        self.matcher.is_match(path) && (self.exhaustive || self.writes_dots(path))
+        self.glob.is_match(path) && (self.exhaustive || self.writes_dots(path))
     }
 
     /// Whether the glob writes out the dot of each folder and file of `path` that starts with one. A
@@ -348,10 +348,8 @@ impl Matcher {
             })
             .all(|(index, _)| {
                 let (before, name) = path.split_at(index);
-                !self.matcher.is_match(format!("{before}{OTHER}{name}"))
-                    && !self
-                        .matcher
-                        .is_match(format!("{before}{OTHER}{}", &name[1..]))
+                !self.glob.is_match(format!("{before}{OTHER}{name}"))
+                    && !self.glob.is_match(format!("{before}{OTHER}{}", &name[1..]))
             })
     }
 }

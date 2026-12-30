@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed, waits for the short run |
+| Status | reviewed, waits for the full round |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-170-barrel-imports-late-imports` |
 | Reviewer | an independent review session |
@@ -185,4 +185,5 @@ rule's module became a folder with `globs.rs`.
 
 2026-12-30: the review found two majors, three minors and two nits, all fixed. The reading of a glob was checked
 against the released sources of Vite 8.3.8 and picomatch 4.0.7. The second look found two rare false findings, both
-fixed. Next: the short run on the farm, then the joined full round.
+fixed. The short run of `ea9ed7df` passed every
+test of both crates and stopped at one lint, a field name, now changed. Next: the joined full round.
