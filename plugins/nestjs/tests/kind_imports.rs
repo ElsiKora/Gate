@@ -997,6 +997,33 @@ fn every_load_form_takes_its_names() {
 }
 
 #[test]
+fn an_exported_import_equals_and_an_import_with_options_are_loads() {
+    let equals = "src/modules/domain/author/equals.ts";
+    let late = "src/modules/domain/author/late.ts";
+    let tree = with(&[
+        (
+            equals,
+            "export import Format = require(\"@modules/domain/book/function/format.function\");\n",
+        ),
+        (
+            late,
+            "export async function authorFormat(): Promise<string> {\n\tconst { bookFormat } = await import(\"@modules/domain/book/function/format.function\", {});\n\treturn bookFormat();\n}\n",
+        ),
+    ]);
+    let message = format!(
+        "loads @modules/domain/book/function/format.function; import bookFormat through the kind barrel {KIND}"
+    );
+
+    assert_eq!(
+        check(RULE, KINDS, &tree),
+        [
+            finding("kind-barrel", equals, 1, &message),
+            finding("kind-barrel", late, 2, &message),
+        ]
+    );
+}
+
+#[test]
 fn declaration_files_count_for_a_kind_folder_and_resolve() {
     let reader = "src/modules/domain/author/reader.ts";
     let tree = [

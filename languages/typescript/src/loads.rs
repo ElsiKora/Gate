@@ -2,14 +2,16 @@
 //! say which module a file should have named.
 //!
 //! [`file_loads`] reads the top-level import and export declarations with a source and
-//! `import x = require(...)`, and, anywhere in the file, `import(...)` types, dynamic `import(...)`,
-//! calls of a `require` function with one string argument, and calls of the dotted names a rule
-//! asks for (such as a test runner's mock functions), whose first argument is a string.
+//! `import x = require(...)`, exported or not, and, anywhere in the file, `import(...)` types,
+//! dynamic `import(...)`, with options or a phase (`import.defer(...)`) or without, calls of a
+//! `require` function with one string argument, and calls of the dotted names a rule asks for (such
+//! as a test runner's mock functions), whose first argument is a string.
 
 use oxc_ast::ast::{
-    Argument, AwaitExpression, BindingPattern, CallExpression, Expression,
-    ImportDeclarationSpecifier, ImportExpression, ImportOrExportKind, Statement, TSImportType,
-    TSImportTypeQualifier, TSModuleReference, VariableDeclarator,
+    Argument, AwaitExpression, BindingPattern, CallExpression, Declaration, Expression,
+    ImportDeclarationSpecifier, ImportExpression, ImportOrExportKind, ImportPhase, Statement,
+    TSImportEqualsDeclaration, TSImportType, TSImportTypeQualifier, TSModuleReference,
+    VariableDeclarator,
 };
 use oxc_ast_visit::{Visit, walk};
 
@@ -32,11 +34,11 @@ pub enum Form {
     ExportAll,
     /// `export * as ns from "x"`.
     ExportAllAs,
-    /// `import x = require("x")`.
+    /// `import x = require("x")`, or the same with `export` before it.
     ImportEquals,
     /// An `import("x")` type: `typeof import("x")`, `import("x").T`.
     ImportType,
-    /// A dynamic `import("x")`.
+    /// A dynamic `import("x")`, `import("x", { … })`, `import.defer("x")` or `import.source("x")`.
     Dynamic,
     /// A call of a `require` function with one string argument.
     Require,
@@ -194,20 +196,26 @@ impl Finder<'_, '_> {
                 export.export_kind == ImportOrExportKind::Type,
                 export.span.start,
             ),
-            Statement::TSImportEqualsDeclaration(import) => {
-                if let TSModuleReference::ExternalModuleReference(reference) =
-                    &import.module_reference
-                {
-                    self.push(
-                        &reference.expression.value,
-                        Form::ImportEquals,
-                        Names::All,
-                        import.import_kind == ImportOrExportKind::Type,
-                        import.span.start,
-                    );
+            Statement::TSImportEqualsDeclaration(import) => self.import_equals(import),
+            Statement::ExportDeclaration(export) => {
+                if let Declaration::TSImportEqualsDeclaration(import) = &export.declaration {
+                    self.import_equals(import);
                 }
             }
             _ => {}
+        }
+    }
+
+    /// The load of `import x = require("x")`; `import x = a.b` loads nothing.
+    fn import_equals(&mut self, import: &TSImportEqualsDeclaration<'_>) {
+        if let TSModuleReference::ExternalModuleReference(reference) = &import.module_reference {
+            self.push(
+                &reference.expression.value,
+                Form::ImportEquals,
+                Names::All,
+                import.import_kind == ImportOrExportKind::Type,
+                import.span.start,
+            );
         }
     }
 
@@ -266,9 +274,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
     }
 
     fn visit_import_expression(&mut self, import: &ImportExpression<'a>) {
-        if import.options.is_none()
-            && import.phase.is_none()
-            && !self.destructured.contains(&import.span.start)
+        if !self.destructured.contains(&import.span.start)
             && let Some(specifier) = string_like(&import.source)
         {
             self.push(
@@ -316,16 +322,15 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
     }
 }
 
-/// The `import()` an `await` waits for, through parentheses.
+/// The `import()` an `await` waits for, through parentheses. `import.source` gives the module's
+/// source, not its exports, so destructuring it names none of them.
 fn awaited_import<'e, 'a>(wait: &'e AwaitExpression<'a>) -> Option<&'e ImportExpression<'a>> {
     let mut expression = &wait.argument;
     while let Expression::ParenthesizedExpression(inner) = expression {
         expression = &inner.expression;
     }
     match expression {
-        Expression::ImportExpression(import)
-            if import.options.is_none() && import.phase.is_none() =>
-        {
+        Expression::ImportExpression(import) if import.phase != Some(ImportPhase::Source) => {
             Some(import)
         }
         _ => None,
