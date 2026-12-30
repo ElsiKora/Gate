@@ -5,6 +5,7 @@
 pub mod github;
 pub mod hooks;
 pub mod pins;
+mod shell;
 pub mod yaml;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -468,19 +469,10 @@ fn entry_reads_history(workspace: &Workspace, words: &[&str], generators: &dyn G
                     None => vec![&name],
                 };
                 steps.into_iter().any(|step| {
-                    settings.steps.get(step).is_some_and(|step| {
-                        let words: Vec<&str> = step.value.run.split_whitespace().collect();
-                        match words.as_slice() {
-                            [program, "check", arguments @ ..]
-                                if Path::new(program)
-                                    .file_name()
-                                    .is_some_and(|file| file == "gate") =>
-                            {
-                                check_reads_history(arguments, generators)
-                            }
-                            _ => false,
-                        }
-                    })
+                    settings
+                        .steps
+                        .get(step)
+                        .is_some_and(|step| step_reads_history(&step.value.run, generators))
                 })
             })
         }
@@ -488,8 +480,36 @@ fn entry_reads_history(workspace: &Workspace, words: &[&str], generators: &dyn G
     }
 }
 
+/// Whether a step's shell command starts a `gate` that needs the history: anywhere in the command,
+/// also in a quoted text, which may be a command for another shell. A `gate run` counts as a check of
+/// every rule, since its own steps are not followed. A script or a package manager's task that starts
+/// `gate` out of sight is not seen; such a job sets `fetch-depth` itself.
+fn step_reads_history(run: &str, generators: &dyn Generators) -> bool {
+    shell::commands(run).iter().any(|command| {
+        let words: Vec<&str> = command.iter().map(String::as_str).collect();
+        (0..words.len()).any(|at| {
+            let quoted = words[at];
+            if quoted.contains(char::is_whitespace) {
+                return step_reads_history(quoted, generators);
+            }
+            if Path::new(quoted)
+                .file_name()
+                .is_none_or(|file| file != "gate")
+            {
+                return false;
+            }
+            match &words[at + 1..] {
+                ["check", arguments @ ..] => check_reads_history(arguments, generators),
+                ["run", ..] => generators.reads_history(&RuleFilter::new(Vec::new())),
+                _ => false,
+            }
+        })
+    })
+}
+
 /// Whether `gate check <arguments>` needs the history: it checks a pushed range, a revision or a
-/// change since a base, or runs a rule that reads history.
+/// change since a base, or runs a rule that reads history. A `--rule` value that cannot be read,
+/// such as a variable of the shell, may name any rule.
 fn check_reads_history(arguments: &[&str], generators: &dyn Generators) -> bool {
     let flag = |word: &str, name: &str| word == name || word.starts_with(&format!("{name}="));
     if arguments.iter().any(|word| {
@@ -501,24 +521,30 @@ fn check_reads_history(arguments: &[&str], generators: &dyn Generators) -> bool 
     }
     let mut keys = Vec::new();
     let mut skip = Vec::new();
+    let mut any_rule = false;
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
-        let (list, value) = match *word {
-            "--rule" => (&mut keys, words.next().copied()),
-            "--skip-rule" => (&mut skip, words.next().copied()),
+        let (narrows, value) = match *word {
+            "--rule" => (true, words.next().copied()),
+            "--skip-rule" => (false, words.next().copied()),
             _ => {
                 if let Some(value) = word.strip_prefix("--rule=") {
-                    (&mut keys, Some(value))
+                    (true, Some(value))
                 } else if let Some(value) = word.strip_prefix("--skip-rule=") {
-                    (&mut skip, Some(value))
+                    (false, Some(value))
                 } else {
                     continue;
                 }
             }
         };
-        if let Some(key) = value.and_then(|value| RuleFilter::parse(value).ok()) {
-            list.push(key);
+        match value.and_then(|value| RuleFilter::parse(value).ok()) {
+            Some(key) if narrows => keys.push(key),
+            Some(key) => skip.push(key),
+            None => any_rule |= narrows,
         }
+    }
+    if any_rule {
+        keys.clear();
     }
     generators.reads_history(&RuleFilter::new(keys).skipping(skip))
 }

@@ -959,6 +959,12 @@ time limit in minutes), `runs-on`, `permissions` (defaults to `{ contents = "rea
 release after ` # ` as for `checkout`) or a shell command (`run`, `env`, `working-directory`). In a
 job, `--push` takes no value: the job passes the pull request's or the push's range.
 
+A job whose `run` starts a rule that reads history, or checks a pushed range, a revision or a change since a
+base, checks out the whole history; any other job gets a shallow checkout. For a `run` entry that names a
+step, `gate sync` looks for `gate check` and `gate run` in the step's command. It does not look into a script
+or a package manager's task, such as `pnpm run check`: when one of those starts such a rule, set
+`fetch-depth = 0` on the job yourself.
+
 `needs` names the jobs of `[ci.github.jobs]` a job runs after, each once, and `when`, required with
 `needs` and refused without it, says how:
 

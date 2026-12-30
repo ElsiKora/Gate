@@ -170,6 +170,21 @@ The tokens need not be unset: `gate run` removes them from the step, as it does 
 - A `gate run` that a step starts sets the variable for its own steps, so the inner name wins.
 - The trial in the guide says that it downloads everything again, and removes its folder.
 
+### Added with the lead's yes: a quoted rule in a step's command
+
+For a `run` entry, `gate sync` reads the step's command to choose the fetch depth, and it skipped a `--rule`
+value in quotes. A step with `--rule layers/imports --rule 'git/*'` got a shallow checkout, where a history
+rule fails. It was so before this task.
+
+- The command is split into words and commands as the shell does it, without the quotes, and `gate check` is
+  found anywhere in it: after `cd apps &&`, after `;`, inside `sh -c '...'`.
+- A `--rule` value that cannot be read, such as `"$RULE"`, counts as any rule. A `gate run` in a step
+  counts as a check of every rule.
+- A step whose only rules are quoted and read no history now gets the shallow checkout. Until now the quoted
+  rule was ignored, which counted as every rule.
+- A script or a package manager's task that starts `gate` out of sight stays unseen: the whole history there
+  would deepen nearly every job that runs a step. The guide says to set `fetch-depth` for it.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip.
@@ -180,4 +195,5 @@ The tokens need not be unset: `gate run` removes them from the step, as it does 
 2026-12-30: planned by the lead, from a failure in a consumer's CI.
 2026-12-30: the design is written; no code. Next: the lead's yes, then parts 1 to 3 in that order.
 2026-12-30: approved and written: code, tests, guide, architecture, changelog. Not compiled yet: the lead
-sends the run. If T-158 merges first, the new hook test takes its helper.
+sends the run. T-158 merges first; then main comes into this branch and the new hook test takes its helper.
+2026-12-30: the reading of a step's command is a commit of its own. Both wait for one run on the farm.

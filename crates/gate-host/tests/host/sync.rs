@@ -3,6 +3,8 @@
 //! what `gate sync` never writes or removes, whatever a generator returns: `.git`, the core's own
 //! files, the hooks directory, and anything behind a symbolic link.
 
+use std::fmt::Write as _;
+
 use gate_host::config::{PluginItem, check_gate_command};
 use gate_host::sync::{GeneratedFile, Generators, Output, check, owned, plan, write};
 use gate_host::{ErrorKind, Result, RuleFilter, Source, Workspace};
@@ -208,6 +210,81 @@ fn an_entry_takes_a_plugins_family_as_a_rule_and_no_other_shell_syntax() {
                 "{entry:?}: write git/* without quotes; gate sync quotes it in the hook and the workflow"
             )),
             "{entry}"
+        );
+    }
+}
+
+#[test]
+fn a_steps_command_is_read_as_the_shell_reads_it_to_choose_the_depth() {
+    let steps = [
+        ("bin/gate check --rule 'history/*'", true),
+        (
+            "bin/gate check --rule layers/imports --rule 'history/*'",
+            true,
+        ),
+        (
+            "bin/gate check --rule layers/imports --rule=\"history/commits\"",
+            true,
+        ),
+        ("bin/gate check --rule 'layers/*'", false),
+        ("bin/gate check --skip-rule 'history/*'", false),
+        // Any rule, as far as the command says; the skip still holds.
+        (
+            "bin/gate check --rule layers/imports --rule \"$RULE\"",
+            true,
+        ),
+        (
+            "bin/gate check --rule \"$RULE\" --skip-rule 'history/*'",
+            false,
+        ),
+        // Not at the start, or in a command for another shell.
+        ("cd apps && ../bin/gate check", true),
+        ("bin/gate check --rule layers/imports; bin/gate check", true),
+        (
+            "bin/gate check --rule layers/imports | tee 'history/report'",
+            false,
+        ),
+        ("sh -c 'bin/gate check --rule history/commits'", true),
+        ("bin/gate run other", true),
+        // No check of gate, or none that the command shows.
+        ("bin/gate sync --check", false),
+        ("pnpm run check", false),
+        ("test -x bin/gate", false),
+    ];
+    let mut text = format!(
+        "{ROOT}\n[ci.github]\nworkflow = \".github/workflows/gate.yml\"\ncheckout = \"actions/checkout@0123456789abcdef0123456789abcdef01234567\"\n"
+    );
+    for (index, (command, _)) in steps.iter().enumerate() {
+        let _ = write!(
+            text,
+            "\n[ci.github.jobs.job-{index}]\nname = \"Job {index}\"\ntimeout-minutes = 10\nrun = [\"run step-{index}\"]\n\n[steps.step-{index}]\nrun = {command:?}\n"
+        );
+    }
+    let repo = monorepo();
+    repo.write("gate.toml", &text);
+    repo.commit("ci");
+    let workspace = Workspace::open(repo.path(), Source::WorkTree).expect("open");
+    let outputs = plan(&workspace, &OneHistoryRule).expect("plan");
+    let workflow = outputs
+        .iter()
+        .find(|output| output.item == "ci")
+        .expect("workflow");
+    let workflow = String::from_utf8(workflow.contents.clone()).expect("utf-8");
+
+    for (index, (command, deep)) in steps.into_iter().enumerate() {
+        let (_, job) = workflow
+            .split_once(&format!("\n  job-{index}:\n"))
+            .expect("the job");
+        // Up to the next job, whose name is indented by two spaces.
+        let end = job
+            .match_indices("\n  ")
+            .find(|(at, _)| !job[at + 3..].starts_with(' '))
+            .map_or(job.len(), |(at, _)| at);
+        assert_eq!(
+            job[..end].contains("fetch-depth: 0\n"),
+            deep,
+            "{command}: {}",
+            &job[..end]
         );
     }
 }
