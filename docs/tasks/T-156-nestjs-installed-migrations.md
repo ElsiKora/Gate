@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned, second batch; must be released before the first production deploy of its consumers (date not fixed) |
+| Status | design written, waits for the lead's yes; second batch; must be released before the first production deploy of its consumers (date not fixed) |
 | Release | a later `nestjs` |
 | Writer | a writer session on `task/T-156-nestjs-installed-migrations` |
 | Reviewer | an independent review session |
@@ -61,7 +61,184 @@ installed it.
 - One round on the farm exits 0 on the pushed tip, with the `nestjs` component.
 - No tag is pushed. The lead releases.
 
+## Design (2026-12-30, waits for the lead's yes)
+
+### The option
+
+One new option of `nestjs/migrations`, `installed`: a list, empty by default. No other option.
+
+```json
+{
+  "installed": [
+    {
+      "file": "src/migration/typeorm/generated/1700000000001-CreateShelf.ts",
+      "sha256": "<64 lower-case hex digits>",
+      "release": "v1.0.0"
+    }
+  ]
+}
+```
+
+- `file`: relative to the project root, in normal form, a JavaScript or TypeScript file.
+- `sha256`: of the file's bytes, 64 lower-case hex digits.
+- `release`: free text, not empty: the first release that installed the file. The messages name it.
+
+These stop the run as a configuration error, as a wrong path option does today, because the list
+cannot be used as written:
+
+| Case | Text after `option ` |
+| --- | --- |
+| hash in a wrong form | `` `installed[0].sha256` is "<value>", which is not a SHA-256; write its 64 lower-case hex digits `` |
+| empty release | `` `installed[0].release` is empty; name the release that installed the file `` |
+| file listed twice | `` `installed` lists <file> twice; keep the entry of the release that installed it first `` |
+| any entry while `single-baseline` is on | `` `installed` lists migrations while `single-baseline` is on, but an installed migration cannot change in place; turn `single-baseline` off, or empty `installed` until the first release `` |
+
+### The findings
+
+Four new aspects, so that each can have its own level, norm and exceptions. All are errors at the
+rule's level.
+
+| Aspect | When | Message | Help |
+| --- | --- | --- | --- |
+| `installed` | a listed file's bytes have another hash | `Installed migration <file> differs from what <release> installed` | `restore the file as <release> installed it, and make the change in a new migration` |
+| `installed` | a listed file is not tracked | `Installed migration <file> is missing; <release> installed it` | `restore the file as <release> installed it` |
+| `installed-import` | a listed file loads a module for more than types | `Installed migration <file> imports a value from "<specifier>", so a change outside the file can change it` | `write the value into the migration before you list it, or import only types` |
+| `installed-list` | `single-baseline` is off, `installed` is empty and `generated-folder` holds a migration | ``No migration is listed in `installed`, so an edit of one that production has run passes`` | ``list each migration a release has installed; before the first release, turn on `single-baseline` or record an exception`` |
+| `installed-order` | a generated migration that is not listed has a timestamp below the last listed one | ``Migration <file> is not listed in `installed` and sorts before the installed <last file>`` | ``add it to `installed` if a release has installed it, else generate it again with a later timestamp`` |
+
+- Neither the message nor the help of a changed file shows the hash the file has now. The page says
+  how to compute one.
+- Location: the file; for `installed-import` the line of the load; for `installed-list` the
+  `generated-folder`, as the `baseline` finding for a missing baseline does.
+- Keys: `changed` and `missing`; the specifier; none; the class. So a baseline entry survives another
+  wording and another last file.
+- `installed-import` gives one finding for each module, at its first load, with the target
+  `<file>:<specifier>`. The other three carry no target, like the rule's present findings.
+- The listed files are checked before the present early return, so a project that deletes all its
+  migrations, the barrel and the registry still gets a finding for each listed one.
+- A listed file without a syntax tree still has its hash checked; `typescript/parse` reports the rest.
+
+### The open points of the scope
+
+**Value imports.** Every load that is not type-only is reported, from a package too. An upgrade of the
+package can change what `Table` creates, and then a fresh install differs from production just as with
+a local constant. SQL in `queryRunner.query` needs no import. A project that accepts one records an
+exception for its target, `<file>:typeorm`, which covers that module in that file and nothing else. An
+option for allowed packages would be a second way to write an exception.
+
+The forms come from `file_loads` of `gate-typescript`, which exists: `import`, an import for its side
+effects, `export … from`, `export *`, `import x = require()`, `require("x")` and a late `import("x")`.
+`import type`, a clause whose every name is `type`, and `import("x")` types pass.
+
+**The comparison with the base commit: not built.** The interface has what it needs (`git.range`,
+`git.read-at`), but it is not cheap:
+
+- The rule would declare `reads-history`. That is fixed for a rule, not for a project, so each
+  generated CI job that runs it with a plain `check` and sets no `fetch-depth` would get
+  `fetch-depth: 0` (a `check --push` job has it already). An update of the plugin alone would make such
+  a workflow stale and its checkout larger.
+- All `nestjs` rules of a project run in one call with one cached result. A call that asks for the
+  range runs again whenever the range moves, so every `nestjs` rule would lose its cache on each push.
+- A range exists only under `--push` and `--rev`. `check --staged` and a plain `check` have none.
+- The rule gets its options merged. At the base commit it could read the list only from an options
+  file. Options written in `gate.toml`, or in a profile, would need a second reader of the
+  configuration inside the plugin.
+
+The page names the limit: one commit can change a migration and its hash together, and the reviewer
+holds that. A diff of the list may add entries; one that changes or removes an entry is a change of an
+installed migration. With `options-file` the list is a file of its own, which a code-owners rule can
+cover.
+
+**The empty list.** A project that has installed nothing yet has two ways to say so, both present
+today:
+
+- `single-baseline = true`, when it still changes one baseline in place.
+- Otherwise an exception for `nestjs/migrations#installed-list` with `generated-folder` as the target
+  and the reason. Gate reports an exception that matches nothing, so the first entry in `installed`
+  makes the exception due for removal. A second meaning of `installed = []` would have no such
+  reminder: nothing would tell the project after its launch.
+
+A project without a generated migration gets no `installed-list` finding.
+
+**`single-baseline` with a list.** The two contradict each other, so the run stops, as in the table
+above. This holds for an entry of the second history too: one release installs both.
+
+**The second history.** No option names its folder, because an entry names its file by path. The
+`installed` and `installed-import` aspects apply to each listed file, wherever it is. All other
+aspects, `installed-order` included, apply only to `generated-folder`: a hand-written history has no
+timestamp, barrel or registry the rule knows. Two limits follow, and the page names them: nothing
+reminds a project to list the second history, and its order is not checked.
+
+**Order.** A new migration may not sort before an installed one. Production would run it after what it
+has run already, a fresh install before that, and a runner that compares the order refuses it. The
+same finding shows a forgotten entry in the middle of the list. A forgotten entry at its end cannot be
+told from a new migration; the page says to add the entries in the change that makes the release.
+
+### What changes for an existing user
+
+- No present aspect, message, key or option changes.
+- A project with `single-baseline` off and at least one generated migration gets one new finding,
+  `installed-list`: an error with `nestjs/recommended`, a warning with `nestjs/adoption`, else at the
+  rule's level. The changelog says this first, with the three answers: list what is installed, turn on
+  `single-baseline`, or record the exception.
+- A project with `single-baseline` on sees nothing until it turns it off.
+
+### What stays unseen
+
+The page lists it: an entry changed together with its file; a migration nobody listed at the end of
+the history, or in the second one; a load whose specifier is not a plain string; and what a migration
+reads when it runs, such as the environment, the clock or the data in the database.
+
+### What the page adds
+
+- How to compute a hash: `shasum -a 256 <file>`, or `sha256sum <file>`, on the committed file.
+- When to add an entry: in the change that makes the release, for each migration it installs first.
+  Before that, write imported values into the file.
+- That a formatter and a lint fix must leave listed files alone (`.prettierignore`, for example), and
+  that a repository whose checkouts convert line endings marks the folders `-text` in
+  `.gitattributes`, since the hash covers the bytes as they are in the checkout.
+- That a listed migration which breaks another aspect gets an exception, not an edit.
+
+### Size
+
+The code stays in `migrations.rs`, or in a module beside it if the file grows too long. The hash uses
+`sha2`, which the workspace pins already and `plugins/repository` uses: one line in the plugin's
+`Cargo.toml` and one in `Cargo.lock`. No change of the core, the SDK or the interface.
+
+### Tests
+
+1. A listed, unchanged file passes, beside a new migration that is not listed and may change.
+2. A changed file: message and help, neither of which holds the new hash.
+3. A missing file, also when no migration, barrel or registry is left.
+4. An empty list: reported with `single-baseline` off, silent with it on, silent without a migration.
+5. Any entry with `single-baseline` on is a configuration error.
+6. A file listed twice, a hash too short, with an upper-case digit or with another character, an empty
+   release, a path not in normal form, a file that is not a source file: each a configuration error.
+7. Value imports in a listed file, one for each form, from a package and from a local module, with
+   their lines and targets; two loads of one module give one finding; a file that is not listed gives
+   none.
+8. `import type`, `import { type X }` and an `import("x")` type pass.
+9. A migration not listed before a listed one is reported; after the last listed one it passes.
+10. The second history: a listed file outside `generated-folder` is checked for its hash, its presence
+    and its imports, and gets no filename, class, barrel, registry or order finding.
+11. The present tests that run with `single-baseline` off list their migrations or expect the new
+    finding; no other expectation in them changes.
+
+### Questions to the lead
+
+1. The empty list: is the exception the right answer for a project that has installed nothing, rather
+   than a new option or a second meaning of `installed = []`?
+2. A value import from a package is reported like any other. Agreed?
+3. `installed` with `single-baseline` on stops the run instead of giving a finding. Agreed?
+4. The second history gets no option and no reminder. Is the limit on the page enough for the
+   consumers?
+5. The comparison with the base commit is left out. Agreed?
+
 ## Resume point
 
 2026-12-30: planned by the lead, from a consumer's wish. The gap was confirmed in the source: the rule
 compares no content. The same day the consumer accepted the shape without value imports.
+
+2026-12-30: the design is above, on `task/T-156-nestjs-installed-migrations`. No product code is
+written. Next: the lead's answers to the five questions, then the code, the tests, the page and the
+changelog.
