@@ -90,6 +90,19 @@ pub struct Loads {
     pub compiled: usize,
     /// The wall time of the loads that compiled a module, which the budget does not count.
     pub compiling: Duration,
+    /// How many of those modules, from the cache or compiled, were loaded to answer
+    /// `git.sync-state`: the plugins other commits pin, and generators the run itself left out.
+    pub for_sync_state: usize,
+}
+
+impl Loads {
+    /// Counts the modules `other` loaded to answer `git.sync-state`, and their compile time.
+    fn add_for_sync_state(&mut self, other: &Self) {
+        self.from_cache += other.from_cache;
+        self.compiled += other.compiled;
+        self.compiling += other.compiling;
+        self.for_sync_state += other.from_cache + other.compiled;
+    }
 }
 
 /// The loads of a run so far.
@@ -1316,8 +1329,7 @@ impl Loaded {
                 invocations: outcome.invocations,
             });
         }
-        git_history.finish(&mut ran);
-        ran.loads = self.loads(&planned.iter().map(|call| call.2).collect());
+        git_history.finish(&mut ran, &planned.iter().map(|call| call.2).collect());
         Ok(ran.skipping(self.skipped_rules(workspace, filter)?))
     }
 
@@ -1390,6 +1402,7 @@ impl Loaded {
             from_cache,
             compiled,
             compiling: so_far.compiling,
+            for_sync_state: 0,
         }
     }
 
@@ -4077,9 +4090,10 @@ impl GitHistory {
         Ok(answer)
     }
 
-    /// Stores the answers this run learned, and gives `ran` the run's counts and the cache
-    /// write that failed first.
-    fn finish(&self, ran: &mut Ran) {
+    /// Stores the answers this run learned, and gives `ran` the run's counts, the cache write that
+    /// failed first, and how the plugins loaded, those of `called` (the plugins with a call planned)
+    /// and those `sync-state` needed.
+    fn finish(&self, ran: &mut Ran, called: &BTreeSet<&PluginName>) {
         self.writes.note(self.store_answers());
         (ran.sync_states, ran.git_answers) = self.counted.read();
         ran.generated = self.generations.read();
@@ -4087,6 +4101,33 @@ impl GitHistory {
             .writes
             .take()
             .or_else(|| self.generations.writes.take());
+        ran.loads = self.run_loaded.loads(called);
+        for loaded in self.loaded_for_sync_state() {
+            ran.loads
+                .add_for_sync_state(&loaded.loads(&BTreeSet::new()));
+        }
+    }
+
+    /// The plugins `sync-state` loaded besides the run's own: those of the commits' own
+    /// configurations, and the run's loaded again with its generators, when that was needed.
+    fn loaded_for_sync_state(&self) -> Vec<Arc<Loaded>> {
+        let mut loaded: Vec<Arc<Loaded>> = self
+            .commit_plugins
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .filter_map(|plugins| plugins.loaded.clone())
+            .collect();
+        if let Some(Ok(context)) = self.run.get() {
+            loaded.extend(
+                context
+                    .loaded
+                    .iter()
+                    .filter(|again| !Arc::ptr_eq(again, &self.run_loaded))
+                    .cloned(),
+            );
+        }
+        loaded
     }
 
     /// Stores the answers this run learned, after the blob contents they name.
@@ -5394,6 +5435,36 @@ mod tests {
                 &serde_json::json!({ "first": "a long value", "second": "another long value", "third": 3 })
             ),
             vec!["a table of first, second and third is not a string or an integer"]
+        );
+    }
+
+    #[test]
+    fn what_sync_state_compiles_counts_as_compiled() {
+        let mut loads = Loads {
+            from_cache: 1,
+            compiled: 2,
+            compiling: Duration::from_millis(300),
+            ..Loads::default()
+        };
+        loads.add_for_sync_state(&Loads {
+            from_cache: 3,
+            compiled: 4,
+            compiling: Duration::from_millis(5000),
+            ..Loads::default()
+        });
+        loads.add_for_sync_state(&Loads {
+            from_cache: 5,
+            ..Loads::default()
+        });
+        assert_eq!(
+            loads,
+            Loads {
+                from_cache: 9,
+                compiled: 6,
+                compiling: Duration::from_millis(5300),
+                for_sync_state: 12,
+                ..Loads::default()
+            }
         );
     }
 

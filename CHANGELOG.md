@@ -8,6 +8,16 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+### Bug Fixes
+
+- **host:** `--warn-after` and `--fail-after` no longer count the compiling of plugins that
+  `git.sync-state` loads: those an older commit pins, and generators the run itself left out. The guide
+  already said that compiling does not count, but only the run's own plugins were left out, so the
+  first `git/main-history` run after a clone could fail on its budget. `--timings` counts these modules
+  too, and says how many were loaded for `sync-state`.
+
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 
 The plugin interface stays `gate:plugin@0.3.0`. This release fixes two ways in which `gate check` could

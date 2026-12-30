@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | the measurement is prepared, waiting for a run on the farm |
+| Status | the budget part is written; the measurement runs on the farm |
 | Release | a later core; a later `git` if the rule changes |
 | Writer | a writer session on `task/T-157-cold-history-rules` |
 | Reviewer | an independent review session |
@@ -83,7 +83,23 @@ answered from the cache. The numbers to decide on come from the farm.
   budget leaves out is that of the run's own plugins only (`Loaded::loads`), so this compiling counts
   toward `--fail-after`, although the guide says compiling does not count.
 
+## The budget leaves out everything compiled
+
+Decided by the lead on 2026-12-30: whatever is compiled stays out of `--warn-after` and `--fail-after`,
+wherever it happens. At the end of a run, `GitHistory::finish` adds the modules that `sync-state` loaded
+to `Loads`: those of the commits' own configurations, and the run's plugins loaded again with their
+generators. `over_budget` does not change.
+
+- `--timings` counts these modules, and names them: `modules: 3 from the cache, 2 compiled (4 of the 5
+  for sync-state)`.
+- Compile times are added up. Where `sync-state` compiles while another plugin's call runs, the budget
+  leaves that time out for both. This only happens in a run that compiles, so it can let a first run pass
+  and never fails one.
+- Downloading and reading a plugin still count, as for the run's own plugins.
+- Tests, both without a clock: `Loads` adds the parts up, and a run whose `sync-state` compiles a plugin
+  the run left out reports it in `--timings`.
+
 ## Resume point
 
-2026-12-30: the measuring script is ready and the lead is asked to run it on the farm. Next: the numbers
-and a proposal in this file. No product code before the lead's yes.
+2026-12-30: the budget part is written and not compiled yet. The measuring job runs on the farm. Next:
+its numbers and a proposal for the rest in this file, then the lead's yes. No other product code before.

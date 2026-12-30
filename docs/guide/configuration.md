@@ -1124,13 +1124,14 @@ with one key or both, each above 0, and `fail-after` above `warn-after`.
 
 | Option | Effect |
 | --- | --- |
-| `--timings` | prints the time of each phase of the run (snapshot, configuration, selection, plugins, total) to standard error, and how the plugins loaded: one line per plugin loaded, the plugins every call of which came from the result cache, and how many modules came from the module cache or were compiled |
+| `--timings` | prints the time of each phase of the run (snapshot, configuration, selection, plugins, total) to standard error, and how the plugins loaded: one line per plugin loaded, the plugins every call of which came from the result cache, and how many modules came from the module cache or were compiled, those loaded to answer `sync-state` at other commits included |
 | `--warn-after <seconds>` | a run that takes longer, not counting the time spent compiling plugins, is a `gate/budget` warning |
 | `--fail-after <seconds>` | a run that takes longer, not counting the time spent compiling plugins, is a `gate/budget` error, so the gate fails; above `--warn-after` when both are given (exit `2` otherwise) |
 | `--fail-fast` | stops at the first error finding |
 
 Compiling does not count toward `--warn-after` and `--fail-after`. A plugin is compiled the first
-time it loads under a core: after a clone, a core upgrade or a plugin bump. A run that compiled
+time it loads under a core: after a clone, a core upgrade or a plugin bump. That holds for a plugin
+only an older commit pins too, which `git/main-history` may need there. A run that compiled
 says so in its `gate/budget` message, `the run took <n> ms, not counting <m> ms compiling <k>
 plugins`, and in its `--timings` line. To compile before the first commit, run `gate sync`, which
 loads every plugin `gate.lock` pins; `gate doctor` names the plugins not compiled yet. A plugin

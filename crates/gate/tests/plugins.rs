@@ -8069,6 +8069,30 @@ const FALLBACK_ANSWERS: [&str; 2] = [
 ];
 
 #[test]
+fn a_plugin_compiled_for_sync_state_counts_as_compiled() {
+    let repo = sync_state_fallback_repo("", "");
+    let plugin = format!("writer={}", writer().0.display());
+    let arguments = ["--rule", "probe/*", "--plugin", &plugin, "--timings"];
+    let (code, messages) = probe_check(&repo, &arguments);
+    assert_eq!(code, Some(1), "{messages:?}");
+    // The cache keeps what both plugins declare, so the next run loads only the probe itself, and
+    // writer for sync-state: with the run's plugins at HEAD~1, with the commit's own at HEAD.
+    for cache in ["modules", "results", "git"] {
+        std::fs::remove_dir_all(repo.cache.path().join(cache)).expect("the cache");
+    }
+    let probe = format!("probe={}", probe().0.display());
+    let mut all = vec!["check", "--plugin", probe.as_str()];
+    all.extend(arguments);
+    let output = repo.gate(&all);
+    let stderr = text(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains("; modules: 3 from the cache, 2 compiled (4 of the 5 for sync-state); "),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn a_sync_state_fallback_loads_the_generator_plugin_a_rule_filter_left_out() {
     let repo = sync_state_fallback_repo("", "");
     let plugin = format!("writer={}", writer().0.display());
