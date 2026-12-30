@@ -2,7 +2,9 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:agents@<version>`.
 
-## Unreleased
+## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-agents-v0.3.1...plugin-agents-v0.3.2) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
 
 An update can bring a new finding: `agents/rule-registry` reports an `Enforcement:` line that follows no rule
 heading where it did not see the line before.
@@ -13,7 +15,7 @@ heading where it did not see the line before.
   It now reads fences with a Markdown parser, as GitHub does. The scanner it had took such a line for a fence
   that never closes: a line that starts with an inline span of three backticks, the closing line of a fence that
   opens on a list marker's line, and a marker in an indented code block or in the front matter. A fence left
-  open in a list item hid the rest of the file too, although it ends with the item.
+  open in a list item hid the rest of the file too, although it ends with the item. ([d9338ca](https://github.com/ElsiKora/Gate/commit/d9338ca5517e694a9222c2c949104230fabe2858))
 
 Put a reported line below its heading, or remove it. A line right below an HTML tag such as `<details>` is read too,
 since a fence there needs a blank line before it.

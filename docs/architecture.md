@@ -283,10 +283,10 @@ between repositories.
 Root:
 
 ```toml
-#:schema https://github.com/ElsiKora/Gate/releases/download/v0.3.9/gate.schema.json
+#:schema https://github.com/ElsiKora/Gate/releases/download/v0.3.10/gate.schema.json
 
 [gate]
-version = "0.3.9"                     # the pinned core; checksums in gate.lock
+version = "0.3.10"                     # the pinned core; checksums in gate.lock
 
 [workspace]
 projects = "pnpm"                     # discover from pnpm-workspace.yaml; or a list of globs
@@ -297,7 +297,7 @@ source = "ElsiKora/Gate:git@0.3.3"
 options = { main = ["refs/remotes/origin/main"], activation = "<the output of git rev-parse HEAD>", release-subject = '^chore\(release\): (\d+\.\d+\.\d+)$' }
 
 [plugins.markdown]
-source = "ElsiKora/Gate:markdown@0.3.1"
+source = "ElsiKora/Gate:markdown@0.3.2"
 
 [rules]
 "git/no-ci-skip" = { level = "error", norm = "RULE-GIT-001" }
@@ -326,10 +326,10 @@ name = "server"
 extends = ["nestjs/recommended", "ledger/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4" }
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.7", options-file = "gate/options/nestjs.json" }
-ledger = { source = "ElsiKora/Gate:ledger@0.3.6" }
-agents = { source = "ElsiKora/Gate:agents@0.3.1" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8", options-file = "gate/options/nestjs.json" }
+ledger = { source = "ElsiKora/Gate:ledger@0.3.7" }
+agents = { source = "ElsiKora/Gate:agents@0.3.2" }
 
 [languages.typescript]
 tsconfig = "tsconfig.json"

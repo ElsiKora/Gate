@@ -3,7 +3,9 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.4.2](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.1...plugin-frontend-v0.4.2) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
 
 No finding or message of an existing rule changes. The new rules are in no preset, so a project that extends one gets
 nothing new.
@@ -24,17 +26,17 @@ kit turns them off by name:
 One with a kit names its folder, `options = { pack = "react-vite", kit = "src/shared/ui" }` under `[plugins.frontend]`,
 and gives `frontend/kit-packages` its `packages`.
 
-### Added
+### Features
 
 - The option `kit`: the folder of the app's own UI kit. Only the rules below read it. A folder that holds no file, or no
-  part, is a finding of each of them.
+  part, is a finding of each of them. ([49e25cf](https://github.com/ElsiKora/Gate/commit/49e25cf86d1089cd2de77c69b8e2ad0ba592bf1b))
 - `frontend/native-controls`: outside the kit no native control (`button`, `input`, `table` and nine more), neither as an
-  element nor through `createElement`, and no control's `role` on another element.
-- `frontend/kit-packages`: only the kit, and the files the project names, import the packages the kit is built on.
+  element nor through `createElement`, and no control's `role` on another element. ([49e25cf](https://github.com/ElsiKora/Gate/commit/49e25cf86d1089cd2de77c69b8e2ad0ba592bf1b))
+- `frontend/kit-packages`: only the kit, and the files the project names, import the packages the kit is built on. ([49e25cf](https://github.com/ElsiKora/Gate/commit/49e25cf86d1089cd2de77c69b8e2ad0ba592bf1b))
 - `frontend/kit-look`: from outside, a part of the kit gets a place and a width, not a class of ground, text, line, corner,
-  shadow, ring, type or filter, no forced class and no property in brackets; and no element gets a `style`.
+  shadow, ring, type or filter, no forced class and no property in brackets; and no element gets a `style`. ([49e25cf](https://github.com/ElsiKora/Gate/commit/49e25cf86d1089cd2de77c69b8e2ad0ba592bf1b))
 - `frontend/kit-imports`: a part of the kit imports no query library, no router and no messages. The API client stays
-  `frontend/api-boundary`'s to report.
+  `frontend/api-boundary`'s to report. ([49e25cf](https://github.com/ElsiKora/Gate/commit/49e25cf86d1089cd2de77c69b8e2ad0ba592bf1b))
 
 ## [0.4.1](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.0...plugin-frontend-v0.4.1) (2026-12-30)
 

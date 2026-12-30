@@ -8,14 +8,27 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
-## Unreleased
+## [0.3.10](https://github.com/ElsiKora/Gate/compare/v0.3.9...v0.3.10) (2026-12-30)
+
+The plugin interface stays `gate:plugin@0.3.0`. A hook or job entry takes a plugin's whole family of rules, a
+job that loses its credential in a step says why, and a machine short of memory no longer makes a plugin
+count as broken.
+Seven plugins are released with it: `agents` at 0.3.2, `frontend` at 0.4.2, `ledger` at 0.3.7, `markdown` at
+0.3.2, `nestjs` at 0.3.8, `repository` at 0.3.2 and `typescript` at 0.3.5. The other six keep their versions.
+Every 0.3 plugin release still loads in core 0.3.10; `ledger` must be 0.3.3 or later, as with core 0.3.4.
+
+To upgrade, set `[gate] version = "0.3.10"`, move the pins of those of the seven plugins that you use, and run
+`gate lock` and `gate sync`: the checkout depth of a CI job can change. `ledger/closed-blocks` is a new rule in both
+`ledger` presets. If a `gate.toml` sets `"frontend/*"`, the family turns on four rules that need the option
+`kit`; the changelog of `frontend` gives the lines that turn them off. The first run after the upgrade compiles
+every plugin again.
 
 ### Features
 
 - **host:** a `check` entry of a hook or a CI job takes a plugin's whole family of rules: `check --rule
   git/*` and `check --skip-rule git/*`, without quotes in `gate.toml`. `gate sync` quotes it in the hook and
   the workflow. A rule that a later version of the plugin adds is then part of the entry. Any other `*`
-  stays refused, and what `gate sync` writes for the entries of today does not change.
+  stays refused, and what `gate sync` writes for the entries of today does not change. ([4f074ba](https://github.com/ElsiKora/Gate/commit/4f074ba5ce2cffcde0fae171a982af92aea5a187))
 
 ### Bug Fixes
 
@@ -24,7 +37,7 @@ Each shared plugin keeps its own changelog next to its code.
   to call `gate` outside `gate run`, from an entry of the job's `run` or of the hook, which keeps the token;
   `gate lock` says to run it outside `gate run`. To know this, `gate run` sets `GATE_STEP` to the step's
   name, unless the step's `env` sets it. The guide has a section on such steps, with a way to try one at
-  home.
+  home. ([4f074ba](https://github.com/ElsiKora/Gate/commit/4f074ba5ce2cffcde0fae171a982af92aea5a187))
 - **host:** a job whose step runs `gate check` no longer gets a shallow checkout by mistake. To choose the
   fetch depth, `gate sync` read a step's command only when it started with `gate check`, and skipped a
   rule in quotes, so a step with `--rule layers/imports --rule 'git/*'` got a checkout in which a rule that
@@ -32,18 +45,18 @@ Each shared plugin keeps its own changelog next to its code.
   history in quotes or after another command, one whose step holds a `gate run`, or a `gate check` with a
   comment, a `$`, an escape or a redirection, gets the whole history; and one whose step names only other
   rules, in quotes, gets the shallow checkout it needs. Run `gate sync` once after the update: until then
-  `gate sync --check` reports the workflow of such a repository as out of date.
+  `gate sync --check` reports the workflow of such a repository as out of date. ([4f074ba](https://github.com/ElsiKora/Gate/commit/4f074ba5ce2cffcde0fae171a982af92aea5a187))
 - **host:** a plugin that this machine has no memory for is no longer taken for broken. When a plugin that an
   older commit pins could not be loaded because its code could not be mapped or its memory not allocated,
   the core stored the answer without it, and `git/main-history` could then report files of that commit until
   the core's version changed. The run now ends with exit code `2`, says that memory can be the cause,
-  and stores nothing.
+  and stores nothing. ([600aeba](https://github.com/ElsiKora/Gate/commit/600aebad587208c88f33917ec151180dded273fe))
 - **host:** a plugin that an older commit pins and that traps while it starts ends the run with exit code
   `2`, as one that traps while it describes itself does. Until now the answer without it was stored. The
-  error of both says "fails while it starts or describes itself".
+  error of both says "fails while it starts or describes itself". ([600aeba](https://github.com/ElsiKora/Gate/commit/600aebad587208c88f33917ec151180dded273fe))
 - **host:** at an older commit, a generator that owns a glob it may not own there, such as one that covers a
   file of the core, is a lasting failure, as it is while the plugin loads: the answer is stored and not
-  computed again in each run.
+  computed again in each run. ([600aeba](https://github.com/ElsiKora/Gate/commit/600aebad587208c88f33917ec151180dded273fe))
 
 ## [0.3.9](https://github.com/ElsiKora/Gate/compare/v0.3.8...v0.3.9) (2026-12-30)
 

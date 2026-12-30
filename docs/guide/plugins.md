@@ -58,7 +58,7 @@ language library, which other plugins link; see [writing-a-rule.md](writing-a-ru
 
 ```toml
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
 
 [rules]
 "typescript/parse" = "error"
@@ -119,7 +119,7 @@ that.
 
 ```toml
 [plugins]
-markdown = { source = "ElsiKora/Gate:markdown@0.3.1" }
+markdown = { source = "ElsiKora/Gate:markdown@0.3.2" }
 
 [rules]
 "markdown/local-links" = { level = "error", options = { roots = ["docs"], extra-files = ["README.md"] } }
@@ -188,7 +188,7 @@ when it is not tracked; with nothing tracked under `root`, it also seeds the rea
 ```toml
 # apps/server/gate.toml
 [plugins]
-agents = { source = "ElsiKora/Gate:agents@0.3.1" }
+agents = { source = "ElsiKora/Gate:agents@0.3.2" }
 
 [rules]
 "agents/rule-registry" = { level = "error", options = { root = "docs/agents" } }
@@ -253,7 +253,7 @@ root `off` turns owner checks off for the whole workspace.
 projects = ["docs"]
 
 [plugins]
-ledger = { source = "ElsiKora/Gate:ledger@0.3.6", options = { decisions = "docs/ledger/decision-index.md", implementation = "docs/ledger/implementation-slices.md" } }
+ledger = { source = "ElsiKora/Gate:ledger@0.3.7", options = { decisions = "docs/ledger/decision-index.md", implementation = "docs/ledger/implementation-slices.md" } }
 
 [rules]
 "ledger/config-decisions" = "error"
@@ -266,7 +266,7 @@ ledger = { source = "ElsiKora/Gate:ledger@0.3.6", options = { decisions = "docs/
 name = "docs"
 
 [plugins]
-ledger = { source = "ElsiKora/Gate:ledger@0.3.6", options = { decisions = "ledger/decision-index.md", implementation = "ledger/implementation-slices.md" } }
+ledger = { source = "ElsiKora/Gate:ledger@0.3.7", options = { decisions = "ledger/decision-index.md", implementation = "ledger/implementation-slices.md" } }
 
 [rules]
 "ledger/decisions" = "error"
@@ -310,8 +310,8 @@ TypeScript language library.
 name = "server"
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4", reads = ["tsconfig.base.json"] }
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.7", options = { layout = { source-root = "src" } }, reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5", reads = ["tsconfig.base.json"] }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8", options = { layout = { source-root = "src" } }, reads = ["tsconfig.base.json"] }
 
 [rules]
 "nestjs/barrel-exports" = "error"
@@ -450,7 +450,7 @@ name = "infrastructure"
 extends = ["cdk/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4", reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5", reads = ["tsconfig.base.json"] }
 cdk = { source = "ElsiKora/Gate:cdk@0.3.2", options = { regions = ["eu-central-1", "us-east-1"] }, reads = ["tsconfig.base.json"] }
 ```
 
@@ -479,8 +479,8 @@ name = "web"
 extends = ["frontend/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4", reads = ["tsconfig.base.json"] }
-frontend = { source = "ElsiKora/Gate:frontend@0.4.1", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5", reads = ["tsconfig.base.json"] }
+frontend = { source = "ElsiKora/Gate:frontend@0.4.2", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
 ```
 
 In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin is granted it with
@@ -604,7 +604,7 @@ side by side that hold the same set.
 ```toml
 # the root gate.toml of a single project
 [plugins]
-repository = { source = "ElsiKora/Gate:repository@0.3.1" }
+repository = { source = "ElsiKora/Gate:repository@0.3.2" }
 
 [project]
 extends = ["repository/recommended"]
@@ -624,7 +624,7 @@ projects = ["apps/*"]
 extends = ["repository/recommended"]
 
 [plugins]
-repository = { source = "ElsiKora/Gate:repository@0.3.1" }
+repository = { source = "ElsiKora/Gate:repository@0.3.2" }
 ```
 
 | Rule | Checks |

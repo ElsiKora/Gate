@@ -196,8 +196,10 @@ reference for every ported rule is the reference implementation, outside this re
 | T-168 | - | A word, such as the name of a brand, stands only in its own folder | in progress, third batch | - |
 | T-169 | - | Sibling folders hold the same files, CSS variables and keys, or a required list | in progress, third batch | T-168 |
 | T-170 | later typescript | `barrel-imports` reads `import()` and `import.meta.glob` | in progress, third batch | - |
-| T-171 | frontend 0.4.1 | The release of `frontend` with the named theme files and the required messages | in progress | T-158, T-167 |
-| T-172 | later nestjs | `import()` with options or a phase is read as the import it is by the four rules that skip it today | planned | - |
+| T-171 | frontend 0.4.1 | The release of `frontend` with the named theme files and the required messages | released 2026-12-30 (the asset matches its published checksum) | T-158, T-167 |
+| T-172 | later nestjs | `import()` with options or a phase is read as the import it is by the four rules that skip it today; a finding names no `gate.toml` that is not there | planned | - |
+| T-173 | later frontend | `import-direction` and `api-boundary` follow an alias that stands in a referenced tsconfig, as in a stock Vite app | planned | T-155 |
+| T-174 | v0.3.10 | The release of the core and of `agents`, `frontend`, `ledger`, `markdown`, `nestjs`, `repository` and `typescript` | in progress | T-155 (step 1), T-159 to T-162, T-166, T-168 to T-170 |
 
 ## Open after rc.1
 

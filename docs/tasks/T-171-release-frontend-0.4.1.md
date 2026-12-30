@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | done: released 2026-12-30 |
 | Release | `frontend` 0.4.1 |
 | Writer | the lead |
 | Reviewer | the review of T-167; the lead checks the version move with `scripts/release-check.sh` |
@@ -22,6 +22,13 @@ batch. The core and the other twelve plugins keep their versions.
   component.
 - The workflows on `main` pass, the tag is pushed, and the published component matches its checksum.
 
+## Results
+
+- **The round on `9f2527c9`**, on the farm (2026-12-30): fmt, clippy, `cargo deny`, the release build, the `frontend` component
+  and every test of the workspace exit 0; 2,040 passed, none failed, 7 ignored.
+- The tag `plugin-frontend-v0.4.1` stands on `92126332`, whose two workflows on `main` passed. The downloaded asset matches
+  its published checksum and equals the farm's build byte for byte.
+
 ## Resume point
 
-2026-12-30: the branch joins T-158 and T-167 and moves the version.
+2026-12-30: done.

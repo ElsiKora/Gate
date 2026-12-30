@@ -8,7 +8,10 @@ none, because the public history starts at a fresh root at 0.1.0.
 The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<version>`.
 -->
 
-## Unreleased
+## [0.3.7](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.6...plugin-ledger-v0.3.7) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; ledger 0.3.7 needs core 0.3.4 or later, as
+0.3.3 does.
 
 An update can bring a new finding: both presets, `ledger/recommended` at `error` and `ledger/adoption` at
 `warning`, and `"ledger/*"` turn on the new rule `ledger/closed-blocks`, which reports a ledger file with a code
@@ -21,7 +24,7 @@ fence or a comment that is never closed.
   list item, from every other rule, and none said so: a hidden record that nothing else names was missed in
   silence. An open comment hides the rest of the file from the reader of the page, and from the rules in the
   files they read without comments: the decision index, the ADRs, their coverage and the canonical files. A record
-  file is read with its comments, so there it hides nothing from the rules. The target of a finding is the file.
+  file is read with its comments, so there it hides nothing from the rules. The target of a finding is the file. ([d9338ca](https://github.com/ElsiKora/Gate/commit/d9338ca5517e694a9222c2c949104230fabe2858))
 
   The rule reads the files `[plugins.ledger] options` names, `docs/ledger` and `docs/adr`. A project that keeps
   its ledger elsewhere names the place in the option `paths`. One that moved its ADRs or its decision files, with
@@ -46,7 +49,7 @@ fence or a comment that is never closed.
   synthetic repository with 44 MiB of documents, where 4 of the 19 commits asked about pin an older
   `ledger`. Its stored result also stays valid when only verification records or follow-ups change. A
   verification or follow-up file that cannot be read no longer stops it, nor does an implementation file
-  when the queue is empty.
+  when the queue is empty. ([6a06fc9](https://github.com/ElsiKora/Gate/commit/6a06fc9682578c4ed7c683f9761c97c675898618))
 
   A commit that pins an older `ledger` in its own `gate.lock` keeps the speed of that version, so a history
   with many of those gains less.
