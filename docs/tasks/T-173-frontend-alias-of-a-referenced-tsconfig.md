@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned |
-| Release | a later `frontend` |
+| Status | design ready, waits for the lead's yes |
+| Release | later `frontend` and `typescript`; `nestjs` and `cdk` with their next release |
 | Writer | a writer session on `task/T-173-frontend-alias-of-a-referenced-tsconfig` |
 | Reviewer | an independent review session |
 | Depends on | T-155 |
-| Touches | `plugins/frontend` (`import-direction`, `api-boundary`, their pages and tests), the shared resolver if the design says so, `plugins/frontend/CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `languages/typescript` (`resolver.rs`, `lib.rs`, their tests), `plugins/typescript` (one call in `barrel-imports`, its page and tests), `plugins/frontend` (tests, pages), `docs/guide/configuration.md`, the changelogs of the four plugins, `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -24,6 +24,107 @@ resolver does not follow references, so it finds no file for `@/shared/api`. `fr
    and `node`, which share the resolver, and which findings an update can bring.
 3. After the lead's yes, implement it. The changelog names the new findings first.
 
+## Design
+
+### What is silent today
+
+Measured on 2026-12-30 with the released core 0.3.10, `frontend` 0.4.3 and `typescript` 0.3.5, on a synthetic app with one
+fault for each way a rule asks the resolver. The same files, three ways to write the tsconfig:
+
+| Pack | `@/*` in `tsconfig.json` | `references` alone, `@/*` in `tsconfig.app.json` | the same, `tsconfig = "tsconfig.app.json"` |
+| --- | --- | --- | --- |
+| `react-vite` | 15 findings | 2 | 15 |
+| `tanstack-start` | 16 findings | 2 | 16 |
+
+The two that stay are `kit-look` and `kit-imports`, which fall back to the path as written. By plugin:
+
+- **`frontend`**: four rules, not two. `import-direction`; `api-boundary#client-import`; `import-paths`, all it says about an
+  alias (`public-api`, `absolute-inside`, `alias`); `server-boundary#server-import`. An import by a relative path is seen.
+- **`typescript`**: `barrel-imports`, both aspects, a late import and a glob with an alias too. A barrel with `export * from
+  "@/…"` counts as open, so `#not-exported` is silent about it by a relative import as well. The other rules resolve nothing.
+- **`nestjs`** (from the code, not run): the rules that follow an import to its file: `barrel-exports`, `raw-config-access`,
+  `controller-owners`, `automator-metadata`, `field-inventory`, `notification-egress`, `process-clock`,
+  `entity-descriptions`, `native-functions`, `native-repository`, `typeorm-read-order`, `typeorm-lock-owner` and the
+  wrapper rules. Rules that read `layout.path-aliases` alone are not affected.
+- **`cdk`** (from the code, not run): the rules that follow a construct or a name through an import.
+- **`node`** does not use the resolver, and `node/tsconfig` reads the references itself.
+
+### One mend, in the shared resolver
+
+A fallback to the path as written knows one alias, `@/`, and no extension, no `index.ts` and no other plugin. Five of the
+rules above would need it, each in its own words. So the resolver follows the references:
+
+1. **The configured tsconfig answers first, as today.** An import that it resolves keeps its answer.
+2. Only an import that is not relative and that it does **not** resolve goes on. The referenced tsconfig whose `files`,
+   `include` and `exclude` name the importing file answers, as in the TypeScript compiler. A reference may have references.
+3. A file that no tsconfig on the way names, such as a test that `exclude` leaves out, gets the answer of the references
+   whose folder holds it, when all that have one give the same file. The configured tsconfig does not ask for its `include`
+   today either.
+
+oxc's own switch (`TsconfigReferences::Auto`) does not do: it takes the first reference whose folder holds the importing file,
+whatever its `include` says, and then leaves out the `paths` of the configured tsconfig. It would break the third row below.
+Its public `find_tsconfig` says which reference names a file, and that is used for step 2.
+
+| Tree | Today | With the mend |
+| --- | --- | --- |
+| `references` alone, `@/*` in `tsconfig.app.json` | nothing | the file |
+| the same, `tsconfig.node.json` listed first | nothing | the file: `include` decides, not the order |
+| own `paths`, and a reference to `tsconfig.node.json` without any (an older Vite template) | the file | the same |
+| own `paths` in the solution file, the same in the reference | the file | the same |
+| own `paths` in the solution file, others in the reference | the solution file's | the same, though the compiler takes the reference's; not seen in any tree, and named on the page |
+| two references map `@/*` differently | nothing | each file by the reference that names it; for a file that none names, nothing |
+| a tsconfig that owns the file and references another project it depends on | nothing for an alias of that project | the same: the reference does not name the file |
+| a reference outside the project | nothing | the same: it is left out, and names no file of this project |
+| a reference that is missing | nothing | the same: it is left out |
+| a reference to itself or in a circle | nothing | each is read once |
+
+`alias_targets`, which `barrel-imports` asks about a glob, gets the importing file as a second argument and follows the same
+order: an entry of `paths` in the configured tsconfig, then in the reference, then a `baseUrl`.
+
+### What an update brings
+
+- **New findings** in the rules above, in a project whose alias stands in a reference alone. Rules of `nestjs` that report an
+  import they cannot follow can also lose a finding.
+- **A base that cannot be read**, `extends` of a referenced tsconfig, is reported as one of the configured tsconfig is today:
+  the reference may get its `paths` or its `include` from it.
+- **A reference that is not JSON** stops the run with an error that names it, as the configured tsconfig does, once an
+  import asks for it. The compiler refuses such a project too.
+- `[languages.typescript] tsconfig = "tsconfig.app.json"` stays right and gives the same findings.
+
+Counted read-only on exports, on 2026-12-30:
+
+| Trees | Trees with `references` | New findings |
+| --- | --- | --- |
+| eight, those of the projects that use Gate among them | 0 | 0 |
+| two older Vite apps with the stock shape, 43 source files | 2 | 2, both `import-paths#public-api` |
+
+The two apps were checked with the six rules above that need no kit, each once as it is and once with the setting; nothing
+else changed. Four more older apps have the third row's shape, which keeps its answers.
+
+### What stays unseen
+
+- An alias that only Vite's configuration knows.
+- A solution file whose own `paths` contradict those of the reference: its own are taken.
+- A file that no reference names, when the references disagree about the import.
+
+### Tests
+
+Resolver (`languages/typescript`): each row of the table; a reference as a folder and as a file; `@/*` that the reference gets
+through `extends`; a reference of a reference; a package that nobody resolves; the unreadable base of a reference;
+`alias_targets` in the solution shape.
+
+Rules: the two files of a stock Vite app, with one fault for each aspect named above: `import-direction`, `api-boundary`,
+`import-paths` and `server-boundary` in `frontend`; a static import, a late import, a glob and `export *` in
+`typescript/barrel-imports`. Each fails before the mend. The same trees with `@/*` in `tsconfig.json` give the same findings.
+
+### Questions for the lead
+
+1. The mend in the resolver, with the configured tsconfig first.
+2. Step 3, for files that no reference names. Without it a test that `exclude` leaves out stays unseen.
+3. The findings about an unreadable base of a reference: yes, or only for the configured tsconfig as today?
+4. The release: `frontend` and `typescript` need it. `nestjs` and `cdk` get it with their next release, and their changelogs
+   name it then.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
@@ -32,3 +133,6 @@ resolver does not follow references, so it finds no file for `@/shared/api`. `fr
 ## Resume point
 
 2026-12-30: planned by the lead, from the review of T-155.
+
+2026-12-30: the writer wrote the design above on `task/T-173-frontend-alias-of-a-referenced-tsconfig`. No code yet: it waits
+for the lead's yes.
