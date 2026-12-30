@@ -263,8 +263,23 @@ no input that is read and stands in no key: 0 M, 0 S and 4 N.
 - **N4, fixed:** one test changes the plugin's options, its `reads`, the workflow's path and a project's
   root under the same name, and expects one more stored answer for each.
 
+## Before and after (farm, 2026-12-30)
+
+The same synthetic repository and command, `gate check --rule git/main-history --timings`; before is main at
+`5213b133` with the timing lines, after is `0c877ade` without them, cold and warm twice each. The machine
+carried more load in the second run. All runs gave the same findings.
+
+| Run | Wall before | Wall after | Counted toward the budget before | after |
+| --- | --- | --- | --- | --- |
+| `empty` | 23,129 ms | 22,380 ms | 19,534 ms | 14,968 ms |
+| `cold` | 15,664 ms | 14,820 and 14,776 ms | 15,576 ms | 14,745 and 14,714 ms |
+| `warm` | 1,621 ms | 271 and 268 ms | 1,595 ms | 249 and 255 ms |
+
+Counted is the `total` phase without the compiling that `--timings` names. A warm run ran no generator.
+What is left of a cold run is almost all `ledger/review-progress` on the commits' trees, which T-163 is about.
+
 ## Resume point
 
 2026-12-30: the short run of `0c877ade` was green, and the second look is worked in. The branch holds
-`task/T-146-merge`, with which it goes through one full round. Next: that round, the measurement of a cold
-run after the change, and the numbers that decide T-163.
+`task/T-146-merge`, with which it goes through one full round. The times after the change are above. Next:
+that round, and the numbers that decide T-163.
