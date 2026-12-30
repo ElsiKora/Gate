@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned, after the first batch (T-127 to T-135) |
+| Status | in progress: the design waits for the lead |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-136-typescript-tsconfig-parts` |
 | Reviewer | an independent review session |
@@ -48,6 +48,167 @@ The consumer's shape, which the rule generalises:
 3. Write the rule page, add the rule to the README, and add an `## Unreleased` entry to the
    changelog. The rule goes in no preset.
 
+## Design (waiting for the lead)
+
+### Options
+
+```toml
+[rules."typescript/tsconfig-parts"]
+level = "error"
+options = { project = "test/tsconfig.json", parts = "test/tsconfig", shared = ["src"] }
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `project` | path | `"tsconfig.json"` | The tsconfig that names the whole, relative to the Gate project's root. |
+| `parts` | folder path | none, required | The folder whose own `*.json` files are the parts, not those of its subfolders. |
+| `shared` | list of folder paths | `[]` | A project file below one of these is in every part, instead of in exactly one. |
+| `allowed-keys` | list of names | `["include", "exclude"]` | The top-level keys a part may hold beside `extends`, which it always holds. |
+
+Configuration errors: `parts` missing; a path that is empty, absolute, starts with `./`, ends with `/` or
+holds `..`; an entry listed twice; `extends` in `allowed-keys`; `project` in the folder `parts`, because
+the whole would then be one of its own parts.
+
+One rule entry checks one split. A list of splits is not offered, because no consumer has two.
+
+### Aspects
+
+| Aspect | Location | Target | Message |
+| --- | --- | --- | --- |
+| `config` | the tsconfig, or the one that extends it when it lies outside the Gate project; for a missing one or an empty folder, the options file or `gate.toml` | the tsconfig, or the option's path | `<path> ...`, the reason; see the list below |
+| `part-keys` | the part | `<part>:<key>` | `<part> holds the key compilerOptions; a part holds only extends, include and exclude` |
+| `part-extends` | the part | the part | `<part> extends "../base.json", not the project test/tsconfig.json`, or `<part> extends nothing; a part extends the project test/tsconfig.json` |
+| `uncovered` | the file | the file | `<file> is in test/tsconfig.json and in no part of test/tsconfig, so no part checks it` |
+| `covered-twice` | the file | the file | `<file> is in 2 parts of test/tsconfig: rest.json, unit.json` |
+| `outside-project` | the part | the part | `<part> holds 7 files that test/tsconfig.json does not: <first five> and 2 more` |
+| `shared-missing` | the part | `<part>:<shared>` | `<part> lacks 7 files of test/tsconfig.json below src: <first five> and 2 more` |
+
+- `uncovered` and `covered-twice` are about a file, so each file is one finding, and an exception or a
+  baseline accepts one file. `outside-project` and `shared-missing` are a part's own fault, and one wrong
+  glob gives as many files as the folder holds, so each is one finding of the part (question 1).
+- Keys: the target's own last piece, that is the key's name, the file or the shared path. The two
+  counts are not in a key, so a baseline line stays while the count moves.
+- `part-extends` wants `extends` to be one entry that resolves to `project`, written with or without
+  `.json`, or a list of just that entry. A chain through another file is reported, because that file can
+  change the settings of one part only.
+- While a `config` finding stands for the project or for any part, the four coverage aspects are not
+  judged: a list that is not known would make every file of it look uncovered. `part-keys` and
+  `part-extends` are still judged for each part that can be read.
+
+### How the file list is computed
+
+The list is what TypeScript calls the root file names. What follows was read in the published
+documentation and in the compiler's own code, 6.0.3, and seven synthetic tsconfigs were run through
+`tsc --listFilesOnly` 6.0.3 and 7.0.2 on 2026-12-30: both versions gave the same lists. The rule's matcher is
+its own code; it works on path components and needs no regular expressions.
+
+**The files.** The tracked files of the Gate project. A file outside it that `reads` grants belongs to
+another project and is in no list. `[languages.typescript] skip-folders` is not applied, because `tsc` does
+not know it.
+
+**The file format.** JSON with comments, trailing commas and a byte order mark, read with the
+`json-strip-comments` crate that the language library already uses.
+
+**`extends`.**
+
+- A string, or a list whose later entries win over the earlier ones; the file itself wins over all.
+- `include`, `exclude` and `files` each replace the inherited one whole, also when the new one is empty,
+  and are read from the folder of the file that wrote them.
+- `./` and `../` name a file as written, else with `.json` added. TypeScript does not try a folder's
+  `tsconfig.json` here.
+- A base outside the Gate project is read when `reads` grants it.
+- A package, `@tsconfig/node24/tsconfig.json`, is not in the tree. It is taken to give no `include`,
+  `exclude`, `files` or output folder. Whether it sets `allowJs` stays unknown; see "Options that change the
+  list".
+
+**`include`, or `**/*` when neither `include` nor `files` is given.**
+
+- A last component without `.`, `*` and `?` is a folder: `src` means `src/**/*`.
+- `*` and `?` stay inside one component. A component that starts with one of them does not match a name that
+  starts with `.`, and a component with one of them does not match `node_modules`, `bower_components` or
+  `jspm_packages`. A name written out, such as `.storybook`, does.
+- `**` is any number of folders, none of which starts with `.` or is one of those three.
+- `*` does not match the `.min.js` at the end of a name.
+
+**`exclude`.** It removes only what `include` found, never an entry of `files`. A pattern that matches a
+folder excludes everything below it, and there `*`, `?` and `**` match every name. Without an `exclude` in the
+whole chain, `outDir` and `declarationDir` are excluded; with one, they are not.
+
+**`files`.** Each entry is in the list as written.
+
+**Extensions.** `.ts`, `.tsx`, `.d.ts`, `.cts`, `.d.cts`, `.mts`, `.d.mts`, compared with regard to case;
+with `allowJs`, or with `checkJs` when `allowJs` is not set, also `.js`, `.jsx`, `.cjs`, `.mjs`. A `jsconfig.json`
+has `allowJs` on. A `.json` file is in the list only by an `include` that ends in `.json`, with
+`resolveJsonModule`, or by `files`.
+
+**Two files with one name.** `a.ts` wins over `a.tsx`, `a.d.ts`, `a.js` and `a.jsx` found by `include`, and so on
+down that order; the same for the `.cts` and the `.mts` group. `a.d.ts` and `a.js` can both stay, and
+which patterns found them in which order decides it. The rule repeats that order.
+
+**`${configDir}`** at the start of a path is the folder of the tsconfig that is run, not of the base.
+
+**Options that change the list.** When the chain does not settle `allowJs` (a package base) or
+`resolveJsonModule` (its default depends on the version and on `module`), the rule computes the list both ways.
+If they differ, it reports `config` and asks for the option to be written in the project's tsconfig. If
+they do not, nothing is said.
+
+### What is reported as `config`
+
+- a `project` that is not tracked, and a `parts` folder without a `*.json`;
+- a file that is no JSON object, or whose `extends`, `include`, `exclude` or `files` has a wrong type;
+- an `extends` that names no file the plugin can read (with the `reads` line that grants it, when it lies in
+  the repository), an absolute path, a `#` entry of `package.json`, a chain that comes back to itself;
+- a pattern that `tsc` refuses: an `include` that ends in `**`, or `..` after `**`;
+- a `files` entry that is not tracked;
+- a list without a file: `tsc` refuses it, or a solution-style tsconfig, which names only `references`;
+- an unsettled option that changes the list, as above.
+
+### What the rule does not see, and the page says so
+
+- files that are not tracked, such as generated sources: `tsc` on a machine that has them lists them;
+- what a file imports: `tsc` checks an imported file too, whichever list holds it, so a file can still
+  be checked in two parts, and an uncovered file that a covered one imports is checked after all;
+- a file of a nested Gate project: the core gives a finding on it to nobody
+  ([which project owns a path](../guide/monorepo.md#-which-project-owns-a-path));
+- a file system without regard to case, where `tsc` matches `SRC` to `src`; symbolic links;
+- whether the parts are run. That stays a step.
+
+### Code
+
+`plugins/typescript/src/tsconfig_parts/`: `mod.rs` (options, aspects), `config.rs` (a tsconfig and its
+chain), `list.rs` (the list), `pattern.rs` (one `include` or `exclude` pattern). It stays in the plugin, since no
+other plugin needs a file list; the language library does not change. New for the plugin's
+`Cargo.toml`: `json-strip-comments`, a crate the workspace already pins. `presets.rs` gets the rule under
+`LEFT_OUT`, "`parts` has no default", and `docs/guide/plugins.md` the same sentence and the rule's row.
+
+### Tests
+
+1. **The list equals `tsc`'s.** `plugins/typescript/tests/tsconfig_parts/cases.json` holds synthetic cases:
+   the paths of a tree, its tsconfig files, and for each tsconfig the expected list or `"refused"`. A unit test
+   computes each list and compares it with the expected one. Outside this repository a script writes the
+   same cases to disk, runs `tsc --listFilesOnly -p <tsconfig>` with 6.0.3 and with 7.0.2, and compares
+   with the same expected lists. `cases.json` is thus the one table both sides are held to. The files
+   import nothing and the bases set `noLib` and `types: []`, because `--listFilesOnly` also prints
+   imports and libraries. Its command and result are recorded here.
+   The cases cover each sentence of "How the file list is computed" but the package base, which has a test
+   of its own.
+2. **The rule.** `plugins/typescript/tests/tsconfig_parts.rs`: a clean split; a pass and a fail for each aspect
+   with its message, target and key; each `config` reason; coverage not judged beside a `config` finding; a
+   file below `shared` in one part only, in all, and in none; a run on a change judges the whole tree; each
+   option error.
+3. **End to end**: the page's example in `crates/gate/tests/plugins.rs`, as for `forbidden-calls`.
+
+### Questions for the lead
+
+1. **One finding per part** for `outside-project` and `shared-missing`. A baseline line for one hides later
+   files of the same part and folder. The other way is one finding per part and file, which for one wrong glob is
+   a finding for every shared file. Recommended: one per part. The files that no part checks are always
+   reported one by one.
+2. **An unsettled `allowJs` or `resolveJsonModule`** is reported only when it changes the list. Recommended: yes,
+   so that a package base does not make the rule unusable, and nothing is guessed.
+3. **`crates/gate/tests/plugins.rs`, `docs/guide/plugins.md` and `Cargo.lock`** are not in `Touches`. T-134 changed
+   the first two for its rule. Is that fine here?
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny, the release build and the
@@ -57,4 +218,5 @@ The consumer's shape, which the rule generalises:
 
 ## Resume point
 
-2026-12-29: planned by the lead, with the consumer's shape. It starts after the first batch.
+2026-12-30: the design is written on `task/T-136-typescript-tsconfig-parts`, which is cut from the tip of
+T-154's branch, and waits for the lead's answers. No product code is written. The code starts after T-154.
