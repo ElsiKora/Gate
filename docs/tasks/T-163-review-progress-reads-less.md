@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | code written, waiting for a run on the farm |
+| Status | reviewed, fix round written, waiting for its runs on the farm |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-163-review-progress-reads-less` |
 | Reviewer | an independent review session |
@@ -61,20 +61,22 @@ The generator reads the records the execution queue names, and of them the `Stat
 - **An empty queue reads no record.** Nothing else in the generator looks at the implementation files.
 - **Otherwise it reads the implementation collection** (`implementation` and its same-stem directory), finds
   the record lines as now, keeps the first definition of each id the queue names, and takes the status from
-  its section. It no longer reads the verification collection and the follow-ups, and no longer collects
-  the other fields.
+  its section. It no longer reads the verification collection and the follow-ups, nor the sections of the
+  other records.
 - **One reader.** `records.rs` gets a function that answers the status of the named records. It uses
-  `read_records`, the function the rules use, with the matches filtered to these ids and a field pattern
-  for `Status` alone. So a record, its section, its fenced code, the first of two definitions and the
-  leading backticked value are read by the same code as before. `Ledger::read` does not change.
+  `read_records`, the function the rules use, and its field pattern, with the matches filtered to these ids.
+  So a record, its section, its fenced code, the first of two definitions and the leading backticked value
+  are read by the same code as before. `Ledger::read` does not change.
 - `queue_pairs` takes the answer instead of a `Ledger`: an id that is absent is "no implementation record",
   one without a value "no status". The texts, lines, order and keys of the problems stay.
 
 **Can a problem go unreported?** No. The generator reports what `parse` finds in the roadmap, the untracked
 roadmap or index, the block, and the two problems of a queue row. Only the last two need records, and
 only implementation records: `Execution I/V pairs` has always been counted by the implementation status.
-`Ledger::read` reports nothing about the files it reads, so not reading the verification files hides
-nothing.
+One failure
+goes away: a verification or follow-up file that cannot be read stopped the generator, and with an empty
+queue an implementation file did too. The table does not depend on them, so it is written now. A rule that
+reads the file still fails.
 
 **What changes for a user.** The table and the problems are the same. A stored result of the generator now
 stays valid when only verification or follow-up files change, so `gate sync` and the history rules run it
@@ -110,8 +112,37 @@ released `ledger` 0.3.6 and the new component, outside this repository, as count
 The page says which files a filled queue reads. The changelog says that a commit which pins an older
 `ledger` keeps that version's speed.
 
+## The comparison (2026-12-30)
+
+`gate sync` of the released core 0.3.8, the component of the release round of 0.3.6 against the one of
+`7b4ca826`. The managed block was emptied first in the real roadmaps, and added to the three oldest states,
+which had none, so that every table is written. In all 19 inputs the roadmap is the same byte for byte, and
+so is the output, problems and lines included:
+
+| Part | Inputs | Queue rows | Problems |
+| --- | --- | --- | --- |
+| 1. the two ledgers that configure the generator; also the same as the committed table | 2 | 195 and 66 | 0 |
+| 2. all seven, with every implementation record and one that does not exist | 7 | 1 to 1,206 | 1 each |
+| 3. earlier states of the larger ledger | 10 | 0 to 180 | 189, 66, and 0 in the others |
+
+A record that exists without a status occurs in none of the made-up queues; the tests cover it.
+
+## The review's findings and what became of them
+
+The independent review of `7b4ca826` found 0 M, 3 S and 5 N. This is the one fix round.
+
+- **S1, fixed** in the texts: a file the table does not need no longer stops the generator when it cannot be
+  read.
+- **S2, fixed:** the reader uses the rules' own field pattern. The one for `Status` alone read a lone carriage
+  return differently.
+- **S3, fixed:** the changelog names no time until the component that ships is measured.
+- **N1 to N3, N5, fixed:** two exact phrases in the changelog; the test notes listed directories too, and has
+  Windows line ends, a record named by two rows, one that ends without a line end and a lone carriage return.
+  It is also run once on the old source, which shows that its expected values are the old ones.
+- **N4, left:** `docs/plan.md` is the lead's.
+
 ## Resume point
 
-2026-12-30: the code, tests, page and changelog are written on `task/T-163-review-progress-reads-less` and not
-compiled yet. Next: a short run on the farm with the component, then the comparison in three parts and the
-times after the change, then the review.
+2026-12-30: the fix round is written on `task/T-163-review-progress-reads-less` and not compiled yet. Next: its
+short run with the component, the comparison once more, the times before and after with the shipped
+component, then the full round.

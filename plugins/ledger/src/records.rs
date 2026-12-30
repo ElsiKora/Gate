@@ -238,17 +238,18 @@ pub fn implementation_statuses(
         return Ok(HashMap::new());
     }
     let grammar = Grammar::new(None)?;
-    // The one field a status is read from: `item_field` for the name `Status` alone.
-    let status_field = compile(r"(?mR)^  - (Status): ?(.*)$")?;
     let mut found = catalog.matches(entry, &grammar.implementation);
     found.retain(|record| ids.contains(record.group(1)));
 
-    Ok(
-        read_records(&found, &grammar.item_boundary, &status_field, &grammar)
-            .into_iter()
-            .map(|record| (record.id, record.status))
-            .collect(),
+    Ok(read_records(
+        &found,
+        &grammar.item_boundary,
+        &grammar.item_field,
+        &grammar,
     )
+    .into_iter()
+    .map(|record| (record.id, record.status))
+    .collect())
 }
 
 fn follow_up_statuses(
