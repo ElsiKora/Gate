@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | done: released 2026-12-30 |
 | Release | core 0.3.8; `git` 0.3.2, `ledger` 0.3.5, `nestjs` 0.3.6, `node` 0.3.2, `typescript` 0.3.3, `frontend` 0.3.3 |
 | Writer | the lead |
 | Reviewer | an independent review session |
@@ -40,6 +40,12 @@ interface, so they keep their versions.
 - After `2b8f8238` only documents and one line of a comment changed.
 - For later: `release-check.sh` does not compare the plugin versions in the README's note.
 
+## Released
+
+The tags stand on `78f1b430`, whose two workflows on `main` passed. All seven release runs succeeded. Each
+downloaded asset matches its published checksum, and the six components equal the farm's build of
+`2b8f8238` byte for byte. `v0.3.8` is the latest release.
+
 ## Resume point
 
-2026-12-29: merged by the lead. Next: the workflows on `main`, the tags, the published assets.
+2026-12-30: done.
