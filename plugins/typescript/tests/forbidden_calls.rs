@@ -1,6 +1,7 @@
 //! `typescript/forbidden-calls` run natively through the SDK against synthetic trees: every form of
-//! a call and of a read without one, what is neither, receivers and their names, files inside and
-//! outside the paths, overlapping entries, unused globs, and the option errors.
+//! a call and of a read without one, what is neither, keys that are constants, receivers and their
+//! names, files inside and outside the paths, overlapping entries, unused globs, and the option
+//! errors.
 
 use std::collections::BTreeMap;
 
@@ -257,13 +258,212 @@ fn what_neither_calls_nor_reads_the_member_passes() {
         "const options = { query: 'SELECT 1' };",
         "class Store { query() {} }",
         "// x.query('SELECT 1')\nconst text = \"x.query('SELECT 1')\";",
-        // What a name match cannot see: a key that is not a literal, and a private member.
+        // What a name match cannot see: a key that nothing declares, and a private member.
         "x[name]('SELECT 1');",
         "const { [name]: run } = x;",
         "class Store { #query() {} run() { this.#query(); } }",
     ] {
         assert_passes(FILE, source, ANY, ("x.query();", "x.query"));
     }
+}
+
+#[test]
+fn a_constant_of_the_file_names_the_member() {
+    for (constant, uses) in [
+        (
+            "const KEY = 'query';",
+            &[
+                ("x[KEY]('SELECT 1');", "call 2 x.query"),
+                ("x[(KEY)]('SELECT 1');", "call 2 x.query"),
+                ("x[KEY as Key]('SELECT 1');", "call 2 x.query"),
+                ("x?.[KEY]?.('SELECT 1');", "call 2 x.query"),
+                ("new x[KEY]('SELECT 1');", "call 2 x.query"),
+                ("x[KEY]`SELECT 1`;", "call 2 x.query"),
+                ("x[KEY].call(x, 'SELECT 1');", "call 2 x.query"),
+                ("const run = x[KEY];", "reference 2 x.query"),
+                ("execute(x[KEY]);", "reference 2 x.query"),
+                ("const { [KEY]: run } = x;", "reference 2 x.query"),
+                ("const { [KEY]: run = other } = x;", "reference 2 x.query"),
+                ("({ [KEY]: run } = x);", "reference 2 x.query"),
+            ][..],
+        ),
+        (
+            "const CALL = 'call';",
+            &[("x.query[CALL](x, 'SELECT 1');", "call 2 x.query")][..],
+        ),
+    ] {
+        for (source, expected) in uses {
+            assert_eq!(
+                found(&format!("{constant}\n{source}\n"), ANY),
+                [*expected],
+                "{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_form_of_a_literal_constant_is_read_in_its_scope() {
+    for (source, line) in [
+        ("const KEY = 'query' as const;\nx[KEY]();", 2),
+        ("const KEY = 'query' satisfies Key;\nx[KEY]();", 2),
+        ("const KEY = <Key>'query';\nx[KEY]();", 2),
+        ("const KEY: Key = 'query';\nx[KEY]();", 2),
+        ("const KEY = ('query');\nx[KEY]();", 2),
+        ("const KEY = `query`;\nx[KEY]();", 2),
+        ("export const KEY = 'query';\nx[KEY]();", 2),
+        ("const OTHER = 'page', KEY = 'query';\nx[KEY]();", 2),
+        // A type of the same name, on either side of the constant.
+        ("const KEY = 'query';\ntype KEY = typeof KEY;\nx[KEY]();", 3),
+        ("type KEY = 'query';\nconst KEY = 'query';\nx[KEY]();", 3),
+        // The constant of the enclosing function, and one declared below its use.
+        ("function run() {\nconst KEY = 'query';\nx[KEY]();\n}", 3),
+        ("function run() { x[KEY](); }\nconst KEY = 'query';", 1),
+        // The nearest declaration decides.
+        (
+            "const KEY = 'page';\nfunction run() { const KEY = 'query'; x[KEY](); }",
+            2,
+        ),
+    ] {
+        assert_eq!(
+            found(source, ANY),
+            [format!("call {line} x.query")],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_key_that_is_no_literal_constant_of_the_file_passes() {
+    for source in [
+        // Another file's, a variable, and a name nothing declares.
+        "import { KEY } from './keys';\nx[KEY]();",
+        "import KEY from './keys';\nx[KEY]();",
+        "let KEY = 'query';\nx[KEY]();",
+        "var KEY = 'query';\nx[KEY]();",
+        "x[KEY]();",
+        // A value that is computed.
+        "const OTHER = 'query';\nconst KEY = OTHER;\nx[KEY]();",
+        "const KEY = 'que' + 'ry';\nx[KEY]();",
+        "const KEY = `que${'ry'}`;\nx[KEY]();",
+        "const KEY = name();\nx[KEY]();",
+        "const KEY = safe ? 'sql' : 'query';\nx[KEY]();",
+        // No initializer of its own.
+        "declare const KEY: 'query';\nx[KEY]();",
+        "const { KEY } = keys;\nx[KEY]();",
+        "const { KEY } = 'query';\nx[KEY]();",
+        "const { KEY = 'query' } = keys;\nx[KEY]();",
+        "const [KEY] = ['query'];\nx[KEY]();",
+        "for (const KEY of ['query']) x[KEY]();",
+        // An enum's member, an object's property, and a parameter typed by the literal.
+        "enum Key { Query = 'query' }\nx[Key.Query]();",
+        "const KEYS = { query: 'query' } as const;\nx[KEYS.query]();",
+        "const run = (key: 'query') => x[key]();",
+        // Another value.
+        "const KEY = 'page';\nx[KEY]();",
+        "const KEY = 0;\nx[KEY]();",
+        // A nearer declaration hides the constant.
+        "const KEY = 'query';\nfunction run() { const KEY = 'page'; x[KEY](); }",
+        "const KEY = 'query';\nfunction run() { let KEY = 'query'; x[KEY](); }",
+        "const KEY = 'query';\nfunction run(KEY: string) { x[KEY](); }",
+        // Written, deleted, or read further as data.
+        "const KEY = 'query';\nx[KEY] = stub;",
+        "const KEY = 'query';\ndelete x[KEY];",
+        "const KEY = 'query';\nrequest[KEY].page;",
+        "const KEY = 'query';\nconst { [KEY]: { page } } = request;",
+        "const KEY = 'length';\nx.query[KEY];",
+        "import { KEY } from './keys';\nx.query[KEY];",
+    ] {
+        assert_passes(FILE, source, ANY, ("x.query();", "x.query"));
+    }
+}
+
+#[test]
+fn a_type_that_names_the_member_passes() {
+    for source in [
+        "function start(run: DataSource['query']) { run('SELECT 1'); }",
+        "type Run = DataSource['query'];",
+        "type Filter = Request['query'];",
+        "type Text = Parameters<DataSource['query']>[0];",
+        "type Run = (typeof x)['query'];",
+        "const KEY = 'query';\ntype Run = DataSource[typeof KEY];",
+    ] {
+        assert_passes(FILE, source, ANY, ("x.query();", "x.query"));
+    }
+}
+
+#[test]
+fn a_constant_names_the_receiver_too() {
+    // The target and the key of the one finding.
+    let names = |source: &str, options: &str| -> Vec<(String, String)> {
+        check(&[(FILE, source)], options)
+            .into_iter()
+            .map(|finding| {
+                assert_eq!(finding.aspect, "call", "{source}");
+                (
+                    finding.target.expect("a target"),
+                    finding.key.expect("a key"),
+                )
+            })
+            .collect()
+    };
+    let named = (
+        "src/reports/store.ts:manager.query".to_owned(),
+        "manager.query#1".to_owned(),
+    );
+    for source in [
+        "const MANAGER = 'manager';\nsource[MANAGER].query();",
+        "const MANAGER = 'manager';\n(source?.[MANAGER]).query();",
+    ] {
+        for options in [ANY, NAMED] {
+            assert_eq!(names(source, options), [named.clone()], "{source}");
+        }
+    }
+    // Without a constant the receiver has no name.
+    let variable = "let MANAGER = 'manager';\nsource[MANAGER].query();";
+    assert_eq!(
+        names(variable, ANY),
+        [(
+            "src/reports/store.ts:query".to_owned(),
+            "query#1".to_owned()
+        )]
+    );
+    assert!(names(variable, NAMED).is_empty());
+
+    assert_eq!(
+        found(
+            "const MANAGER = 'manager';\nconst { [MANAGER]: { query } } = source;\n",
+            NAMED
+        ),
+        ["reference 2 manager.query"]
+    );
+}
+
+#[test]
+fn a_use_by_constant_is_counted_with_the_uses_by_name() {
+    let findings = check(
+        &[(FILE, "const KEY = 'query';\nx[KEY]('a');\nx.query('b');\n")],
+        ANY,
+    );
+    assert_eq!(
+        findings
+            .iter()
+            .map(|finding| (
+                finding.key.as_deref().expect("a key"),
+                finding.message.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "x.query#1",
+                "src/reports/store.ts calls x.query, which is forbidden in src/reports/**"
+            ),
+            (
+                "x.query#2",
+                "src/reports/store.ts calls x.query, which is forbidden in src/reports/**"
+            ),
+        ]
+    );
 }
 
 #[test]
