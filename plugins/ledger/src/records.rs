@@ -7,7 +7,7 @@
 //! or the next top-level list item (others). Its fields are the `  - Name: value` lines (plan:
 //! `- **Name:** value`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use regex::Regex;
 
@@ -220,6 +220,36 @@ impl Ledger {
             .find(|record| record.id == id)
             .and_then(|record| record.status.as_deref())
     }
+}
+
+/// The status of each record of the implementation collection at `entry` that `ids` names, by its
+/// identifier: `None` for a record without one, and no entry for an identifier the collection does not
+/// define. The records are read as [`Ledger::read`] reads them; the other collections are not read,
+/// and no file is when `ids` is empty.
+///
+/// # Errors
+/// As [`Ledger::read`].
+pub fn implementation_statuses(
+    catalog: &Catalog<'_>,
+    entry: &str,
+    ids: &BTreeSet<&str>,
+) -> gate_sdk::Result<HashMap<String, Option<String>>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let grammar = Grammar::new(None)?;
+    let mut found = catalog.matches(entry, &grammar.implementation);
+    found.retain(|record| ids.contains(record.group(1)));
+
+    Ok(read_records(
+        &found,
+        &grammar.item_boundary,
+        &grammar.item_field,
+        &grammar,
+    )
+    .into_iter()
+    .map(|record| (record.id, record.status))
+    .collect())
 }
 
 fn follow_up_statuses(

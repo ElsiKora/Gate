@@ -1,11 +1,13 @@
 //! The generators `decision-counts` and `review-progress`: the blocks byte for byte, the problems
 //! of a roadmap with their lines, and option errors.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use gate_sdk::{GenerateOutput, Location};
+use gate_sdk::{GenerateOutput, GitHost, Host, Location, TreeHost};
 
-use crate::{Files, IMPLEMENTATION};
+use crate::{FOLLOW_UPS, Files, IMPLEMENTATION, VERIFICATION};
 
 const INDEX: &str = "docs/ledger/decision-index.md";
 const ROADMAP: &str = "docs/ledger/plans/roadmap.md";
@@ -502,6 +504,166 @@ fn an_untracked_decision_index_is_a_finding_and_counts_zero() {
     );
     let table = &written(&output)[0].1;
     assert!(table.contains(&row("Decision IDs", 0)), "{table}");
+}
+
+/// A record file in the directory of the implementation collection.
+const PART: &str = "docs/ledger/implementation-slices/part.md";
+/// One in a directory below it.
+const DEEP: &str = "docs/ledger/implementation-slices/area/deep.md";
+/// The rows of the queue in [`ROADMAP_TEXT`].
+const QUEUE: &str =
+    "| 1 | first | `I-ONE-001` |\n| 2 | second | `I-TWO-001` |\n| 3 | third | `I-THREE-001` |\n";
+
+#[test]
+fn a_queue_row_counts_its_record_wherever_the_collection_defines_it() {
+    let implementation = "\
+# Implementation
+
+- `I-TWICE-001`: The first definition counts
+  - Status: `completed`
+- `I-TWICE-001`: Again in the entry file
+  - Status: `planned`
+- `I-FENCED-001`: Its status is code
+  ```text
+  - Status: `completed`
+  ```
+- `I-LINES-001`: The first status counts
+  - Owner: someone
+  - Status: `planned`
+  - Status: `completed`
+- `I-PLAIN-001`: No backquotes
+  - Status: completed
+- `I-RETURN-001`: A lone carriage return ends no field line
+  - Note\r  - Status: `completed`
+- `I-BARE-001`: The next record's status is not its own
+- `I-UNNAMED-001`: No row names it
+  - Status: `completed`
+";
+    let part = "\
+- `I-TWICE-001`: Again in the directory
+  - Status: `in progress`
+- `I-PART-001`: In the directory
+  - Status: `done`
+- `I-PART-002`: In the directory too
+  - Status: `in progress`
+";
+    // No line end after the last line.
+    let deep = "- `I-DEEP-001`: Further down\n  - Status: `planned`";
+    let names = [
+        "TWICE-001",
+        "FENCED-001",
+        "LINES-001",
+        "PLAIN-001",
+        "RETURN-001",
+        "BARE-001",
+        "PART-001",
+        "PART-002",
+        "DEEP-001",
+        "DEEP-001",
+        "GONE-001",
+    ];
+    let mut queue = String::new();
+    for name in names {
+        let _ = writeln!(queue, "| 1 | a slice | `I-{name}` |");
+    }
+    let files = ledger()
+        .with(IMPLEMENTATION, implementation)
+        .with(PART, &part.replace('\n', "\r\n"))
+        .with(DEEP, deep)
+        .edit(ROADMAP, QUEUE, &queue);
+    let options = format!(r#"{{"path": "{ROADMAP}", {KINDS}}}"#);
+    let output = generate("review-progress", &options, &files).expect("runs");
+
+    let table = &written(&output)[0].1;
+    for (label, count) in [
+        ("Completed I/V pairs", 2),
+        ("In-progress I/V pairs", 1),
+        ("Planned I/V pairs", 3),
+    ] {
+        assert!(table.contains(&row(label, count)), "{label}: {table}");
+    }
+    let said: Vec<String> = problems(&output)
+        .into_iter()
+        .map(|(_, _, message)| message)
+        .collect();
+    let no_status = |name: &str| {
+        format!("the execution queue names {name}, whose implementation record has no status")
+    };
+    assert_eq!(
+        said,
+        [
+            no_status("I-FENCED-001"),
+            no_status("I-PLAIN-001"),
+            no_status("I-RETURN-001"),
+            no_status("I-BARE-001"),
+            "the execution queue names I-GONE-001, which has no implementation record".to_owned(),
+        ]
+    );
+}
+
+/// A tree that notes which files are read and which directories are listed: what a stored result
+/// depends on.
+struct Noted {
+    files: Files,
+    read: RefCell<BTreeSet<String>>,
+    listed: RefCell<BTreeSet<String>>,
+}
+
+impl TreeHost for Noted {
+    fn list(&self, prefix: &str) -> Vec<String> {
+        self.listed.borrow_mut().insert(prefix.to_owned());
+        self.files.list(prefix)
+    }
+
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        self.read.borrow_mut().insert(path.to_owned());
+        self.files.read(path)
+    }
+
+    fn changed(&self) -> Option<Vec<String>> {
+        None
+    }
+}
+
+impl Host for Noted {
+    fn git(&self) -> Option<&dyn GitHost> {
+        None
+    }
+
+    fn log(&self, _message: &str) {}
+}
+
+#[test]
+fn review_progress_reads_the_implementation_records_only_for_a_filled_queue() {
+    let files = ledger()
+        .with(PART, "- `I-PART-001`: One\n  - Status: `done`\n")
+        .with(VERIFICATION, "- `V-ONE-001`: One\n  - Status: `passed`\n")
+        .with(FOLLOW_UPS, "- `F-ONE-001`: Status `open`\n");
+    let options = format!(r#"{{"path": "{ROADMAP}", {KINDS}}}"#);
+    let read = |files: Files| {
+        let noted = Noted {
+            files,
+            read: RefCell::default(),
+            listed: RefCell::default(),
+        };
+        gate_sdk::generate(&ledger::PLUGIN, &noted, "review-progress", "", &options, "")
+            .expect("runs");
+        let sorted = |noted: RefCell<BTreeSet<String>>| {
+            noted.into_inner().into_iter().collect::<Vec<String>>()
+        };
+        (sorted(noted.read), sorted(noted.listed))
+    };
+    let (paths, directories) = read(files.clone());
+    assert_eq!(
+        paths,
+        [INDEX, IMPLEMENTATION, PART, ROADMAP],
+        "neither the verification records nor the follow-ups"
+    );
+    assert_eq!(directories, ["docs/ledger/implementation-slices/"]);
+
+    let (paths, directories) = read(files.edit(ROADMAP, QUEUE, ""));
+    assert_eq!(paths, [INDEX, ROADMAP]);
+    assert_eq!(directories, Vec::<String>::new());
 }
 
 #[test]
