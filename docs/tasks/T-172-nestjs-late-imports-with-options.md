@@ -117,6 +117,7 @@ since the host does not say where they came from.
 
 ## Resume point
 
-2026-12-30: the code, tests, pages and changelogs are written; nothing is compiled yet. T-173 changes `resolver.rs` and
-`lib.rs` of the language library, this task `modules.rs`, `binding.rs` and `loads.rs`; only the changelogs meet. Next: a
-short run on the farm, main merged in after T-173, then the review.
+2026-12-30: the first farm run of `cfdbccd8` had clippy and the `nestjs` tests of `gate` green, and one of the six
+crates' tests red: an older test of the bindings expected that an awaited import with options is not followed. The
+design says it is, so the expectation changed. Next: the review's points in one push with it, main merged in after
+T-173, and a second run.

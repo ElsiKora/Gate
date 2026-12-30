@@ -81,7 +81,9 @@ fn package_bindings_follow_imports_aliases_destructuring_require_import_and_chai
             Some("Nested.Member".to_owned()),
             Some("Value".to_owned()),
             Some("Value".to_owned()),
-            None,
+            // `optional`: the options say how the module is loaded, not which one it is, so its
+            // names are followed as those of an import without options.
+            Some("Value".to_owned()),
             Some("Value".to_owned()),
             Some("Value".to_owned()),
         ]
