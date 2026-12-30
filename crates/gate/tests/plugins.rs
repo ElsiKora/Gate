@@ -212,6 +212,12 @@ fn isolated(command: &mut Command) -> &mut Command {
         .env_remove("GATE_GITHUB_API_URL")
         .env_remove("GATE_GITHUB_TOKEN")
         .env_remove("GITHUB_TOKEN")
+        .env_remove("HTTP_PROXY")
+        .env_remove("HTTPS_PROXY")
+        .env_remove("ALL_PROXY")
+        .env_remove("http_proxy")
+        .env_remove("https_proxy")
+        .env_remove("all_proxy")
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -1542,6 +1548,7 @@ fn a_pinned_plugin_that_cannot_be_fetched_fails_the_call_until_the_download_is_t
             assert!(message.contains(part), "{part}: {message}");
         }
         assert!(!message.contains("own fault"), "{message}");
+        assert!(!message.contains("run again"), "{message}");
         assert_eq!(message.contains(OWN_BUILD), declared, "{message}");
     }
 

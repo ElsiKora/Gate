@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: written, not run yet |
+| Status | in review: one fix round made, not run yet |
 | Release | a later core |
 | Writer | a writer session on `task/T-148-advice-after-a-plugin-fault` |
 | Reviewer | an independent review session |
 | Depends on | T-142 merged |
-| Touches | `crates/gate-host` (how a failed plugin load is classed and stored), its tests, a comment of the probe plugin, `docs/architecture.md`, `CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `crates/gate-host` (how a failed plugin load is classed and stored), its tests, a comment of the probe plugin and one in `crates/gate-sdk`, `docs/architecture.md`, `CHANGELOG.md`, this task file; `docs/plan.md` by the lead |
 
 ## Goal
 
@@ -67,12 +67,14 @@ tell the two apart.
      out of memory: report it to the plugin's authors``
    - when a commit pins two plugins that fail, the trap is named first: running again cannot get past it.
 4. The text around a failed download loses "run again with network access". Each download error already
-   says what to do, and for a wrong checksum the addition contradicts it.
+   says what to do, and for a wrong checksum the addition contradicts it. One did not: HTTP 408, 429 and
+   5xx said to check the URL or run `gate lock` again. They say "try again later" now, in `http_failure`,
+   so also for a run's own plugins.
 5. The trap and the download end with a sentence of their own, ``. To use a build of your own, pass
    --plugin <name>=<path.wasm>``, with the plugin's name. It is left out when the run's configuration does
-   not declare the plugin, because `--plugin` refuses it then.
+   not declare the same plugin under that name, because `--plugin` cannot help then.
 
-For an existing user: two error texts change, both with exit code 2. They are not findings, so no
+For an existing user: three error texts change, all with exit code 2. They are not findings, so no
 baseline matches on them. No configuration, stored answer or cache format changes.
 
 Not changed: a run's own plugin that traps. Its error gives no wrong advice.
@@ -95,12 +97,13 @@ its generators write change, because it is stored under those as well.
 - `crates/gate`, with the probe builds that exist, a plugin that another commit pins:
   - it traps in `describe` by a panic, and by endless recursion: exit code 2, the text of a fault, no "run
     again", nothing stored; the `--plugin` sentence only when the run declares the plugin;
-  - with `--plugin` and a build that loads, the commit is answered;
+  - with `--plugin` and a build that loads, the commit is answered (this holds on the old code too: it
+    proves the advice, not the fix);
   - its download is refused: exit code 2, the advice about the network, nothing stored, and the same
     command succeeds once the download is in the cache;
   - its download has another checksum: the text does not say to run again.
 - `crates/gate-host`, unit tests: what the next run meets for each `ErrorKind` of the runtime, and which
-  of several failures is reported.
+  of several failures is reported; and a test of the fetcher for the advice of seven HTTP statuses.
 
 No test covers the wording of a load that may pass: a deadline in `describe` takes minutes to reach.
 
@@ -111,5 +114,6 @@ No test covers the wording of a load that may pass: a deadline in `describe` tak
 
 ## Resume point
 
-2026-12-30: the lead said yes to the design; the code, the tests and the changelog are written, nothing
-is compiled or run yet. Next: a short run on the farm, then the review.
+2026-12-30: the review of `9689691b` found one point that must be fixed, two that should be and six
+small ones. All are taken in except the rows in `docs/plan.md`, which are the lead's. Nothing is compiled
+or run yet. Next: a short run on the farm on the new tip.

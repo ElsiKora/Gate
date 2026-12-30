@@ -417,6 +417,13 @@ struct Declared {
     sha256: Sha256Sum,
 }
 
+/// The plugin, by its name in its source, that some scope of `workspace` declares as `name`.
+fn declared_as<'w>(workspace: &'w Workspace, name: &PluginName) -> Option<&'w str> {
+    scopes(workspace)
+        .find_map(|(_, settings)| settings.plugins.get(name))
+        .map(|declared| declared.value.source.plugin.as_str())
+}
+
 /// Every plugin the configuration declares, each checked before any is left out of a run: one
 /// source, and the bytes that load for it (its `--plugin` build, else a download `gate.lock`
 /// pins). `None` when no configuration declares a plugin.
@@ -572,7 +579,8 @@ enum NextRun {
     /// and `describe` has nothing that differs between two runs. A machine without memory makes a
     /// plugin trap too, and the error does not tell them apart, so nothing is stored.
     SameUnlessNoMemory,
-    /// Perhaps none: the runtime's setup, or the deadline while the plugin described itself.
+    /// Perhaps none: the runtime's setup, the deadline while the plugin described itself, or a
+    /// panic of the thread that loaded it.
     MayPass,
 }
 
@@ -4329,8 +4337,9 @@ impl GitHistory {
     /// # Errors
     /// Fails when a pinned component cannot be fetched or does not match its pin, or fails to load
     /// in a way that may pass by the next run (the deadline in `describe`, the machine) or that the
-    /// core cannot tell from one (a trap in `describe`): an environment error, not an answer. A component that does not load under this core for
-    /// good does not fail: its generators cannot produce.
+    /// core cannot tell from one (a trap in `describe`): an environment error, not an answer. A
+    /// component that does not load under this core for good does not fail: its generators cannot
+    /// produce.
     fn commit_plugins(&self, workspace: &Workspace, lock: Option<&Lock>) -> Result<CommitPlugins> {
         let mut hasher = Sha256::new();
         for (source, declarations) in &Wanted::of(workspace).plugins {
@@ -4363,7 +4372,7 @@ impl GitHistory {
                 plugins
                     .into_iter()
                     .map(|plugin| {
-                        let own_build = self.own_build(&plugin.name);
+                        let own_build = self.own_build(workspace, &plugin.name);
                         fetch_component(plugin, lock, &self.overrides, &mut fetcher)
                             .map_err(|error| unfetched(&error, &own_build))
                     })
@@ -4378,7 +4387,7 @@ impl GitHistory {
             Some(fetched) => {
                 let (loaded, failures) = instantiate(fetched, &self.overrides, false)?;
                 if let Some((name, failure)) = blocking(&failures) {
-                    return Err(self.not_loaded(name, failure));
+                    return Err(self.not_loaded(workspace, name, failure));
                 }
                 CommitPlugins {
                     loaded: Some(Arc::new(loaded)),
@@ -4393,8 +4402,9 @@ impl GitHistory {
         Ok(plugins)
     }
 
-    /// The error of a plugin a commit pins whose load keeps the commit from being answered.
-    fn not_loaded(&self, name: &PluginName, failure: &LoadFailure) -> Error {
+    /// The error of a plugin the commit of `workspace` pins whose load keeps the commit from being
+    /// answered.
+    fn not_loaded(&self, workspace: &Workspace, name: &PluginName, failure: &LoadFailure) -> Error {
         let error = &failure.error;
         Error::environment(if failure.next_run == NextRun::MayPass {
             format!(
@@ -4403,15 +4413,17 @@ impl GitHistory {
         } else {
             format!(
                 "plugin {name}, which this commit's gate.lock pins, fails while it describes itself ({error}); it is the plugin's own fault and comes back on every run, unless this machine was out of memory: report it to the plugin's authors{}",
-                self.own_build(name)
+                self.own_build(workspace, name)
             )
         })
     }
 
-    /// The sentence that offers a build of one's own for the plugin `name` a commit pins; empty when
-    /// the run's configuration does not declare the plugin, since `--plugin` refuses it then.
-    fn own_build(&self, name: &PluginName) -> String {
-        if scopes(&self.run_workspace).any(|(_, settings)| settings.plugins.contains_key(name)) {
+    /// The sentence that offers a build of one's own for the plugin the commit of `workspace`
+    /// declares as `name`; empty when the run's configuration does not declare that plugin under that name:
+    /// `--plugin` refuses the name then, or takes only a build of the other plugin.
+    fn own_build(&self, workspace: &Workspace, name: &PluginName) -> String {
+        let run = declared_as(&self.run_workspace, name);
+        if run.is_some() && run == declared_as(workspace, name) {
             format!(". To use a build of your own, pass --plugin {name}=<path.wasm>")
         } else {
             String::new()
@@ -4831,9 +4843,12 @@ mod tests {
         }
     }
 
+    /// Plugins that did not load, each with what the next run meets.
+    type Failed = [(&'static str, NextRun)];
+
     #[test]
     fn a_trap_is_reported_before_a_failure_that_may_pass_and_an_unloadable_plugin_blocks_nothing() {
-        let failures = |classes: &[(&str, NextRun)]| -> BTreeMap<PluginName, LoadFailure> {
+        let failures = |classes: &Failed| -> BTreeMap<PluginName, LoadFailure> {
             classes
                 .iter()
                 .map(|(name, next_run)| {
@@ -4847,7 +4862,7 @@ mod tests {
                 })
                 .collect()
         };
-        let cases: [(&[(&str, NextRun)], Option<&str>); 4] = [
+        let cases: [(&Failed, Option<&str>); 4] = [
             (&[], None),
             (&[("a", NextRun::Same)], None),
             (&[("a", NextRun::Same), ("b", NextRun::MayPass)], Some("b")),
