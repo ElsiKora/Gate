@@ -15,8 +15,8 @@
 
 > [!NOTE]
 > `v0.3.10` is the current release: the core, the plugin runtime, the Rust SDK, the launcher and
-> 13 shared plugins, `frontend` at 0.4.3, `nestjs` at 0.3.8, `ledger` at 0.3.7, `typescript` at 0.3.5,
-> `git` at 0.3.3, `agents`, `cdk`, `markdown`, `node` and `repository` at 0.3.2 and the others at 0.3.1. What changes from one release to the next is in the
+> 13 shared plugins, `frontend` at 0.4.4, `nestjs` at 0.3.9, `ledger` at 0.3.7, `typescript` at 0.3.6,
+> `cdk` and `git` at 0.3.3, `agents`, `markdown`, `node` and `repository` at 0.3.2 and the others at 0.3.1. What changes from one release to the next is in the
 > [changelog](CHANGELOG.md).
 
 ## 💡 Highlights
@@ -332,7 +332,7 @@ release-subject = '^chore\(release\): (\d+\.\d+\.\d+)$'
 projects = ["apps/*", "packages/*"]
 
 [profiles.plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.6" }
 ```
 
 ```toml
@@ -341,7 +341,7 @@ typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
 name = "server"
 
 [plugins]
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8" }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.9" }
 
 [rules."nestjs/import-direction"]
 level = "error"

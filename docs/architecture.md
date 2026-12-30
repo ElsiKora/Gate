@@ -326,8 +326,8 @@ name = "server"
 extends = ["nestjs/recommended", "ledger/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8", options-file = "gate/options/nestjs.json" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.6" }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.9", options-file = "gate/options/nestjs.json" }
 ledger = { source = "ElsiKora/Gate:ledger@0.3.7" }
 agents = { source = "ElsiKora/Gate:agents@0.3.2" }
 

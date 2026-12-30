@@ -870,7 +870,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-cdk"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "gate-sdk",
  "gate-typescript",
@@ -905,7 +905,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-frontend"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "gate-sdk",
  "gate-typescript",
@@ -960,7 +960,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-nestjs"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "gate-markdown",
  "gate-sdk",
@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-typescript"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "gate-sdk",
  "gate-typescript",

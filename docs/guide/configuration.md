@@ -126,7 +126,7 @@ extends`, which applies them to the repository's rules too.
 
 ```toml
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.6" }
 house = { source = "your-org/your-repo:house@1.2.0" }
 
 [plugins.git]
@@ -222,7 +222,7 @@ in a monorepo, is read only when it is tracked and granted to each plugin that r
 
 ```toml
 [plugins]
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8", reads = ["tsconfig.base.json"] }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.9", reads = ["tsconfig.base.json"] }
 ```
 
 A base the plugin cannot read is reported once per run of the plugin, as a finding at the tsconfig
@@ -281,8 +281,8 @@ says why.
 projects = ["apps/*"]
 
 [profiles.plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.6" }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.9" }
 
 [profiles.rules]
 "typescript/parse" = "error"
@@ -292,7 +292,7 @@ nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8" }
 projects = ["packages/*"]
 
 [profiles.plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.6" }
 ```
 
 Root file only. A profile applies project settings to every project whose root matches one of its

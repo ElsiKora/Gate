@@ -3,7 +3,9 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.4.4](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.3...plugin-frontend-v0.4.4) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
 
 In a project whose alias stands only in a tsconfig that the configured one references, as in
 a stock Vite app, four rules were silent about every import by the alias. An update can bring:
@@ -34,26 +36,26 @@ No existing rule id, aspect, option or finding message changes.
 
 - `frontend/kit-look` takes two options. With `every-component` the classes of every component are judged, wherever it comes from,
   and not only those of a part of the kit. With `reach-inside` a class is reported that places something inside a part,
-  `[&>svg]:mt-2`.
+  `[&>svg]:mt-2`. ([cccf64d](https://github.com/ElsiKora/Gate/commit/cccf64d4c8e425e95a23310309c314f1495e8161))
 - `frontend/kit-packages`: an entry of `importers` may be a table that names the files, the packages they may import, and with
-  `late = false` that they import none late. A glob stays what it was.
+  `late = false` that they import none late. A glob stays what it was. ([cccf64d](https://github.com/ElsiKora/Gate/commit/cccf64d4c8e425e95a23310309c314f1495e8161))
 - `frontend/colors` takes two options. With `names-in-calls` a color's name counts in what a call gets, `fill={pick("red")}`. With
-  `forbid-made-colors` the new aspect `made` reports a color made from another one, `hsl(var(--accent))`.
+  `forbid-made-colors` the new aspect `made` reports a color made from another one, `hsl(var(--accent))`. ([cccf64d](https://github.com/ElsiKora/Gate/commit/cccf64d4c8e425e95a23310309c314f1495e8161))
 - `frontend/kit-stories` takes the option `other-folders`, the folders of the kit that are no part. Once it is set, the new aspect
-  `folder` reports every other folder there without a component.
+  `folder` reports every other folder there without a component. ([cccf64d](https://github.com/ElsiKora/Gate/commit/cccf64d4c8e425e95a23310309c314f1495e8161))
 
 ### Bug Fixes
 
-- The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open.
+- The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open. ([6318afb](https://github.com/ElsiKora/Gate/commit/6318afb2c37f2c5768bb40d527a99dee9958a518))
 - The help of `frontend/import-paths#alias` says to remove the alias from the tsconfig that declares it, no longer from
-  `tsconfig.json`. A help is no part of a finding's key, so exceptions and baselines hold.
+  `tsconfig.json`. A help is no part of a finding's key, so exceptions and baselines hold. ([6318afb](https://github.com/ElsiKora/Gate/commit/6318afb2c37f2c5768bb40d527a99dee9958a518))
 - A function taken from `await import("x", { with: … })` or `await (import("x"))` is followed to its package, as one
   from `await import("x")` is. So `frontend/messages` can see a translation function, `frontend/server-boundary` a
   function of TanStack Start, `frontend/state-placement` a store, and the rules on the build's configuration a plugin
   that they missed. A name taken from `await import.source("x")` is not followed any more: that is the module's source,
-  not its exports.
+  not its exports. ([69376c6](https://github.com/ElsiKora/Gate/commit/69376c6621d8ef8b987f37abce957c264c40e91e))
 - `frontend/kit-look` reads the classes of a tagged template. One that holds CSS, with a `;`, a `{`
-  or a `:` before white space, is left out.
+  or a `:` before white space, is left out. ([cccf64d](https://github.com/ElsiKora/Gate/commit/cccf64d4c8e425e95a23310309c314f1495e8161))
 
 ## [0.4.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.2...plugin-frontend-v0.4.3) (2026-12-30)
 

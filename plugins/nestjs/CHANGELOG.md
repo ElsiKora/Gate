@@ -3,7 +3,9 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.3.9](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.8...plugin-nestjs-v0.3.9) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
 
 In a project whose alias stands only in a tsconfig that the configured one references,
 the rules that follow an import to its file did not follow the alias. An update can bring:
@@ -38,14 +40,14 @@ No rule id, aspect, option, finding message or key changes.
 
 ### Bug Fixes
 
-- The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open.
+- The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open. ([6318afb](https://github.com/ElsiKora/Gate/commit/6318afb2c37f2c5768bb40d527a99dee9958a518))
 - `nestjs/adapter-boundary`, `nestjs/import-direction`, `nestjs/import-aliases` and `nestjs/notification-egress` did not
   see an `import()` with options or a phase. For `nestjs/notification-egress` such an import is also a use: an owner, a
-  transport module or a platform client that nothing else loads is no longer stale.
+  transport module or a platform client that nothing else loads is no longer stale. ([69376c6](https://github.com/ElsiKora/Gate/commit/69376c6621d8ef8b987f37abce957c264c40e91e))
 - A name taken from `await import("x", { with: … })` or `await (import("x"))` is followed to its package. So
   `nestjs/entity-descriptions`, `nestjs/module-registry`, `nestjs/owner-boundaries`, `nestjs/raw-config-access` and
   `nestjs/runtime-factory` can see a use they missed. A name taken from `await import.source("x")` is not followed any
-  more: that is the module's source, not its exports.
+  more: that is the module's source, not its exports. ([69376c6](https://github.com/ElsiKora/Gate/commit/69376c6621d8ef8b987f37abce957c264c40e91e))
 - A finding about inline options no longer names a `gate.toml` that is not there. In a project that only profiles of the
   root describe, it has no location now; that concerns `nestjs/advisory-lock-boundary`, `nestjs/automator-metadata`,
   `nestjs/controller-owners`, `nestjs/field-inventory`, `nestjs/notification-egress`, `nestjs/process-clock` and
@@ -55,7 +57,7 @@ No rule id, aspect, option, finding message or key changes.
   message; fix a finding that pairs with none, or make it an exception, since it is new; and only when every one that is
   left pairs, run `bin/gate baseline write`, which accepts every finding it sees. A project with a `gate.toml` of its own
   sees no change. One thing stays wrong there: inline options that come from a profile of
-  the root are still placed at the project's own file, because the host does not say where they came from.
+  the root are still placed at the project's own file, because the host does not say where they came from. ([69376c6](https://github.com/ElsiKora/Gate/commit/69376c6621d8ef8b987f37abce957c264c40e91e))
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.7...plugin-nestjs-v0.3.8) (2026-12-30)
 

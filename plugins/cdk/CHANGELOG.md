@@ -3,7 +3,9 @@
 The plugin is versioned on its own; its source is `ElsiKora/Gate:cdk@<version>`. A rule id, aspect,
 option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.3.3](https://github.com/ElsiKora/Gate/compare/plugin-cdk-v0.3.2...plugin-cdk-v0.3.3) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
 
 In a project whose alias stands only in a tsconfig that the configured one references,
 the rules that follow an import to its file did not follow the alias. An update can bring:
@@ -27,12 +29,12 @@ No rule id, aspect, option or finding message changes.
 
 ### Bug Fixes
 
-- The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open.
+- The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open. ([6318afb](https://github.com/ElsiKora/Gate/commit/6318afb2c37f2c5768bb40d527a99dee9958a518))
 - A construct or a function taken from `await import("aws-cdk-lib", { with: … })` or `await (import("aws-cdk-lib"))` is
   known for what it is, as one from `await import("aws-cdk-lib")` is; the same holds for the other packages the rules
   follow. So every rule that asks which construct a name is can report a use it missed, and can accept one it did not
   know. A name taken from `await import.source("…")` is not followed any more: that is the module's source, not its
-  exports.
+  exports. ([69376c6](https://github.com/ElsiKora/Gate/commit/69376c6621d8ef8b987f37abce957c264c40e91e))
 
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-cdk-v0.3.1...plugin-cdk-v0.3.2) (2026-12-15)
 

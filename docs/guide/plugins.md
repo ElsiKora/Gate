@@ -58,7 +58,7 @@ language library, which other plugins link; see [writing-a-rule.md](writing-a-ru
 
 ```toml
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.6" }
 
 [rules]
 "typescript/parse" = "error"
@@ -310,8 +310,8 @@ TypeScript language library.
 name = "server"
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.5", reads = ["tsconfig.base.json"] }
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8", options = { layout = { source-root = "src" } }, reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.6", reads = ["tsconfig.base.json"] }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.9", options = { layout = { source-root = "src" } }, reads = ["tsconfig.base.json"] }
 
 [rules]
 "nestjs/barrel-exports" = "error"
@@ -450,8 +450,8 @@ name = "infrastructure"
 extends = ["cdk/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.5", reads = ["tsconfig.base.json"] }
-cdk = { source = "ElsiKora/Gate:cdk@0.3.2", options = { regions = ["eu-central-1", "us-east-1"] }, reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.6", reads = ["tsconfig.base.json"] }
+cdk = { source = "ElsiKora/Gate:cdk@0.3.3", options = { regions = ["eu-central-1", "us-east-1"] }, reads = ["tsconfig.base.json"] }
 ```
 
 In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin is granted it with
@@ -479,8 +479,8 @@ name = "web"
 extends = ["frontend/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.5", reads = ["tsconfig.base.json"] }
-frontend = { source = "ElsiKora/Gate:frontend@0.4.3", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.6", reads = ["tsconfig.base.json"] }
+frontend = { source = "ElsiKora/Gate:frontend@0.4.4", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
 ```
 
 In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin is granted it with
