@@ -57,8 +57,8 @@ assertions, `!`, `await` and optional chaining:
 | `runners[index].query()`, `(first ?? second).query()`, a destructured parameter | none |
 
 A receiver without a name is reported only by an entry without `receivers`. An entry without
-`receivers` is the strict form: it misses no direct call, and it also reports unrelated members with
-the same name.
+`receivers` is the strict form: it misses no direct call whose member has a known name, and it also
+reports unrelated members with the same name.
 
 **The order of the entries matters.** Entries may overlap. One use gives one finding, by the first
 entry that matches it, so the order decides which `help` is shown: write the narrow entry before the
@@ -87,7 +87,8 @@ for the key of a receiver, `source[MANAGER].query()`, and for `call`, `apply` an
 Every other key has no known name, so the member is not reported: an imported constant, a `let` or a
 `var`, a constant whose value is another constant, a concatenation or a call, a constant without an
 initializer of its own (`declare const`, a destructured name, the variable of a `for … of`), an enum
-member, an object's property, and a parameter typed by the literal.
+member, an object's property, and a parameter typed by the literal. As the key of a receiver, such a
+key leaves the receiver without a name, which only an entry without `receivers` reports.
 
 ## What the name match sees and does not
 
@@ -107,9 +108,9 @@ It does not report, where a rule that knows types would:
   stands outside `paths` nothing is;
 - a key that is neither a literal nor [a constant of the file](#a-constant-key): `x[name]()`;
 - a call of a value typed as the member, `(run: DataSource["query"]) => run(text)`. The type is not
-  reported either, because `Request["query"]` names data in the same form. The function was read from
-  an object before it got there, and that read is a `#reference` where it stands: cover the callers'
-  files with `paths` too.
+  reported either, because `Request["query"]` names data in the same form. Where the function is
+  taken from an object, that use is reported where it stands, as a `#reference`, or as a `#call` when it
+  is bound or wrapped: cover the callers' files with `paths` too.
 
 Neither sees a helper outside `paths` that makes the call itself, or `Reflect.get(x, "query")`. A
 private member, `this.#query()`, is another member and is not reported.

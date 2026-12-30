@@ -316,6 +316,15 @@ fn every_form_of_a_literal_constant_is_read_in_its_scope() {
         // A type of the same name, on either side of the constant.
         ("const KEY = 'query';\ntype KEY = typeof KEY;\nx[KEY]();", 3),
         ("type KEY = 'query';\nconst KEY = 'query';\nx[KEY]();", 3),
+        // One in an inner scope, and a namespace of types only.
+        (
+            "const KEY = 'query';\nfunction run() { type KEY = 'page'; x[KEY](); }",
+            2,
+        ),
+        (
+            "const KEY = 'query';\nnamespace KEY { export type Name = string; }\nx[KEY]();",
+            3,
+        ),
         // The constant of the enclosing function, and one declared below its use.
         ("function run() {\nconst KEY = 'query';\nx[KEY]();\n}", 3),
         ("function run() { x[KEY](); }\nconst KEY = 'query';", 1),
@@ -407,7 +416,7 @@ fn a_constant_names_the_receiver_too() {
             })
             .collect()
     };
-    let named = (
+    let expected = (
         "src/reports/store.ts:manager.query".to_owned(),
         "manager.query#1".to_owned(),
     );
@@ -416,7 +425,7 @@ fn a_constant_names_the_receiver_too() {
         "const MANAGER = 'manager';\n(source?.[MANAGER]).query();",
     ] {
         for options in [ANY, NAMED] {
-            assert_eq!(names(source, options), [named.clone()], "{source}");
+            assert_eq!(names(source, options), [expected.clone()], "{source}");
         }
     }
     // Without a constant the receiver has no name.
