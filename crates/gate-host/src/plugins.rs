@@ -109,13 +109,16 @@ struct Declaration {
     options: Value,
     /// Each rule's options schema, by rule name.
     rules: BTreeMap<String, Value>,
+    /// Each generator's options schema, by generator name.
+    generators: BTreeMap<String, Value>,
 }
 
 impl Declaration {
     /// What plugin `name` declares, with each options schema checked to be a JSON Schema.
     ///
     /// # Errors
-    /// Fails, for good, when the plugin or a rule declares an options schema that is not one.
+    /// Fails, for good, when the plugin, a rule or a generator declares an options schema that is
+    /// not one.
     fn of(name: &PluginName, info: PluginInfo) -> std::result::Result<Self, LoadFailure> {
         let options = schema(name, "the plugin", &info.options_schema)?;
         let mut rules = BTreeMap::new();
@@ -123,10 +126,17 @@ impl Declaration {
             let schema = schema(name, &format!("rule {}", rule.name), &rule.options_schema)?;
             rules.insert(rule.name.clone(), schema);
         }
+        let mut generators = BTreeMap::new();
+        for generator in &info.generators {
+            let what = format!("generator {}", generator.name);
+            let schema = schema(name, &what, &generator.options_schema)?;
+            generators.insert(generator.name.clone(), schema);
+        }
         Ok(Self {
             info,
             options,
             rules,
+            generators,
         })
     }
 
@@ -652,8 +662,8 @@ type Compiled = (Plugin, Declaration);
 /// One component compiled under this core, and what it declares.
 ///
 /// # Errors
-/// Fails when it is not a valid plugin, is another plugin than its name says, or the plugin or a
-/// rule declares an options schema that is not a JSON Schema.
+/// Fails when it is not a valid plugin, is another plugin than its name says, or the plugin, a rule
+/// or a generator declares an options schema that is not a JSON Schema.
 fn compile(runtime: &Runtime, component: &Fetched) -> std::result::Result<Compiled, LoadFailure> {
     let Fetched {
         name,
@@ -1091,13 +1101,16 @@ impl Loaded {
             .collect())
     }
 
-    /// Checks that every `[generate]` key names a generator its plugin declares. A key whose
-    /// plugin no gate.toml declares fails earlier, when the configuration loads.
+    /// Checks that every `[generate]` key names a generator its plugin declares, and its options
+    /// (`{}` when the entry has none) against the schema the generator declares. A key whose plugin
+    /// no gate.toml declares fails earlier, when the configuration loads.
     ///
     /// # Errors
     /// Fails on the first key that names no generator of its plugin, naming the key and the
-    /// generators the plugin declares.
+    /// generators the plugin declares, or on the first entry whose options break the schema,
+    /// naming the entry, the file its options came from and each violation.
     fn check_generators(&self, workspace: &Workspace) -> Result<()> {
+        let empty = Value::Object(serde_json::Map::new());
         for entry in sync::generator_entries(workspace) {
             let item = entry.generator;
             let Some(plugin) = self
@@ -1108,13 +1121,23 @@ impl Loaded {
             else {
                 continue;
             };
-            let declared = &plugin.info.generators;
-            if declared
-                .iter()
-                .any(|generator| generator.name == item.name())
-            {
-                continue;
+            if let Some(schema) = plugin.generators.get(item.name()) {
+                let violations =
+                    JsonSchemaValidator.validate(schema, entry.options.unwrap_or(&empty));
+                if violations.is_empty() {
+                    continue;
+                }
+                let from = entry
+                    .options_file
+                    .map(|file| format!(" (from {file})"))
+                    .unwrap_or_default();
+                return Err(Error::config(format!(
+                    "{}: \"{item}\" options{from}: {}",
+                    entry.origin,
+                    violations.join("; ")
+                )));
             }
+            let declared = &plugin.info.generators;
             let hint = if declared.is_empty() {
                 format!(
                     "plugin {} declares no generator; remove the entry",
@@ -3946,8 +3969,9 @@ const SYNC_STATE: &str = "sync-state";
 /// meets the `ci/recommended` standard (named checkout and aggregate job, `permissions: {}`, a
 /// timeout on every job, release comments), so one written before is drift. 8: a check's budget
 /// is `--warn-after` and `--fail-after`, and a job no longer adds a failing one, so hooks and a
-/// workflow written before are drift.
-const SYNC_STATE_VERSION: u32 = 8;
+/// workflow written before are drift. 9: a commit whose generator options break the generator's
+/// schema has no valid configuration, so the run's configuration answers for all of it.
+const SYNC_STATE_VERSION: u32 = 9;
 
 /// The first byte of a stored answer that holds the paths.
 const ANSWER: u8 = b'p';
@@ -4779,6 +4803,39 @@ mod tests {
         assert_eq!(
             schema(&name, "rule marker", valid).expect("a JSON Schema"),
             serde_json::json!({ "type": "object", "additionalProperties": false })
+        );
+    }
+
+    #[test]
+    fn a_generator_whose_options_schema_is_not_a_json_schema_breaks_the_plugin_for_good() {
+        let name = PluginName::try_from("hello".to_owned()).expect("a plugin name");
+        let declaring = |text: &str| PluginInfo {
+            name: "hello".to_owned(),
+            version: "0.1.0".to_owned(),
+            options_schema: "true".to_owned(),
+            rules: Vec::new(),
+            generators: vec![gate_sdk::GeneratorInfo {
+                name: "table".to_owned(),
+                title: "A table".to_owned(),
+                options_schema: text.to_owned(),
+                owns: Vec::new(),
+            }],
+            presets: Vec::new(),
+        };
+        let failure = Declaration::of(&name, declaring(r#"{"type": 5}"#)).expect_err("no schema");
+        assert!(failure.lasting);
+        let message = failure.error.to_string();
+        assert!(
+            message.contains(
+                "plugin hello: generator table declares an options schema that is not a valid JSON Schema"
+            ),
+            "{message}"
+        );
+        let declaration =
+            Declaration::of(&name, declaring(r#"{"type": "object"}"#)).expect("a JSON Schema");
+        assert_eq!(
+            declaration.generators.get("table"),
+            Some(&serde_json::json!({ "type": "object" }))
         );
     }
 

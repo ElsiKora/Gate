@@ -8,6 +8,27 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+`gate check` can newly exit 2 on a repository it passed before: when a `[generate]` entry has an
+unknown option, one of the wrong type, one outside the range its generator declares, or lacks a required
+one. Until now only `gate sync` and `gate sync --check`, which run the generator, reported most of
+these, and a value outside a declared range was reported only by a generator that checks the range
+itself. For Gate's own plugins, whatever `gate sync` accepted is still accepted.
+
+The answers about generated files at past commits are computed once more after the upgrade, so the
+first run of the history rules on a long history is slow.
+
+### Bug Fixes
+
+- **host:** the options of a `[generate]` entry are checked against the schema its generator declares, as
+  a rule's options are, before anything runs. The error is a configuration error that names the file,
+  the line and the option, for example
+  `gate.toml:8 [generate]: "nestjs/advisory-lock-registry" options: /tab-width: 9 is greater than the maximum of 8`.
+  A past commit whose generator options are wrong is now treated as one whose rule options are wrong: the
+  run's own configuration says which of its files are generated, and none counts as drift. A plugin
+  whose generator declares a schema that is not a JSON Schema does not load.
+
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 
 The plugin interface stays `gate:plugin@0.3.0`. This release fixes two ways in which `gate check` could

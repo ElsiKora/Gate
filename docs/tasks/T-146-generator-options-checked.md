@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waits for the lead's yes |
+| Status | in progress: written, not run yet |
 | Release | a later core; the pages with their plugins |
 | Writer | a writer session on `task/T-146-generator-options-checked` |
 | Reviewer | an independent review session |
 | Depends on | T-133 merged |
-| Touches | `crates/gate-host`, its tests, `CHANGELOG.md`; the generator pages of `agents` and `ledger`; `docs/plan.md`, this task file |
+| Touches | `crates/gate-host`, its tests and those of `crates/gate`, the probe plugin, `docs/architecture.md`, `docs/guide/configuration.md`, `CHANGELOG.md`; the generator pages and changelogs of `agents` and `ledger`; this task file; `docs/plan.md` by the lead |
 
 ## Goal
 
@@ -33,8 +33,8 @@ code of the core reads it. `check_generators` only checks that the generator exi
 
 The test `generator_options_failing_the_generators_schema_fail_every_command_before_anything_runs` shows
 it: the probe's generator gets an option `copies` with the range 1 to 3 in its schema alone, and
-`gate.toml` sets 4. By the reading, on the present core the test fails at `gate check`, which exits 0, and
-`gate sync` would write the text four times. This is not run yet.
+`gate.toml` sets 4. The lead ran it on the farm at `cd967eaa`, before the change: `cargo test --locked -p
+gate --test plugins generator_options_failing` exits 101, because `gate check` exits 0.
 
 ## The change
 
@@ -81,16 +81,17 @@ leaves the project. That still fails only when the generator runs.
 
 ## Tests
 
-- `crates/gate`: the test above; a missing required option of an entry without options; options from a
-  file, naming the file; a project's entry that comes from a `[[profiles]]` entry of the root; a run with
-  `--rule` that does not run the plugin; values at both ends of the range pass.
-- `crates/gate`: the answer at a commit whose generator options are wrong, and that it is not taken from
-  an answer stored before.
-- `crates/gate-host`, a unit test: a generator schema that is not a JSON Schema breaks the plugin for good,
-  beside the same test for a rule.
+- `crates/gate`:
+  - the test above, for `gate check`, `gate sync` and `gate sync --check`;
+  - options from a file, which the error names; options from a `[[profiles]]` entry of the root; both ends
+    of the range pass and reach the generator;
+  - an entry without options whose generator requires some (`ledger/review-progress`);
+  - a run with `--rule`, and a `--staged` run, that do not run the plugin;
+  - a past commit with wrong generator options is answered by the run's configuration, without drift.
+- `crates/gate-host`, a unit test: a generator schema that is not a JSON Schema breaks the plugin for good.
 
-The probe's generators declare no required option, so one is added to its `toml` generator or to a new
-one, whichever changes fewer tests.
+No test covers that an answer stored under the old `SYNC_STATE_VERSION` is not used: the number is part of
+the key of the answer.
 
 ## Done when
 
@@ -99,5 +100,12 @@ one, whichever changes fewer tests.
 
 ## Resume point
 
-2026-12-30: the design above and the test that shows the gap are written; the test has not run and no
-product code is written. Next: a short run in which that one test must fail, and the lead's yes.
+2026-12-30: the lead said yes to the design, and the test failed on the old code as expected. The code,
+the tests, the pages and the changelogs are written; the change is not compiled or run yet. Next: a short
+run on the farm, then the review.
+
+- T-148 renames `LoadFailure.lasting` to `next_run`. Whichever branch merges second changes the one
+  assertion of the new unit test here, to `assert_eq!(failure.next_run, NextRun::Same)`.
+- `SYNC_STATE_VERSION` is 9 here; T-157 may raise it too, and the lead settles the number at the merge.
+- Left as it is: a comment in `plugins/nestjs/src/generators/advisory_lock_registry.rs` says that the core
+  reads no generator's schema. It is true for the cores before this change, and the check it explains stays.

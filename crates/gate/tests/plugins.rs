@@ -1336,6 +1336,34 @@ fn a_commit_whose_plugin_options_fail_the_plugins_schema_falls_back_to_the_runs_
 }
 
 #[test]
+fn a_commit_whose_generator_options_fail_their_schema_falls_back_to_the_runs_configuration() {
+    let repo =
+        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/a.md" = "a\n" }, copies = 4"#),
+    );
+    repo.write("apps/one/gen/a.md", "a\n");
+    repo.commit("more copies than the schema allows");
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/b.md" = "b\n" }"#),
+    );
+    repo.git(&["rm", "-q", "apps/one/gen/a.md"]);
+    repo.write("apps/one/gen/b.md", "b\n");
+    repo.commit("the run's configuration writes gen/b.md");
+
+    let (code, messages) = probe_check(&repo, &[]);
+    assert_eq!(code, Some(1), "{messages:?}");
+    assert_eq!(
+        messages,
+        ["sync-state HEAD~1: produced gen/a.md,gen/b.md; drift none"],
+        "the run's configuration answers for the whole commit, without drift: the generator does \
+         not run with four copies, which would answer gen/a.md as drift"
+    );
+}
+
+#[test]
 fn the_ci_workflow_answers_as_drifting_when_a_component_of_the_commit_does_not_load() {
     let repo = Repo::empty();
     let source = "acme/rules:probe@0.1.0";
@@ -4257,6 +4285,93 @@ fn generator_options_failing_the_generators_schema_fail_every_command_before_any
         );
     }
     assert!(!repo.path().join("gen/a.md").exists(), "sync wrote nothing");
+}
+
+#[test]
+fn a_generators_options_are_checked_wherever_configuration_sets_them() {
+    // From a file, which the error names; the file is relative to the gate.toml that names it.
+    let repo = probe_repo(r#""probe/read" = "error""#);
+    let plugin = format!("probe={}", probe().0.display());
+    repo.write(
+        "apps/one/gate.toml",
+        "[project]\nname = \"one\"\n\n[generate]\n\"probe/write\" = { options-file = \"write.json\" }\n",
+    );
+    repo.write("apps/one/write.json", r#"{ "copies": 0 }"#);
+    repo.commit("options from a file");
+    assert_config_error(
+        &repo,
+        &["check", "--plugin", &plugin],
+        "apps/one/gate.toml:5 [generate]: \"probe/write\" options (from apps/one/write.json): /copies: 0 is less than the minimum of 1",
+    );
+
+    // From a profile of the root.
+    let repo = probe_repo(
+        "\"probe/read\" = \"error\"\n\n[profiles.generate]\n\"probe/write\" = { options = { copies = \"two\" } }",
+    );
+    repo.commit("options from a profile");
+    assert_config_error(
+        &repo,
+        &["check", "--plugin", &plugin],
+        "[[profiles]] generate: \"probe/write\" options: /copies: ",
+    );
+
+    // Both ends of the range pass, and the generator gets the value.
+    for copies in [1, 3] {
+        let repo = probe_repo(r#""probe/read" = "error""#);
+        repo.write(
+            "apps/one/gate.toml",
+            &writing(&format!(
+                "files = {{ \"gen/a.md\" = \"a\\n\" }}, copies = {copies}"
+            )),
+        );
+        repo.commit("a number of copies the schema allows");
+        let output = repo.gate(&["sync", "--plugin", &plugin]);
+        assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+        assert_eq!(
+            std::fs::read_to_string(repo.path().join("apps/one/gen/a.md")).expect("gen/a.md"),
+            "a\n".repeat(copies)
+        );
+    }
+}
+
+#[test]
+fn a_generate_entry_without_options_lacks_the_options_its_generator_requires() {
+    let repo = Repo::empty();
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nledger = {{ source = \"acme/rules:ledger@0.1.0\" }}\n\n[generate]\n\"ledger/review-progress\" = {{}}\n"
+        ),
+    );
+    repo.commit("a generator without its required options");
+    let plugin = format!("ledger={}", ledger().0.display());
+    for command in ["check", "sync"] {
+        for part in [
+            "gate.toml:8 [generate]: \"ledger/review-progress\" options: ",
+            "path is required; set it",
+        ] {
+            assert_config_error(&repo, &[command, "--plugin", &plugin], part);
+        }
+    }
+}
+
+#[test]
+fn generator_options_are_checked_in_a_run_that_does_not_run_the_plugin() {
+    let repo = Repo::pinned(r#"{ marker = "FIXME" }"#);
+    repo.write(
+        "apps/spare/gate.toml",
+        "[project]\nname = \"spare\"\n\n[plugins]\nprobe = { source = \"acme/rules:probe@0.1.0\" }\n\n[generate]\n\"probe/write\" = { options = { copies = 4 } }\n",
+    );
+    repo.commit("project spare, which alone declares the probe");
+    let plugin = format!("probe={}", probe().0.display());
+    let expected = "\"probe/write\" options: /copies: 4 is greater than the maximum of 3";
+    assert_config_error(
+        &repo,
+        &["check", "--rule", "hello/*", "--plugin", &plugin],
+        expected,
+    );
+    stage_greeter_edit(&repo);
+    assert_config_error(&repo, &["check", "--staged", "--plugin", &plugin], expected);
 }
 
 #[test]
