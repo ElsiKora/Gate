@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 
+use gate_markdown::without_trailing_tabs;
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Error, Rule, Run};
@@ -14,7 +15,7 @@ use crate::catalog::{At, Findings};
 use crate::input::{self, INPUT, Input};
 use crate::records::compile;
 use crate::settings::{Settings, check_path};
-use crate::text::{LineIndex, pattern, trim, without_trailing_tabs};
+use crate::text::{LineIndex, pattern, trim};
 
 /// The rule.
 #[derive(Debug, Default)]

@@ -533,3 +533,45 @@ fn a_tracked_claude_md_is_reported_at_any_depth_and_case() {
         [format!("docs/gemini.md {message}")]
     );
 }
+
+/// The lines of stray `Enforcement:` lines in a rule file with `front` in its front matter and `body`
+/// from line 7 on.
+fn stray(front: &str, body: &str) -> Vec<String> {
+    let text = format!("---\narea: API\napplies: always\nowner: D-ONE-001\n{front}---\n\n{body}");
+    let fixture = Fixture::new(&[(&at("api.md", ""), &text)]);
+    let findings = fixture.check("rule-registry", "{}").expect("runs");
+    lines(&findings)
+        .into_iter()
+        .map(|line| line.replace(&at("api.md", ":"), ""))
+        .collect()
+}
+
+#[test]
+fn a_stray_enforcement_line_is_seen_below_a_line_that_opens_no_fence() {
+    for (front, body, line) in [
+        ("", "```x``` is a span of code.\n\nEnforcement: gate\n", 9),
+        ("", "- ```\n  x\n  ```\n\nEnforcement: gate\n", 11),
+        ("", "- a\n\n  ```\n  x\n\nEnforcement: gate\n", 12),
+        ("", "a\n\n    ```\n    x\n\nEnforcement: gate\n", 12),
+        ("title: |\n  ```\n", "Enforcement: gate\n", 9),
+    ] {
+        assert_eq!(
+            stray(front, body),
+            [format!(
+                "{line} an Enforcement line follows no rule heading"
+            )],
+            "{front}{body}"
+        );
+    }
+}
+
+#[test]
+fn a_fence_hides_an_enforcement_line_wherever_it_opens() {
+    for body in [
+        "```\nEnforcement: gate\n```\n",
+        "- a\n\n  ```\n  x\n```\nEnforcement: gate\n",
+        "<!--\n```\nEnforcement: gate\n```\n-->\n",
+    ] {
+        assert_eq!(stray("", body), Vec::<String>::new(), "{body}");
+    }
+}

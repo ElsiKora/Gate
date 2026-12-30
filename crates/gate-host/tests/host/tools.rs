@@ -33,6 +33,7 @@ fn fetcher(server: &Server, cache: &Path) -> Fetcher {
             enterprise: None,
             tokens: Vec::new(),
             gh: None,
+            step: None,
         },
         Cache::at(cache),
     )

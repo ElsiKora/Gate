@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: step 1 in review, step 2 written |
+| Status | in progress: step 1 released in `frontend` 0.4.2, steps 2 and 3 follow |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-155-frontend-ui-kit` |
 | Reviewer | an independent review session |
@@ -549,8 +549,8 @@ review of `2992f91f` had one major finding, five minor ones and six nits, all ta
 fix round of step 1 merged in, and ran on the farm at `eaf2a1f1`: every test passes, and clippy stopped at one path in
 an old test, which is mended. The comparison is above. The review of `eaf2a1f1` had two major findings, five minor ones and
 three nits, all taken in one fix round. A second look at the change left five small points, taken
-too. Next: a short run, then main with step 1.
+too. Main with step 1, released as `frontend` 0.4.2, is merged in. Next: the full round.
 
-2026-12-30: step 3 (norm 4) is written on `task/T-155-frontend-ui-kit-step-3`, cut from the tip of step 2 and with its fix
-rounds merged in. The run of `17bacabf`: every test of the rule passes, and clippy stopped at one line of the stylesheet
+2026-12-30: step 3 (norm 4) is written on `task/T-155-frontend-ui-kit-step-3`, cut from the tip of step 2, with its fix rounds
+and main merged in. The run of `17bacabf`: every test of the rule passes, and clippy stopped at one line of the stylesheet
 reader, which is mended. The comparison is above. Next: a clean run and the review.

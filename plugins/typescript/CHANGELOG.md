@@ -2,6 +2,19 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:typescript@<version>`.
 
+## [0.3.5](https://github.com/ElsiKora/Gate/compare/plugin-typescript-v0.3.4...plugin-typescript-v0.3.5) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
+
+Nothing changes for a project that does not set the new option.
+
+### Features
+
+- `typescript/barrel-imports` takes the option `late-imports`, `false` by default. With `true` it also judges
+  `import("…")` of a fixed path, with options or a phase too, and Vite's `import.meta.glob()`, by the tracked files
+  each pattern matches. Tests are judged like other files: most late imports stand in tests, so a project may
+  want to name them in `exempt`. The [rule's page](rules/barrel-imports.md#late-imports) says what stays unseen. ([10a4784](https://github.com/ElsiKora/Gate/commit/10a4784b9269505b28f1a9917581325419050966))
+
 ## [0.3.4](https://github.com/ElsiKora/Gate/compare/plugin-typescript-v0.3.3...plugin-typescript-v0.3.4) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.9.

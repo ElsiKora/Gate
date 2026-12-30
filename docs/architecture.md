@@ -32,8 +32,8 @@ assumes a layout. Everything that knows something about code is a plugin.
 gate (CLI)
  └─ gate-host ── configuration, projects, snapshot, git, change selection
        │        ── plugin runtime ── plugin A.wasm ── links languages/typescript (oxc)
-       │                         ── plugin B.wasm ── links languages/typescript
-       │                         ── plugin C.wasm ── (no language: git history, markdown)
+       │                         ── plugin B.wasm ── links languages/markdown
+       │                         ── plugin C.wasm ── (no language: CI workflows)
        │        ── findings, exceptions, report, cache
        └─ sync (hooks, CI), run (steps, suites), doctor
 ```
@@ -242,6 +242,8 @@ A language is a plugin too, in two parts:
   package exports), source owner tables, value folding; none of it is in the core.
   Rule plugins that look at TypeScript link it; it is versioned and released on its own, and a rule
   plugin pins the version it was built with.
+  `languages/markdown` is such a library without a language plugin: the rules that read a Markdown file line by
+  line take its fenced code and its comments from it.
 - **The language plugin** (`plugins/typescript`): declares the language (`typescript`: `.ts`, `.tsx`,
   `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) and its own rules (every tracked source parses; the
   syntax rules shared by every TypeScript repository).
@@ -281,10 +283,10 @@ between repositories.
 Root:
 
 ```toml
-#:schema https://github.com/ElsiKora/Gate/releases/download/v0.3.9/gate.schema.json
+#:schema https://github.com/ElsiKora/Gate/releases/download/v0.3.10/gate.schema.json
 
 [gate]
-version = "0.3.9"                     # the pinned core; checksums in gate.lock
+version = "0.3.10"                     # the pinned core; checksums in gate.lock
 
 [workspace]
 projects = "pnpm"                     # discover from pnpm-workspace.yaml; or a list of globs
@@ -295,7 +297,7 @@ source = "ElsiKora/Gate:git@0.3.3"
 options = { main = ["refs/remotes/origin/main"], activation = "<the output of git rev-parse HEAD>", release-subject = '^chore\(release\): (\d+\.\d+\.\d+)$' }
 
 [plugins.markdown]
-source = "ElsiKora/Gate:markdown@0.3.1"
+source = "ElsiKora/Gate:markdown@0.3.2"
 
 [rules]
 "git/no-ci-skip" = { level = "error", norm = "RULE-GIT-001" }
@@ -324,10 +326,10 @@ name = "server"
 extends = ["nestjs/recommended", "ledger/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4" }
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.7", options-file = "gate/options/nestjs.json" }
-ledger = { source = "ElsiKora/Gate:ledger@0.3.6" }
-agents = { source = "ElsiKora/Gate:agents@0.3.1" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8", options-file = "gate/options/nestjs.json" }
+ledger = { source = "ElsiKora/Gate:ledger@0.3.7" }
+agents = { source = "ElsiKora/Gate:agents@0.3.2" }
 
 [languages.typescript]
 tsconfig = "tsconfig.json"
@@ -482,8 +484,8 @@ all = ["lint", "unit"]
   only when the error is lasting (the component does not load under this core, or the generator
   answers the same way on every run). A pinned plugin that cannot be fetched or does not match its
   pin, a failure of git, a passing failure (the machine, a time limit) and a plugin that traps while it
-  describes itself fail the call as an environment error rather than answer. Such a trap comes back
-  on every run, and its error says so, but the core cannot tell it from a machine without memory, so
+  starts or describes itself fail the call as an environment error rather than answer. Such a trap comes
+  back on every run, and its error says so, but the core cannot tell it from a machine without memory, so
   no answer is stored.
 - **Time limits count the plugin's own work.** A call's deadline and fuel bound the time and work
   spent in the plugin; time spent in host calls it makes (`git`, `sync-state`) does not count against
@@ -542,7 +544,8 @@ all = ["lint", "unit"]
   fetches and loads it to read what it declares. `gate.toml` and `gate.lock` are still checked
   against each other and the configuration against what the plugin declares, so a skip is never
   a way around a pin. Both flags are accepted in hook
-  and CI-job `check` entries, with single rule ids (an entry holds no shell syntax, `*` included).
+  and CI-job `check` entries, a plugin's family included: an entry holds `git/*` without quotes and
+  `gate sync` quotes it (an entry holds no other shell syntax).
   There is no history switch: a history rule is turned off by its level, and its git answers are
   cached by commit id. A hook that must not pay for the history rules leaves them out by name,
   `check --staged --skip-rule git/main-history --skip-rule git/no-ci-skip`, and the pre-push hook or
@@ -645,6 +648,7 @@ crates/gate-runtime  the plugin runtime: wasmtime, the host side of the interfac
 crates/gate-sdk      the Rust SDK for plugin authors
 crates/gate-test     the fixture harness for plugins
 wit/                 the plugin interface
+languages/markdown   the Markdown library: fenced code and comments
 languages/typescript the TypeScript language library
 plugins/typescript   the TypeScript language plugin
 plugins/git          commit, branch and history policy

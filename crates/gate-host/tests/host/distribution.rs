@@ -1,12 +1,14 @@
 //! gate.lock, verified fetch and the cache, against the local fixture server.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use gate_host::ErrorKind;
 use gate_host::cache::{Bounds as PruneBounds, CACHE_TAG, Cache, Reason, Sha256Sum};
-use gate_host::config::{PluginName, PluginSource, SettingOrigin};
+use gate_host::config::{Name, PluginName, PluginSource, SettingOrigin};
 use gate_host::fetch::{Bounds, Endpoint, FetchConfig, Fetcher, Secret};
 use gate_host::lock::{self, CorePin, Declaration, Lock, Pin, TARGETS, Wanted};
 use sha2::{Digest as _, Sha256};
@@ -30,6 +32,15 @@ fn config(server: &Server, token: Option<&str>) -> FetchConfig {
             ("GITHUB_TOKEN".to_owned(), None),
         ],
         gh: None,
+        step: None,
+    }
+}
+
+/// [`config`] of a gate that the step `step` of `gate run` started.
+fn in_step(server: &Server, token: Option<&str>, step: &str) -> FetchConfig {
+    FetchConfig {
+        step: Some(Name::try_from(step.to_owned()).expect("a step's name")),
+        ..config(server, token)
     }
 }
 
@@ -145,7 +156,7 @@ fn a_server_that_never_answers_fails_within_its_read_bound() {
 fn a_server_that_never_completes_the_connection_fails_within_its_connect_bound() {
     // A listener that takes the TCP connection and never speaks TLS. The TLS handshake is part of
     // connecting, so the connect bound ends it, on any machine and without the network.
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let address = listener.local_addr().expect("address");
     let _accepting = std::thread::spawn(move || {
         if let Ok((stream, _)) = listener.accept() {
@@ -622,6 +633,129 @@ fn lock_names_every_release_that_does_not_exist_and_blames_no_credential_it_does
             .message()
             .starts_with("release plugin-ci-v0.3.0 of ElsiKora/Gate does not exist: ElsiKora/Gate answers, and has no such release; "),
         "{error}"
+    );
+}
+
+#[test]
+fn a_download_refused_in_a_step_says_that_a_step_gets_no_credential() {
+    let server = Server::start();
+    private_release(&server);
+    let url = server.url("/acme/rules/releases/download/plugin-house-v1.2.0/house.wasm");
+    let pin = Pin {
+        url: url.clone(),
+        sha256: sum(&sha256(PLUGIN)),
+    };
+    let cache_dir = tempfile::tempdir().expect("cache");
+    let refused = |config: FetchConfig| {
+        Fetcher::new(config, Cache::at(cache_dir.path()))
+            .fetch("house.wasm", &pin)
+            .expect_err("refused")
+            .message()
+            .to_owned()
+    };
+    let outside = format!(
+        "house.wasm at {url} was refused without a credential (HTTP 404); if acme/rules is private, set GATE_GITHUB_TOKEN (or GITHUB_TOKEN) to a token that can read its releases, or sign in with gh auth login"
+    );
+
+    assert_eq!(refused(config(&server, None)), outside);
+    assert_eq!(
+        refused(in_step(&server, None, "history")),
+        format!(
+            "house.wasm at {url} was refused without a credential (HTTP 404): step history of gate run started this gate, and a step gets neither GATE_GITHUB_TOKEN nor GITHUB_TOKEN. If acme/rules is private, call gate outside gate run, from an entry of the CI job's run or of the hook, such as \"check --rule git/*\": an entry keeps the token. On your own machine, gh auth login works too"
+        )
+    );
+
+    // The step's own `env` gave it a credential: the credential is to blame, not the step.
+    let wrong = refused(in_step(&server, Some("wrong-credential"), "history"));
+    assert!(
+        wrong.contains("the credential from $GATE_GITHUB_TOKEN") && !wrong.contains("gate run"),
+        "{wrong}"
+    );
+
+    // The variables belong to the Enterprise: an entry's token would not help on github.com.
+    let beside_an_enterprise = FetchConfig {
+        enterprise: Some(Endpoint {
+            web_url: "https://github.example".to_owned(),
+            api_url: "https://github.example/api/v3".to_owned(),
+        }),
+        ..in_step(&server, None, "history")
+    };
+    assert_eq!(refused(beside_an_enterprise), outside);
+
+    // With a credential, a step changes nothing.
+    Fetcher::new(
+        in_step(&server, Some("good-credential"), "history"),
+        Cache::at(cache_dir.path()),
+    )
+    .fetch("house.wasm", &pin)
+    .expect("with the credential");
+}
+
+/// The address of a server that answers every request as GitHub's API does when its rate limit is
+/// used up.
+fn rate_limited() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let address = listener.local_addr().expect("address");
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = BufReader::new(&stream).read_line(&mut String::new());
+            let _ = stream.write_all(
+                b"HTTP/1.1 403 Forbidden\r\nx-ratelimit-remaining: 0\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            );
+        }
+    });
+    format!("http://{address}")
+}
+
+#[test]
+fn lock_in_a_step_says_to_run_outside_gate_run() {
+    const LOST: &str = "step pin of gate run started this gate, and a step gets neither GATE_GITHUB_TOKEN nor GITHUB_TOKEN. ";
+    let server = Server::start();
+    releases(&server, None);
+    let cache_dir = tempfile::tempdir().expect("cache");
+    let house = wanted(&[("house", "acme/rules:house@1.2.0")]);
+    let locked = |config: FetchConfig| {
+        let fetcher = Fetcher::new(config, Cache::at(cache_dir.path()));
+        lock::resolve(&house, None, &fetcher)
+            .expect_err("refused")
+            .message()
+            .to_owned()
+    };
+
+    let missing = locked(in_step(&server, None, "pin"));
+    assert!(
+        missing.contains("was not found without a credential (")
+            && missing.contains(&format!(
+                ", HTTP 404): {LOST}Check the version, and if acme/rules is private run gate lock outside gate run. On your own machine, gh auth login works too"
+            )),
+        "{missing}"
+    );
+
+    let limited = |config: FetchConfig| {
+        let address = rate_limited();
+        locked(FetchConfig {
+            github: Endpoint {
+                web_url: address.clone(),
+                api_url: address,
+            },
+            ..config
+        })
+    };
+    let outside = limited(config(&server, None));
+    assert!(
+        outside.starts_with("GitHub's API rate limit without a credential is used up (")
+            && outside.ends_with(
+                ", HTTP 403); wait for it to reset, or set GATE_GITHUB_TOKEN to a token to get a higher limit"
+            ),
+        "{outside}"
+    );
+    let inside = limited(in_step(&server, None, "pin"));
+    assert!(
+        inside.starts_with("GitHub's API rate limit without a credential is used up (")
+            && inside.ends_with(&format!(
+                ", HTTP 403): {LOST}Wait for it to reset, or run gate lock outside gate run with GATE_GITHUB_TOKEN set"
+            )),
+        "{inside}"
     );
 }
 

@@ -1229,7 +1229,9 @@ fn check_budget(budget: &Budget) -> Option<String> {
 }
 
 /// Checks a gate command as `[hooks]` and CI jobs write it: `check ...`, `sync --check` or
-/// `run <step or suite> [--staged | --push]`, gate arguments only (no shell syntax).
+/// `run <step or suite> [--staged | --push]`, gate arguments only: no shell syntax, except the `*`
+/// of a plugin's family of rules, `<plugin>/*`, as the value of a check's `--rule` or
+/// `--skip-rule`, which `gate sync` quotes.
 ///
 /// # Errors
 /// Fails, saying what is expected, when the command is empty, names another command, holds shell
@@ -1237,14 +1239,7 @@ fn check_budget(budget: &Budget) -> Option<String> {
 /// arguments `gate check` refuses (an unknown option, a value it refuses, thresholds out of order).
 pub fn check_gate_command(command: &str) -> std::result::Result<(), String> {
     let words: Vec<&str> = command.split_whitespace().collect();
-    if let Some(word) = words.iter().find(|word| {
-        word.chars()
-            .any(|character| SHELL_SYNTAX.contains(&character))
-    }) {
-        return Err(format!(
-            "{command:?}: {word:?} is shell syntax; a hook or job entry holds gate arguments only, a shell command belongs in [steps]"
-        ));
-    }
+    check_shell_syntax(command, &words)?;
     for flag in ["--push", "--commit-message"] {
         let attached = words.iter().any(|word| {
             word.strip_prefix(flag)
@@ -1317,8 +1312,44 @@ pub fn check_gate_command(command: &str) -> std::result::Result<(), String> {
     }
 }
 
-/// Characters a gate command never holds, so that it can be written into a hook or a workflow
-/// unquoted.
+/// Refuses shell syntax in the `words` of the gate command `command`; [`check_gate_command`] says
+/// what is allowed.
+fn check_shell_syntax(command: &str, words: &[&str]) -> std::result::Result<(), String> {
+    for (at, word) in words.iter().enumerate() {
+        if !word.contains(SHELL_SYNTAX) {
+            continue;
+        }
+        let bare = word.replace(['\'', '"'], "");
+        let previous = at.checked_sub(1).map(|before| words[before]);
+        match rule_family(&bare, previous).filter(|_| words[0] == "check") {
+            Some(_) if bare == *word => {}
+            Some(family) => {
+                return Err(format!(
+                    "{command:?}: write {family} without quotes; gate sync quotes it in the hook and the workflow"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "{command:?}: {word:?} is shell syntax; a hook or job entry holds gate arguments only, a shell command belongs in [steps]"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The family `<plugin>/*` that `word` gives to `--rule` or `--skip-rule`: `word` holds the flag
+/// too, or `previous` is the flag.
+fn rule_family<'a>(word: &'a str, previous: Option<&str>) -> Option<&'a str> {
+    let value = word
+        .strip_prefix("--rule=")
+        .or_else(|| word.strip_prefix("--skip-rule="))
+        .or_else(|| matches!(previous, Some("--rule" | "--skip-rule")).then_some(word))?;
+    matches!(RuleKey::parse(value), Ok(RuleKey::Family(_))).then_some(value)
+}
+
+/// Characters a gate command does not hold, so that it can be written into a hook or a workflow
+/// unquoted; the one exception is a family of rules ([`check_gate_command`]).
 const SHELL_SYNTAX: &[char] = &[
     ';', '|', '&', '$', '<', '>', '`', '\'', '"', '\\', '(', ')', '*', '?', '[', ']', '{', '}',
     '#', '~',

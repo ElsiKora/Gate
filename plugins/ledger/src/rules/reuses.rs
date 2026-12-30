@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use gate_markdown::blank_fenced;
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Error, Rule, Run, Tree};
@@ -13,7 +14,7 @@ use crate::index::DecisionIndex;
 use crate::input::{self, INPUT, Input};
 use crate::records::{Ledger, Record, compile};
 use crate::settings::{Settings, check_path};
-use crate::text::{blank_fenced, pattern};
+use crate::text::pattern;
 
 /// The rule.
 #[derive(Debug, Default)]

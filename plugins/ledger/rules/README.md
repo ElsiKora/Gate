@@ -11,6 +11,7 @@ The rules of this plugin keep those records consistent with each other.
 | [`ledger/records`](records.md) | Ledger records keep their fields, counterparts, commits, dependencies and closure evidence |
 | [`ledger/record-status`](record-status.md) | A paired plan record, its implementation and its verification share one allowed status |
 | [`ledger/blockers`](blockers.md) | A planned record names no closed blocker and a started record no blocker |
+| [`ledger/closed-blocks`](closed-blocks.md) | Every code fence and comment in a ledger file is closed |
 | [`ledger/closing-notes`](closing-notes.md) | A temporary difference whose exact closer is closed carries a dated closing note |
 | [`ledger/reuses`](reuses.md) | Every open implementation record names the shared mechanisms it reuses |
 | [`ledger/roadmap-rows`](roadmap-rows.md) | Every roadmap row names its implementation record or is marked as not built, and leaves the state to the record |
@@ -56,7 +57,7 @@ options are the root's and paths are relative to the repository root.
 
 ```toml
 [plugins.ledger]
-source = "ElsiKora/Gate:ledger@0.3.6"
+source = "ElsiKora/Gate:ledger@0.3.7"
 options = { parity = { plan = "docs/ledger/plans/core.md", prefix = "CORE", label = "Core", reference = "Upstream reference", fields = ["Parity evidence"], active-status = "in progress" } }
 ```
 
@@ -78,18 +79,20 @@ and GitHub do:
   ends with the item.
 - A line that starts with an inline span of three backticks opens no fence.
 - A fence that is never closed runs to the end of its list item, or of the file. The rules do not see
-  the text it hides.
+  the text it hides; [`ledger/closed-blocks`](closed-blocks.md) reports the fence.
 - An indented code block has no fence and is read like any other text.
 - A fence right below an HTML tag such as `<details>` is part of the HTML and no fence, so its content is
   read. The HTML ends at the next blank line. When that line stands inside the example, the marker that
-  should close the fence opens one, and the rules do not see the rest of the file. Write a blank line after
+  should close the fence opens one, and the rules do not see the rest of the file;
+  `ledger/closed-blocks` reports that marker. Write a blank line after
   the tag: GitHub needs it, too. A table right below such a tag is no table either;
   `ledger/roadmap-rows` reports its lines.
 
 HTML comments are ignored in the decision index, the ADR coverage table, the ADRs and the canonical files of
 decisions. Every other file, such as the records, the plan, the catalog of shared mechanisms and the
 roadmap of `ledger/review-progress`, is read with its comments as text. `ledger/manifest` reads every file so,
-a decisions file that an identifier family names included. `ledger/roadmap-rows` ignores comments.
+a decisions file that an identifier family names included. `ledger/roadmap-rows` ignores comments. A comment
+without its `-->` hides the rest of a file that is read without comments; `ledger/closed-blocks` reports it.
 
 One thing differs from CommonMark: in a file that is read with its comments, a fence inside a comment still
 hides its content. Otherwise the example record of a template that stands in a comment would count as a

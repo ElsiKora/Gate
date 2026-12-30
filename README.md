@@ -14,9 +14,9 @@
 </p>
 
 > [!NOTE]
-> `v0.3.9` is the current release: the core, the plugin runtime, the Rust SDK, the launcher and
-> 13 shared plugins, `frontend` at 0.4.1, `nestjs` at 0.3.7, `ledger` at 0.3.6, `typescript` at 0.3.4,
-> `git` at 0.3.3, `cdk` and `node` at 0.3.2 and the others at 0.3.1. What changes from one release to the next is in the
+> `v0.3.10` is the current release: the core, the plugin runtime, the Rust SDK, the launcher and
+> 13 shared plugins, `frontend` at 0.4.2, `nestjs` at 0.3.8, `ledger` at 0.3.7, `typescript` at 0.3.5,
+> `git` at 0.3.3, `agents`, `cdk`, `markdown`, `node` and `repository` at 0.3.2 and the others at 0.3.1. What changes from one release to the next is in the
 > [changelog](CHANGELOG.md).
 
 ## 💡 Highlights
@@ -177,6 +177,7 @@ Gate/
 ├── crates/gate-sdk/       # The Rust SDK for plugin authors
 ├── crates/gate-test/      # The fixture harness for plugins
 ├── wit/                   # The plugin interface (gate:plugin)
+├── languages/markdown/    # The Markdown library: fenced code and comments
 ├── languages/typescript/  # The TypeScript language library
 ├── plugins/               # The shared plugins, one directory each (see Plugins below)
 ├── examples/              # A minimal plugin, built in CI
@@ -207,7 +208,7 @@ run `gate init`. Run these in the root of your repository; the last line removes
 files:
 
 ```bash
-version=0.3.9
+version=0.3.10
 target=aarch64-apple-darwin          # or x86_64-unknown-linux-musl
 curl -fsSLO "https://github.com/ElsiKora/Gate/releases/download/v${version}/gate-${target}.tar.gz"
 curl -fsSLO "https://github.com/ElsiKora/Gate/releases/download/v${version}/SHA256SUMS"
@@ -253,10 +254,10 @@ A repository with one project needs one `gate.toml` at its root:
 
 ```toml
 [gate]
-version = "0.3.9"
+version = "0.3.10"
 
 [plugins]
-markdown = { source = "ElsiKora/Gate:markdown@0.3.1" }
+markdown = { source = "ElsiKora/Gate:markdown@0.3.2" }
 
 [plugins.git]
 source = "ElsiKora/Gate:git@0.3.3"
@@ -309,7 +310,7 @@ projects their settings through profiles; a project with needs of its own adds i
 ```toml
 # gate.toml
 [gate]
-version = "0.3.9"
+version = "0.3.10"
 
 [workspace]
 projects = "pnpm"                 # from pnpm-workspace.yaml; or a list of globs
@@ -331,7 +332,7 @@ release-subject = '^chore\(release\): (\d+\.\d+\.\d+)$'
 projects = ["apps/*", "packages/*"]
 
 [profiles.plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
 ```
 
 ```toml
@@ -340,7 +341,7 @@ typescript = { source = "ElsiKora/Gate:typescript@0.3.4" }
 name = "server"
 
 [plugins]
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.7" }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8" }
 
 [rules."nestjs/import-direction"]
 level = "error"
@@ -442,13 +443,13 @@ check to require in branch protection.
 | `ci` | GitHub Actions workflows on one standard: actions pinned by commit with a release comment, job permissions, concurrency, timeouts, versioned runners, checkout credentials, secrets in steps, environments, Node setup, names, `workflow_run` targets that exist | `ci/recommended`, `ci/adoption` |
 | `docker` | Image files and compose files: pinned images, stages, a user that is not root, no secret written in, loopback ports, health checks | `docker/recommended`, `docker/adoption` |
 | `docs` | One documentation layout per kind of project; generates the index pages a layout requires | `docs/recommended`, `docs/adoption` |
-| `frontend` | React apps and libraries on one standard: layout, names, imports, API calls, environment, text, assets; packs for Vite, TanStack Start, Next.js and libraries | `frontend/recommended`, `frontend/adoption` |
+| `frontend` | React apps and libraries on one standard: layout, names, imports, API calls, environment, text, assets, and the app's own UI kit; packs for Vite, TanStack Start, Next.js and libraries | `frontend/recommended`, `frontend/adoption` |
 | `git` | Commit messages, branch names, the history of main and CI-skip directives | `git/recommended`, `git/adoption` |
 | `ledger` | Decision ledger records, statuses, blockers and closers, roadmap rows, and the decisions and owners exceptions cite | `ledger/recommended`, `ledger/adoption` |
 | `markdown` | Documentation front matter, local links and required sections | `markdown/recommended`, `markdown/adoption` |
 | `nestjs` | NestJS services built on [NestJS-Crud-Automator](https://github.com/ElsiKora/NestJS-Crud-Automator) | `nestjs/recommended`, `nestjs/adoption` |
 | `node` | One Node toolchain per kind of project: pnpm, the Node version, exact dependencies, Prettier, ESLint, manifest fields, scripts, the TypeScript base, the peers a lockfile installs | `node/recommended`, `node/adoption` |
-| `repository` | What no repository should track: secrets in tracked files, large files | `repository/recommended`, `repository/adoption` |
+| `repository` | What no repository should track: secrets in tracked files, large files; words that stand only in their own folder, and folders side by side that hold the same set | `repository/recommended`, `repository/adoption` |
 | `typescript` | Every tracked TypeScript and JavaScript source parses, imports go through barrels, string variants are enums, members a project forbids below a path are not called, a type check split into parts covers each file once. Also the language library other plugins link. | `typescript/recommended`, `typescript/adoption` |
 
 A rule that no preset turns on is turned on by itself in `[rules]`.

@@ -8,7 +8,10 @@
 //! is a deep path (`#deep-path`); an import of the barrel itself may name only what the barrel
 //! exports (`#not-exported`). Files inside an owner folder (`owners`) import the folders inside that
 //! owner directly, and importers that `exempt` matches are not checked. Type-only imports follow the
-//! same rule.
+//! same rule. With the option `late-imports` an `import()` of a fixed path and the files a pattern of
+//! `import.meta.glob()` matches are judged as well (the module `globs`).
+
+mod globs;
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -17,9 +20,11 @@ use gate_sdk::serde::Deserialize;
 use gate_sdk::{Error, Location, Result, Rule, Run};
 use gate_typescript::call::TypeScriptCall;
 use gate_typescript::exports::ExportMap;
-use gate_typescript::loads::{Form, Names, static_loads};
+use gate_typescript::loads::{Form, Names, late_loads, static_loads};
 use gate_typescript::{SourceFile, TypeScript};
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
+
+use self::globs::{GlobCall, glob_calls};
 
 /// The rule.
 #[derive(Debug, Default)]
@@ -44,6 +49,8 @@ pub struct Options {
     /// Globs of the importing files the rule does not check, relative to the project root: test
     /// roots, for example.
     pub exempt: Vec<String>,
+    /// Whether `import("…")` and `import.meta.glob("…")` are checked too, in tests as in other files.
+    pub late_imports: bool,
 }
 
 impl Default for Options {
@@ -52,6 +59,7 @@ impl Default for Options {
             barrel_name: "index.ts".to_owned(),
             owners: Vec::new(),
             exempt: Vec::new(),
+            late_imports: false,
         }
     }
 }
@@ -85,6 +93,7 @@ fn check(run: &mut Run<'_, Options, TypeScriptCall>, typescript: &TypeScript<'_>
     }
     let owners = globs("owners", &options.owners)?;
     let exempt = globs("exempt", &options.exempt)?;
+    let late = options.late_imports;
 
     let checker = Checker {
         typescript,
@@ -104,27 +113,22 @@ fn check(run: &mut Run<'_, Options, TypeScriptCall>, typescript: &TypeScript<'_>
         let Some(file) = checker.parse(path)? else {
             continue;
         };
-        for load in loads(&file) {
+        let first = found.len();
+        for load in loads(&file, late) {
             checker.check(path, &load, &mut found)?;
         }
+        if late {
+            for call in glob_calls(&file) {
+                checker.check_glob(path, &call, &mut found)?;
+            }
+        }
+        found[first..].sort_by_key(|finding| finding.line);
     }
 
     // The checker holds the options; it ends before the run reports.
     drop(checker);
 
     for finding in found {
-        let help = match finding.aspect {
-            "deep-path" => format!(
-                "import from the folder's barrel {} instead; a name the barrel does not \
-                 export is internal to {}: export it from the barrel, or keep the import \
-                 inside the folder",
-                finding.barrel, finding.folder
-            ),
-            _ => format!(
-                "export the name from the barrel {}, or keep the import inside {}",
-                finding.barrel, finding.folder
-            ),
-        };
         run.report()
             .finding(
                 finding.aspect,
@@ -133,7 +137,7 @@ fn check(run: &mut Run<'_, Options, TypeScriptCall>, typescript: &TypeScript<'_>
             )
             .target(finding.path.clone())
             .key(finding.key)
-            .help(help);
+            .help(finding.help);
     }
     Ok(())
 }
@@ -159,22 +163,40 @@ fn globs(key: &str, patterns: &[String]) -> Result<GlobSet> {
         .map_err(|error| Error::config(format!("{key} globs do not build: {error}")))
 }
 
-/// One module a file loads statically, and the names it takes from it.
+/// One module a file loads by a fixed path, and the names it takes from it.
 struct Load {
     specifier: String,
     /// The names imported, `default` for a default import; `None` when the whole module is taken
     /// (`import * as`, `export *`) or nothing named is (`import "x"`).
     names: Option<Vec<String>>,
-    /// The one-based line of the declaration.
+    /// The one-based line of the declaration or expression.
     line: usize,
+    /// Whether it is an `import()` expression.
+    late: bool,
+}
+
+impl Load {
+    /// The load as the keys of its findings name it: a late import apart from a static one of the
+    /// same path, so that a baseline entry for the one does not take the other.
+    fn key(&self) -> String {
+        if self.late {
+            format!("import({})", self.specifier)
+        } else {
+            self.specifier.clone()
+        }
+    }
 }
 
 /// The static imports and re-exports of a file: the top-level declarations with a source and
-/// `import x = require("x")`, which takes the whole module, as `import * as x` does.
-fn loads(file: &SourceFile<'_>) -> Vec<Load> {
+/// `import x = require("x")`, which takes the whole module, as `import * as x` does. With `late` also
+/// its `import()` expressions, which take names only where `await` is destructured.
+fn loads(file: &SourceFile<'_>, late: bool) -> Vec<Load> {
+    let late = if late { late_loads(file) } else { Vec::new() };
     static_loads(file)
         .into_iter()
+        .chain(late)
         .map(|load| Load {
+            late: load.form == Form::Dynamic,
             specifier: load.specifier,
             names: match (load.form, load.names) {
                 (Form::ExportFrom, Names::Listed(names)) => Some(names),
@@ -194,8 +216,12 @@ struct Found {
     message: String,
     /// What the finding is about, stable when the message is reworded or a path moves.
     key: String,
-    barrel: String,
-    folder: String,
+    help: String,
+}
+
+/// The help of `#not-exported`.
+fn export_help(barrel: &str, folder: &str) -> String {
+    format!("export the name from the barrel {barrel}, or keep the import inside {folder}")
 }
 
 struct Checker<'c, 'a> {
@@ -233,9 +259,12 @@ impl<'a> Checker<'_, 'a> {
                 message: format!(
                     "{path} imports {specifier} ({target}) past the barrel {barrel} of {folder}"
                 ),
-                key: specifier.clone(),
-                barrel,
-                folder,
+                key: load.key(),
+                help: format!(
+                    "import from the folder's barrel {barrel} instead; a name the barrel does not \
+                     export is internal to {folder}: export it from the barrel, or keep the import \
+                     inside the folder"
+                ),
             });
             return Ok(());
         }
@@ -257,9 +286,65 @@ impl<'a> Checker<'_, 'a> {
                     message: format!(
                         "{path} imports {name} from the barrel {barrel}, which does not export it"
                     ),
-                    key: format!("{name} from {specifier}"),
-                    barrel: barrel.clone(),
-                    folder: folder.clone(),
+                    key: format!("{name} from {}", load.key()),
+                    help: export_help(&barrel, &folder),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// The files each pattern of `call` matches, judged as imports of them would be: one finding for
+    /// the pattern's files past a barrel, and one for the name a barrel among them does not export.
+    fn check_glob(&self, path: &str, call: &GlobCall, found: &mut Vec<Found>) -> Result<()> {
+        for matched in call.matched(self.typescript, path)? {
+            let pattern = matched.pattern;
+            let mut deep = Vec::new();
+            let mut lacking = None;
+            for target in matched.files {
+                let Some(folder) = self.barrel_folder(path, target) else {
+                    continue;
+                };
+                let barrel = join(&folder, self.barrel_name);
+                if target != barrel {
+                    deep.push((target, barrel, folder));
+                } else if let Some(name) = call.name().filter(|_| lacking.is_none()) {
+                    let (exported, open) = self.exports.names(&barrel)?;
+                    if !open && !exported.contains(name) {
+                        lacking = Some((name, barrel, folder));
+                    }
+                }
+            }
+
+            if let Some((target, barrel, folder)) = deep.first() {
+                let more = match deep.len() - 1 {
+                    0 => String::new(),
+                    others => format!(" and {others} more"),
+                };
+                found.push(Found {
+                    aspect: "deep-path",
+                    path: path.to_owned(),
+                    line: call.line,
+                    message: format!(
+                        "{path} imports {pattern} ({target}{more}) past the barrel {barrel} of {folder}"
+                    ),
+                    key: format!("glob({pattern})"),
+                    help: format!(
+                        "let the pattern match the folder's barrel {barrel} instead, and export \
+                         from it what the import needs; or keep the import inside {folder}"
+                    ),
+                });
+            }
+            if let Some((name, barrel, folder)) = lacking {
+                found.push(Found {
+                    aspect: "not-exported",
+                    path: path.to_owned(),
+                    line: call.line,
+                    message: format!(
+                        "{path} imports {name} from the barrel {barrel}, which does not export it"
+                    ),
+                    key: format!("{name} from glob({pattern})"),
+                    help: export_help(&barrel, &folder),
                 });
             }
         }

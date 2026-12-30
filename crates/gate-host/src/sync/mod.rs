@@ -5,6 +5,7 @@
 pub mod github;
 pub mod hooks;
 pub mod pins;
+mod shell;
 pub mod yaml;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -95,6 +96,23 @@ pub struct Stale {
     pub item: String,
     /// The path, relative to the repository root.
     pub path: String,
+}
+
+/// The words of a gate command as a hook or the workflow holds them. A word with a `*`, a plugin's
+/// family of rules, is quoted: the shell would hand on file names where the repository has a
+/// directory of the plugin's name. No other word needs quotes (`check_gate_command`), and none gets
+/// them, so what `gate sync` wrote before stays as it is.
+pub(crate) fn entry_words(command: &str) -> Vec<String> {
+    command
+        .split_whitespace()
+        .map(|word| {
+            if word.contains('*') {
+                crate::run::quote(word)
+            } else {
+                word.to_owned()
+            }
+        })
+        .collect()
 }
 
 /// The flags a hook's or a job's `budget` adds to one of its checks: `--warn-after` and
@@ -451,19 +469,10 @@ fn entry_reads_history(workspace: &Workspace, words: &[&str], generators: &dyn G
                     None => vec![&name],
                 };
                 steps.into_iter().any(|step| {
-                    settings.steps.get(step).is_some_and(|step| {
-                        let words: Vec<&str> = step.value.run.split_whitespace().collect();
-                        match words.as_slice() {
-                            [program, "check", arguments @ ..]
-                                if Path::new(program)
-                                    .file_name()
-                                    .is_some_and(|file| file == "gate") =>
-                            {
-                                check_reads_history(arguments, generators)
-                            }
-                            _ => false,
-                        }
-                    })
+                    settings
+                        .steps
+                        .get(step)
+                        .is_some_and(|step| step_reads_history(&step.value.run, generators))
                 })
             })
         }
@@ -471,15 +480,54 @@ fn entry_reads_history(workspace: &Workspace, words: &[&str], generators: &dyn G
     }
 }
 
+/// Whether a job that runs a step with the shell command `run` needs the history: a `gate check` or
+/// `gate run` in it does, wherever it stands, also in a quoted text, which may be a command for
+/// another shell. Where the command is not plain enough to read ([`shell::commands`]), it does: a
+/// checkout that is too deep costs time, and one that is too shallow fails the rule. A script or a
+/// package manager's task that starts `gate` out of sight is not seen; such a job sets `fetch-depth`
+/// itself.
+fn step_reads_history(run: &str, generators: &dyn Generators) -> bool {
+    if !shell::calls_gate(run) {
+        return false;
+    }
+    let Some(commands) = shell::commands(run) else {
+        return true;
+    };
+    commands.iter().any(|command| {
+        let words: Vec<&str> = command.iter().map(String::as_str).collect();
+        words.iter().enumerate().any(|(at, word)| {
+            let called = shell::is_gate(word)
+                && match &words[at + 1..] {
+                    ["check", arguments @ ..] => check_reads_history(arguments, generators),
+                    // Its own steps are not followed: they may check any rule.
+                    ["run", flags @ ..] => {
+                        names_commits(flags)
+                            || generators.reads_history(&RuleFilter::new(Vec::new()))
+                    }
+                    _ => false,
+                };
+            called || (word.contains(char::is_whitespace) && step_reads_history(word, generators))
+        })
+    })
+}
+
+/// Whether the arguments of a `gate check` or a `gate run` name a pushed range, a revision or a
+/// change since a base.
+fn names_commits(arguments: &[&str]) -> bool {
+    arguments.iter().any(|word| {
+        ["--push", "--rev", "--changed", "--base"]
+            .iter()
+            .any(|flag| {
+                word.strip_prefix(flag)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
+            })
+    })
+}
+
 /// Whether `gate check <arguments>` needs the history: it checks a pushed range, a revision or a
 /// change since a base, or runs a rule that reads history.
 fn check_reads_history(arguments: &[&str], generators: &dyn Generators) -> bool {
-    let flag = |word: &str, name: &str| word == name || word.starts_with(&format!("{name}="));
-    if arguments.iter().any(|word| {
-        ["--push", "--rev", "--changed", "--base"]
-            .iter()
-            .any(|name| flag(word, name))
-    }) {
+    if names_commits(arguments) {
         return true;
     }
     let mut keys = Vec::new();

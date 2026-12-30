@@ -7,8 +7,8 @@ use gate_typescript::SourceFile;
 use gate_typescript::owners::{top_level, unwrap};
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
-    Declaration, Expression, IdentifierReference, Statement, TSEnumDeclaration, TSEnumMemberName,
-    TSType, TSTypeAnnotation, TSTypeName, VariableDeclarationKind,
+    BindingPattern, Declaration, Expression, IdentifierReference, Statement, TSEnumDeclaration,
+    TSEnumMemberName, TSType, TSTypeAnnotation, TSTypeName, VariableDeclarationKind,
 };
 use gate_typescript::value::{StaticValue, ValueReader, string_like};
 
@@ -31,9 +31,11 @@ pub(crate) enum Branch {
 
 /// What an identifier is bound to in its file.
 pub(crate) enum Binding<'a> {
-    /// A variable: whether it is `const`, its initializer and its written type.
+    /// A variable: whether it is `const`, whether the name is all of its initializer and not a part
+    /// a pattern takes out of it, its initializer and its written type.
     Variable {
         constant: bool,
+        whole: bool,
         init: Option<&'a Expression<'a>>,
         annotation: Option<&'a TSTypeAnnotation<'a>>,
     },
@@ -68,6 +70,7 @@ pub(crate) fn binding<'a>(
                 nodes.parent_kind(declarator.node_id.get()),
                 AstKind::VariableDeclaration(list) if list.kind == VariableDeclarationKind::Const
             ),
+            whole: matches!(declarator.id, BindingPattern::BindingIdentifier(_)),
             init: declarator.init.as_ref(),
             annotation: declarator.type_annotation.as_deref(),
         }),

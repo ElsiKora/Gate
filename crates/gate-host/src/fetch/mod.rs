@@ -21,6 +21,10 @@
 //! Enterprise when one is named, else to github.com; `gh auth token --hostname <host>` is asked
 //! for either. A credential is sent only to its own API, under `/repos/<owner>/<repo>/releases/`,
 //! never to a redirect target, and never appears in output, logs or errors.
+//!
+//! `gate run` gives a step neither variable. A gate that a step starts knows it by
+//! [`STEP_VARIABLE`], and when GitHub refuses it without a credential, its error says why there is
+//! none and what to do instead.
 
 use std::fmt;
 use std::io::{Read, Write as _};
@@ -33,11 +37,15 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::cache::{Cache, Sha256Sum, Temporary};
+use crate::config::Name;
 use crate::error::{Error, Result};
 use crate::lock::{CORE_REPOSITORY, Pin};
 
 /// The variables a credential is taken from, in order, before `gh auth token`.
 pub const TOKEN_VARIABLES: [&str; 2] = ["GATE_GITHUB_TOKEN", "GITHUB_TOKEN"];
+
+/// The variable `gate run` sets for each step, to the step's name. It changes messages only.
+pub const STEP_VARIABLE: &str = "GATE_STEP";
 
 /// The variable that names the API of a GitHub Enterprise, with [`WEB_URL_VARIABLE`].
 pub const API_URL_VARIABLE: &str = "GATE_GITHUB_API_URL";
@@ -224,6 +232,8 @@ pub struct FetchConfig {
     pub tokens: Vec<(String, Option<Secret>)>,
     /// The `gh` command to ask for a token after the variables; `None` never asks.
     pub gh: Option<PathBuf>,
+    /// The step of `gate run` that started this gate: it got none of the credential variables.
+    pub step: Option<Name>,
 }
 
 impl FetchConfig {
@@ -265,6 +275,7 @@ impl FetchConfig {
                 .map(|name| ((*name).to_owned(), variable(name).map(Secret::new)))
                 .collect(),
             gh: Some(PathBuf::from("gh")),
+            step: variable(STEP_VARIABLE).and_then(|name| Name::try_from(name).ok()),
         })
     }
 }
@@ -593,10 +604,19 @@ impl Fetcher {
                 "{owner}/{repo} has moved: {url} redirects to {}; update the source in gate.toml to the new owner/repository, then run gate lock",
                 location(&response).unwrap_or("an address GitHub did not give")
             ))),
-            403 if rate_limited(&response) => Err(Error::environment(format!(
-                "GitHub's API rate limit {with} is used up ({url}, HTTP 403); wait for it to reset, or set {} to a token to get a higher limit",
-                TOKEN_VARIABLES[0]
-            ))),
+            403 if rate_limited(&response) => {
+                let used_up =
+                    format!("GitHub's API rate limit {with} is used up ({url}, HTTP 403)");
+                let variable = TOKEN_VARIABLES[0];
+                Err(Error::environment(match self.lost_in_step(which) {
+                    None => format!(
+                        "{used_up}; wait for it to reset, or set {variable} to a token to get a higher limit"
+                    ),
+                    Some(lost) => format!(
+                        "{used_up}: {lost}. Wait for it to reset, or run gate lock outside gate run with {variable} set"
+                    ),
+                }))
+            }
             // The repository answers with the same credential: the release itself is missing.
             404 if self.repository_readable(which, owner, repo, deadline) => {
                 Err(Error::config(format!(
@@ -605,10 +625,19 @@ impl Fetcher {
                 )))
             }
             401 | 403 | 404 => Err(match credential {
-                None => Error::environment(format!(
-                    "{what} was not found without a credential ({url}, HTTP {status}); check the version, and if {owner}/{repo} is private set {} (or {}) to a token that can read it, or sign in with gh auth login",
-                    TOKEN_VARIABLES[0], TOKEN_VARIABLES[1]
-                )),
+                None => {
+                    let missing =
+                        format!("{what} was not found without a credential ({url}, HTTP {status})");
+                    Error::environment(match self.lost_in_step(which) {
+                        None => format!(
+                            "{missing}; check the version, and if {owner}/{repo} is private set {} (or {}) to a token that can read it, or sign in with gh auth login",
+                            TOKEN_VARIABLES[0], TOKEN_VARIABLES[1]
+                        ),
+                        Some(lost) => format!(
+                            "{missing}: {lost}. Check the version, and if {owner}/{repo} is private run gate lock outside gate run. On your own machine, gh auth login works too"
+                        ),
+                    })
+                }
                 Some(credential) => Error::environment(format!(
                     "{what} was not found with the credential from {} ({url}, HTTP {status}); check the version, and set {} to a token that can read {owner}/{repo}",
                     credential.from, TOKEN_VARIABLES[0]
@@ -707,10 +736,7 @@ impl Fetcher {
         };
 
         let Some(credential) = self.credential(github.endpoint) else {
-            return Err(Error::environment(format!(
-                "{asset} at {url} was refused without a credential (HTTP {status}); if {}/{} is private, set {} (or {}) to a token that can read its releases, or sign in with gh auth login",
-                github.owner, github.repo, TOKEN_VARIABLES[0], TOKEN_VARIABLES[1]
-            )));
+            return Err(self.refused_without_credential(asset, url, status, &github));
         };
         let release = self.release(
             github.endpoint,
@@ -787,6 +813,41 @@ impl Fetcher {
         }
     }
 
+    /// The error of a pinned release asset GitHub refused when there is no credential to try.
+    fn refused_without_credential(
+        &self,
+        asset: &str,
+        url: &str,
+        status: u16,
+        github: &GithubAsset<'_>,
+    ) -> Error {
+        let refused = format!("{asset} at {url} was refused without a credential (HTTP {status})");
+        let (owner, repo) = (github.owner, github.repo);
+        Error::environment(match self.lost_in_step(github.endpoint) {
+            None => format!(
+                "{refused}; if {owner}/{repo} is private, set {} (or {}) to a token that can read its releases, or sign in with gh auth login",
+                TOKEN_VARIABLES[0], TOKEN_VARIABLES[1]
+            ),
+            Some(lost) => format!(
+                "{refused}: {lost}. If {owner}/{repo} is private, call gate outside gate run, from an entry of the CI job's run or of the hook, such as \"check --rule git/*\": an entry keeps the token. On your own machine, gh auth login works too"
+            ),
+        })
+    }
+
+    /// Why there is no credential for this GitHub when a step of `gate run` started this gate.
+    /// `None` when there is one, outside a step, and when the variables belong to the other GitHub,
+    /// since a token in them would not help then.
+    fn lost_in_step(&self, which: Which) -> Option<String> {
+        let step = self.config.step.as_ref()?;
+        if !self.takes_variables(which) || self.credential(which).is_some() {
+            return None;
+        }
+        Some(format!(
+            "step {step} of gate run started this gate, and a step gets neither {} nor {}",
+            TOKEN_VARIABLES[0], TOKEN_VARIABLES[1]
+        ))
+    }
+
     fn github_asset<'a>(&self, url: &'a str) -> Option<GithubAsset<'a>> {
         let candidates = [
             (Which::Enterprise, self.config.enterprise.as_ref()),
@@ -812,8 +873,17 @@ impl Fetcher {
         })
     }
 
-    /// The credential for one GitHub: the variables belong to the Enterprise when one is named,
-    /// else to github.com; `gh auth token` is asked for the GitHub's own host.
+    /// Whether the credential variables belong to this GitHub: to the Enterprise when one is
+    /// named, else to github.com.
+    fn takes_variables(&self, which: Which) -> bool {
+        match which {
+            Which::Enterprise => true,
+            Which::Github => self.config.enterprise.is_none(),
+        }
+    }
+
+    /// The credential for one GitHub: the variables when they belong to it
+    /// ([`Fetcher::takes_variables`]), then `gh auth token` for the GitHub's own host.
     fn credential(&self, which: Which) -> Option<&Credential> {
         let index = match which {
             Which::Github => 0,
@@ -821,11 +891,7 @@ impl Fetcher {
         };
         self.credentials[index]
             .get_or_init(|| {
-                let variables_here = match which {
-                    Which::Enterprise => true,
-                    Which::Github => self.config.enterprise.is_none(),
-                };
-                if variables_here {
+                if self.takes_variables(which) {
                     for (name, value) in &self.config.tokens {
                         if let Some(secret) = value {
                             return Some(Credential {

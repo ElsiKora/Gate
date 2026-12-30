@@ -51,7 +51,7 @@ Scope: project. Reads history: no. Aspects: `command`, `input`, `path`.
 
 ```toml
 [plugins.agents]
-source = "ElsiKora/Gate:agents@0.3.1"
+source = "ElsiKora/Gate:agents@0.3.2"
 reads = ["infrastructure/cdk", ".github/workflows"]
 ```
 
