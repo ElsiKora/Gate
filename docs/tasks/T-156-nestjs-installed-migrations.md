@@ -7,7 +7,7 @@
 | Writer | a writer session on `task/T-156-nestjs-installed-migrations` |
 | Reviewer | an independent review session |
 | Depends on | nothing |
-| Touches | `plugins/nestjs` (`nestjs/migrations`, its page and tests), `plugins/nestjs/CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `plugins/nestjs` (`nestjs/migrations`, its page and tests, the path options), `languages/typescript` (`file_loads`), `plugins/nestjs/CHANGELOG.md`, `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -79,7 +79,7 @@ One new option of `nestjs/migrations`, `installed`: a list, empty by default. No
 }
 ```
 
-- `file`: relative to the project root, in normal form, a JavaScript or TypeScript file.
+- `file`: relative to the project root, in normal form: a migration, or a file a migration reads.
 - `sha256`: of the file's bytes, 64 lower-case hex digits.
 - `release`: free text, not empty: the first release that installed the file. The messages name it.
 
@@ -104,16 +104,20 @@ rule's level.
 | `installed` | a listed file is not tracked | `Installed migration <file> is missing; <release> installed it` | `restore the file as <release> installed it` |
 | `installed-import` | a listed file loads a module for more than types | `Installed migration <file> imports a value from "<specifier>", so a change outside the file can change it` | `write the value into the migration before you list it, or import only types` |
 | `installed-list` | `single-baseline` is off, `generated-folder` holds a migration and none of its migrations is listed | ``No migration of <generated-folder> is listed in `installed`, so an edit of one that production has run passes`` | ``list each migration a release has installed; before the first release, turn on `single-baseline` or record an exception`` |
-| `installed-order` | a generated migration that is not listed has a timestamp below the last listed one | ``Migration <file> is not listed in `installed` and sorts before the installed <last file>`` | ``add it to `installed` if a release has installed it, else generate it again with a later timestamp`` |
+| `installed-order` | a generated migration that is not listed has no timestamp above the last listed one | ``Migration <file> is not listed in `installed` and does not sort after the installed <last file>`` | ``add it to `installed` if a release has installed it, else generate it again with a later timestamp`` |
 
 - Neither the message nor the help of a changed file shows the hash the file has now. The page says
   how to compute one.
 - Location: the file; for `installed-import` the line of the load; for `installed-list` the
   `generated-folder`, as the `baseline` finding for a missing baseline does.
-- Keys: `changed` and `missing`; the specifier; `none`; the class. So a baseline entry survives another
-  wording and another last file.
+- Keys: `changed:<first 12 digits of the hash the file has now>` and `missing`; the specifier; `none`;
+  the class. So a baseline entry survives another wording and another last file, and accepts one change
+  of a file, not every later one.
 - `installed-import` gives one finding for each module, at its first load, with the target
-  `<file>:<specifier>`. The other three carry no target, like the rule's present findings.
+  `<file>:<specifier>`. An `installed` finding has the target `<file>:installed`: the core matches a
+  finding with a target by that alone, so an exception for the file's path never accepts a changed
+  file. The other two carry no target, like the rule's present findings, but `installed-list` has the
+  target `.` when `generated-folder` is the project root, whose path no exception can name.
 - The listed files are checked before the present early return, so a project that deletes all its
   migrations, the barrel and the registry still gets a finding for each listed one.
 - A listed file without a syntax tree still has its hash checked; `typescript/parse` reports the rest.
@@ -220,6 +224,7 @@ The code is `migrations.rs` and a module beside it, `migrations/installed.rs`. T
    none.
 8. `import type`, `import { type X }` and an `import("x")` type pass.
 9. A migration not listed before a listed one is reported; after the last listed one it passes.
+    The same timestamp as a listed one gives `timestamp` and `installed-order`, both at the new file.
 10. The second history: a listed file outside `generated-folder` is checked for its hash, its presence
     and its imports, and gets no filename, class, barrel, registry or order finding.
 11. The present tests leave the new `installed-list` finding out through one helper, or expect it; no
@@ -237,12 +242,27 @@ with the base commit are agreed. A test holds a listed file of about 2 MB, and t
 time and the fuel of the component on the farm before the merge. The release is a patch, `nestjs`
 0.3.7.
 
+### The review and the fix round (2026-12-30)
+
+An independent review read `6f168f42` and found one fault that had to be fixed, three that should be and
+seven small ones. The lead decided where it left a choice. The sections above hold the result:
+
+- `file_loads` of `gate-typescript` reads `export import x = require()`, and a late import with options
+  or a phase. `nestjs/kind-imports` sees these loads too, and so does `static_loads`, with which
+  `typescript/barrel-imports` reads the first form.
+- `installed-list` looks at every migration file of the folder, whatever its name.
+- `installed` findings have a target of their own and a key for each change.
+- `installed` takes any tracked file; the import check applies to source files alone.
+- A repeated timestamp is reported at the file that is not listed.
+- A path option with a backslash is a configuration error in every rule of the plugin.
+
 ## Resume point
 
 2026-12-30: planned by the lead, from a consumer's wish. The gap was confirmed in the source: the rule
 compares no content. The same day the consumer accepted the shape without value imports.
 
-2026-12-30: the design is approved. The code, the tests, the page and the changelog are on
+2026-12-30: the design is approved, the code is reviewed once and the fix round is on
 `task/T-156-nestjs-installed-migrations`; nothing has been compiled yet. Next: a short run on the farm
-(clippy and the tests of `gate-plugin-nestjs`), then the review, the lead's measurement and the full
-round.
+(clippy of the workspace, the tests of `gate-typescript`, `gate-plugin-nestjs` and
+`gate-plugin-typescript`), then the full round with the `nestjs` component and the lead's measurement
+of a listed file of 2 MB.

@@ -144,6 +144,12 @@ fn a_path_option_normalizes_its_segments_and_keeps_a_prefix_slash() {
     assert_eq!(normalized("", Form::Folder).as_deref(), Ok(""));
     assert!(normalized("", Form::File).is_err());
     assert!(normalized("../outside", Form::Folder).is_err());
+    assert_eq!(
+        check("root", r"src\a", Form::Folder)
+            .expect_err("a path has no backslash")
+            .message(),
+        r#"option `root` is "src\\a", which holds a backslash, where a path has `/`; write a path relative to the project root"#
+    );
 
     assert!(check("root", "src/a/", Form::Prefix).is_ok());
     let error = check("root", "src/a/", Form::Folder)

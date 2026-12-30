@@ -178,11 +178,11 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
                     continue;
                 };
 
-                if migrations.contains_key(&timestamp) {
+                if let Some(same) = migrations.get(&timestamp) {
                     run.report()
                         .finding(
                             "timestamp",
-                            Location::file(path),
+                            Location::file(installed::duplicate(&installed, same, path)),
                             format!("Duplicate migration timestamp \"{timestamp}\""),
                         )
                         .help("give each migration its own timestamp");
@@ -208,7 +208,7 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
             if single_baseline {
                 baseline(run, &generated, &ordered);
             } else {
-                installed::history(run, &generated, &barrel_path, &installed, &ordered);
+                installed::history(run, &generated, &installed, &files, &ordered);
             }
 
             barrel(run, shared, &barrel_path, &ordered);

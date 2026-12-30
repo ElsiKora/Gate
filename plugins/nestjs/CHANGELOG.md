@@ -16,16 +16,26 @@ one of three ways:
   `nestjs/migrations#installed-list` with `generated-folder` as its target. Gate reports the exception
   as unused once a generated migration is listed.
 
+Two more things can change for a project:
+
+- `nestjs/kind-imports` can report a load it did not see before: `export import x = require("…")`, and
+  an `import("…", { … })` with options or an `import.defer("…")`.
+- A path option of any rule that holds a backslash is a configuration error that says so. Gate reads no
+  path with one, so such an option matched nothing, or failed later with an error that blamed the
+  plugin.
+
 No existing rule id, aspect, option or finding message changes.
 
 ### Features
 
 - `nestjs/migrations` keeps installed migrations unchanged. Each entry of the new option `installed`
-  names a file, its SHA-256 and the release that installed it, for the generated migrations and for any
-  hand-written history. Four new aspects: `installed` reports a listed file that is missing or changed;
-  `installed-import` a listed file that loads a value from another module or a package, with the target
+  names a file, its SHA-256 and the release that installed it, for the generated migrations, for any
+  hand-written history and for the files a migration reads. Four new aspects: `installed` reports a
+  listed file that is missing or changed, with the target `<file>:installed`; `installed-import` a
+  listed file that loads a value from another module or a package, with the target
   `<file>:<specifier>`; `installed-list` a generated history of which nothing is listed; and
-  `installed-order` a generated migration that is not listed and sorts before a listed one. The rule's
+  `installed-order` a generated migration that is not listed and does not sort after the listed ones.
+  When a new migration has the timestamp of a listed one, `timestamp` reports the new one. The rule's
   page says when to add an entry, how to compute a hash and what the rule does not see.
 
 ## [0.3.6](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.5...plugin-nestjs-v0.3.6) (2026-12-30)

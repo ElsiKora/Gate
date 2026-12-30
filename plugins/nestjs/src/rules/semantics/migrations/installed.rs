@@ -4,17 +4,23 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+use std::path::Path;
 
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Location, Run};
+use gate_typescript::SOURCE_EXTENSIONS;
 use gate_typescript::loads::file_loads;
 use sha2::{Digest as _, Sha256};
 
 use super::{Migration, Options, migration_file, parse_name};
 use crate::shared::{paths, project};
 
-/// One migration that a release has installed.
+/// How many hex digits of a changed file's hash the key of its finding holds: enough to tell one
+/// change from another, so that a baseline entry accepts one of them.
+const KEY_HASH: usize = 12;
+
+/// One file that a release has installed: a migration, or a file a migration reads.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(crate = "gate_sdk::serde", deny_unknown_fields)]
 #[schemars(crate = "gate_sdk::schemars")]
@@ -27,15 +33,14 @@ pub struct Installed {
     pub release: String,
 }
 
-/// Checks that the list can be used as written: every entry names a source file once, with a
-/// SHA-256 and a release, and none is listed while the baseline still changes in place.
+/// Checks that the list can be used as written: every entry names a file once, with a SHA-256
+/// and a release, and none is listed while the baseline still changes in place.
 pub(super) fn validate(options: &Options) -> gate_sdk::Result<()> {
     let mut files = BTreeSet::new();
 
     for (index, entry) in options.installed.iter().enumerate() {
         let option = format!("installed[{index}].file");
         paths::check(&option, &entry.file, paths::Form::File)?;
-        gate_typescript::check_source_option(&option, &entry.file)?;
 
         if !is_sha256(&entry.sha256) {
             return Err(gate_sdk::Error::config(format!(
@@ -87,6 +92,34 @@ fn sha256(bytes: &[u8]) -> String {
     hex
 }
 
+/// Whether `file` is a source file, which can load a module; any other listed file has only a hash.
+fn is_source(file: &str) -> bool {
+    Path::new(file)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| SOURCE_EXTENSIONS.contains(&extension))
+}
+
+/// Whether `installed` lists `path`.
+fn lists(installed: &[Installed], path: &str) -> bool {
+    installed.iter().any(|entry| entry.file == path)
+}
+
+/// The path to report when the migration at `path` has the timestamp of the migrations `same`
+/// before it. An installed migration keeps its name, so when `path` is the first listed one of
+/// them, the duplicate is the one that held the timestamp until then.
+pub(super) fn duplicate<'p>(
+    installed: &[Installed],
+    same: &'p [Migration],
+    path: &'p str,
+) -> &'p str {
+    if !lists(installed, path) || same.iter().any(|earlier| lists(installed, &earlier.path)) {
+        return path;
+    }
+
+    same.first().map_or(path, |first| first.path.as_str())
+}
+
 /// Reports each listed file that is missing, that differs from what was installed, or that loads a
 /// value from another module, once per module. The finding of a changed file never shows the hash
 /// it has now: the way back is the file, not the list.
@@ -101,6 +134,9 @@ pub(super) fn unchanged(
         release,
     } in installed
     {
+        // A target of its own: an exception written for the file's path, for its class say, does
+        // not accept a change of the file.
+        let target = format!("{file}:installed");
         let Some(bytes) = shared.source().bytes(file)? else {
             run.report()
                 .finding(
@@ -108,22 +144,30 @@ pub(super) fn unchanged(
                     Location::file(file),
                     format!("Installed migration {file} is missing; {release} installed it"),
                 )
+                .target(target)
                 .help(format!("restore the file as {release} installed it"))
                 .key("missing");
             continue;
         };
 
-        if sha256(&bytes) != *expected {
+        let actual = sha256(&bytes);
+
+        if actual != *expected {
             run.report()
                 .finding(
                     "installed",
                     Location::file(file),
                     format!("Installed migration {file} differs from what {release} installed"),
                 )
+                .target(target)
                 .help(format!(
                     "restore the file as {release} installed it, and make the change in a new migration"
                 ))
-                .key("changed");
+                .key(format!("changed:{}", &actual[..KEY_HASH]));
+        }
+
+        if !is_source(file) {
+            continue;
         }
 
         let Some(source) = project::parsed(shared.typescript()?, file)? else {
@@ -155,24 +199,27 @@ pub(super) fn unchanged(
 }
 
 /// Reports a generated history of which nothing is listed, and each generated migration that is
-/// not listed and sorts before the last listed one.
+/// not listed and does not sort after the last listed one. `files` are the paths of the generated
+/// migrations, whatever their names; `ordered` holds those whose name has a timestamp.
 pub(super) fn history(
     run: &mut Run<'_, Options, crate::Nest>,
     generated: &str,
-    barrel: &str,
     installed: &[Installed],
+    files: &[String],
     ordered: &[Migration],
 ) {
-    if ordered.is_empty() {
+    if files.is_empty() {
         return;
     }
 
+    let barrel = run.options().barrel.clone();
     let digits = run.options().timestamp_digits;
-    // The listed files of the generated history, each with its timestamp when its name has one.
+    // The listed files of the generated history, a missing one too, each with its timestamp when
+    // its name has one.
     let listed: BTreeMap<&str, Option<u64>> = installed
         .iter()
         .filter_map(|entry| {
-            let name = migration_file(&entry.file, generated, barrel)?;
+            let name = migration_file(&entry.file, generated, &barrel)?;
             let timestamp = parse_name(name, digits).map(|(timestamp, _)| timestamp);
 
             Some((entry.file.as_str(), timestamp))
@@ -180,21 +227,7 @@ pub(super) fn history(
         .collect();
 
     if listed.is_empty() {
-        let place = if generated.is_empty() {
-            "the project root"
-        } else {
-            generated
-        };
-        run.report()
-            .finding(
-                "installed-list",
-                Location::file(generated),
-                format!(
-                    "No migration of {place} is listed in `installed`, so an edit of one that production has run passes"
-                ),
-            )
-            .help("list each migration a release has installed; before the first release, turn on `single-baseline` or record an exception")
-            .key("none");
+        nothing_listed(run, generated);
         return;
     }
 
@@ -208,7 +241,7 @@ pub(super) fn history(
 
     for migration in ordered {
         let earlier =
-            parse_name(&migration.file, digits).is_some_and(|(timestamp, _)| timestamp < newest);
+            parse_name(&migration.file, digits).is_some_and(|(timestamp, _)| timestamp <= newest);
 
         if earlier && !listed.contains_key(migration.path.as_str()) {
             run.report()
@@ -216,12 +249,37 @@ pub(super) fn history(
                     "installed-order",
                     Location::file(&migration.path),
                     format!(
-                        "Migration {} is not listed in `installed` and sorts before the installed {last}",
+                        "Migration {} is not listed in `installed` and does not sort after the installed {last}",
                         migration.path
                     ),
                 )
                 .help("add it to `installed` if a release has installed it, else generate it again with a later timestamp")
                 .key(migration.class.as_str());
         }
+    }
+}
+
+/// Reports that no generated migration is listed, at the generated folder. The project root has no
+/// path an exception could name, so there the finding has the target `.`.
+fn nothing_listed(run: &mut Run<'_, Options, crate::Nest>, generated: &str) {
+    let place = if generated.is_empty() {
+        "the project root"
+    } else {
+        generated
+    };
+    let finding = run
+        .report()
+        .finding(
+            "installed-list",
+            Location::file(generated),
+            format!(
+                "No migration of {place} is listed in `installed`, so an edit of one that production has run passes"
+            ),
+        )
+        .help("list each migration a release has installed; before the first release, turn on `single-baseline` or record an exception")
+        .key("none");
+
+    if generated.is_empty() {
+        finding.target(".");
     }
 }

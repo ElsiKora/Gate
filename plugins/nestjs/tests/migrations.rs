@@ -4,6 +4,7 @@ mod host;
 
 use std::fmt::Write as _;
 
+use gate_sdk::Finding;
 use host::{Row, SKIP_GENERATED, error, paths_with, row};
 use sha2::{Digest as _, Sha256};
 
@@ -29,6 +30,29 @@ fn check(rule: &str, options: &str, files: &[(&str, &str)]) -> Vec<Row> {
 }
 
 const NOTHING_LISTED: &str = "No migration of src/migration/typeorm/generated is listed in `installed`, so an edit of one that production has run passes";
+
+/// What a baseline, an exception and the reader get of a finding beside its row: aspect, key,
+/// target and help.
+type Handle<'f> = (&'f str, Option<&'f str>, Option<&'f str>, Option<&'f str>);
+
+fn handles(findings: &[Finding]) -> Vec<Handle<'_>> {
+    findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.aspect.as_str(),
+                finding.key.as_deref(),
+                finding.target.as_deref(),
+                finding.help.as_deref(),
+            )
+        })
+        .collect()
+}
+
+/// The findings of the rule with their keys, targets and helps.
+fn findings(options: &str, files: &[(&str, &str)]) -> Vec<Finding> {
+    host::run(RULE, options, "{}", files).expect("the rule runs")
+}
 
 /// The SHA-256 of `text` in lower-case hex.
 fn sha256(text: &str) -> String {
@@ -502,7 +526,7 @@ fn an_unchanged_installed_migration_passes_beside_a_new_one() {
 }
 
 #[test]
-fn a_changed_installed_migration_is_reported_without_its_new_hash() {
+fn a_changed_installed_migration_is_reported_and_only_its_key_holds_the_new_hash() {
     let changed = migration(SHELF).replace("SELECT 1", "SELECT 2");
     let mut files = valid();
     replace(&mut files, SHELVES, changed.clone());
@@ -523,12 +547,17 @@ fn a_changed_installed_migration_is_reported_without_its_new_hash() {
             &format!("Installed migration {SHELVES} differs from what v1.0.0 installed")
         )]
     );
-    assert_eq!(found[0].key.as_deref(), Some("changed"));
+    // A baseline entry accepts this change alone, and an exception for the path accepts none.
+    let hash = sha256(&changed);
     assert_eq!(
-        found[0].help.as_deref(),
-        Some("restore the file as v1.0.0 installed it, and make the change in a new migration")
+        handles(&found),
+        [(
+            "installed",
+            Some(format!("changed:{}", &hash[..12]).as_str()),
+            Some(format!("{SHELVES}:installed").as_str()),
+            Some("restore the file as v1.0.0 installed it, and make the change in a new migration"),
+        )]
     );
-    assert!(!format!("{found:?}").contains(&sha256(&changed)));
 }
 
 #[test]
@@ -544,6 +573,15 @@ fn a_missing_installed_migration_is_reported_even_when_nothing_else_is_left() {
     assert_eq!(
         host::check(RULE, &options, &[("src/main.ts", "")]),
         [missing.clone()]
+    );
+    assert_eq!(
+        handles(&findings(&options, &[("src/main.ts", "")])),
+        [(
+            "installed",
+            Some("missing"),
+            Some(format!("{SHELVES}:installed").as_str()),
+            Some("restore the file as v1.0.0 installed it"),
+        )]
     );
 
     // The barrel and the registry follow the deletion; the list still names the file.
@@ -661,13 +699,13 @@ fn a_list_that_cannot_be_used_is_an_error() {
         )
         .contains("option `installed[0].file` is \"./src/a.ts\"")
     );
-    assert!(
+    assert_eq!(
         error(
             RULE,
-            &list(&[entry("src/a.sql", SHELF_HASH, "v1.0.0")]),
+            &list(&[entry(r"src\\a.ts", SHELF_HASH, "v1.0.0")]),
             &[]
-        )
-        .contains("which is not a JavaScript or TypeScript file")
+        ),
+        r#"option `installed[0].file` is "src\\a.ts", which holds a backslash, where a path has `/`; write a path relative to the project root"#
     );
     assert_eq!(
         error(
@@ -688,6 +726,7 @@ import "./side-effect";
 import registered = require("./equals");
 export {{ SHELVES }} from "./export-from";
 export * from "./export-all";
+export import exported = require("./exported-equals");
 
 export class {SHELF} {{
  name: string = "{SHELF}";
@@ -695,6 +734,8 @@ export class {SHELF} {{
  public async up(queryRunner: QueryRunner): Promise<void> {{
   const late = await import("./late");
   const common = require("./common");
+  const {{ default: rows }} = await import("./rows.json", {{ with: {{ type: "json" }} }});
+  const deferred = await import.defer("./deferred");
   await queryRunner.query("SELECT 1");
  }}
 }}
@@ -708,8 +749,11 @@ export class {SHELF} {{
         ("./equals", 4),
         ("./export-from", 5),
         ("./export-all", 6),
-        ("./late", 12),
-        ("./common", 13),
+        ("./exported-equals", 7),
+        ("./late", 13),
+        ("./common", 14),
+        ("./rows.json", 15),
+        ("./deferred", 16),
     ];
     let found = host::run(
         RULE,
@@ -733,6 +777,15 @@ export class {SHELF} {{
     assert_eq!(
         host::targets(&found),
         loads.map(|(specifier, _)| Some(format!("{SHELVES}:{specifier}")))
+    );
+    assert_eq!(
+        handles(&found)[0],
+        (
+            "installed-import",
+            Some("typeorm"),
+            Some(format!("{SHELVES}:typeorm").as_str()),
+            Some("write the value into the migration before you list it, or import only types"),
+        )
     );
 
     // A migration that is not listed may still import values.
@@ -768,7 +821,7 @@ export class {SHELF} {{
 }
 
 #[test]
-fn a_migration_that_is_not_listed_does_not_sort_before_an_installed_one() {
+fn a_migration_that_is_not_listed_sorts_after_the_installed_ones() {
     let files = valid();
     let options = installed(&[(BOOKS, sha256(&migration(BOOK)).as_str())]);
     let found = host::run(RULE, &options, "{}", &borrowed(&files)).expect("the rule runs");
@@ -780,11 +833,182 @@ fn a_migration_that_is_not_listed_does_not_sort_before_an_installed_one() {
             SHELVES,
             None,
             &format!(
-                "Migration {SHELVES} is not listed in `installed` and sorts before the installed {BOOKS}"
+                "Migration {SHELVES} is not listed in `installed` and does not sort after the installed {BOOKS}"
             )
         )]
     );
-    assert_eq!(found[0].key.as_deref(), Some(SHELF));
+    assert_eq!(
+        handles(&found),
+        [(
+            "installed-order",
+            Some(SHELF),
+            None,
+            Some(
+                "add it to `installed` if a release has installed it, else generate it again with a later timestamp"
+            ),
+        )]
+    );
+
+    // The last installed migration is missing: it still ends the installed history.
+    let shelf = migration(SHELF);
+    let barrel = export(SHELF, "1700000000001-CreateShelf");
+    let list = registry(&[SHELF], &[SHELF]);
+    let left = [
+        (SHELVES, shelf.as_str()),
+        (BARREL, barrel.as_str()),
+        (REGISTRY, list.as_str()),
+    ];
+    let aspects: Vec<String> = host::check(RULE, &options, &left)
+        .into_iter()
+        .map(|row| row.0)
+        .collect();
+
+    assert_eq!(aspects, ["installed", "installed-order"]);
+}
+
+#[test]
+fn a_repeated_timestamp_is_reported_at_the_migration_that_is_not_listed() {
+    // One name sorts before the installed `SeedBook`, the other after it.
+    for name in ["AddAuthor", "TrimBook"] {
+        let class = format!("{name}1700000000002");
+        let stem = format!("1700000000002-{name}");
+        let path = format!("{GENERATED}/{stem}.ts");
+        let (seed, listed) = ("1700000000002-SeedBook".to_owned(), BOOK.to_owned());
+        let mut twins = [(stem, class.clone()), (seed, listed)];
+        twins.sort();
+        let order = [SHELF, twins[0].1.as_str(), twins[1].1.as_str()];
+        let mut files = valid();
+        files.push((path.clone(), migration(&class)));
+        replace(
+            &mut files,
+            BARREL,
+            export(SHELF, "1700000000001-CreateShelf")
+                + &export(&twins[0].1, &twins[0].0)
+                + &export(&twins[1].1, &twins[1].0),
+        );
+        replace(&mut files, REGISTRY, registry(&order, &order));
+        let options = installed(&[
+            (SHELVES, SHELF_HASH),
+            (BOOKS, sha256(&migration(BOOK)).as_str()),
+        ]);
+
+        assert_eq!(
+            host::check(RULE, &options, &borrowed(&files)),
+            [
+                row(
+                    "timestamp",
+                    &path,
+                    None,
+                    "Duplicate migration timestamp \"1700000000002\""
+                ),
+                row(
+                    "installed-order",
+                    &path,
+                    None,
+                    &format!(
+                        "Migration {path} is not listed in `installed` and does not sort after the installed {BOOKS}"
+                    )
+                ),
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_migration_without_a_timestamp_counts_for_the_list_but_has_no_order() {
+    let old = "src/migration/typeorm/generated/create-shelf.ts";
+    let text = "export class CreateShelf {}\n";
+    let list = registry(&[], &[]).replace("import {\n \n} from \"./generated\";\n\n", "");
+    let files = [(old, text), (BARREL, ""), (REGISTRY, list.as_str())];
+    let aspects = |options: &str, files: &[(&str, &str)]| -> Vec<String> {
+        host::check(RULE, options, files)
+            .into_iter()
+            .map(|row| row.0)
+            .collect()
+    };
+
+    assert_eq!(
+        aspects("{}", &files),
+        ["filename", "installed-list", "registry"]
+    );
+
+    let options = installed(&[(old, sha256(text).as_str())]);
+
+    assert_eq!(aspects(&options, &files), ["filename", "registry"]);
+
+    // It says nothing about the order of the others.
+    let mut tree = valid();
+    tree.push((old.to_owned(), text.to_owned()));
+
+    assert_eq!(aspects(&options, &borrowed(&tree)), ["filename"]);
+}
+
+#[test]
+fn the_reminder_at_the_project_root_has_a_target_an_exception_can_name() {
+    let help = "list each migration a release has installed; before the first release, turn on `single-baseline` or record an exception";
+    let reminder = |options: &str, files: &[(&str, &str)]| -> Finding {
+        findings(options, files)
+            .into_iter()
+            .find(|finding| finding.aspect == "installed-list")
+            .expect("nothing is listed")
+    };
+    let folder = reminder("{}", &borrowed(&valid()));
+
+    assert_eq!(
+        handles(&[folder]),
+        [("installed-list", Some("none"), None, Some(help))]
+    );
+
+    let shelf = migration(SHELF);
+    let root = reminder(
+        r#"{ "generated-folder": "" }"#,
+        &[("1700000000001-CreateShelf.ts", shelf.as_str())],
+    );
+
+    assert_eq!(
+        root.message,
+        "No migration of the project root is listed in `installed`, so an edit of one that production has run passes"
+    );
+    assert_eq!(
+        handles(&[root]),
+        [("installed-list", Some("none"), Some("."), Some(help))]
+    );
+}
+
+#[test]
+fn a_file_an_installed_migration_reads_is_listed_beside_it() {
+    let path = "src/migration/typeorm/sql/create-shelf.sql";
+    let sql = "CREATE TABLE \"shelf\" (\"id\" uuid);\n";
+    let options = installed(&[(SHELVES, SHELF_HASH), (path, sha256(sql).as_str())]);
+    let mut files = valid();
+    files.push((path.to_owned(), sql.to_owned()));
+
+    // It has a hash and no imports, and no syntax tree is asked for.
+    assert_eq!(host::check(RULE, &options, &borrowed(&files)), []);
+
+    replace(&mut files, path, sql.replace("uuid", "text"));
+
+    assert_eq!(
+        host::check(RULE, &options, &borrowed(&files)),
+        [row(
+            "installed",
+            path,
+            None,
+            &format!("Installed migration {path} differs from what v1.0.0 installed")
+        )]
+    );
+
+    // Listing it alone does not stand for the generated history.
+    replace(&mut files, path, sql.to_owned());
+
+    assert_eq!(
+        host::check(
+            RULE,
+            &installed(&[(path, sha256(sql).as_str())]),
+            &borrowed(&files)
+        ),
+        [row("installed-list", GENERATED, None, NOTHING_LISTED)]
+    );
 }
 
 #[test]

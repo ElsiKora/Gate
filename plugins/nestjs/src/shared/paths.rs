@@ -15,12 +15,16 @@ pub enum Form {
     Name,
 }
 
-/// The normalized form of `value`, or why it has none: no `.` segment, no empty segment (a
-/// doubled or leading `/`), and no `..` segment that a parent does not absorb.
+/// The normalized form of `value`, or why it has none: no backslash, no `.` segment, no empty
+/// segment (a doubled or leading `/`), and no `..` segment that a parent does not absorb.
 ///
 /// # Errors
-/// When `value` leaves the project root, the error says so.
+/// When `value` holds a backslash or leaves the project root, the error says so.
 pub fn normalized(value: &str, form: Form) -> Result<String, String> {
+    if value.contains('\\') {
+        return Err("holds a backslash, where a path has `/`".to_owned());
+    }
+
     let mut segments: Vec<&str> = Vec::new();
 
     for segment in value.split('/') {
