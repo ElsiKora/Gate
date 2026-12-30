@@ -188,12 +188,11 @@ fn import_alias_reports_a_missing_wrong_or_second_alias() {
         "tsconfig.json",
         "{ \"compilerOptions\": { \"paths\": { \"@/*\": [\"./app/*\"], \"~/*\": [\"./src/*\"] } } }",
     )];
-    let said: Vec<String> =
-        support::run_raw("import-alias", "{}", r#"{ "pack": "nextjs" }"#, &wrong)
-            .expect("the rule runs")
-            .into_iter()
-            .map(|finding| finding.message)
-            .collect();
+    let said: Vec<String> = run_raw("import-alias", "{}", r#"{ "pack": "nextjs" }"#, &wrong)
+        .expect("the rule runs")
+        .into_iter()
+        .map(|finding| finding.message)
+        .collect();
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(said.iter().any(|message| message.contains("./app/*")));
     assert!(said.iter().any(|message| message.contains("~/*")));

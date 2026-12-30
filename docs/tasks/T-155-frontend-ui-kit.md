@@ -456,8 +456,9 @@ consumer's wider check of capital letters, as counts. Each step is a branch and 
 
 ## Step 1: the comparison
 
-Run on 2026-12-30 with the released core 0.3.9 and the component of `2992f91f`, `bin/gate check --plugin frontend=<path>
---format json`, on exports of the two consumers' trees outside this repository.
+Run on 2026-12-30 with the released core 0.3.9 and the component of `9f680ff1`, `bin/gate check --plugin frontend=<path>
+--format json`, on exports of the two consumers' trees outside this repository. The component of `2992f91f`, before
+the fix round, gives the same findings on them, each with the same target, message and line.
 
 **The consumer that has checks of its own.**
 
@@ -465,6 +466,9 @@ Run on 2026-12-30 with the released core 0.3.9 and the component of `2992f91f`, 
 - With each fault of norms 1, 2, 3 and 5 that it plants in its own tests, one to a file: 19 planted, 17 found, each by the rule
   of its norm. The two that are not found are an element with a capital letter that the file does not import; the
   same two with the import are found. The place it lets pass passes.
+
+- With the same faults and the alias moved to a `tsconfig.app.json` that the root file references, as a stock Vite app has
+  it: again 17. The component of `2992f91f` finds 11 there and none of the 6 classes, which was the review's major finding.
 
 **The consumer without checks for these norms.** 96 findings:
 
