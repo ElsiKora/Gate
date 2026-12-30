@@ -7,6 +7,7 @@
 //! spreads ([`Context::resolve`]), and counts the columns one object names ([`Columns`]). Two or
 //! more are a finding, unless a value in the object says that it is no order ([`Direction::No`]).
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -14,12 +15,13 @@ use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Location, Run};
 use gate_typescript::owners::{
-    Identity, SourceContext, Sources, call_expression, property_access, unwrap,
+    Identity, SourceContext, Sources, call_expression, export_name, property_access, top_level,
+    unwrap,
 };
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
     Argument, ArrayExpressionElement, CallExpression, Expression, ObjectExpression, ObjectProperty,
-    ObjectPropertyKind, PropertyKind, UnaryOperator,
+    ObjectPropertyKind, PropertyKind, Statement, UnaryOperator,
 };
 use gate_typescript::oxc_span::{GetSpan, Span};
 use gate_typescript::oxc_syntax::node::NodeId;
@@ -224,12 +226,31 @@ struct Pending {
     case: Case,
 }
 
+/// Where an export is declared: the file, and the name of its top-level `const`, or `default` for
+/// a default export.
+#[derive(Clone)]
+struct Export {
+    path: String,
+    name: String,
+}
+
+impl Export {
+    fn new(path: &str, name: &str) -> Self {
+        Self {
+            path: path.to_owned(),
+            name: name.to_owned(),
+        }
+    }
+}
+
 /// What the checks of one run share.
 struct Context<'o, 'a> {
     /// The sources of each root.
     roots: Vec<Rc<Sources<'a>>>,
     /// The project's own read methods.
     read_methods: &'o [String],
+    /// Where each export (file and name) asked for so far is declared.
+    exports: RefCell<BTreeMap<(String, String), Option<Export>>>,
 }
 
 impl<'a> Context<'_, 'a> {
@@ -241,22 +262,109 @@ impl<'a> Context<'_, 'a> {
             .find(|sources| sources.get(path).is_some())
     }
 
-    /// The initializer of the exported top-level `const` an import denotes, chased through
-    /// re-exports.
-    fn imported(&self, identity: &Identity) -> Option<Value<'_, 'a>> {
-        let path = identity.source.as_deref()?;
-        let owner = self.root(path)?.owner(Some(path), &identity.name)?;
-        let path = owner.path.as_deref()?;
-        let source = self.root(path)?.get(path)?;
+    /// The value of the export `name` of the file at `path`: the initializer of a top-level
+    /// `const`, or a default-exported expression.
+    fn exported(&self, path: &str, name: &str) -> Option<Value<'_, 'a>> {
+        let key = (path.to_owned(), name.to_owned());
+        let known = self.exports.borrow().get(&key).cloned();
+        let export = known.unwrap_or_else(|| {
+            let export = self.chase(path, name, &mut BTreeSet::new());
+            self.exports.borrow_mut().insert(key, export.clone());
+            export
+        })?;
+        let source = self.root(&export.path)?.get(&export.path)?;
+        let expression = match source.variables.get(&export.name) {
+            Some(declarator) => declarator.init.as_ref()?,
+            None => default_expression(source)?,
+        };
 
-        if !source.variable_flags.get(&owner.name)?.constant {
+        Some(Value { source, expression })
+    }
+
+    /// Where the export `name` of the file at `path` is declared, through named, imported and star
+    /// re-exports. Star exports decide only when exactly one file declares the name; `visited`
+    /// holds what the chase has asked, so barrels that export one another end.
+    ///
+    /// `Sources::owner` does not serve here: it answers for classes, functions and aliases, and
+    /// has no owner for a `const` that holds an object.
+    fn chase(
+        &self,
+        path: &str,
+        name: &str,
+        visited: &mut BTreeSet<(String, String)>,
+    ) -> Option<Export> {
+        if !visited.insert((path.to_owned(), name.to_owned())) {
             return None;
         }
 
-        Some(Value {
-            source,
-            expression: source.variables.get(&owner.name)?.init.as_ref()?,
-        })
+        let source = self.root(path)?.get(path)?;
+
+        if let Some(flags) = source.variable_flags.get(name)
+            && flags.exported
+        {
+            return flags.constant.then(|| Export::new(path, name));
+        }
+
+        let mut stars = Vec::new();
+
+        for statement in top_level(&source.file) {
+            match statement {
+                Statement::ExportDefaultDeclaration(_) if name == "default" => {
+                    return Some(Export::new(path, name));
+                }
+                Statement::ExportNamedDeclaration(export) => {
+                    if let Some(specifier) = export
+                        .specifiers
+                        .iter()
+                        .find(|specifier| export_name(&specifier.exported) == name)
+                    {
+                        let local = export_name(&specifier.local);
+
+                        return match source.imports.get(&local) {
+                            Some(import) => {
+                                self.chase(import.source.as_deref()?, &import.imported, visited)
+                            }
+                            None => source
+                                .variable_flags
+                                .get(&local)?
+                                .constant
+                                .then(|| Export::new(path, &local)),
+                        };
+                    }
+                }
+                Statement::ExportFromDeclaration(export) => {
+                    if let Some(specifier) = export
+                        .specifiers
+                        .iter()
+                        .find(|specifier| export_name(&specifier.exported) == name)
+                    {
+                        let target = source.specifier(&export.source.value)?;
+
+                        return self.chase(&target, &export_name(&specifier.local), visited);
+                    }
+                }
+                Statement::ExportAllDeclaration(export)
+                    if export.exported.is_none() && name != "default" =>
+                {
+                    stars.extend(source.specifier(&export.source.value));
+                }
+                _ => {}
+            }
+        }
+
+        let mut found = stars
+            .iter()
+            .filter_map(|target| self.chase(target, name, visited));
+
+        match (found.next(), found.next()) {
+            (Some(only), None) => Some(only),
+            _ => None,
+        }
+    }
+
+    /// The value an import denotes.
+    fn imported(&self, identity: &Identity) -> Option<Value<'_, 'a>> {
+        self.exported(identity.source.as_deref()?, &identity.name)
     }
 
     /// What a value is behind assertions, `const` bindings, imports and members of object
@@ -611,6 +719,14 @@ impl<'a> Context<'_, 'a> {
     }
 }
 
+/// The expression a file exports as its default.
+fn default_expression<'a>(source: &SourceContext<'a>) -> Option<&'a Expression<'a>> {
+    top_level(&source.file).find_map(|statement| match statement {
+        Statement::ExportDefaultDeclaration(export) => export.declaration.as_expression(),
+        _ => None,
+    })
+}
+
 /// The expression an argument is or spreads.
 fn argument<'a>(argument: &'a Argument<'a>) -> Option<&'a Expression<'a>> {
     match argument {
@@ -755,6 +871,7 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
                     .map(|root| shared.contexts(root))
                     .collect::<gate_sdk::Result<Vec<_>>>()?,
                 read_methods: &options.read_methods,
+                exports: RefCell::default(),
             };
             let mut seen = BTreeSet::new();
             let mut pending = Vec::new();

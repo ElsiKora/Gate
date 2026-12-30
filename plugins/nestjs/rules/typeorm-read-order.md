@@ -29,8 +29,8 @@ It reads every tracked `.ts` file below `roots` (declaration files and the folde
 `count` and `exists` take the same options, but their answer has no order. Only the property `order` of the
 options is read. The options and their `order` are followed through parentheses, `as`, `satisfies`, `!`, both
 sides of a conditional and of `??`, `||` and `&&`, spreads into an object literal, `const` bindings, members
-of object literals (`BOOK_CONSTANT.ORDER`), and imports of a top-level `const` in a file below `roots`,
-through barrels.
+of object literals (`BOOK_CONSTANT.ORDER`), and imports of a top-level `const` or a default export of a file
+below `roots`, through barrels.
 
 **Forms.**
 

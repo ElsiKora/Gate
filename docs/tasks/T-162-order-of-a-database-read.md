@@ -91,8 +91,9 @@ An order is counted in columns: each key is one, the object of a relation counts
 | `.orderBy({ "book.createdAt": "ASC", "book.id": "ASC" })` | finding; `{ order, nulls }` is one column |
 
 The task asks for a constant of the file. An imported one is added because `nestjs/constant-files` sends a
-service's constants to files of their own, so an order moved there would leave the rule's sight. The
-resolver that follows it is in `gate-typescript` already.
+service's constants to files of their own, so an order moved there would leave the rule's sight. The rule
+follows the exports itself: `Sources::owner` of `gate-typescript` answers for classes, functions and aliases,
+and has no owner for a `const` that holds an object.
 
 ### The way out
 
@@ -212,5 +213,7 @@ and the page says so. Added on the lead's points:
 
 ## Resume point
 
-2026-12-30: the rule, its tests, its page, the guide and the changelog are written; nothing is compiled yet.
-Next: a short run of the `nestjs` tests on the farm, its fixes, then the review.
+2026-12-30: the first farm run of `9dcea8e6` had clippy clean and four `nestjs` tests red. One was a gap in the
+rule: no order behind an import was seen, because `Sources::owner` has no answer for such a `const`. The rule
+now follows exports itself. The other changes are the count of rules in the speed test and the prefix of an
+error text. Next: the review's points, one push, and a second run.

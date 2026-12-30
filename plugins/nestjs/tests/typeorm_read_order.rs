@@ -330,10 +330,18 @@ export const BOOK_CONSTANT = {
 export const BOOK_OPTIONS = { order: { rank: "ASC", id: "ASC" } } as const;
 export let BOOK_LATER = { createdAt: "ASC", id: "ASC" };
 "#;
+    // The two barrels export one another, and both have every constant.
     let barrel = "export { BOOK_ORDER as SHELF_ORDER } from \"./book.constant\";\n\
-                  export * from \"./book.constant\";\n";
+                  export * from \"./book.constant\";\n\
+                  export * from \"./other\";\n";
+    let other = "import { BOOK_ORDER } from \"./book.constant\";\n\
+                 const LOCAL = { rank: \"ASC\", title: \"ASC\" } as const;\n\
+                 export { BOOK_ORDER as AGAIN, LOCAL as RENAMED };\n\
+                 export * from \"./index\";\n\
+                 export default LOCAL;\n";
     let text = r#"import { BOOK_CONSTANT, BOOK_LATER, BOOK_OPTIONS, SHELF_ORDER } from "./constant";
 import * as Constants from "./constant";
+import Other, { AGAIN, RENAMED } from "./constant/other";
 import { OUTSIDE } from "outside";
 
 export async function list(repository) {
@@ -345,6 +353,10 @@ export async function list(repository) {
   await repository.find({ order: BOOK_CONSTANT.ONE });
   await repository.find({ order: BOOK_LATER });
   await repository.find({ order: OUTSIDE });
+  await repository.find({ order: AGAIN });
+  await repository.find({ order: RENAMED });
+  await repository.find({ order: Other });
+  await repository.find(BookEntity, { order: Constants.MISSING });
 }
 "#;
     let at = |line: u32, key: &str| (FILE.to_owned(), line, key.to_owned());
@@ -355,15 +367,19 @@ export async function list(repository) {
             &[
                 (constant, constants),
                 ("src/modules/book/constant/index.ts", barrel),
+                ("src/modules/book/constant/other.ts", other),
                 (FILE, text),
             ]
         ),
         [
-            at(6, "list:createdAt,id"),
-            at(7, "list:title,id"),
-            at(8, "list:createdAt,id"),
+            at(7, "list:createdAt,id"),
+            at(8, "list:title,id"),
+            at(9, "list:createdAt,id"),
             // The order is written in another file, so the read is the place.
-            at(10, "list:rank,id"),
+            at(11, "list:rank,id"),
+            at(15, "list:createdAt,id"),
+            at(16, "list:rank,title"),
+            at(17, "list:rank,title"),
         ]
     );
 }
@@ -533,11 +549,11 @@ fn a_file_without_a_syntax_tree_and_a_skipped_folder_are_not_read() {
 fn an_option_that_cannot_work_is_an_error() {
     assert_eq!(
         error(RULE, r#"{ "roots": [] }"#, &[]),
-        "the option `roots` is empty; list at least one folder, or leave the option out to read layout.source-root"
+        "rule typeorm-read-order: the option `roots` is empty; list at least one folder, or leave the option out to read layout.source-root"
     );
     assert_eq!(
         error(RULE, r#"{ "read-methods": ["readMany", ""] }"#, &[]),
-        "the option `read-methods` has an empty entry; remove it, or name a method there"
+        "rule typeorm-read-order: the option `read-methods` has an empty entry; remove it, or name a method there"
     );
     assert!(
         error(RULE, r#"{ "roots": ["./src"] }"#, &[]).contains("roots"),
