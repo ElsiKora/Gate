@@ -162,19 +162,19 @@ impl Resolver {
                 .filter(|part| !part.is_empty() && *part != "."),
         );
         let mut file_system = SourceFileSystem::load(source, &root)?;
-        let (referenced, unreadable) = match tsconfig {
+        let (linked, unreadable) = match tsconfig {
             Some(tsconfig) => {
-                let referenced = file_system.read_references(source, &root, tsconfig)?;
-                let unreadable = file_system.read_chain(source, &root, tsconfig, &referenced)?;
-                (referenced, unreadable)
+                let linked = file_system.read_references(source, &root, tsconfig)?;
+                let unreadable = file_system.read_chain(source, &root, tsconfig, &linked)?;
+                (linked, unreadable)
             }
             None => (Vec::new(), Vec::new()),
         };
         let config_file = tsconfig.map(|path| normalize(&root.join(path)));
         let references = config_file
             .as_deref()
-            .filter(|_| !referenced.is_empty())
-            .map(|config_file| References::new(&file_system, &root, &referenced, config_file));
+            .filter(|_| !linked.is_empty())
+            .map(|config_file| References::new(&file_system, &root, &linked, config_file));
         let tsconfig = config_file.clone().map(|config_file| {
             TsconfigDiscovery::Manual(TsconfigOptions {
                 config_file,

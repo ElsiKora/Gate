@@ -145,5 +145,5 @@ them packages, with the alias at the root and behind two references. The numbers
 2026-12-30: planned by the lead, from the review of T-155.
 
 2026-12-30: the lead agreed to the design. The code (`resolver.rs`), the tests, the guide, the pages and the four
-changelogs are on `task/T-173-frontend-alias-of-a-referenced-tsconfig`, not compiled yet. Next: the short run on the
-farm with the measurement of the cost, then the review.
+changelogs are on `task/T-173-frontend-alias-of-a-referenced-tsconfig`. The short run of `73f3de61` passed every test and
+stopped at one lint, a name, now changed. Next: clippy over the rest, the measurement of the cost and the review.
