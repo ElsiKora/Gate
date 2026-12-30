@@ -476,3 +476,214 @@ fn a_dead_glob_beside_a_live_one_is_reported() {
     );
     assert_eq!(found[0].target.as_deref(), Some("src/none/*.css"));
 }
+
+/// [`OPTIONS`] with both stricter readings.
+const STRICT: &str = r#"{ "values": ["src/shared/theme/palette.css"], "meanings": ["src/shared/theme/meanings.css"], "raw-prefix": "--raw-", "names-in-calls": true, "forbid-made-colors": true }"#;
+
+/// The aspect of each finding with `options` in the file `path` with `text`, and what it is about.
+fn told_with(options: &str, path: &str, text: &str) -> Vec<(String, String)> {
+    let [vite, start] = ["react-vite", "tanstack-start"].map(|pack| {
+        run_raw(
+            "colors",
+            options,
+            &format!(r#"{{ "pack": "{pack}" }}"#),
+            &[PALETTE, (path, text)],
+        )
+        .expect("the rule runs")
+    });
+    assert_eq!(vite, start, "both packs: {text}");
+    vite.into_iter()
+        .filter(|finding| finding.aspect != "input")
+        .map(|finding| {
+            let target = finding.target.unwrap_or_default();
+            let name = target
+                .strip_prefix(&format!("{path}#"))
+                .unwrap_or(&target)
+                .to_owned();
+            (finding.aspect, name)
+        })
+        .collect()
+}
+
+#[test]
+fn a_name_in_a_call_counts_when_the_project_wants_it() {
+    for code in [
+        "<svg fill={pick(\"red\")} />",
+        "{ color: pick(`red`) }",
+        "{ color: pick?.(\"red\") }",
+        "{ color: outer(inner(\"red\")) }",
+        "{ color: pick([\"red\"]) }",
+        "{ color: pick({ on: \"red\" }) }",
+        "{ color: [\"red\", main].at(0) }",
+        "{ color: b ? pick(\"red\") : c }",
+        "{ color: pick(b ? \"red\" : c) }",
+    ] {
+        let text = format!("export const a = {code};\n");
+        assert_eq!(
+            told_with(STRICT, CODE, &text),
+            [("literal".to_owned(), "red".to_owned())],
+            "{code}"
+        );
+        assert_eq!(told(CODE, &text), vec![], "{code}");
+    }
+    for code in [
+        "{ color: pick({ red: true }) }",
+        "{ color: pick(b === \"red\") }",
+        "{ color: [\"red\"] }",
+        "{ color: { on: \"red\" } }",
+        "{ color: colors[\"red\"] }",
+        "{ color: pick(\"url(/img/red/a.png)\") }",
+        "{ name: pick(\"red\") }",
+        "pick(\"red\")",
+    ] {
+        assert_eq!(
+            told_with(STRICT, CODE, &format!("export const a = {code};\n")),
+            vec![],
+            "{code}"
+        );
+    }
+}
+
+#[test]
+fn a_literal_color_in_a_call_is_reported_with_the_option_and_without() {
+    for given in ["#fff", "'#fff'", "1px solid #fff"] {
+        let text = format!("export const a = {{ color: pick(\"{given}\") }};\n");
+        let expected = [("literal".to_owned(), "#fff".to_owned())];
+        assert_eq!(told_with(OPTIONS, CODE, &text), expected, "{given}");
+        assert_eq!(told_with(STRICT, CODE, &text), expected, "{given}");
+    }
+}
+
+#[test]
+fn a_color_made_from_another_is_reported_when_the_project_wants_it() {
+    let made = |name: &str| ("made".to_owned(), name.to_owned());
+    for (path, text, expected) in [
+        (
+            SHEET,
+            "a { color: hsl(var(--accent)); }",
+            vec![made("hsl(var(--accent))")],
+        ),
+        (
+            SHEET,
+            ":root { --a: rgb(from var(--b) r g b); }",
+            vec![made("rgb(from var(--b) r g b)")],
+        ),
+        (
+            "src/app/a.scss",
+            "a { @include tone(rgba($main, 0.5)); }",
+            vec![made("rgba($main, 0.5)")],
+        ),
+        (
+            CODE,
+            "export const a = \"hsl(var(--accent))\";\n",
+            vec![made("hsl(var(--accent))")],
+        ),
+        (
+            CODE,
+            "export const a = <p className=\"mt-2 bg-[color-mix(in_oklab,var(--a)_50%,transparent)]\" />;\n",
+            vec![made("color-mix(in_oklab,var(--a)_50%,transparent)")],
+        ),
+        (
+            CODE,
+            "export const a = `hsl(${hue} 50% 50%)`;\n",
+            vec![made("hsl(…")],
+        ),
+        (
+            CODE,
+            "export const a = \"hsl(\" + hue + \" 50% 50%)\";\n",
+            vec![made("hsl(…")],
+        ),
+        (
+            CODE,
+            "export const a = width + \"px solid hsl(\" + hue + \" 50% 50%)\";\n",
+            vec![made("hsl(…")],
+        ),
+        (
+            CODE,
+            "export const a = (width + \"px solid hsl(\") + hue;\n",
+            vec![made("hsl(…")],
+        ),
+        (
+            CODE,
+            "export const a = `${width}px solid hsl(` + hue + \" 50% 50%)\";\n",
+            vec![made("hsl(…")],
+        ),
+        // The meanings hold no shade of their own.
+        (
+            MEANINGS.0,
+            ":root { --soft: rgb(from var(--raw-red-500) r g b / 50%); }",
+            vec![made("rgb(from var(--raw-red-500) r g b / 50%)")],
+        ),
+    ] {
+        assert_eq!(told_with(STRICT, path, text), expected, "{text}");
+        assert_eq!(told_with(OPTIONS, path, text), vec![], "{text}");
+    }
+}
+
+#[test]
+fn a_made_color_stands_beside_the_literal_one_in_it_and_names_the_values() {
+    let literal = |name: &str| ("literal".to_owned(), name.to_owned());
+    let made = |name: &str| ("made".to_owned(), name.to_owned());
+    // A literal color inside keeps its own finding.
+    assert_eq!(
+        told_with(
+            STRICT,
+            SHEET,
+            "a { color: color-mix(in srgb, #fff 10%, var(--a)); }"
+        ),
+        [
+            literal("#fff"),
+            made("color-mix(in srgb, #fff 10%, var(--a))"),
+        ]
+    );
+    for (path, text) in [
+        (SHEET, "a { color: var(--accent); }"),
+        (SHEET, "a { color: light-dark(var(--a), var(--b)); }"),
+        (SHEET, "a { width: calc(var(--a) + 1px); }"),
+        (
+            SHEET,
+            "/* hsl(var(--a)) */ a { content: \"hsl(var(--a))\"; }",
+        ),
+        ("src/app/a.scss", "a { color: color($main); }"),
+        (CODE, "export const a = \"a color(s)\";\n"),
+        (CODE, "export const a = width + \" hsl(\";\n"),
+        (CODE, "export const a = `${width} hsl(`;\n"),
+        (PALETTE.0, ":root { --a: #111; --b: hsl(var(--a)); }"),
+    ] {
+        let found = run_raw(
+            "colors",
+            STRICT,
+            r#"{ "pack": "react-vite" }"#,
+            &if path == PALETTE.0 {
+                vec![(path, text)]
+            } else {
+                vec![PALETTE, (path, text)]
+            },
+        )
+        .expect("the rule runs");
+        assert!(
+            found.iter().all(|finding| finding.aspect == "input"),
+            "{text}: {found:?}"
+        );
+    }
+    let found = run_raw(
+        "colors",
+        STRICT,
+        r#"{ "pack": "react-vite" }"#,
+        &[
+            PALETTE,
+            MEANINGS,
+            (SHEET, "a {\n  color: hsl(var(--a));\n}\n"),
+        ],
+    )
+    .expect("the rule runs");
+    assert_eq!(rows(&found), [row("made", SHEET, Some(2))]);
+    assert_eq!(
+        found[0].message,
+        "src/shared/ui/card/card.module.css makes the color hsl(var(--a)) from another one; colors stand in src/shared/theme/palette.css"
+    );
+    assert_eq!(
+        found[0].help.as_deref(),
+        Some("give the shade a name in src/shared/theme/palette.css and use the name")
+    );
+}

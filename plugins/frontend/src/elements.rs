@@ -360,6 +360,19 @@ fn ends_apart(text: &str) -> bool {
     text.ends_with(char::is_whitespace)
 }
 
+/// Whether a tagged template holds CSS and no classes: a declaration has a `:` before white space and
+/// ends in `;`, a block starts with `{`, and a class has none of them.
+fn holds_css(template: &TemplateLiteral<'_>) -> bool {
+    template.quasis.iter().any(|quasi| {
+        let text = quasi.value.raw.as_str();
+        text.contains([';', '{'])
+            || text
+                .split(':')
+                .skip(1)
+                .any(|after| after.starts_with(char::is_whitespace))
+    })
+}
+
 /// Which texts of an expression count.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Reach {
@@ -368,6 +381,9 @@ pub enum Reach {
     /// Also what a list of classes is put together from: the arguments of a call, the elements of a
     /// list, the keys of an object, what a function returns.
     Classes,
+    /// Also what a call gets: its arguments, the elements of a list and the values of an object among
+    /// them.
+    Calls,
 }
 
 /// The texts of `value`, in source order. A condition, a comparison, a computed key and what a
@@ -376,6 +392,7 @@ pub enum Reach {
 pub fn texts(value: Value<'_>, reach: Reach) -> Vec<Text> {
     let mut reader = Reader {
         reach,
+        calls: 0,
         texts: Vec::new(),
     };
     match value {
@@ -395,6 +412,8 @@ pub fn texts(value: Value<'_>, reach: Reach) -> Vec<Text> {
 /// space keeps the next one apart, and what is computed may end in anything.
 struct Reader {
     reach: Reach,
+    /// How many calls stand around what is read.
+    calls: usize,
     texts: Vec<Text>,
 }
 
@@ -424,7 +443,7 @@ impl Reader {
             Expression::StringLiteral(literal) => {
                 self.push(literal.value.as_str(), literal.span, cut)
             }
-            Expression::TemplateLiteral(template) => self.template(template, cut),
+            Expression::TemplateLiteral(template) => self.template(template, cut, false),
             Expression::ConditionalExpression(choice) => {
                 let first = self.expression(&choice.consequent, cut);
                 self.expression(&choice.alternate, cut) || first
@@ -434,12 +453,17 @@ impl Reader {
                     choice.operator != LogicalOperator::And && self.expression(&choice.left, cut);
                 self.expression(&choice.right, cut) || first
             }
-            other => self.reach == Reach::Choice || self.classes(other, cut),
+            other => match self.reach {
+                Reach::Choice => true,
+                Reach::Classes => self.classes(other, cut),
+                Reach::Calls => self.given(other, cut),
+            },
         }
     }
 
-    /// The pieces of a template in their order, those of its substitutions between them.
-    fn template(&mut self, template: &TemplateLiteral<'_>, cut: bool) -> bool {
+    /// The pieces of a template in their order, those of its substitutions between them. A tag gets the
+    /// text as it is written, so that of a `tagged` one keeps its backslashes.
+    fn template(&mut self, template: &TemplateLiteral<'_>, cut: bool, tagged: bool) -> bool {
         let mut cut = cut;
         let mut piece = self.texts.len();
         for (index, quasi) in template.quasis.iter().enumerate() {
@@ -447,6 +471,7 @@ impl Reader {
                 .value
                 .cooked
                 .as_ref()
+                .filter(|_| !tagged)
                 .unwrap_or(&quasi.value.raw)
                 .as_str();
             if !text.is_empty() {
@@ -463,6 +488,34 @@ impl Reader {
             }
         }
         cut
+    }
+
+    /// The texts a call gets. A list or an object counts only inside one.
+    fn given(&mut self, expression: &Expression<'_>, cut: bool) -> bool {
+        match expression {
+            Expression::CallExpression(call) => self.call(call, cut),
+            Expression::ChainExpression(chain) => {
+                if let ChainElement::CallExpression(call) = &chain.expression {
+                    self.call(call, cut);
+                }
+            }
+            Expression::ArrayExpression(list) if self.calls > 0 => {
+                for item in &list.elements {
+                    if let Some(item) = item.as_expression() {
+                        self.expression(item, false);
+                    }
+                }
+            }
+            Expression::ObjectExpression(object) if self.calls > 0 => {
+                for property in &object.properties {
+                    if let ObjectPropertyKind::ObjectProperty(property) = property {
+                        self.expression(&property.value, false);
+                    }
+                }
+            }
+            _ => {}
+        }
+        true
     }
 
     /// The texts of an expression that puts classes together.
@@ -489,6 +542,9 @@ impl Reader {
                         self.push(&key, property.key.span(), cut && index == 0);
                     }
                 }
+            }
+            Expression::TaggedTemplateExpression(tagged) if !holds_css(&tagged.quasi) => {
+                self.template(&tagged.quasi, cut, true);
             }
             Expression::BinaryExpression(sum) if sum.operator == BinaryOperator::Addition => {
                 let left = self.texts.len();
@@ -518,6 +574,7 @@ impl Reader {
     /// `[…].join(" ")`, the classes of `look("…")()`. A helper puts a space between its arguments, so
     /// only the first can touch what stands before the call; so it is with a list and an object.
     fn call(&mut self, call: &CallExpression<'_>, cut: bool) {
+        self.calls += 1;
         match unwrap(&call.callee) {
             Expression::StaticMemberExpression(member) => {
                 self.expression(&member.object, cut);
@@ -532,6 +589,7 @@ impl Reader {
                 self.expression(argument, cut && index == 0);
             }
         }
+        self.calls -= 1;
     }
 
     /// What the statements of a function return, also from a branch.

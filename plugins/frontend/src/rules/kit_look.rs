@@ -35,6 +35,12 @@ pub struct Options {
     /// `glow-*` for every class that starts with `glow-`.
     #[schemars(extend("uniqueItems" = true))]
     pub looks: Vec<String>,
+    /// Whether the classes of every component are judged, wherever it comes from, and not only those
+    /// of a part of the kit.
+    pub every_component: bool,
+    /// Whether a class is reported when one of its variants selects something inside or beside the
+    /// part, whatever it sets: `[&>svg]:mt-2`, `*:mt-2`, `before:mt-2`.
+    pub reach_inside: bool,
 }
 
 /// The classes that are a look, by what they set: a name, or `name-*` for every class that starts
@@ -136,6 +142,20 @@ const LOOKS: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// The variants that select what the browser draws of an element, and no longer the element.
+const DRAWN: [&str; 10] = [
+    "after",
+    "backdrop",
+    "before",
+    "details-content",
+    "file",
+    "first-letter",
+    "first-line",
+    "marker",
+    "placeholder",
+    "selection",
+];
+
 /// The classes that start like a look and set a place: alignment, wrapping, and how the lines of a
 /// table lie.
 const PLACES: &[&str] = &[
@@ -170,7 +190,7 @@ impl Rule<TypeScriptCall> for KitLook {
         run.with_call(|run, shared| {
             let project = Project::new(run, shared)?;
             let found = match Kit::read(run, &project)? {
-                Ok(kit) => check(&project, &kit, &run.options().looks)?,
+                Ok(kit) => check(&project, &kit, run.options())?,
                 Err(input) => vec![*input],
             };
             report(run, found);
@@ -198,7 +218,7 @@ fn own(looks: &[String]) -> gate_sdk::Result<()> {
     }
 }
 
-fn check(project: &Project<'_, '_>, kit: &Kit, own: &[String]) -> gate_sdk::Result<Vec<Found>> {
+fn check(project: &Project<'_, '_>, kit: &Kit, options: &Options) -> gate_sdk::Result<Vec<Found>> {
     let mut found = Vec::new();
 
     for path in kit.outside(project, false) {
@@ -221,8 +241,11 @@ fn check(project: &Project<'_, '_>, kit: &Kit, own: &[String]) -> gate_sdk::Resu
                     );
                 }
             }
-            if carries_classes(&element) && part(project, kit, path, &file, &element.tag)? {
-                found.extend(classes(path, &file, &element, own));
+            if carries_classes(&element) {
+                let part = part(project, kit, path, &file, &element.tag)?;
+                if part || (options.every_component && component(&element.tag)) {
+                    found.extend(classes(path, &file, &element, options, part));
+                }
             }
         }
     }
@@ -241,6 +264,19 @@ fn carries_classes(element: &Element<'_>) -> bool {
         .attributes
         .iter()
         .any(|attribute| class_attribute(&attribute.name))
+}
+
+/// Whether `tag` is a component: its last name does not start with a small letter, as that of an
+/// element of the browser does that a library draws (`motion.div`).
+fn component(tag: &Tag<'_>) -> bool {
+    match tag {
+        Tag::Native(_) => false,
+        Tag::Component { name, .. } => !name
+            .rsplit('.')
+            .next()
+            .unwrap_or(name)
+            .starts_with(char::is_lowercase),
+    }
 }
 
 /// Whether `tag` is a part of the kit: a component whose name comes from a module of the kit.
@@ -268,8 +304,16 @@ fn part(
         .is_some_and(|target| kit.holds(&target)))
 }
 
-/// The classes of the attributes of `element`, a part of the kit, that are no place, each once.
-fn classes(path: &str, file: &SourceFile<'_>, element: &Element<'_>, own: &[String]) -> Vec<Found> {
+/// The classes of the attributes of `element` that are no place, each once. The element is a `part` of
+/// the kit, or another component. A finding has the same target and key for both, so that an import
+/// that resolves one day changes its word alone.
+fn classes(
+    path: &str,
+    file: &SourceFile<'_>,
+    element: &Element<'_>,
+    options: &Options,
+    part: bool,
+) -> Vec<Found> {
     let tag = element.tag.name();
     let mut seen = BTreeSet::new();
     let mut found = Vec::new();
@@ -281,18 +325,19 @@ fn classes(path: &str, file: &SourceFile<'_>, element: &Element<'_>, own: &[Stri
     {
         for text in texts(attribute.value, Reach::Classes) {
             for (class, line) in text.words(file) {
-                let Some(fault) = fault(class, own) else {
+                let Some(fault) = fault(class, options) else {
                     continue;
                 };
                 if !seen.insert(class.to_owned()) {
                     continue;
                 }
+                let kind = if part { "part" } else { "component" };
                 found.push(
                     Found::at(
                         "class",
                         path,
-                        format!("{path} gives the part {tag} the class {class}, {fault}"),
-                        "give a part a place and a width from outside; another look is a property of the part, such as a variant",
+                        format!("{path} gives the {kind} {tag} the class {class}, {fault}"),
+                        fault.help(part),
                     )
                     .line(line)
                     .named(&format!("{tag}:{class}")),
@@ -315,6 +360,25 @@ enum Fault {
     Forced,
     /// It sets a property in brackets.
     Property,
+    /// It is a place, but of something inside or beside the element.
+    Inside,
+}
+
+impl Fault {
+    /// What to do about it, on a `part` of the kit or on another component.
+    fn help(self, part: bool) -> &'static str {
+        match (self, part) {
+            (Self::Inside, _) => {
+                "let the part place what is inside it, by a property when the screen has to choose"
+            }
+            (_, true) => {
+                "give a part a place and a width from outside; another look is a property of the part, such as a variant"
+            }
+            (_, false) => {
+                "give a component a place and a width from outside; for another look use a part of the kit, or give the component a property for it"
+            }
+        }
+    }
 }
 
 impl fmt::Display for Fault {
@@ -324,12 +388,14 @@ impl fmt::Display for Fault {
             Self::Own => formatter.write_str("a look of the option looks"),
             Self::Forced => formatter.write_str("which is forced"),
             Self::Property => formatter.write_str("a property in brackets"),
+            Self::Inside => formatter.write_str("which reaches inside it"),
         }
     }
 }
 
-/// What is wrong with `class`; `None` for a place, and for a class the lists do not know.
-fn fault(class: &str, own: &[String]) -> Option<Fault> {
+/// What is wrong with `class`; `None` for a place, and for a class the lists do not know. That it
+/// reaches inside counts last, so that the option changes no finding there is without it.
+fn fault(class: &str, options: &Options) -> Option<Fault> {
     let (forced, utility) = utility(class);
     if forced {
         return Some(Fault::Forced);
@@ -337,16 +403,72 @@ fn fault(class: &str, own: &[String]) -> Option<Fault> {
     if utility.starts_with('[') {
         return Some(Fault::Property);
     }
-    if own.iter().any(|look| matches(look, utility)) {
+    if options.looks.iter().any(|look| matches(look, utility)) {
         return Some(Fault::Own);
     }
-    if PLACES.iter().any(|place| matches(place, utility)) {
-        return None;
-    }
+    let place = PLACES.iter().any(|place| matches(place, utility));
     LOOKS
         .iter()
+        .filter(|_| !place)
         .find(|(_, looks)| looks.iter().any(|look| matches(look, utility)))
         .map(|(group, _)| Fault::Look(group))
+        .or_else(|| (options.reach_inside && reaches_inside(class)).then_some(Fault::Inside))
+}
+
+/// Whether a variant of `class` selects something inside or beside the element: its children (`*:`,
+/// `**:`), what the browser draws of it (`before:`), or by a selector of its own (`[&>svg]:`).
+fn reaches_inside(class: &str) -> bool {
+    let mut depth = 0_usize;
+    let mut start = 0;
+    for (index, character) in class.char_indices() {
+        match character {
+            '[' | '(' => depth += 1,
+            ']' | ')' => depth = depth.saturating_sub(1),
+            ':' if depth == 0 => {
+                let variant = &class[start..index];
+                let selector = variant
+                    .strip_prefix('[')
+                    .and_then(|rest| rest.strip_suffix(']'));
+                if matches!(variant, "*" | "**")
+                    || DRAWN.contains(&variant)
+                    || selector.is_some_and(selects_other)
+                {
+                    return true;
+                }
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Whether the selector of a variant goes on from the element, `&`, to another one, `&>svg`,
+/// `&:hover_svg`, `&+p`, or to what the browser draws of it, `&::before`. A space is written as `_`,
+/// and an underscore as `\_`.
+fn selects_other(selector: &str) -> bool {
+    let mut depth = 0_usize;
+    let mut element = false;
+    let mut escaped = false;
+    let mut previous = ' ';
+    for character in selector.chars() {
+        let before = std::mem::replace(&mut previous, character);
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match character {
+            '\\' => escaped = true,
+            '[' | '(' => depth += 1,
+            ']' | ')' => depth = depth.saturating_sub(1),
+            '&' if depth == 0 => element = true,
+            ',' if depth == 0 => element = false,
+            '_' | ' ' | '>' | '+' | '~' if depth == 0 && element => return true,
+            ':' if depth == 0 && element && before == ':' => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Whether `pattern`, a name or `name-*`, covers the utility `name`.
@@ -389,7 +511,7 @@ mod tests {
 
     #[test]
     fn a_class_is_a_look_or_a_place() {
-        let of = |class| fault(class, &[]);
+        let of = |class| fault(class, &Options::default());
         for (class, group) in [
             ("bg-card", "ground"),
             ("bg-", "ground"),
@@ -453,15 +575,18 @@ mod tests {
             "text-start",
             "text-wrap",
         ] {
-            assert_eq!(fault(class, &[]), None, "{class}");
+            assert_eq!(fault(class, &Options::default()), None, "{class}");
         }
         // Only the whole name: a color may start with it.
-        assert_eq!(fault("text-center-tone", &[]), Some(Fault::Look("text")));
+        assert_eq!(
+            fault("text-center-tone", &Options::default()),
+            Some(Fault::Look("text"))
+        );
     }
 
     #[test]
     fn a_forced_class_and_a_property_in_brackets_are_no_place() {
-        let of = |class| fault(class, &[]);
+        let of = |class| fault(class, &Options::default());
         for class in ["!mt-2", "mt-2!", "hover:!mt-2", "!-mt-2", "mt-2/3!", "!"] {
             assert_eq!(of(class), Some(Fault::Forced), "{class}");
         }
@@ -472,13 +597,78 @@ mod tests {
 
     #[test]
     fn a_project_adds_its_own_looks() {
-        let looks = ["headline".to_owned(), "glow-*".to_owned()];
-        assert_eq!(fault("hover:headline", &looks), Some(Fault::Own));
-        assert_eq!(fault("glow-red", &looks), Some(Fault::Own));
-        assert_eq!(fault("glow", &looks), None);
-        assert!(own(&looks).is_ok());
+        let options = Options {
+            looks: vec!["headline".to_owned(), "glow-*".to_owned()],
+            ..Options::default()
+        };
+        assert_eq!(fault("hover:headline", &options), Some(Fault::Own));
+        assert_eq!(fault("glow-red", &options), Some(Fault::Own));
+        assert_eq!(fault("glow", &options), None);
+        assert!(own(&options.looks).is_ok());
         for wrong in ["", "a b", "hover:x", "!x", "-*", "x*", "[x]"] {
             assert!(own(&[wrong.to_owned()]).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_class_reaches_inside_by_a_variant_that_selects_something_else() {
+        let strict = Options {
+            reach_inside: true,
+            ..Options::default()
+        };
+        for class in [
+            "[&>svg]:mt-2",
+            "[&_path]:mt-2",
+            "[&_svg]:text-center",
+            "[&:hover_svg]:mt-2",
+            "[&:is(.a,.b)>svg]:mt-2",
+            "[&+p]:mt-2",
+            "[&::before]:mt-2",
+            "[&:hover::after]:mt-2",
+            "[&::-webkit-scrollbar]:w-2",
+            "[&~p]:mt-2",
+            "[&:hover,&_svg]:mt-2",
+            "hover:[&>svg]:mt-2",
+            "*:mt-2",
+            "**:mt-2",
+            "tablet:*:mt-2",
+            "before:mt-2",
+            "hover:after:-mt-2",
+            "file:mr-2",
+        ] {
+            assert_eq!(fault(class, &strict), Some(Fault::Inside), "{class}");
+            assert_eq!(fault(class, &Options::default()), None, "{class}");
+        }
+        // These say when the element itself is meant.
+        for class in [
+            "mt-2",
+            "hover:mt-2",
+            "group-hover:mt-2",
+            "data-[open]:mt-2",
+            "has-[>svg]:mt-2",
+            "in-[.dark_nav]:mt-2",
+            "[&:hover]:mt-2",
+            "[&.is\\_open]:mt-2",
+            "[&:not(.a_.b)]:mt-2",
+            "[&:focus-visible:hover]:mt-2",
+            "[&:is(::before)]:mt-2",
+            "[.dark_&]:mt-2",
+            "[.a_&,.b_&]:mt-2",
+            "[@media(width>40rem)]:mt-2",
+            "placeholder-shown:mt-2",
+            "first:mt-2",
+            "w-[calc(1px_+_2px)]",
+        ] {
+            assert_eq!(fault(class, &strict), None, "{class}");
+        }
+        // What is reported without the option keeps its fault.
+        for (class, fault_of) in [
+            ("[&>svg]:fill-current", Fault::Look("ground")),
+            ("[&>svg]:!mt-2", Fault::Forced),
+            ("*:[color:inherit]", Fault::Property),
+        ] {
+            assert_eq!(fault(class, &strict), Some(fault_of), "{class}");
+            assert_eq!(fault(class, &Options::default()), Some(fault_of), "{class}");
         }
     }
 }

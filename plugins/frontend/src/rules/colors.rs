@@ -2,7 +2,6 @@
 //! code, and a raw value, a custom property with the configured prefix, is read by the files of
 //! meanings alone.
 
-use std::borrow::Cow;
 use std::collections::HashSet;
 
 use gate_sdk::schemars::JsonSchema;
@@ -15,13 +14,14 @@ use gate_typescript::oxc_ast::ast::{
     ObjectPropertyKind,
 };
 use gate_typescript::oxc_span::{GetSpan, Span};
+use gate_typescript::oxc_syntax::node::NodeId;
 use gate_typescript::oxc_syntax::operator::BinaryOperator;
 use gate_typescript::value::{string_like, unwrap};
 use gate_typescript::{LineIndex, SourceFile};
 use globset::GlobMatcher;
 
 use crate::code::{Project, line_within};
-use crate::colors::{Hash, Names, joins, literal_colors, prefixed};
+use crate::colors::{Hash, Names, joins, literal_colors, made_colors, prefixed};
 use crate::elements::{Reach, Value, attribute_value, texts};
 use crate::kit::{INPUT, globs, input};
 use crate::options::{PACK, Pack};
@@ -54,6 +54,14 @@ pub struct Options {
     /// How the name of a raw value starts: `--raw-`. Only with `meanings`.
     #[serde(default)]
     pub raw_prefix: Option<String>,
+    /// Whether the name of a color counts in the arguments of a call too that stands in the place of a
+    /// color: `fill={pick("red")}`.
+    #[serde(default)]
+    pub names_in_calls: bool,
+    /// Whether a color made from another one is reported outside `values`: `hsl(var(--main))`,
+    /// `color-mix(…)`.
+    #[serde(default)]
+    pub forbid_made_colors: bool,
 }
 
 /// The stylesheets the rule reads. The indented syntax of `.sass` has no braces to read it by.
@@ -99,7 +107,7 @@ impl Rule<TypeScriptCall> for Colors {
 
     const NAME: &'static str = "colors";
     const TITLE: &'static str = "Literal colors stand in the files of values alone";
-    const ASPECTS: &'static [&'static str] = &["literal", "raw", INPUT];
+    const ASPECTS: &'static [&'static str] = &["literal", "raw", "made", INPUT];
     const LANGUAGES: &'static [&'static str] = &["typescript"];
     const NEEDS: &'static [gate_sdk::Need] = &[PACK];
 
@@ -216,9 +224,20 @@ fn unread(run: &Run<'_, Options, TypeScriptCall>, places: &Places, files: &[&str
         .collect()
 }
 
-/// A literal color or a raw value a file writes.
+/// What a file writes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Kind {
+    /// A literal color.
+    Literal,
+    /// The name of a raw value.
+    Raw,
+    /// A color made from another one.
+    Made,
+}
+
+/// One color or raw value a file writes.
 struct Written {
-    raw: bool,
+    kind: Kind,
     text: String,
     line: u32,
 }
@@ -242,23 +261,31 @@ fn check(
         let written = if sheet(path) {
             project
                 .text(path)?
-                .map(|text| in_sheet(&text, extension_of(path) != "css", prefix))
+                .map(|text| in_sheet(&text, extension_of(path) != "css", prefix, options))
         } else {
-            project.parse(path)?.map(|file| in_code(&file, prefix))
+            project
+                .parse(path)?
+                .map(|file| in_code(&file, prefix, options))
         };
-        for Written { raw, text, line } in written.into_iter().flatten() {
-            let (aspect, message, help) = if raw {
-                (
+        for Written { kind, text, line } in written.into_iter().flatten() {
+            let (aspect, message, help) = match kind {
+                Kind::Raw => (
                     "raw",
                     format!("{path} names the raw value {text}, which only {meanings} reads"),
                     format!("use the meaning of the value from {meanings}, or add one there"),
-                )
-            } else {
-                (
+                ),
+                Kind::Literal => (
                     "literal",
                     format!("{path} writes the color {text}; literal colors stand in {values}"),
                     format!("give the value a name in {values} and use the name"),
-                )
+                ),
+                Kind::Made => (
+                    "made",
+                    format!(
+                        "{path} makes the color {text} from another one; colors stand in {values}"
+                    ),
+                    format!("give the shade a name in {values} and use the name"),
+                ),
             };
             found.push(
                 Found::at(aspect, path, message, help)
@@ -281,14 +308,30 @@ fn shown(text: &str) -> String {
     }
 }
 
-/// What the stylesheet `text` writes: the literal colors in the values of its declarations, and each
-/// name that starts with `prefix`, wherever it stands outside comments and strings.
-fn in_sheet(text: &str, line_comments: bool, prefix: Option<&str>) -> Vec<Written> {
+/// The made color `text` as a finding shows it; one a computed piece cuts ends in `…`.
+fn shown_made(text: &str) -> String {
+    let shown = shown(text);
+    if shown.ends_with([')', '…']) {
+        shown
+    } else {
+        shown + "…"
+    }
+}
+
+/// What the stylesheet `text` writes: the literal colors in the values of its declarations, those made
+/// from another when `options` forbid them, and each name that starts with `prefix`, wherever it stands
+/// outside comments and strings.
+fn in_sheet(
+    text: &str,
+    line_comments: bool,
+    prefix: Option<&str>,
+    options: &Options,
+) -> Vec<Written> {
     let lines = LineIndex::new(text);
     let text = blanked(text, line_comments);
-    let written = |raw: bool, start: usize, text: &str| Written {
-        raw,
-        text: shown(text),
+    let written = |kind: Kind, start: usize, text: String| Written {
+        kind,
+        text,
         line: lines.line(u32::try_from(start).unwrap_or(u32::MAX)),
     };
     let mut found = Vec::new();
@@ -305,14 +348,33 @@ fn in_sheet(text: &str, line_comments: bool, prefix: Option<&str>) -> Vec<Writte
                 .filter(|color| {
                     declaration.property != "@apply" || !named_by_class(declaration.value, color)
                 })
-                .map(|color| written(false, declaration.start + color.start, color.text)),
+                .map(|color| {
+                    written(
+                        Kind::Literal,
+                        declaration.start + color.start,
+                        shown(color.text),
+                    )
+                }),
         );
+        if options.forbid_made_colors {
+            found.extend(
+                made_colors(declaration.value, false)
+                    .into_iter()
+                    .map(|color| {
+                        written(
+                            Kind::Made,
+                            declaration.start + color.start,
+                            shown_made(color.text),
+                        )
+                    }),
+            );
+        }
     }
     if let Some(prefix) = prefix {
         found.extend(
             prefixed(&text, prefix)
                 .into_iter()
-                .map(|name| written(true, name.start, name.text)),
+                .map(|name| written(Kind::Raw, name.start, shown(name.text))),
         );
     }
 
@@ -362,12 +424,23 @@ fn named_by_class(classes: &str, color: &crate::colors::Written<'_>) -> bool {
 struct Marks {
     colors: HashSet<u32>,
     addresses: HashSet<u32>,
+    /// Those a call gets that stands in the place of a color; `None` when they do not count.
+    given: Option<HashSet<u32>>,
 }
 
 impl Marks {
     /// Marks the texts `value` may be, by the name of what takes it. `to` beside a `from` is the end of
     /// a range, as of a gradient, and no address.
     fn note(&mut self, name: &str, value: Value<'_>, beside_from: bool) {
+        if let Some(given) = &mut self.given
+            && color_name(name)
+        {
+            given.extend(
+                texts(value, Reach::Calls)
+                    .iter()
+                    .map(|text| text.span.start),
+            );
+        }
         let marked = if PLACES.contains(&name) && !(name == "to" && beside_from) {
             &mut self.addresses
         } else if color_name(name) {
@@ -398,9 +471,13 @@ impl Marks {
 }
 
 /// The marks of `file`: from the properties of objects and classes, the attributes of elements, the
-/// defaults of destructured properties, and what is assigned to a member.
-fn marks(file: &SourceFile<'_>) -> Marks {
-    let mut marks = Marks::default();
+/// defaults of destructured properties, and what is assigned to a member. `calls` says that what a call
+/// gets counts too.
+fn marks(file: &SourceFile<'_>, calls: bool) -> Marks {
+    let mut marks = Marks {
+        given: calls.then(HashSet::new),
+        ..Marks::default()
+    };
     for node in file.semantic().nodes().iter() {
         match node.kind() {
             AstKind::ObjectExpression(object) => {
@@ -478,6 +555,8 @@ struct Piece<'t> {
     span: Span,
     /// Whether a computed piece, or a text that joins a `#` to it, stands right before it.
     cut: bool,
+    /// Whether another piece stands right after it.
+    continued: bool,
 }
 
 /// Whether a `#` right after the text `expression` makes would be joined to it: by its last character,
@@ -504,6 +583,27 @@ fn ends_joined(expression: &Expression<'_>) -> bool {
     }
 }
 
+/// Whether another piece of a sum stands right after the string or template at `span`, the node `id`: on the right of
+/// its own sum, or of one around it, `width + " hsl(" + hue`.
+fn goes_on(file: &SourceFile<'_>, id: NodeId, span: Span) -> bool {
+    let nodes = file.semantic().nodes();
+    let mut inner = span;
+    let mut id = id;
+    loop {
+        id = nodes.parent_id(id);
+        match nodes.kind(id) {
+            AstKind::ParenthesizedExpression(outer) => inner = outer.span,
+            AstKind::BinaryExpression(sum) if sum.operator == BinaryOperator::Addition => {
+                if sum.left.span() == inner {
+                    return true;
+                }
+                inner = sum.span;
+            }
+            _ => return false,
+        }
+    }
+}
+
 /// The strings and the pieces of the templates of `file`.
 fn pieces<'a>(file: &SourceFile<'a>) -> Vec<Piece<'a>> {
     let nodes = file.semantic().nodes();
@@ -520,6 +620,7 @@ fn pieces<'a>(file: &SourceFile<'a>) -> Vec<Piece<'a>> {
                             && sum.right.span() == literal.span
                             && ends_joined(&sum.left)
                 ),
+                continued: goes_on(file, node.id(), literal.span),
             }),
             AstKind::TemplateLiteral(template) => {
                 found.extend(template.quasis.iter().enumerate().map(|(index, quasi)| {
@@ -528,6 +629,8 @@ fn pieces<'a>(file: &SourceFile<'a>) -> Vec<Piece<'a>> {
                         text: text.as_str(),
                         span: quasi.span,
                         cut: index > 0,
+                        continued: index < template.expressions.len()
+                            || goes_on(file, node.id(), template.span),
                     }
                 }));
             }
@@ -539,35 +642,62 @@ fn pieces<'a>(file: &SourceFile<'a>) -> Vec<Piece<'a>> {
 
 /// What the strings and templates of `file` write. The name of a color counts only where a color
 /// stands: in the value of a property, an attribute or a member whose name says so, also inside a
-/// choice and as a default.
-fn in_code(file: &SourceFile<'_>, prefix: Option<&str>) -> Vec<Written> {
-    let marks = marks(file);
+/// choice and as a default, and with `names-in-calls` in what a call gets there.
+fn in_code(file: &SourceFile<'_>, prefix: Option<&str>, options: &Options) -> Vec<Written> {
+    let marks = marks(file, options.names_in_calls);
     let mut found = Vec::new();
 
-    for Piece { text, span, cut } in pieces(file) {
+    for Piece {
+        text,
+        span,
+        cut,
+        continued,
+    } in pieces(file)
+    {
         let line = |at: usize| line_within(file, span, text, at);
         let colored = marks.colors.contains(&span.start);
-        // The value of a color is read as a stylesheet's: an address in it names a file.
-        let (value, names) = if colored {
-            (Cow::Owned(blanked(text, false)), Names::All)
-        } else {
-            (Cow::Borrowed(text), Names::None)
-        };
         let hash = if marks.addresses.contains(&span.start) {
             Hash::Place
         } else {
             Hash::Text { cut }
         };
-        for color in literal_colors(&value, names, hash) {
+        let given = marks
+            .given
+            .as_ref()
+            .is_some_and(|given| given.contains(&span.start));
+        // The value of a color is read as a stylesheet's: an address in it names a file.
+        let blank = (colored || given).then(|| blanked(text, false));
+        let mut colors = match &blank {
+            Some(blank) if colored => literal_colors(blank, Names::All, hash),
+            _ => literal_colors(text, Names::None, hash),
+        };
+        // What a call gets is read both ways, so that the option takes no finding away.
+        if let Some(blank) = blank.as_ref().filter(|_| !colored) {
+            for color in literal_colors(blank, Names::All, hash) {
+                if !colors.iter().any(|known| known.start == color.start) {
+                    colors.push(color);
+                }
+            }
+        }
+        for color in colors {
             found.push(Written {
-                raw: false,
+                kind: Kind::Literal,
                 text: shown(color.text),
                 line: line(color.start),
             });
         }
+        if options.forbid_made_colors {
+            for color in made_colors(text, continued) {
+                found.push(Written {
+                    kind: Kind::Made,
+                    text: shown_made(color.text),
+                    line: line(color.start),
+                });
+            }
+        }
         for name in prefix.map_or_else(Vec::new, |prefix| prefixed(text, prefix)) {
             found.push(Written {
-                raw: true,
+                kind: Kind::Raw,
                 text: shown(name.text),
                 line: line(name.start),
             });

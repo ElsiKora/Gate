@@ -5,11 +5,13 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use gate_sdk::{NoOptions, Rule, Run};
+use gate_sdk::schemars::JsonSchema;
+use gate_sdk::serde::Deserialize;
+use gate_sdk::{Rule, Run};
 use gate_typescript::call::TypeScriptCall;
 
 use crate::code::Project;
-use crate::kit::{INPUT, Kit};
+use crate::kit::{INPUT, Kit, distinct, input};
 use crate::options::{KIT, PACK};
 use crate::rules::{Found, report};
 use crate::standard::{FileName, folder_of, name_of, within};
@@ -19,26 +21,131 @@ use crate::stories::{Part, Stories, parts, stories_file};
 #[derive(Debug, Default)]
 pub struct KitStories;
 
+/// The options of `frontend/kit-stories`.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(
+    crate = "gate_sdk::serde",
+    default,
+    deny_unknown_fields,
+    rename_all = "kebab-case"
+)]
+#[schemars(crate = "gate_sdk::schemars")]
+pub struct Options {
+    /// The names of the folders directly in the kit that are no part, such as fonts. When it is set,
+    /// every other folder there without a component is reported; an empty list names none.
+    #[schemars(extend("uniqueItems" = true))]
+    pub other_folders: Option<Vec<String>>,
+}
+
 impl Rule<TypeScriptCall> for KitStories {
-    type Options = NoOptions;
+    type Options = Options;
 
     const NAME: &'static str = "kit-stories";
     const TITLE: &'static str = "Every part of the UI kit has its stories in one file";
-    const ASPECTS: &'static [&'static str] = &["missing", "empty", "place", "loose", INPUT];
+    const ASPECTS: &'static [&'static str] =
+        &["missing", "empty", "place", "loose", "folder", INPUT];
     const LANGUAGES: &'static [&'static str] = &["typescript"];
     const NEEDS: &'static [gate_sdk::Need] = &[PACK, KIT];
 
-    fn check(&self, run: &mut Run<'_, NoOptions, TypeScriptCall>) -> gate_sdk::Result<()> {
+    fn check(&self, run: &mut Run<'_, Options, TypeScriptCall>) -> gate_sdk::Result<()> {
+        if let Some(others) = &run.options().other_folders {
+            names(others)?;
+        }
         run.with_call(|run, shared| {
             let project = Project::new(run, shared)?;
             let found = match Kit::read(run, &project)? {
-                Ok(kit) => check(&project, &kit)?,
+                Ok(kit) => {
+                    let mut found = check(&project, &kit)?;
+                    if let Some(others) = &run.options().other_folders {
+                        found.extend(folders(run, &project, &kit, others));
+                    }
+                    found
+                }
                 Err(input) => vec![*input],
             };
             report(run, found);
             Ok(())
         })
     }
+}
+
+/// Checks that each of `others` is the name of one folder.
+fn names(others: &[String]) -> gate_sdk::Result<()> {
+    distinct("other-folders", others)?;
+    match others
+        .iter()
+        .find(|name| matches!(name.as_str(), "." | "..") || name.contains(['/', '\\', '*', '?']))
+    {
+        Some(name) => Err(gate_sdk::Error::config(format!(
+            "option other-folders holds {name:?}; write the name of a folder directly in the kit, such as \"fonts\""
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The folders directly in the kit that hold no component and that `others` do not name, and each of
+/// `others` that names no such folder.
+fn folders(
+    run: &Run<'_, Options, TypeScriptCall>,
+    project: &Project<'_, '_>,
+    kit: &Kit,
+    others: &[String],
+) -> Vec<Found> {
+    let mut there = BTreeSet::new();
+    // A stories file outside a part is reported itself.
+    let mut told = BTreeSet::new();
+    for path in &project.paths {
+        let Some((folder, _)) = path
+            .strip_prefix(kit.folder.as_str())
+            .and_then(|rest| rest.strip_prefix('/'))
+            .and_then(|rest| rest.split_once('/'))
+        else {
+            continue;
+        };
+        there.insert(folder);
+        if stories_file(path) {
+            told.insert(folder);
+        }
+    }
+
+    let empty = there
+        .iter()
+        .filter(|name| {
+            !kit.parts.contains(**name)
+                && !told.contains(*name)
+                && !others.iter().any(|other| other == *name)
+        })
+        .map(|name| {
+            let folder = format!("{}/{name}", kit.folder);
+            Found::at(
+                "folder",
+                &folder,
+                format!("{folder} holds no component, so no rule asks for its stories"),
+                "add its component, delete the folder, or name it in the option other-folders",
+            )
+        });
+    let wrong = others.iter().filter_map(|name| {
+        let (what, help) = if kit.parts.contains(name) {
+            (
+                "a part of the kit".to_owned(),
+                "take it out of the list: a part has its stories",
+            )
+        } else if there.contains(name.as_str()) {
+            return None;
+        } else {
+            (
+                format!("no folder of {}/", kit.folder),
+                "write the name of the folder as it is, or take it out of the list",
+            )
+        };
+        Some(input(
+            run,
+            name,
+            format!("other-folders names {name}, which is {what}"),
+            help,
+        ))
+    });
+    empty.chain(wrong).collect()
 }
 
 fn check(project: &Project<'_, '_>, kit: &Kit) -> gate_sdk::Result<Vec<Found>> {

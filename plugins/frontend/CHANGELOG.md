@@ -25,7 +25,22 @@ tsconfig answers for which file.
 **In any project** a rule can report a use it missed when a file takes a name from `await import("x", { with: … })` or
 `await (import("x"))`; see Bug Fixes.
 
-No rule id, aspect, option or finding message changes.
+**In a project that has `frontend/kit-look` on**, the classes of a tagged template, `` <Button className={tw`bg-card`}> ``, are
+read; it passed them over before. The new options of the UI-kit rules are off until a project sets them.
+
+No existing rule id, aspect, option or finding message changes.
+
+### Features
+
+- `frontend/kit-look` takes two options. With `every-component` the classes of every component are judged, wherever it comes from,
+  and not only those of a part of the kit. With `reach-inside` a class is reported that places something inside a part,
+  `[&>svg]:mt-2`.
+- `frontend/kit-packages`: an entry of `importers` may be a table that names the files, the packages they may import, and with
+  `late = false` that they import none late. A glob stays what it was.
+- `frontend/colors` takes two options. With `names-in-calls` a color's name counts in what a call gets, `fill={pick("red")}`. With
+  `forbid-made-colors` the new aspect `made` reports a color made from another one, `hsl(var(--accent))`.
+- `frontend/kit-stories` takes the option `other-folders`, the folders of the kit that are no part. Once it is set, the new aspect
+  `folder` reports every other folder there without a component.
 
 ### Bug Fixes
 
@@ -37,6 +52,8 @@ No rule id, aspect, option or finding message changes.
   function of TanStack Start, `frontend/state-placement` a store, and the rules on the build's configuration a plugin
   that they missed. A name taken from `await import.source("x")` is not followed any more: that is the module's source,
   not its exports.
+- `frontend/kit-look` reads the classes of a tagged template. One that holds CSS, with a `;`, a `{`
+  or a `:` before white space, is left out.
 
 ## [0.4.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.2...plugin-frontend-v0.4.3) (2026-12-30)
 
