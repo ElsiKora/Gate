@@ -71,7 +71,14 @@ pub fn run_from(
     plugin_options: &str,
     files: &[(&str, &str)],
 ) -> gate_sdk::Result<Vec<Finding>> {
-    run_in(name, options, options_file, plugin_options, "{}", files)
+    run_in(
+        name,
+        options,
+        (options_file, CONFIG),
+        plugin_options,
+        "{}",
+        files,
+    )
 }
 
 /// Runs the rule `name` with `languages` (the `[languages]` JSON) as the language settings.
@@ -80,7 +87,7 @@ pub fn run_with_languages(
     languages: &str,
     files: &[(&str, &str)],
 ) -> gate_sdk::Result<Vec<Finding>> {
-    run_in(name, "{}", None, "{}", languages, files)
+    run_in(name, "{}", (None, CONFIG), "{}", languages, files)
 }
 
 /// Runs the rule `name` with `options` (JSON), `plugin_options` (the `[plugins.nestjs] options`
@@ -92,7 +99,14 @@ pub fn run_with(
     languages: &str,
     files: &[(&str, &str)],
 ) -> gate_sdk::Result<Vec<Finding>> {
-    run_in(name, options, None, plugin_options, languages, files)
+    run_in(
+        name,
+        options,
+        (None, CONFIG),
+        plugin_options,
+        languages,
+        files,
+    )
 }
 
 /// The language settings that add `generated` as the only skipped folder of TypeScript.
@@ -116,10 +130,21 @@ pub fn paths_with(
     paths
 }
 
+/// Runs the rule with inline options in a project that profiles of the root alone describe, so the
+/// host names no configuration file, and returns its findings as rows.
+pub fn check_unconfigured(name: &str, options: &str, files: &[(&str, &str)]) -> Vec<Row> {
+    rows(&run_in(name, options, (None, ""), "{}", "{}", files).expect("the rule runs"))
+}
+
+/// The configuration file the host names for a project that has one of its own.
+const CONFIG: &str = "gate.toml";
+
+/// Runs the rule with its options file, if any, and the configuration file the host names, empty
+/// for none.
 fn run_in(
     name: &str,
     options: &str,
-    options_file: Option<&str>,
+    (options_file, config_file): (Option<&str>, &str),
     plugin_options: &str,
     languages: &str,
     files: &[(&str, &str)],
@@ -139,7 +164,7 @@ fn run_in(
             languages: languages.to_owned(),
             norms: Vec::new(),
             rule_decisions: Vec::new(),
-            config_file: String::new(),
+            config_file: config_file.to_owned(),
         },
     )
 }

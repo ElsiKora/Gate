@@ -13,7 +13,8 @@ A `.ts` file below `layout.source-root` is reported when any name, export or imp
 raw configuration export: one of the `names` of a module `raw-imports` lists. Names are followed across
 the source files as the TypeScript checker follows them, without loading any package: named imports and
 re-exports, `export *` and `export * as` edges, namespaces, `const` aliases, destructuring, `require`,
-`import(...)` types and `await import`. Among a module's exports, the first declaration of a name wins.
+`import(...)` types and `await import(...)`, with options or `import.defer` too; what `await import.source(...)`
+gives is the module's source and none of its exports. Among a module's exports, the first declaration of a name wins.
 A module matches by exact specifier, so a subpath of a listed package does not match. Relative and
 aliased specifiers resolve with the `[languages.typescript]` settings.
 

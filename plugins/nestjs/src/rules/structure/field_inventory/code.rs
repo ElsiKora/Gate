@@ -18,6 +18,7 @@ use super::Finding;
 use super::exposure::{Hierarchy, marked};
 use super::inventory::Inventory;
 use super::model::{Class, Entry, Field, Key, Origin, Pattern, Role, Scope, Slot};
+use crate::shared::report::Place;
 
 /// The generated request bodies that change a record.
 const UPDATES: [Slot; 2] = [("UPDATE", "BODY"), ("PARTIAL_UPDATE", "BODY")];
@@ -43,7 +44,7 @@ impl<'i> Codes<'i> {
         entry: &Entry,
         field: Option<&Field>,
         entry_line: Option<u32>,
-        options_path: &str,
+        options: &Place,
     ) -> Vec<Finding> {
         let (Class::Code, Some(kind), Some(field)) = (entry.class, entry.kind, field) else {
             return Vec::new();
@@ -57,7 +58,7 @@ impl<'i> Codes<'i> {
         let key = entry.key();
         let at_field = |aspect: &'static str, message: String| Finding {
             aspect,
-            path: key.path.clone(),
+            place: key.path.clone().into(),
             line: Some(field.line),
             message,
             target: Some(format!("{}:{key}", key.path)),
@@ -68,7 +69,7 @@ impl<'i> Codes<'i> {
         match (field.origin, entry.role) {
             (Origin::Entity, None) => findings.push(Finding {
                 aspect: "classification",
-                path: options_path.to_owned(),
+                place: options.clone(),
                 line: entry_line,
                 message: format!("entry {key} is a CODE of an entity and needs a role"),
                 target: Some(format!("{}:{key}", key.path)),
@@ -76,7 +77,7 @@ impl<'i> Codes<'i> {
             }),
             (Origin::Dto, Some(role)) => findings.push(Finding {
                 aspect: "classification",
-                path: options_path.to_owned(),
+                place: options.clone(),
                 line: entry_line,
                 message: format!(
                     "entry {key} is a CODE of a DTO, which carries no role, but names {}",

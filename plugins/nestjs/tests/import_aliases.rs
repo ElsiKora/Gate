@@ -87,6 +87,43 @@ fn source_root_paths_deep_and_crossing_relative_loads_are_reported() {
 }
 
 #[test]
+fn a_late_import_with_options_or_a_phase_is_a_load() {
+    let service = "src/modules/book/service.ts";
+    let entity = "src/modules/book/entity/entity.ts";
+
+    assert_eq!(
+        check(
+            RULE,
+            "{}",
+            &[
+                (
+                    entity,
+                    "const a = import(\"../enum/state.enum\", { with: {} });\n\
+                     const b = import.defer(\"@modules/book/enum\");\n\
+                     const c = import.source(\"../enum\");\n",
+                ),
+                (
+                    service,
+                    "const a = import(\"src/shared/a\", { with: { type: \"json\" } });\n\
+                     const b = import.defer(\"../../shared/b\");\n\
+                     const c = import.source(\"src/config/c\");\n\
+                     const d = import(\"@shared/d\", { with: { type: \"json\" } });\n\
+                     const e = import.defer(\"./e\");\n\
+                     const f = import.source(\"package\");\n",
+                ),
+            ]
+        ),
+        [
+            enum_file(entity, "../enum/state.enum"),
+            own_barrel(entity, "@modules/book/enum", "../enum"),
+            owner_alias(service, "src/shared/a"),
+            owner_alias(service, "../../shared/b"),
+            owner_alias(service, "src/config/c"),
+        ]
+    );
+}
+
+#[test]
 fn loads_within_an_owner_aliases_packages_and_files_outside_the_source_root_pass() {
     assert_eq!(
         check(

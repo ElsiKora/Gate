@@ -61,6 +61,36 @@ fn external_packages_load_only_in_infrastructure() {
 }
 
 #[test]
+fn a_late_import_with_options_or_a_phase_is_a_load() {
+    let text = "const a = import(\"pg\", { with: { type: \"json\" } });\n\
+                const b = import.defer(\"pg/lib/client\");\n\
+                const c = import.source(\"@cloud/storage\");\n\
+                const d = import(\"@infrastructure/db\", { with: {} });\n\
+                const e = import.defer(\"../../infrastructure/db/pool\");\n\
+                const f = import.source(\"src/infrastructure/db\");\n";
+    let right = "const a = import(\"pgx\", { with: { type: \"json\" } });\n\
+                 const b = import.defer(\"./other\");\n\
+                 const c = import.source(\"@infrastructurex/db\");\n\
+                 const d = import(name, { with: {} });\n";
+
+    assert_eq!(
+        check(
+            RULE,
+            OPTIONS,
+            &[(FEATURE, text), ("src/modules/user/right.ts", right)]
+        ),
+        [
+            external(FEATURE, "pg"),
+            external(FEATURE, "pg/lib/client"),
+            external(FEATURE, "@cloud/storage"),
+            inward(FEATURE, "@infrastructure/db"),
+            inward(FEATURE, "../../infrastructure/db/pool"),
+            inward(FEATURE, "src/infrastructure/db"),
+        ]
+    );
+}
+
+#[test]
 fn inward_owners_load_no_infrastructure_by_alias_root_spelling_or_relative_path() {
     let text = "import { Db } from \"@infrastructure/db\";\n\
                 import { All } from \"@infrastructure\";\n\

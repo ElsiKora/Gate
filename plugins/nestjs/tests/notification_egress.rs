@@ -2,7 +2,7 @@
 
 mod support;
 
-use support::{Row, check, error, row, rows, run_from};
+use support::{Row, check, check_unconfigured, error, row, rows, run_from};
 
 const RULE: &str = "notification-egress";
 const OPTIONS_FILE: &str = "gate/options/nestjs/notification-egress.json";
@@ -283,6 +283,88 @@ fn stale_entries_are_reported_at_the_options_file() {
             inline(PLATFORM_UNUSED),
         ]
     );
+
+    // No file of a project that profiles alone describe holds the options.
+    let nowhere = |message| stale("", None, message);
+
+    assert_eq!(
+        check_unconfigured(RULE, OPTIONS, &[CONSUMER, PORT]),
+        [
+            nowhere(MAIL_UNUSED),
+            nowhere(SENDER_UNUSED),
+            nowhere(PAYMENT_UNUSED),
+            nowhere(ROOT_UNUSED),
+            nowhere(SYMBOL_UNUSED),
+            nowhere(MODULE_UNUSED),
+            nowhere(PLATFORM_UNUSED),
+        ]
+    );
+}
+
+#[test]
+fn a_late_import_with_options_or_a_phase_is_an_egress_use() {
+    let late = "src/modules/user/late.ts";
+    let text = |call: &str| format!("export const late = () =>\n  {call};\n");
+    let with = "{ with: { type: \"json\" } }";
+
+    for (call, module) in [
+        (format!("import(\"node:https\", {with})"), "node:https"),
+        ("import.defer(\"node:https\")".to_owned(), "node:https"),
+        (
+            "import.source(\"@aws-sdk/client-sesv2\")".to_owned(),
+            "@aws-sdk/client-sesv2",
+        ),
+    ] {
+        let source = text(&call);
+        let mut files = clean();
+        files.push((late, source.as_str()));
+
+        assert_eq!(
+            check(RULE, OPTIONS, &files),
+            [outside(late, 2, &format!("the module {module}"))],
+            "{call}"
+        );
+    }
+
+    let family = text(&format!("import(\"@aws-sdk/client-sns\", {with})"));
+    let mut files = clean();
+    files.push((late, family.as_str()));
+    let found = check(RULE, OPTIONS, &files);
+    assert_eq!(
+        found
+            .iter()
+            .map(|(aspect, path, line, _)| (aspect.as_str(), path.as_str(), *line))
+            .collect::<Vec<_>>(),
+        [("unclassified-package", late, Some(2))]
+    );
+
+    for call in [
+        format!("import(\"node:net\", {with})"),
+        format!("import(name, {with})"),
+        "import.defer(\"./other\")".to_owned(),
+    ] {
+        let source = text(&call);
+        let mut files = clean();
+        files.push((late, source.as_str()));
+        assert_eq!(check(RULE, OPTIONS, &files), [], "{call}");
+    }
+}
+
+#[test]
+fn an_owner_that_only_a_late_import_uses_is_not_stale() {
+    let mail = (
+        MAIL.0,
+        "import { MailPort } from \"../../common/port/mail.port\";\n\
+         export class MailClient implements MailPort {\n\
+         \x20 send(): void { void import.defer(\"@aws-sdk/client-sesv2\"); }\n\
+         }\n",
+    );
+    let files: Vec<_> = clean()
+        .into_iter()
+        .map(|file| if file.0 == MAIL.0 { mail } else { file })
+        .collect();
+
+    assert_eq!(check(RULE, OPTIONS, &files), []);
 }
 
 #[test]

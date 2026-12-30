@@ -25,7 +25,7 @@ use crate::layout::{PluginOptions, folder_prefix};
 use crate::shared::decisions;
 use crate::shared::json_lines::element_lines;
 use crate::shared::paths::{self, Form};
-use crate::shared::report::Findings;
+use crate::shared::report::{Findings, Place};
 
 /// The options of `nestjs/process-clock`. `owner-classes` and `owners` are required.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -106,10 +106,11 @@ impl Rule<crate::Nest> for ProcessClock {
             validate(options, &layout.source_root, decisions.as_ref(), &label)?;
             let exempt = exempt_globs(&options.exempt, &label)?;
 
-            let (located, text) = match &options_file {
-                Some(file) => (file.clone(), shared.text(file).unwrap_or_default()),
-                None => ("gate.toml".to_owned(), String::new()),
-            };
+            let place = Place::of_options(run);
+            let text = options_file
+                .as_deref()
+                .and_then(|file| shared.text(file))
+                .unwrap_or_default();
             let owner_lines = element_lines(&text, "owners");
             let sources = shared.contexts(&layout.source_root)?;
             let mut findings = Findings::default();
@@ -119,9 +120,9 @@ impl Rule<crate::Nest> for ProcessClock {
                 exempt: &exempt,
             };
             let reads = scan.reads();
-            scan.unknown_classes((&located, &owner_lines), &mut findings);
+            scan.unknown_classes((&place, &owner_lines), &mut findings);
             scan.unowned_reads(&reads, &mut findings);
-            scan.unused_owners(&reads, (&located, &owner_lines), &mut findings);
+            scan.unused_owners(&reads, (&place, &owner_lines), &mut findings);
             findings.report(run, help);
             Ok(())
         })

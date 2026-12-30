@@ -15,7 +15,8 @@ The sources are the `.ts` files below `layout.source-root` (not `.d.ts`), outsid
 it; roots may nest. An egress use of a file is:
 
 - a runtime load of one of `egress.modules` or a module below it (`node:https`,
-  `@aws-sdk/client-sesv2/dist`): an import, re-export, `require` or dynamic `import()`, where a
+  `@aws-sdk/client-sesv2/dist`): an import, re-export, `require` or dynamic `import()`, with
+  options (`import("x", { with: … })`) or a phase (`import.defer("x")`, `import.source("x")`) too, where a
   type-only import is no load;
 - a runtime import, named or default, of one of `egress.transport.symbols` whose source owner, chased
   through barrels, is a file below the transport root;
@@ -38,7 +39,9 @@ The aspects:
   owner loads, a transport symbol no file below the root declares; a platform client no file loads.
   Reported in the options file: an owner and its senders at the owner's line, the transport and
   platform entries at their first occurrence in the `egress` entry. With inline options they are
-  reported at `gate.toml` without a line.
+  reported at the project's own `gate.toml` without a line, or without a location in a project that only profiles of
+  the root describe. The host does not say where inline options came from, so those a profile gives to a project with a
+  `gate.toml` of its own are placed at that file too.
 - `#unclassified-package`: a runtime load, in any file, of a package whose name starts with one of
   `egress.families` and is neither an egress module nor a platform client.
 

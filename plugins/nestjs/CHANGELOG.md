@@ -20,12 +20,42 @@ In every project whose tsconfig has `references`, also one with the alias in the
   configured tsconfig. Grant it with `reads`, as the help says.
 - **An error that stops the run** when a referenced tsconfig is not valid JSON. It names the file, once an import asks for it.
 
-A project whose tsconfig has no `references` gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
+A project whose tsconfig has no `references` gets the same findings as before from this. The [guide](../../docs/guide/configuration.md#languages) says which
 tsconfig answers for which file.
+
+**Nine rules can report a late import they passed before**, with the aspects, messages and keys that a plain
+`import("x")` has. `nestjs/adapter-boundary`, `nestjs/import-direction`, `nestjs/import-aliases` and
+`nestjs/notification-egress` read `import("x", { with: … })`, `import.defer("x")` and `import.source("x")`.
+`nestjs/entity-descriptions`, `nestjs/module-registry`, `nestjs/owner-boundaries`, `nestjs/raw-config-access` and
+`nestjs/runtime-factory` follow a name taken from `await import("x", { with: … })` or `await (import("x"))`.
+
+**Three rules can also find less:** `nestjs/runtime-factory` when a start file takes the factory from an import with
+options, `nestjs/raw-config-access` for a name taken from `await import.source("x")`, and `stale-owner` of
+`nestjs/notification-egress` for what only such an import uses. A baseline entry for such a finding is then stale: run
+`bin/gate baseline prune`.
+
+No rule id, aspect, option, finding message or key changes.
 
 ### Bug Fixes
 
 - The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open.
+- `nestjs/adapter-boundary`, `nestjs/import-direction`, `nestjs/import-aliases` and `nestjs/notification-egress` did not
+  see an `import()` with options or a phase. For `nestjs/notification-egress` such an import is also a use: an owner, a
+  transport module or a platform client that nothing else loads is no longer stale.
+- A name taken from `await import("x", { with: … })` or `await (import("x"))` is followed to its package. So
+  `nestjs/entity-descriptions`, `nestjs/module-registry`, `nestjs/owner-boundaries`, `nestjs/raw-config-access` and
+  `nestjs/runtime-factory` can see a use they missed. A name taken from `await import.source("x")` is not followed any
+  more: that is the module's source, not its exports.
+- A finding about inline options no longer names a `gate.toml` that is not there. In a project that only profiles of the
+  root describe, it has no location now; that concerns `nestjs/advisory-lock-boundary`, `nestjs/automator-metadata`,
+  `nestjs/controller-owners`, `nestjs/field-inventory`, `nestjs/notification-egress`, `nestjs/process-clock` and
+  `nestjs/typeorm-lock-owner`. A baseline entry matches on the path, so in such a project an entry for one of these
+  findings is stale and the finding is reported again. Then, in this order: run `bin/gate baseline prune`, which prints
+  the entries it removes; run `bin/gate check` and pair each reported finding with a removed entry by rule, aspect and
+  message; fix a finding that pairs with none, or make it an exception, since it is new; and only when every one that is
+  left pairs, run `bin/gate baseline write`, which accepts every finding it sees. A project with a `gate.toml` of its own
+  sees no change. One thing stays wrong there: inline options that come from a profile of
+  the root are still placed at the project's own file, because the host does not say where they came from.
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.7...plugin-nestjs-v0.3.8) (2026-12-30)
 

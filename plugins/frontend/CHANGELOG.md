@@ -19,14 +19,24 @@ In every project whose tsconfig has `references`, also one with the alias in the
   configured tsconfig. Grant it with `reads`, as the help says.
 - **An error that stops the run** when a referenced tsconfig is not valid JSON. It names the file, once an import asks for it.
 
-A project whose tsconfig has no `references` gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
+A project whose tsconfig has no `references` gets the same findings as before from this. The [guide](../../docs/guide/configuration.md#languages) says which
 tsconfig answers for which file.
+
+**In any project** a rule can report a use it missed when a file takes a name from `await import("x", { with: … })` or
+`await (import("x"))`; see Bug Fixes.
+
+No rule id, aspect, option or finding message changes.
 
 ### Bug Fixes
 
 - The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open.
 - The help of `frontend/import-paths#alias` says to remove the alias from the tsconfig that declares it, no longer from
   `tsconfig.json`. A help is no part of a finding's key, so exceptions and baselines hold.
+- A function taken from `await import("x", { with: … })` or `await (import("x"))` is followed to its package, as one
+  from `await import("x")` is. So `frontend/messages` can see a translation function, `frontend/server-boundary` a
+  function of TanStack Start, `frontend/state-placement` a store, and the rules on the build's configuration a plugin
+  that they missed. A name taken from `await import.source("x")` is not followed any more: that is the module's source,
+  not its exports.
 
 ## [0.4.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.2...plugin-frontend-v0.4.3) (2026-12-30)
 

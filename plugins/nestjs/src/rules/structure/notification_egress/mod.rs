@@ -25,7 +25,7 @@ use self::scan::Scan;
 use crate::layout::{PluginOptions, folder_prefix};
 use crate::shared::decisions;
 use crate::shared::json_lines::element_lines;
-use crate::shared::report::Findings;
+use crate::shared::report::{Findings, Place};
 
 /// The options of `nestjs/notification-egress`. `owner-classes`, `egress` and `owners` are
 /// required.
@@ -235,10 +235,11 @@ impl Rule<crate::Nest> for NotificationEgress {
             };
                 validate(options, &layout.source_root, decisions.as_ref(), &label)?;
 
-                let (located, text) = match &options_file {
-                    Some(file) => (file.clone(), shared.text(file).unwrap_or_default()),
-                    None => ("gate.toml".to_owned(), String::new()),
-                };
+                let place = Place::of_options(run);
+                let text = options_file
+                    .as_deref()
+                    .and_then(|file| shared.text(file))
+                    .unwrap_or_default();
                 let owner_lines = element_lines(&text, "owners");
                 let sources = shared.contexts(&layout.source_root)?;
                 let mut findings = Findings::default();
@@ -254,8 +255,8 @@ impl Rule<crate::Nest> for NotificationEgress {
                 let platform_loaded = scan.unclassified_packages(&mut findings);
                 scan.unclassified_egress(&uses, &mut findings);
                 let loaded = scan.direct_notifications(&mut findings);
-                scan.stale_owners(&uses, &loaded, (&located, &owner_lines), &mut findings);
-                scan.stale_egress(&uses, &platform_loaded, (&located, &text), &mut findings);
+                scan.stale_owners(&uses, &loaded, (&place, &owner_lines), &mut findings);
+                scan.stale_egress(&uses, &platform_loaded, (&place, &text), &mut findings);
                 findings.report(run, help);
                 Ok(())
         })

@@ -2,7 +2,7 @@
 
 mod support;
 
-use support::{Row, check, error, row, rows, run_from};
+use support::{Row, check, check_unconfigured, error, row, rows, run_from};
 
 const RULE: &str = "controller-owners";
 const ENTITY: &str = "src/modules/domain/book/entity.ts";
@@ -101,6 +101,34 @@ fn controllers_and_rows_must_match_one_to_one() {
                 "src/modules/internal/gone/controller.ts is a stale semantic-owner registry row for InternalGoneController"
             ),
         ]
+    );
+}
+
+#[test]
+fn a_row_no_file_of_the_project_holds_has_no_location() {
+    let gone = BOOK_ROW
+        .replace("internal/book", "internal/gone")
+        .replace("InternalBook", "InternalGone");
+
+    assert_eq!(
+        check_unconfigured(RULE, &registry(&gone), &[]),
+        [finding(
+            "registration",
+            "",
+            None,
+            "src/modules/internal/gone/controller.ts is a stale semantic-owner registry row for InternalGoneController"
+        )]
+    );
+    let found = check_unconfigured(
+        RULE,
+        &registry(&gone.replace("gone/controller.ts", "gone/routes.ts")),
+        &[],
+    );
+    assert!(
+        found
+            .iter()
+            .any(|(aspect, path, _, _)| aspect == "registry-contract" && path.is_empty()),
+        "{found:?}"
     );
 }
 

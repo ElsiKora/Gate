@@ -23,11 +23,11 @@ declares them.
   `decision-id`; a distinct primary service entity outside `CUSTOM_USE_CASE` or without both of its
   fields; `entity-name` and `entity-path` not both strings (both `null` for `PLAIN`); a `CUSTOM_USE_CASE`
   or `EXTERNAL_NOUN` row without a `decision-id` of the form `D-…` (upper-case letters, digits and
-  hyphens); an `EXTERNAL_NOUN` row outside `layout.modules-root`/`external-noun-plane`. Reported at
-  the options file.
+  hyphens); an `EXTERNAL_NOUN` row outside `layout.modules-root`/`external-noun-plane`. Reported
+  where the rows are written.
 - `#registration`: a controller of a file no row names (at the class); a registered file that does not
-  hold exactly the one registered controller (at the file); a row whose file holds no controller (at
-  the options file). A registered file that does not parse is left to `typescript/parse`.
+  hold exactly the one registered controller (at the file); a row whose file holds no controller (where
+  the rows are written). A registered file that does not parse is left to `typescript/parse`.
 - `#api-metadata`: a `PLAIN` controller that is not one Nest `Controller` without `ApiController`, or
   another controller that is not one `ApiController` without Nest `Controller`. For an `ApiController`:
   its one entity type argument, its `implements IApiControllerBase<…>` (the primary service's entity),
@@ -52,6 +52,10 @@ declares them.
   `ApiRouteCustom`, extend nothing and take one constructor dependency.
 
 Messages start with the file and line of the class. Two identical findings are reported once.
+
+A finding about a row is in the options file, or, with inline options, in the project's own `gate.toml`; it has no
+location in a project that only profiles of the root describe. The host does not say where inline options came from,
+so those a profile gives to a project with a `gate.toml` of its own are placed at that file too.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `api-metadata`,
 `custom-service-entity`, `owned-contract-prefix`, `registration`, `registry-contract`,

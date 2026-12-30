@@ -54,8 +54,10 @@ The aspects:
 - `#unreadable`: the rule cannot read source where it decides a field's scope or exposure, such as a
   controller configuration built by a call.
 
-Findings about an entry are reported in the options file at the entry's line, or at `gate.toml` without
-a line when the options sit there. Findings are sorted by path, line and message, and two identical
+Findings about an entry are reported in the options file at the entry's line, or, with inline options, at
+the project's own `gate.toml` without a line, and without a location in a project that only profiles of the root
+describe. The host does not say where inline options came from, so those a profile gives to a project with a
+`gate.toml` of its own are placed at that file too. Findings are sorted by path, line and message, and two identical
 findings are reported once.
 
 A file that cannot be parsed is skipped; `typescript/parse` reports it.

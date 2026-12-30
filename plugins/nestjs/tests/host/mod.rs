@@ -69,6 +69,9 @@ pub struct Request<'a> {
     pub languages: &'a str,
     pub exceptions: Vec<String>,
     pub norms: Vec<String>,
+    /// Whether profiles of the root alone describe the project: the host then names no
+    /// configuration file, and `gate.toml` otherwise.
+    pub unconfigured: bool,
 }
 
 /// Runs the rule `name` as `request` describes over `files`.
@@ -109,7 +112,11 @@ pub fn run_on(
             languages: or_empty(request.languages),
             norms: request.norms.clone(),
             rule_decisions: Vec::new(),
-            config_file: String::new(),
+            config_file: if request.unconfigured {
+                String::new()
+            } else {
+                "gate.toml".to_owned()
+            },
         },
     )
 }

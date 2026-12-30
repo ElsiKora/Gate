@@ -176,6 +176,10 @@ fn globs(patterns: &[String]) -> Result<Vec<GlobMatcher>> {
 }
 
 /// `stale-ignore`: a glob of `ignore` that leaves no lockfile out, where the options are written.
+///
+/// Without an options file that is the root `gate.toml`, which alone can hold the options of a
+/// repository-scope rule. The host names no configuration file for the repository's call when the
+/// root is itself a project, but the file is there.
 fn stale(run: &mut Run<'_, Options>, tree: &Tree<'_>, used: &[bool]) {
     let file = run
         .options_file()

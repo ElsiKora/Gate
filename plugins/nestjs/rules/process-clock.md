@@ -45,7 +45,9 @@ The aspects:
   read; the key is the read's form and its count in the file (`Date.now#2`).
 - `#unused-owner`: an owner whose root owns no file with a read; with nested roots, the files the
   deeper root owns are not the outer owner's. Reported in the options file at the owner's line;
-  with inline options at `gate.toml` without a line.
+  with inline options at the project's own `gate.toml` without a line, or without a location in a project
+  that only profiles of the root describe. The host does not say where inline options came from, so those a
+  profile gives to a project with a `gate.toml` of its own are placed at that file too.
 - `#unknown-class`: an owner names a class outside `owner-classes`. Reported at the owner's line.
   The owner still owns its root, so its reads are not reported a second time. Unlike
   `nestjs/notification-egress`, where such a class stops the run, here it is a finding.

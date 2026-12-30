@@ -17,12 +17,22 @@ In every project whose tsconfig has `references`, also one with the alias in the
   configured tsconfig. Grant it with `reads`, as the help says.
 - **An error that stops the run** when a referenced tsconfig is not valid JSON. It names the file, once an import asks for it.
 
-A project whose tsconfig has no `references` gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
+A project whose tsconfig has no `references` gets the same findings as before from this. The [guide](../../docs/guide/configuration.md#languages) says which
 tsconfig answers for which file.
+
+**In any project** a rule can report a use it missed when a file takes a name from `await import("x", { with: … })` or
+`await (import("x"))`; see Bug Fixes.
+
+No rule id, aspect, option or finding message changes.
 
 ### Bug Fixes
 
 - The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open.
+- A construct or a function taken from `await import("aws-cdk-lib", { with: … })` or `await (import("aws-cdk-lib"))` is
+  known for what it is, as one from `await import("aws-cdk-lib")` is; the same holds for the other packages the rules
+  follow. So every rule that asks which construct a name is can report a use it missed, and can accept one it did not
+  know. A name taken from `await import.source("…")` is not followed any more: that is the module's source, not its
+  exports.
 
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-cdk-v0.3.1...plugin-cdk-v0.3.2) (2026-12-15)
 

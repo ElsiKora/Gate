@@ -3,8 +3,10 @@
 //! `ImportBindings::new(file, "pkg", false)?.resolve(expression)` is `Some(["A", "b"])` when the
 //! expression is `A.b` of `pkg`: through a named, namespace or `import =` import, `const` aliases and
 //! object destructuring, property access, `require("pkg")` (also through `createRequire` of
-//! `node:module`) and `await import("pkg")`. `ImportBindings::any(file, false)` resolves an
-//! expression for whichever module it reaches, which `reached` then names.
+//! `node:module`) and `await import("pkg")`, with options or `defer` too. What
+//! `await import.source("pkg")` gives is the module's source and none of its exports.
+//! `ImportBindings::any(file, false)` resolves an expression for whichever module it reaches, which
+//! `reached` then names.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -18,6 +20,7 @@ use oxc_ast::ast::{
 use oxc_syntax::symbol::SymbolId;
 
 use super::SourceFile;
+use super::loads::awaited_import;
 use super::value::{string_like, unwrap};
 
 /// Resolves expressions of one file to exports of one package, or of any module.
@@ -217,15 +220,10 @@ impl<'s, 'a> ImportBindings<'s, 'a> {
                 }
                 ChainElement::PrivateFieldExpression(_) => None,
             },
-            Expression::AwaitExpression(awaited) => match &awaited.argument {
-                Expression::ImportExpression(import)
-                    if import.options.is_none()
-                        && string_like(&import.source).is_some_and(|name| self.names(&name)) =>
-                {
-                    Some(Vec::new())
-                }
-                _ => None,
-            },
+            Expression::AwaitExpression(awaited) => awaited_import(awaited)
+                .and_then(|import| string_like(&import.source))
+                .is_some_and(|name| self.names(&name))
+                .then(Vec::new),
             _ => None,
         }
     }

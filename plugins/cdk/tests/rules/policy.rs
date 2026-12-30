@@ -31,6 +31,30 @@ fn tags_place_reports_a_tag_applied_outside_lib_naming() {
 }
 
 #[test]
+fn tags_place_knows_a_tag_class_taken_from_an_awaited_import_with_options() {
+    let late = |call: &str| {
+        app()
+            .edit(
+                STACK,
+                "import { RemovalPolicy, Stack } from",
+                &format!(
+                    "const {{ Tags }} = await {call};\nimport {{ RemovalPolicy, Stack }} from"
+                ),
+            )
+            .edit(
+                STACK,
+                "    applyTags(",
+                "    Tags.of(this).add(\"Project\", \"sample\");\n    applyTags(",
+            )
+    };
+    assert_eq!(
+        check("tags", &late("import(\"aws-cdk-lib\", { with: {} })")),
+        [seen("place", STACK, Some(18), "Project")]
+    );
+    assert_eq!(check("tags", &late("import.source(\"aws-cdk-lib\")")), []);
+}
+
+#[test]
 fn tags_key_allows_the_standard_and_the_declared_keys_and_required_wants_each_standard_key() {
     let files = app().edit(TAGGING, "add(\"ManagedBy\"", "add(\"Owner\"");
     assert_eq!(

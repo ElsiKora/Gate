@@ -34,7 +34,7 @@ Each file reports its first finding, in this order:
   with `$1::integer, $2::integer`.
 - `#migration`: a `migrations` file holds other advisory calls than one
   `pg_catalog.pg_advisory_xact_lock` of the `ledger` key's identifiers. Non-empty `migrations` without
-  `ledger` is reported at the options file; a `ledger` the manifest lacks, at the manifest.
+  `ledger` is reported where the options are written; a `ledger` the manifest lacks, at the manifest.
 - `#negative`: the `negative` file holds other advisory calls than one
   `pg_catalog.pg_advisory_xact_lock($1::bigint)`.
 - `#outside`: any other file runs advisory SQL.
@@ -44,6 +44,10 @@ Each file reports its first finding, in this order:
   statement.
 
 Findings are reported at the file. Two identical findings are reported once.
+
+A finding about an option is in the options file, or, with inline options, in the project's own `gate.toml`; it has no
+location in a project that only profiles of the root describe. The host does not say where inline options came from,
+so those a profile gives to a project with a `gate.toml` of its own are placed at that file too.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects:
 `boundary`, `derivation`, `executor`, `inventory`, `migration`, `mint`, `negative`, `outside`,

@@ -9,7 +9,7 @@ mod source;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use gate_sdk::{Location, Rule, Run};
+use gate_sdk::{Rule, Run};
 use gate_typescript::owners::{Sources, class_declaration, find_class, top_level};
 
 use self::inventory::{Entry, Unclassified};
@@ -18,7 +18,7 @@ use self::policy::Policy;
 use self::source::{Semantic, Source};
 use crate::layout::PluginOptions;
 use crate::shared::project;
-use crate::shared::report::Findings;
+use crate::shared::report::{Findings, Place};
 use crate::shared::syntax::typescript_sources;
 use crate::shared::tree;
 
@@ -257,8 +257,8 @@ fn owners(routes: &[Entry], findings: &mut Findings) {
 }
 
 /// Reports each option entry whose key matches no inventory entry, at the entry's line in the
-/// options file, or at `gate.toml` when the options are written there. The option names in the
-/// messages are those of the automator's own inventory.
+/// options file, or in the project's configuration file when the options are inline
+/// ([`Place::of_options`]). The option names in the messages are those of the automator's own inventory.
 fn stale(
     run: &mut Run<'_, Options, crate::Nest>,
     shared: &project::Sources<'_>,
@@ -309,22 +309,20 @@ fn stale(
         return;
     }
 
-    let file = run
-        .options_file()
-        .map_or_else(|| "gate.toml".to_owned(), str::to_owned);
-    let text = shared.text(&file).unwrap_or_default();
+    let place = Place::of_options(run);
+    let text = place
+        .file()
+        .and_then(|file| shared.text(file))
+        .unwrap_or_default();
 
     for (key, id, message) in stale {
         let quoted = format!("\"{key}\"");
-        let location = text
+        let line = text
             .lines()
             .position(|line| line.contains(&quoted))
-            .map_or_else(
-                || Location::file(&file),
-                |index| Location::line(&file, index + 1),
-            );
+            .map(|index| index + 1);
         run.report()
-            .finding("policy-key", location, message)
+            .finding("policy-key", place.at(line), message)
             .help("remove the entry, or correct its key to an existing member")
             .key(id);
     }

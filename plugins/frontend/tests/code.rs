@@ -486,6 +486,14 @@ fn state_placement_finds_a_store_through_its_import_binding() {
             "function create() {}\ncreate();\n",
         ),
         (
+            "src/shared/lib/late.ts",
+            "const { create } = await import(\"zustand\", { with: {} });\nexport const useLate = create(() => ({}));\n",
+        ),
+        (
+            "src/shared/lib/source.ts",
+            "const { create } = await import.source(\"zustand\");\nexport const useNone = create(() => ({}));\n",
+        ),
+        (
             "src/app/providers/store.ts",
             "import { create } from \"zustand\";\nexport const useTheme = create(() => ({}));\n",
         ),
@@ -495,6 +503,7 @@ fn state_placement_finds_a_store_through_its_import_binding() {
         vec![
             row("", "src/app/providers/store.ts", Some(2)),
             row("", "src/entities/cart/ui/cart.tsx", Some(2)),
+            row("", "src/shared/lib/late.ts", Some(2)),
             row("", "src/shared/lib/store.ts", Some(2)),
         ]
     );

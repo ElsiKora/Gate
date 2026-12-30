@@ -24,7 +24,7 @@ use gate_typescript::owners::{Owner, SourceContext, Sources};
 
 use crate::layout::PluginOptions;
 use crate::shared::paths::{self, Form};
-use crate::shared::report::Findings;
+use crate::shared::report::{Findings, Place};
 
 /// The rule.
 #[derive(Debug, Default)]
@@ -242,14 +242,9 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
                 .and_then(owner::function);
 
             let Some(function) = function else {
-                let configuration = run
-                    .options_file()
-                    .or(run.config_file())
-                    .unwrap_or("gate.toml")
-                    .to_owned();
                 findings.push_keyed(
                     "owner",
-                    configuration,
+                    Place::of_options(run),
                     None,
                     "owner",
                     format!(

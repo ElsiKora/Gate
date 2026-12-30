@@ -59,6 +59,40 @@ fn a_missing_method_is_reported_once_and_another_method_at_its_first_call() {
 }
 
 #[test]
+fn a_factory_of_a_late_import_with_options_is_the_factory_and_of_a_module_source_is_not() {
+    let source = |call: &str| {
+        format!(
+            "export async function start(): Promise<void> {{\n\
+             \x20 const {{ NestFactory }} = await {call};\n\
+             \x20 await NestFactory.create(AppModule);\n\
+             }}\n"
+        )
+    };
+
+    assert_eq!(
+        check(
+            RULE,
+            &options(r#"["create"]"#),
+            &[(START, &source("import(\"@nestjs/core\", { with: {} })"))]
+        ),
+        []
+    );
+    assert_eq!(
+        check(
+            RULE,
+            &options(r#"["create"]"#),
+            &[(START, &source("import.source(\"@nestjs/core\")"))]
+        ),
+        [row(
+            "",
+            START,
+            None,
+            &format!("{START} must call native NestFactory.create")
+        )]
+    );
+}
+
+#[test]
 fn aliased_namespace_constant_and_optional_calls_count() {
     let options =
         options(r#"["create", "createApplicationContext", "createMicroservice", "init"]"#);

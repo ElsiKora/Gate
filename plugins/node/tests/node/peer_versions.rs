@@ -680,7 +680,9 @@ fn ignore_leaves_lockfiles_out_and_a_glob_that_matches_none_is_reported() {
     }
 }
 
-/// Neither a comment nor a longer glob that holds the same text takes the finding.
+/// Neither a comment nor a longer glob that holds the same text takes the finding. The fixture names
+/// no configuration file, as the host does for the repository's call when the root is a project: the
+/// finding is still in the root `gate.toml`, and an exception can name it by that file.
 #[test]
 fn a_stale_glob_is_reported_on_the_line_that_lists_it() {
     let config =
@@ -690,4 +692,5 @@ fn a_stale_glob_is_reported_on_the_line_that_lists_it() {
         .check(RULE, r#"{ "ignore": ["a/yarn.lock", "yarn.lock"] }"#)
         .expect("the rule runs");
     assert_eq!(lines(&findings), ["stale-ignore gate.toml:4 yarn.lock"]);
+    assert_eq!(findings[0].target.as_deref(), Some("gate.toml:yarn.lock"));
 }
