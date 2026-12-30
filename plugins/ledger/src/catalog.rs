@@ -5,10 +5,11 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use gate_markdown::{Reading, Unclosed, read};
 use gate_sdk::{Location, Report, Tree};
 use regex::{Captures, Regex};
 
-use crate::text::{LineIndex, Reading, Unclosed, extension, read};
+use crate::text::{LineIndex, extension};
 
 /// Where a finding points: a path of the tree, optionally with a line.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

@@ -177,6 +177,7 @@ Gate/
 ├── crates/gate-sdk/       # The Rust SDK for plugin authors
 ├── crates/gate-test/      # The fixture harness for plugins
 ├── wit/                   # The plugin interface (gate:plugin)
+├── languages/markdown/    # The Markdown library: fenced code and comments
 ├── languages/typescript/  # The TypeScript language library
 ├── plugins/               # The shared plugins, one directory each (see Plugins below)
 ├── examples/              # A minimal plugin, built in CI

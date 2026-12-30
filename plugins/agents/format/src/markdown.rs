@@ -162,36 +162,23 @@ fn level_number(level: HeadingLevel) -> u8 {
 }
 
 /// For each line of `text` (as `str::lines` splits it), whether it lies in a fenced code block,
-/// its fence lines included. A fence opens with three or more backticks or tildes after any
-/// indentation and closes at a run of at least as many of the same character with nothing but
-/// white space after it.
+/// its fence lines included. The front matter is no Markdown, so it opens no fence.
 #[must_use]
 pub fn fenced_lines(text: &str) -> Vec<bool> {
+    let body = body(text);
+    let front = text.len() - body.len();
+    let fences = gate_markdown::fences(body);
     let mut inside = Vec::new();
-    let mut fence: Option<(char, usize)> = None;
-    for line in text.lines() {
-        let trimmed = line.trim_start();
-        let marker = trimmed
-            .chars()
-            .next()
-            .filter(|first| matches!(first, '`' | '~'));
-        let run = marker.map_or(0, |first| {
-            trimmed.chars().take_while(|c| *c == first).count()
-        });
-        match (fence, marker) {
-            (None, Some(first)) if run >= 3 => {
-                fence = Some((first, run));
-                inside.push(true);
-            }
-            (Some((first, length)), Some(current))
-                if current == first && run >= length && trimmed[run..].trim().is_empty() =>
-            {
-                fence = None;
-                inside.push(true);
-            }
-            (Some(_), _) => inside.push(true),
-            (None, _) => inside.push(false),
-        }
+    let mut end = 0;
+
+    for line in text.split_inclusive('\n') {
+        let start = end;
+        end += line.len();
+        inside.push(
+            fences
+                .iter()
+                .any(|fence| front + fence.start < end && start < front + fence.end),
+        );
     }
     inside
 }
@@ -218,5 +205,9 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].text.as_str(), found[0].line), ("One two", 1));
         assert_eq!(fenced_lines(text), [false, false, true, true, true, false]);
+        assert_eq!(
+            fenced_lines("---\na: |\n  ```\n---\nb\n```\nc"),
+            [false, false, false, false, false, true, true]
+        );
     }
 }

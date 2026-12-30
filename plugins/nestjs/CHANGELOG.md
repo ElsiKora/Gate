@@ -3,6 +3,21 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+### Bug Fixes
+
+- `nestjs/module-registry` no longer misses the table below a line that only looks like a code fence. It now
+  reads the fences of the registry page with a Markdown parser, as GitHub does. The scanner it had took such a line for a
+  fence that never closes: a line that starts with an inline span of three backticks, the closing line of a
+  fence that opens on a list marker's line, and a fence left open in a list item, although it ends with the
+  item. A closing marker indented with its list item, or before a Windows line ending, was not seen.
+
+A registry page can also get a new finding: when its table stands below a fence that opens in a list item and closes
+with an unindented marker, which opens a fence of its own in Markdown, or below a comment that starts in a line of text
+and holds a fence; and when an example table stands in a fence right below an HTML tag such as `<details>`, where a
+fence needs a blank line before it.
+
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.6...plugin-nestjs-v0.3.7) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.9.

@@ -4,10 +4,11 @@
 
 use std::collections::HashMap;
 
+use gate_markdown::blank_fenced;
 use regex::Regex;
 
 use crate::records::compile;
-use crate::text::{blank_fenced, is_space, trim};
+use crate::text::{is_space, trim};
 
 /// The entry of one decision.
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
+use gate_markdown::blank_fenced;
 use gate_typescript::javascript::{is_space, trim};
 
 use super::Options;
@@ -111,7 +112,10 @@ impl Registry {
                 format!("{registry} is missing the module registry"),
             )];
         };
-        let lines: Vec<String> = blank_fenced(text).split('\n').map(str::to_owned).collect();
+        let lines: Vec<String> = blank_fenced(text, true)
+            .split('\n')
+            .map(str::to_owned)
+            .collect();
         let mut findings = Vec::new();
         let mut rows: BTreeMap<String, usize> = BTreeMap::new();
         let mut in_table = false;
@@ -528,96 +532,4 @@ fn normalize(path: &str) -> String {
     }
 
     normalized
-}
-
-/// The text with fenced code blocks and HTML comments blanked by spaces of the same byte length,
-/// so line numbers stay those of the original text.
-fn blank_fenced(content: &str) -> String {
-    let mut fence: Option<(u8, usize)> = None;
-    let mut in_comment = false;
-    let mut lines = Vec::new();
-
-    for original in content.split('\n') {
-        if let Some((character, length)) = fence {
-            if let Some(closing) = closing_marker(original)
-                && closing.as_bytes().first() == Some(&character)
-                && closing.len() >= length
-            {
-                fence = None;
-            }
-
-            lines.push(" ".repeat(original.len()));
-            continue;
-        }
-
-        let mut line = original.to_owned();
-        let mut offset = 0;
-
-        while offset < line.len() {
-            let start = if in_comment {
-                Some(offset)
-            } else {
-                line[offset..].find("<!--").map(|found| offset + found)
-            };
-            let Some(start) = start else {
-                break;
-            };
-            let search = if in_comment { start } else { start + 4 };
-            let end = line
-                .get(search..)
-                .and_then(|rest| rest.find("-->"))
-                .map(|found| search + found);
-            let next = end.map_or(line.len(), |end| end + 3);
-            line.replace_range(start..next, &" ".repeat(next - start));
-            in_comment = end.is_none();
-            offset = next;
-        }
-
-        if let Some((character, length)) = opening_marker(&line) {
-            fence = Some((character, length));
-            lines.push(" ".repeat(line.len()));
-            continue;
-        }
-
-        lines.push(line);
-    }
-
-    lines.join("\n")
-}
-
-/// The marker of a closing fence line: up to three spaces, a run of backticks or tildes, and
-/// only spaces or tabs after it.
-fn closing_marker(line: &str) -> Option<&str> {
-    let rest = strip_indent(line)?;
-    let character = *rest.as_bytes().first()?;
-
-    if character != b'`' && character != b'~' {
-        return None;
-    }
-
-    let length = rest.bytes().take_while(|byte| *byte == character).count();
-    rest[length..]
-        .bytes()
-        .all(|byte| byte == b' ' || byte == b'\t')
-        .then(|| &rest[..length])
-}
-
-/// The marker character and length of an opening fence line: up to three spaces and a run of at
-/// least three backticks or tildes.
-fn opening_marker(line: &str) -> Option<(u8, usize)> {
-    let rest = strip_indent(line)?;
-    let character = *rest.as_bytes().first()?;
-
-    if character != b'`' && character != b'~' {
-        return None;
-    }
-
-    let length = rest.bytes().take_while(|byte| *byte == character).count();
-    (length >= 3).then_some((character, length))
-}
-
-/// The line without up to three leading spaces; `None` for a deeper indent.
-fn strip_indent(line: &str) -> Option<&str> {
-    let spaces = line.bytes().take_while(|byte| *byte == b' ').count();
-    (spaces <= 3).then(|| &line[spaces..])
 }

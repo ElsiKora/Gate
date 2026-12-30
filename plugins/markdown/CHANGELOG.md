@@ -2,6 +2,21 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:markdown@<version>`.
 
+## Unreleased
+
+### Bug Fixes
+
+- `markdown/required-sections` no longer misses the sections below a line that only looks like a code fence.
+  It now reads fences with a Markdown parser, as GitHub does. The scanner it had took such a line for a fence
+  that never closes: a line that starts with an inline span of three backticks, the closing line of a fence that
+  opens on a list marker's line, and a fence left open in a list item, although it ends with the item. A closing marker
+  indented with its list item, or before a Windows line ending, was not seen.
+
+A page can also get a new finding: when its section stands below a fence that opens in a list item and closes with
+an unindented marker, which opens a fence of its own in Markdown, or below a comment that starts in a line of text and
+holds a fence. A heading in a fence right below an HTML tag such as `<details>` counts now, since a fence there needs
+a blank line before it.
+
 ## [0.3.1](https://github.com/ElsiKora/Gate/compare/plugin-markdown-v0.3.0...plugin-markdown-v0.3.1) (2026-12-15)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.7.

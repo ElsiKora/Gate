@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: design |
+| Status | in progress: code |
 | Release | later releases of the three plugins |
 | Writer | a writer session on `task/T-161-fences-in-other-plugins` |
 | Reviewer | an independent review session |
@@ -22,7 +22,7 @@ backticks is taken for a fence that never closes, and the rest of the file is no
    lives, what it costs each component in size and fuel, and which findings can change.
 3. After the lead's yes, move the three plugins to it and remove their scanners.
 
-## Design (waits for the lead's yes)
+## Design (approved by the lead, 2026-12-30)
 
 ### The fault is confirmed
 
@@ -44,8 +44,9 @@ can show them failing.
 A library crate `languages/markdown`, package `gate-markdown`, beside `languages/typescript`, which is the
 place the architecture gives to a language that several plugins read. It depends on `pulldown-cmark` only.
 
-- `fences(text, in_comments)`: the fences, each with its range and whether it is closed (T-160).
+- `fences(text)`: the ranges of the fences, those inside comments included.
 - `blank_fenced(text, blank_comments)`: the text with its fences, and if asked its comments, as spaces.
+- `read(text, blank_comments)`: the same, with the first fence or comment that nothing closes (T-160).
 - `without_trailing_tabs(text)`: what `ledger/roadmap-rows` needs for its own use of the parser.
 
 They move there from `plugins/ledger/src/text.rs` with their tests, unchanged. `ledger` uses them from
@@ -59,7 +60,7 @@ stand in four places.
 | --- | --- | --- |
 | `markdown` | `blank_fences_and_comments` in `text.rs`, for `required-sections` | `blank_fenced(text, true)` |
 | `nestjs` | `blank_fenced` in `module_registry/registry.rs` | `blank_fenced(text, true)` |
-| `agents` | `fenced_lines` in the crate `gate-agents-format`, for the stray `Enforcement:` lines of `rule-registry` | the lines of `fences` over the text below the front matter, with the fences in comments |
+| `agents` | `fenced_lines` in the crate `gate-agents-format`, for the stray `Enforcement:` lines of `rule-registry` | the lines of `fences` over the text below the front matter |
 
 The three scanners and their helpers go. `local-links`, the chapter links of `module-registry`, and the headings
 and code spans of `agents` use the parser already and do not change. `git` links `gate-agents-format` for
@@ -130,12 +131,6 @@ sizes before and after, and they go here.
   front matter and one in an indented code block.
 - The tests of the scanners go with them; what they hold about closing and comments is in the moved ones.
 
-### Questions for the lead
-
-1. `languages/markdown` as the place: yes?
-2. `ledger` moves to the crate in this task, with no change in behaviour: yes? Otherwise the reader stands twice.
-3. T-162 changes `nestjs` too. This task touches one file there, `registry.rs`; whoever is second merges main.
-
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the three components.
@@ -143,4 +138,4 @@ sizes before and after, and they go here.
 
 ## Resume point
 
-2026-12-30: planned by the lead, from T-147. The design above waits for the lead's yes; no code yet.
+2026-12-30: planned by the lead, from T-147. The design is approved. The commit `12eff1fc` holds the failing tests alone, the next one the code; the short run on the farm is next.

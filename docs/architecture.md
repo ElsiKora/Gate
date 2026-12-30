@@ -242,6 +242,8 @@ A language is a plugin too, in two parts:
   package exports), source owner tables, value folding; none of it is in the core.
   Rule plugins that look at TypeScript link it; it is versioned and released on its own, and a rule
   plugin pins the version it was built with.
+  `languages/markdown` is such a library without a language plugin: the rules that read a Markdown file line by
+  line take its fenced code and its comments from it.
 - **The language plugin** (`plugins/typescript`): declares the language (`typescript`: `.ts`, `.tsx`,
   `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) and its own rules (every tracked source parses; the
   syntax rules shared by every TypeScript repository).
@@ -645,6 +647,7 @@ crates/gate-runtime  the plugin runtime: wasmtime, the host side of the interfac
 crates/gate-sdk      the Rust SDK for plugin authors
 crates/gate-test     the fixture harness for plugins
 wit/                 the plugin interface
+languages/markdown   the Markdown library: fenced code and comments
 languages/typescript the TypeScript language library
 plugins/typescript   the TypeScript language plugin
 plugins/git          commit, branch and history policy

@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use gate_markdown::{Kind, Unclosed, read};
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Location, Rule, Run, Tree};
@@ -11,7 +12,7 @@ use gate_sdk::{Location, Rule, Run, Tree};
 use crate::catalog::{Catalog, Document};
 use crate::input::{self, INPUT, Input};
 use crate::settings::{Settings, check_path};
-use crate::text::{Kind, LineIndex, Unclosed, extension, read};
+use crate::text::{LineIndex, extension};
 
 /// The rule.
 #[derive(Debug, Default)]

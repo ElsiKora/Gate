@@ -4,11 +4,12 @@
 
 use std::collections::BTreeMap;
 
+use gate_markdown::blank_fenced;
 use gate_sdk::Tree;
 use regex::Regex;
 
 use crate::records::compile;
-use crate::text::{blank_fenced, trim};
+use crate::text::trim;
 
 /// One well-formed row of a decision table.
 #[derive(Clone, Debug, Eq, PartialEq)]
