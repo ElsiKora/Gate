@@ -19,8 +19,12 @@ below a fence or a comment is hidden from the rules.
 - The new rule `ledger/closed-blocks` reports a code fence that is never closed (`fence`) and a comment without
   its `-->` (`comment`), once per file, at the first one. Both hide the rest of the file, or of a list item, from
   the other rules, and none said so: a hidden record that nothing else names was missed in silence. It reads
-  the files `[plugins.ledger] options` names, `docs/ledger`, `docs/adr` and, by its options `paths` and
-  `decision-paths`, other places. The target of a finding is the file.
+  the files `[plugins.ledger] options` names, `docs/ledger` and `docs/adr`. The target of a finding is the
+  file.
+
+  A project that keeps its ledger elsewhere names the place in the option `paths`. One that moved its ADRs or
+  its decision files, with the options of `ledger/decisions`, names them in `decision-paths`: those files are read
+  without their comments, and a rule cannot read the options of another.
 
   To turn it off, set its level (`decision` is needed only under `[decision-policy] require-decision`):
 
