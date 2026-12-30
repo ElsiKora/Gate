@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed; fix round done, waiting for the full round |
+| Status | reviewed twice; waiting for the full round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-147-ledger-code-fences` |
 | Reviewer | an independent review session |
@@ -181,6 +181,18 @@ The second look found nothing that must be fixed. Its other points are fixed as 
 longer takes the tab before the line after it, a comment without markers is not parsed, and the README says
 what `ledger/manifest` reads.
 
+### Results of the short run
+
+On `fb474af2`, the top of the stack with T-140, T-152 and T-138, on the farm: the plugin's tests 0 (27 and 149
+passed, 0 failed), the `gate` tests with the filters `ledger decision repository_scope` 0 (22 passed), the
+component built. Clippy refused one field name of T-140, which is renamed.
+
+The component against the released 0.3.5, with the released core 0.3.8, on exports of the seven trees that hold
+their Markdown files and the ledger manifest: `gate check --format json` gives the same findings, 201 in all,
+fingerprints included, and `gate sync --check` the same result. All of them come from what the exports leave out.
+The largest ledger takes 31.39 billion units of fuel a call, 31.74 with 0.3.5 (measured by the lead); the
+limit is 1,000 billion.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `ledger` component.
@@ -198,3 +210,6 @@ a short run on the farm, then the seven trees with the built component, then the
 
 2026-12-30, later: reviewed, and the fix round is written. Next: the full round on the final tip, and the seven
 trees with the built component.
+
+2026-12-30, last: the short run and the comparison are done, see the results above. Next: the full round on the top
+of the stack, together with other finished tasks; then the lead merges.
