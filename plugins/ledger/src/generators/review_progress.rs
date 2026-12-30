@@ -3,7 +3,7 @@
 //! statuses of the feature inventory, the records of the execution queue with their implementation
 //! statuses, and the decision index; what it cannot read is a finding with its line.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
@@ -14,7 +14,7 @@ use super::decision_counts::{counts as decision_counts, default_decisions};
 use super::{at, write_block};
 use crate::block;
 use crate::catalog::Catalog;
-use crate::records::{Ledger, compile};
+use crate::records::{compile, implementation_statuses};
 use crate::settings::{Settings, check_path};
 use crate::text::blank_fenced;
 
@@ -124,12 +124,10 @@ impl Generator for ReviewProgress {
         let model = parse(&text, &grammar, options);
         let mut problems = model.problems.clone();
 
-        let settings = Settings {
-            implementation: options.implementation.clone(),
-            ..Settings::default()
-        };
-        let ledger = Ledger::read(&Catalog::new(tree), &settings)?;
-        let pairs = queue_pairs(&model, &ledger, &mut problems);
+        let queued: BTreeSet<&str> = model.queue.iter().map(|(id, _)| id.as_str()).collect();
+        let statuses =
+            implementation_statuses(&Catalog::new(tree), &options.implementation, &queued)?;
+        let pairs = queue_pairs(&model, &statuses, &mut problems);
         let index = tree.text(&options.decisions);
         let decisions = index.as_deref().map_or((0, 0), decision_counts);
         let untracked_index = index.is_none().then(|| options.decisions.clone());
@@ -165,25 +163,30 @@ impl Generator for ReviewProgress {
     }
 }
 
-/// The queue's records by implementation status (completed or done, any other, planned); a row
-/// whose record is missing or has no status is a problem at the row's line.
-fn queue_pairs(model: &Model, ledger: &Ledger, problems: &mut Vec<Problem>) -> [usize; 3] {
+/// The queue's records by implementation status (completed or done, any other, planned), from
+/// `statuses` ([`implementation_statuses`]); a row whose record is missing or has no status is a
+/// problem at the row's line.
+fn queue_pairs(
+    model: &Model,
+    statuses: &HashMap<String, Option<String>>,
+    problems: &mut Vec<Problem>,
+) -> [usize; 3] {
     let mut pairs = [0_usize; 3];
     for (id, line) in &model.queue {
-        let message = match ledger.status(id) {
-            Some("completed" | "done") => {
+        let message = match statuses.get(id).map(Option::as_deref) {
+            Some(Some("completed" | "done")) => {
                 pairs[0] += 1;
                 continue;
             }
-            Some("planned") => {
+            Some(Some("planned")) => {
                 pairs[2] += 1;
                 continue;
             }
-            Some(_) => {
+            Some(Some(_)) => {
                 pairs[1] += 1;
                 continue;
             }
-            None if ledger.implementation.iter().any(|record| record.id == *id) => {
+            Some(None) => {
                 format!("the execution queue names {id}, whose implementation record has no status")
             }
             None => format!("the execution queue names {id}, which has no implementation record"),

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waiting for the lead's yes |
+| Status | code written, waiting for a run on the farm |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-163-review-progress-reads-less` |
 | Reviewer | an independent review session |
@@ -54,7 +54,7 @@ rounds. Four builds of the component:
   is the same, and so are the lines of `gate sync`. The generated roadmap was compared byte for byte for
   `base`, `t147` and `lean`, and was the same; for `own` it was left out, since its counts are wrong.
 
-## Design (proposed)
+## Design (accepted by the lead)
 
 The generator reads the records the execution queue names, and of them the `Status`:
 
@@ -107,11 +107,11 @@ released `ledger` 0.3.6 and the new component, outside this repository, as count
   implementation file either.
 - The times before and after on the farm, with main and the new component.
 
-### Open questions for the lead
-
-None that block. The page gets one sentence: which files a filled queue reads.
+The page says which files a filled queue reads. The changelog says that a commit which pins an older
+`ledger` keeps that version's speed.
 
 ## Resume point
 
-2026-12-30: the measurement and the design are written on `task/T-163-review-progress-reads-less`. No code
-yet: it waits for the lead's yes.
+2026-12-30: the code, tests, page and changelog are written on `task/T-163-review-progress-reads-less` and not
+compiled yet. Next: a short run on the farm with the component, then the comparison in three parts and the
+times after the change, then the review.

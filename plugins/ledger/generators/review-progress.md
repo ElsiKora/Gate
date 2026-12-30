@@ -12,7 +12,8 @@ The roadmap at `path`, outside [fenced code](../rules/README.md#fenced-code):
   (exactly `F` and three digits) or one of the configured kinds;
 - the rows of the execution queue (`| <n> | … | `I-…` |` under `queue-heading`), whose
   implementation records are read from `implementation` (the entry file and the Markdown files of
-  its same-stem directory) as the ledger rules read them;
+  its same-stem directory) as the ledger rules read them, for their status alone. With no such row these
+  files are not read, and the verification records and follow-ups never are;
 - the decision index at `decisions`, counted as `ledger/decision-counts` counts it.
 
 ## What it writes

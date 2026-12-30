@@ -8,6 +8,19 @@ none, because the public history starts at a fresh root at 0.1.0.
 The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<version>`.
 -->
 
+## Unreleased
+
+### Performance
+
+- `ledger/review-progress` reads only what its table counts: the status of the implementation records the
+  execution queue names. It parsed every implementation record, verification record and follow-up in full. The
+  table, the problems it reports and its options are the same. On a synthetic ledger of 44 MiB a run of
+  `git/main-history` without stored answers, which runs the generator at many commits, takes 41 to 44 %
+  less time. Its stored result also stays valid when only verification records or follow-ups change.
+
+  A commit that pins an older `ledger` in its own `gate.lock` keeps the speed of that version, so a history
+  with many of those gains less.
+
 ## [0.3.6](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.5...plugin-ledger-v0.3.6) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; ledger 0.3.6 needs core 0.3.4 or later, as
