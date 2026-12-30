@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waiting for the lead's yes |
+| Status | code written, waiting for a run on the farm |
 | Release | a later `git` |
 | Writer | a writer session on `task/T-143-git-stored-message-comments` |
 | Reviewer | an independent review session |
@@ -30,7 +30,7 @@ T-131 closed this for the default ignores only.
 - One round on the farm exits 0 on the pushed tip, with the `git` component.
 - No tag is pushed. The lead releases.
 
-## Design (proposed)
+## Design (accepted by the lead)
 
 ### What differs between the two messages
 
@@ -68,8 +68,8 @@ towards `commitlint --from --to`, not away from it.
 - **`prohibited-body-lines`** reads the `#` lines of a stored message, wherever they are.
 
 In the code, `stored`, which `verdicts` has already, is also given to `message_lines`, `Parsed::read`,
-`body_lines` and `above_trailers`. The default ignores then read the same lines as the parser, so
-their own branch goes away. No option, aspect, finding text or key changes.
+`body_lines` and `above_trailers`. The default ignores of a stored message still read its first line that
+is not blank, a `gpg:` line included, so a merge form below one turns nothing off. No option, aspect, finding text or key changes.
 
 ### What changes for an existing user
 
@@ -129,13 +129,15 @@ Each case runs the same text twice, as the message being written and as a pushed
 
 The existing test for `#12 Fix it` with a merge form in its body stays as it is.
 
-### Open questions for the lead
+Added by the lead: a `#` in the middle of a line (`word#id`) reads the same in both messages.
 
-1. Leave git's own conflict block out of a stored message, unlike commitlint? Proposed: yes.
-2. Keep dropping `gpg:` lines in both messages, as the parser does? Proposed: yes. A header such as
-   `gpg: rotate the key` therefore stays unchecked in both; closing that is a separate change.
+### Decisions of the lead (2026-12-30)
+
+1. Git's own conflict block is left out of a stored message, unlike in commitlint; the page says so.
+2. `gpg:` lines stay dropped in both messages, as in the parser; the page says that a message such as
+   `gpg: rotate the key` is not checked. Closing that is a separate change.
 
 ## Resume point
 
-2026-12-30: the design is written on `task/T-143-git-stored-message-comments`. No code yet: it waits for
-the lead's yes and the answers to the two questions.
+2026-12-30: the code, tests, page and changelog are written on `task/T-143-git-stored-message-comments`
+and not compiled yet. Next: a short run on the farm of clippy and the tests of `git`, then the review.

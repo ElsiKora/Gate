@@ -4,9 +4,11 @@
 //! with `@commitlint/config-conventional` and the rule levels of `@elsikora/git-branch-lint`:
 //! `<type>(<scope>): <subject>`, then a blank line and a body, then a blank line and a footer.
 //!
-//! Each check is an aspect named after the `commitlint` rule it ports. The message is read as
-//! `commitlint --edit` reads it: comment lines (`#`) and what follows the scissors line are not
-//! part of it, and the parts are split as `conventional-commits-parser` splits them. A message
+//! Each check is an aspect named after the `commitlint` rule it ports. The message being written is
+//! read as `commitlint --edit` reads it: comment lines (`#`) and what follows the scissors line are
+//! not part of it. A pushed commit's message is read as git stored it, as `commitlint --from` reads
+//! it: those lines are text, all but the conflict block git writes itself (see
+//! [`conflict_block`]). The parts are split as `conventional-commits-parser` splits them. A message
 //! whose header is a merge, revert, fixup, squash or release is not checked.
 
 use std::collections::HashSet;
@@ -288,6 +290,7 @@ fn report(
     commit: Option<&Commit>,
     more: &str,
 ) -> Vec<String> {
+    let stored = commit.is_some();
     let location = commit.map(Commit::location);
     let text = |text: String| match commit {
         Some(commit) => format!("{}: {text}", commit.short()),
@@ -302,7 +305,7 @@ fn report(
         Some(commit) => vec![commit.id.clone()],
         None => Vec::new(),
     };
-    if let Some((header, found)) = verdicts(message, commit.is_some(), run.options(), patterns) {
+    if let Some((header, found)) = verdicts(message, stored, run.options(), patterns) {
         if let (None, Some(header)) = (commit, &header) {
             judged.push(header.clone());
         }
@@ -326,17 +329,17 @@ fn report(
     // checked too.
     match commit {
         None => {
-            judged.extend(body_lines(message).into_iter().map(str::to_owned));
+            judged.extend(body_lines(message, stored).into_iter().map(str::to_owned));
             judged.extend(trailers(message));
         }
         // A baseline entry of a pushed commit's body line or trailer is keyed by both.
         Some(commit) => {
             let keyed = |part: &str| format!("{} {part}", commit.id);
-            judged.extend(body_lines(message).into_iter().map(keyed));
+            judged.extend(body_lines(message, stored).into_iter().map(keyed));
             judged.extend(trailers(message).iter().map(|trailer| keyed(trailer)));
         }
     }
-    for line in body_lines(message) {
+    for line in body_lines(message, stored) {
         let Some(pattern) = patterns
             .prohibited_lines
             .iter()
@@ -402,8 +405,9 @@ fn reword(commit: &Commit) -> String {
 }
 
 /// The header of `message` and the checks it fails, as aspect, message and help, in [`ASPECTS`]
-/// order; `None` for a message that is blank, has no line but comments, or is of a form the
-/// reference does not check. `stored` says that git has stored the message, as a pushed commit's.
+/// order; `None` for a message that is blank, has no line that is read (only comments, in the
+/// message being written), or is of a form the reference does not check. `stored` says that git has
+/// stored the message, as a pushed commit's.
 fn verdicts(
     message: &str,
     stored: bool,
@@ -421,7 +425,7 @@ fn verdicts(
     let read = if stored {
         lines(&raw)
     } else {
-        message_lines(&raw)
+        message_lines(&raw, stored)
     };
     let first = read.into_iter().find(|line| !trim(line).is_empty());
     if (options.default_ignores && first.is_some_and(|first| ignored(first, patterns)))
@@ -429,7 +433,7 @@ fn verdicts(
     {
         return None;
     }
-    let parsed = Parsed::read(&raw, patterns);
+    let parsed = Parsed::read(&raw, stored, patterns);
     if parsed.header.is_none() && parsed.body.is_none() && parsed.footer.is_none() {
         return None;
     }
@@ -636,14 +640,44 @@ fn trim_new_lines(text: &str) -> &str {
     text.trim_matches(['\r', '\n'])
 }
 
-/// The lines of `raw` that are the message: above the scissors line, without comments and `gpg:`
-/// lines.
-fn message_lines(raw: &str) -> Vec<&str> {
-    lines(trim_new_lines(raw))
-        .into_iter()
-        .take_while(|line| *line != SCISSORS)
-        .filter(|line| !line.starts_with('#') && !trim(line).starts_with("gpg:"))
-        .collect()
+/// The lines of `raw` the parser reads. Of the message being written, those above the scissors line,
+/// without comments. Of a `stored` one, which git has cleaned up already, every line above the
+/// conflict block git wrote. The parser drops `gpg:` lines of both.
+fn message_lines(raw: &str, stored: bool) -> Vec<&str> {
+    let mut read = lines(trim_new_lines(raw));
+    if stored {
+        read.truncate(conflict_block(&read));
+    } else {
+        read = read
+            .into_iter()
+            .take_while(|line| *line != SCISSORS)
+            .filter(|line| !line.starts_with('#'))
+            .collect();
+    }
+    read.retain(|line| !is_gpg(line));
+    read
+}
+
+/// A line of `git log --show-signature`, which the parser drops wherever it is.
+fn is_gpg(line: &str) -> bool {
+    trim(line).starts_with("gpg:")
+}
+
+/// Where the conflict block that git writes at the end of `lines` starts, or their count without
+/// one: the line `# Conflicts:`, below the first line, with only `#<tab><path>` lines and empty
+/// lines after it. A merge, rebase or cherry-pick that stopped on a conflict stores it when it is
+/// finished with `--no-edit`.
+fn conflict_block(lines: &[&str]) -> usize {
+    lines
+        .iter()
+        .rposition(|line| *line == "# Conflicts:")
+        .filter(|&at| {
+            at > 0
+                && lines[at + 1..]
+                    .iter()
+                    .all(|line| line.is_empty() || line.starts_with("#\t"))
+        })
+        .unwrap_or(lines.len())
 }
 
 /// The length the reference measures: JavaScript's `length`, in UTF-16 code units, so a character
@@ -763,6 +797,8 @@ fn is_version(text: &str) -> bool {
 struct Parsed {
     /// The message as given, comments included, with the appended line feed.
     raw: String,
+    /// Whether git has stored the message.
+    stored: bool,
     header: Option<String>,
     /// Whether the header matches the header pattern: a header that does not has no part.
     formed: bool,
@@ -841,6 +877,8 @@ fn log_end(lines: &[&str]) -> usize {
 /// lines and trailing blank lines; and where its trailer block starts, when it has one.
 struct Kept<'m> {
     lines: Vec<&'m str>,
+    /// For each of `lines`, its index among the lines of the message.
+    origins: Vec<usize>,
     block: Option<usize>,
     /// The indexes in `lines` of the block's lines that are neither a trailer nor a continuation
     /// of one: prose that git's quarter rule lets a block with a line git writes itself hold.
@@ -855,21 +893,24 @@ fn kept(message: &str) -> Kept<'_> {
         .into_iter()
         .take_while(|line| *line != SCISSORS)
         .collect();
-    let mut kept: Vec<&str> = above[..log_end(&above)]
+    let (mut origins, mut kept): (Vec<usize>, Vec<&str>) = above[..log_end(&above)]
         .iter()
         .copied()
-        .filter(|line| !line.starts_with('#'))
-        .collect();
+        .enumerate()
+        .filter(|(_, line)| !line.starts_with('#'))
+        .unzip();
     let blank = |line: &&str| trim_git(line).is_empty();
     let end = kept
         .iter()
         .rposition(|line| !blank(line))
         .map_or(0, |last| last + 1);
     kept.truncate(end);
+    origins.truncate(end);
     // The first paragraph is the title; without a blank line after it there is no other.
     let Some(start) = kept.iter().rposition(blank).map(|at| at + 1) else {
         return Kept {
             lines: kept,
+            origins,
             block: None,
             prose: Vec::new(),
         };
@@ -903,17 +944,23 @@ fn kept(message: &str) -> Kept<'_> {
     }
     Kept {
         lines: kept,
+        origins,
         block: is_block.then_some(start),
         prose,
     }
 }
 
 /// The lines `prohibited-body-lines` reads in `message`: each line after the header that is not
-/// blank, as [`Kept`] finds them, without the trailers of the trailer block and their
-/// continuation lines; the prose a block holds under git's quarter rule is read.
-fn body_lines(message: &str) -> Vec<&str> {
+/// blank, without the trailers of the trailer block and their continuation lines; the prose a block
+/// holds under git's quarter rule is read. Of the message being written they are the lines [`Kept`]
+/// finds; of a `stored` one also its `#` lines and what follows a scissors line, wherever they are,
+/// but not a conflict block git wrote, in either form (`# Conflicts:`, or the old `Conflicts:`).
+fn body_lines(message: &str, stored: bool) -> Vec<&str> {
     let kept = kept(message);
     let blank = |line: &&str| trim_git(line).is_empty();
+    if stored {
+        return stored_body_lines(message, &kept);
+    }
     let end = kept.block.unwrap_or(kept.lines.len());
     let mut found: Vec<&str> = kept.lines[..end]
         .iter()
@@ -924,6 +971,38 @@ fn body_lines(message: &str) -> Vec<&str> {
         .collect();
     found.extend(kept.prose.iter().map(|&at| kept.lines[at]));
     found
+}
+
+/// [`body_lines`] of a stored message, whose [`Kept`] is `kept`.
+fn stored_body_lines<'m>(message: &'m str, kept: &Kept<'m>) -> Vec<&'m str> {
+    let mut all = lines(message);
+    let scissors = all
+        .iter()
+        .position(|line| *line == SCISSORS)
+        .unwrap_or(all.len());
+    // The trailing run git leaves out: `#` lines, empty lines and an old-style `Conflicts:` block.
+    let run = log_end(&all[..scissors])..scissors;
+    all.truncate(conflict_block(&all));
+    let trailers: HashSet<usize> = kept
+        .block
+        .map(|start| {
+            (start..kept.lines.len())
+                .filter(|at| !kept.prose.contains(at))
+                .map(|at| kept.origins[at])
+                .collect()
+        })
+        .unwrap_or_default();
+    all.into_iter()
+        .enumerate()
+        .skip_while(|(_, line)| trim_git(line).is_empty())
+        .skip(1)
+        .filter(|(at, line)| {
+            !trim_git(line).is_empty()
+                && !trailers.contains(at)
+                && (!run.contains(at) || line.starts_with('#'))
+        })
+        .map(|(_, line)| line)
+        .collect()
 }
 
 /// The trailers of `message` as `git interpret-trailers` finds them, each unfolded and written
@@ -975,12 +1054,13 @@ const ACTIONS: &[&str] = &[
 ];
 
 impl Parsed {
-    fn read(raw: &str, patterns: &Patterns) -> Self {
+    fn read(raw: &str, stored: bool, patterns: &Patterns) -> Self {
         let mut parsed = Self {
             raw: raw.to_owned(),
+            stored,
             ..Self::default()
         };
-        let mut rest = message_lines(raw).into_iter();
+        let mut rest = message_lines(raw, stored).into_iter();
 
         if let Some(header) = rest.next().filter(|header| !header.is_empty()) {
             let captures = patterns
@@ -1483,13 +1563,28 @@ fn subject_checks(
 /// `body` above the trailer block of the message `raw`, without the white space before it, when
 /// the body ends with the block, or with its first lines, as a paragraph of its own: the parser
 /// ends the body at a line with an issue reference, such as `Refs: #12`, which may be in the block.
-/// `body` itself otherwise.
-fn above_trailers<'b>(body: &'b str, raw: &str) -> &'b str {
+/// `body` itself otherwise. The body of a `stored` message holds the `#` lines in the block and
+/// what follows it, so there the block is every line the parser reads from its start on.
+fn above_trailers<'b>(body: &'b str, raw: &str, stored: bool) -> &'b str {
     let kept = kept(raw);
     let Some(start) = kept.block else {
         return body;
     };
-    let block = &kept.lines[start..];
+    let block = if stored {
+        let mut all = lines(raw);
+        all.truncate(conflict_block(&all));
+        let mut block: Vec<&str> = all
+            .into_iter()
+            .skip(kept.origins[start])
+            .filter(|line| !is_gpg(line))
+            .collect();
+        while block.last().is_some_and(|line| line.is_empty()) {
+            block.pop();
+        }
+        block
+    } else {
+        kept.lines[start..].to_vec()
+    };
     // Each line of `body`, without its carriage return, with the offset it starts at.
     let mut body_lines: Vec<(usize, &str)> = Vec::new();
     let mut offset = 0;
@@ -1539,7 +1634,7 @@ fn body_checks(found: &mut Failures, parsed: &Parsed, options: &Options) {
                 "wrap the body's lines",
             );
         }
-        let above = above_trailers(body, &parsed.raw);
+        let above = above_trailers(body, &parsed.raw, parsed.stored);
         if !above.is_empty() && !above.ends_with('.') {
             found.add(
                 "body-full-stop",
@@ -1595,7 +1690,7 @@ mod tests {
 
     fn parsed(message: &str) -> Parsed {
         let patterns = Patterns::new(&Options::default()).expect("patterns");
-        Parsed::read(&format!("{message}\n"), &patterns)
+        Parsed::read(&format!("{message}\n"), false, &patterns)
     }
 
     #[test]

@@ -1065,6 +1065,188 @@ fn a_pushed_commit_s_subject_may_start_with_a_hash_and_its_body_ignores_nothing(
     }
 }
 
+/// The findings on a pushed commit with `message`.
+fn stored(message: &str, options: &str) -> Vec<Finding> {
+    let (mut repo, base, [first, _, head]) = branch([
+        message,
+        "fix(core): mend the thing",
+        "fix(core): mend it again",
+    ]);
+    repo.set_push(Some(&base), &head, "refs/heads/feat/the-thing");
+    let found = repo.check("commit-message", MAIN, options).expect("runs");
+    assert!(
+        found
+            .iter()
+            .all(|finding| finding.target.as_deref() == Some(first.as_str())),
+        "{found:?}"
+    );
+    found
+}
+
+/// The aspects of [`stored`].
+fn stored_aspects(message: &str, options: &str) -> Vec<String> {
+    stored(message, options)
+        .into_iter()
+        .map(|finding| finding.aspect)
+        .collect()
+}
+
+/// The line `git commit --verbose` writes above the diff.
+const SCISSORS: &str = "# ------------------------ >8 ------------------------";
+
+#[test]
+fn a_hash_line_is_a_comment_in_the_message_being_written_and_text_in_a_stored_one() {
+    const HEADER: &str = "feat(core): add the thing";
+    let untyped = ["type-empty", "body-leading-blank", "body-full-stop"];
+    // The message, what it fails while it is written, and what it fails once stored.
+    let cases: [(String, &[&str], &[&str]); 13] = [
+        ("#12 Fix it".to_owned(), &[], &["type-empty"]),
+        (format!("#12 Fix it\n{HEADER}"), &[], &untyped),
+        (format!("{HEADER}\n# a note."), &[], &["body-leading-blank"]),
+        (
+            format!("{HEADER}\n\nThe body.\n# {}.", "b".repeat(100)),
+            &[],
+            &["body-max-line-length"],
+        ),
+        (
+            format!("{HEADER}\n\nThe body.\n# a note"),
+            &[],
+            &["body-full-stop"],
+        ),
+        (
+            format!("{HEADER}\n\nThe body\n# a note."),
+            &["body-full-stop"],
+            &[],
+        ),
+        // A Markdown heading is no issue reference.
+        (format!("{HEADER}\n\n## Why\n\nIt was slow."), &[], &[]),
+        // An issue reference starts the footer.
+        (
+            format!("{HEADER}\n\nThe body.\n#12 had the same cause"),
+            &[],
+            &["footer-leading-blank"],
+        ),
+        (
+            format!("{HEADER}\n\nThe body.\n\n#12 had the same cause"),
+            &[],
+            &[],
+        ),
+        (
+            format!("{HEADER}\n\nThe body.\n{SCISSORS}\nno full stop"),
+            &[],
+            &["body-full-stop"],
+        ),
+        // A `#` in the middle of a line reads the same in both.
+        (
+            format!("{HEADER}\n\nThe body.\nSee repo#12\nfor more."),
+            &["footer-leading-blank"],
+            &["footer-leading-blank"],
+        ),
+        (
+            format!("{HEADER}\n\nThe body names repo#12.\nIt ends."),
+            &[],
+            &[],
+        ),
+        // The parser drops a `gpg:` line of both.
+        ("gpg: rotate the key".to_owned(), &[], &[]),
+    ];
+    for (message, written, pushed) in &cases {
+        assert_eq!(aspects(Some(message), "{}"), *written, "{message}");
+        assert_eq!(stored_aspects(message, "{}"), *pushed, "{message}");
+    }
+}
+
+#[test]
+fn the_conflict_block_git_writes_at_the_end_of_a_stored_message_is_not_judged() {
+    let block = "# Conflicts:\n#\tsrc/a.rs\n#\tsrc/b.rs";
+    for message in [
+        format!("feat(core): add the thing\n\n{block}\n"),
+        format!("feat(core): add the thing\n\nThe body.\n\n{block}\n"),
+        format!("feat(core): add the thing\n\nThe body.\n\nSigned-off-by: A\n\n{block}\n"),
+    ] {
+        let options = r#"{"prohibited-body-lines": ["src/"]}"#;
+        assert_eq!(
+            stored_aspects(&message, options),
+            Vec::<String>::new(),
+            "{message}"
+        );
+    }
+    // With more text below it, or as the whole message, it is text.
+    assert_eq!(
+        stored_aspects(
+            &format!("feat(core): add the thing\n\n{block}\n# and more"),
+            "{}"
+        ),
+        ["body-full-stop"]
+    );
+    assert_eq!(
+        stored_aspects(block, "{}"),
+        ["type-empty", "body-leading-blank", "body-full-stop"]
+    );
+}
+
+#[test]
+fn the_trailer_block_is_found_across_hash_lines_in_both_messages() {
+    let message = |stop: &str| {
+        format!(
+            "feat(core): add the thing\n\nThe body{stop}\n# one of an assistant.\n\n\
+             Co-authored-by: An assistant\n# two of an assistant\nReviewed-by: A Person\n\n\
+             # three of an assistant\n"
+        )
+    };
+    let options =
+        r#"{"prohibited-trailers": ["assistant"], "prohibited-body-lines": ["assistant"]}"#;
+    let texts = |found: Vec<Finding>| -> Vec<(String, String)> {
+        found
+            .into_iter()
+            .map(|finding| {
+                let key = finding.key.unwrap_or_default();
+                // A pushed commit's key starts with its id.
+                let text = key.split_once(' ').map_or("", |(_, text)| text).to_owned();
+                (finding.aspect, text)
+            })
+            .collect()
+    };
+    let trailer = "Co-authored-by: An assistant";
+    let written = findings(Some(&message(".")), options);
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert_eq!(written[0].aspect, "prohibited-trailers");
+    assert_eq!(written[0].key.as_deref(), Some(trailer));
+    let line = |text: &str| ("prohibited-body-lines".to_owned(), text.to_owned());
+    assert_eq!(
+        texts(stored(&message("."), options)),
+        [
+            line("# one of an assistant."),
+            line("# two of an assistant"),
+            line("# three of an assistant"),
+            ("prohibited-trailers".to_owned(), trailer.to_owned()),
+        ]
+    );
+    // The body is judged above the block, whose `#` lines need no full stop.
+    assert_eq!(aspects(Some(&message("")), "{}"), ["body-full-stop"]);
+    assert_eq!(stored_aspects(&message(""), "{}"), Vec::<String>::new());
+    assert_eq!(
+        stored_aspects(
+            "feat(core): add the thing\n\nThe body\n\nReviewed-by: A Person\n# a note.",
+            "{}"
+        ),
+        ["body-full-stop"]
+    );
+}
+
+#[test]
+fn an_excepted_commit_is_judged_as_a_stored_message() {
+    let (repo, _, [first, ..]) = branch([
+        "#12 Fix it",
+        "fix(core): mend the thing",
+        "fix(core): mend it again",
+    ]);
+    assert_eq!(
+        judged(&repo, &[first.as_str()]),
+        (Vec::new(), vec![first.clone()], vec![first])
+    );
+}
+
 /// The keys of `repo`'s findings, in their order.
 fn pushed_keys(repo: &Repo) -> Vec<String> {
     pushed(repo, "{}")
