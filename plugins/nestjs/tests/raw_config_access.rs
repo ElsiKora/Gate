@@ -105,6 +105,36 @@ fn require_dynamic_import_and_import_types_reach_the_module() {
 }
 
 #[test]
+fn a_late_import_with_options_or_deferred_reaches_the_module_and_its_source_does_not() {
+    let load = |call: &str| {
+        format!(
+            "export async function load() {{\n\
+             \x20 const {{ ConfigService }} = await {call};\n\
+             \x20 return ConfigService;\n\
+             }}\n"
+        )
+    };
+    let options = load("import(\"@scope/config\", { with: {} })");
+    let deferred = load("import.defer(\"@scope/config\")");
+    let parentheses = load("(import(\"@scope/config\"))");
+    let source = load("import.source(\"@scope/config\")");
+
+    assert_eq!(
+        check(
+            RULE,
+            RAW,
+            &[
+                ("src/a.ts", options.as_str()),
+                ("src/b.ts", deferred.as_str()),
+                ("src/c.ts", parentheses.as_str()),
+                ("src/d.ts", source.as_str()),
+            ]
+        ),
+        [raw("src/a.ts"), raw("src/b.ts"), raw("src/c.ts")]
+    );
+}
+
+#[test]
 fn malformed_options_are_rejected() {
     let message = error(
         RULE,

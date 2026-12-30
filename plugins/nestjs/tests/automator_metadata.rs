@@ -2,7 +2,7 @@
 
 mod support;
 
-use support::{Row, check, error, row, rows, run_from};
+use support::{Row, check, check_unconfigured, error, row, rows, run_from};
 
 const RULE: &str = "automator-metadata";
 const ENTITY: &str = "src/modules/domain/book/entity/entity.ts";
@@ -329,6 +329,16 @@ fn stale_entries_without_an_options_file_are_reported_at_the_configuration() {
         [row(
             "policy-key",
             "gate.toml",
+            None,
+            "automator metadata policy bufferProperties entry BookEntity.blob has no matching \
+             entityProperties source entry"
+        )]
+    );
+    assert_eq!(
+        check_unconfigured(RULE, options, &[]),
+        [row(
+            "policy-key",
+            "",
             None,
             "automator metadata policy bufferProperties entry BookEntity.blob has no matching \
              entityProperties source entry"

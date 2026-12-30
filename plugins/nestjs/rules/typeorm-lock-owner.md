@@ -82,8 +82,10 @@ lock value, so its `lock` is a `lock-value` finding.
   A `lock` that holds no owner call, such as `lock: undefined`, is no `#builder` finding.
 - `#unreadable`: a file does not parse; that file is not read.
 - `#owner`: `owner` is not a tracked TypeScript file below `roots` that exports exactly one function.
-  Reported at the options file (at the configuration file when the options are inline); no other
-  finding is reported.
+  Reported at the options file, or, with inline options, at the project's own `gate.toml`, and without a
+  location in a project that only profiles of the root describe. The host does not say where inline options
+  came from, so those a profile gives to a project with a `gate.toml` of its own are placed at that file too.
+  No other finding is reported.
 
 A `lock` site's finding is at the `lock` property's first line, whatever lines the site spans; an
 owner call's at the call; a `mode`'s at the property. Findings are reported in path and line order,

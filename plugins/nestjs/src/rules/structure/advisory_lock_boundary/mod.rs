@@ -39,7 +39,7 @@ use self::mint::Mint;
 use self::source::{Extraction, SqlSinks};
 use self::sql::{Text, units};
 use crate::layout::{Layout, PluginOptions};
-use crate::shared::report::Findings;
+use crate::shared::report::{Findings, Place};
 
 /// The extensions of the JavaScript and TypeScript sources read with a syntax tree.
 const AST_EXTENSIONS: [&str; 8] = ["cjs", "cts", "js", "jsx", "mjs", "mts", "ts", "tsx"];
@@ -254,9 +254,7 @@ impl Rule<crate::Nest> for AdvisoryLockBoundary {
             run.options().check_paths()?;
             let options = run.options();
             let mut findings = Findings::default();
-            let options_file = run
-                .options_file()
-                .map_or_else(|| "gate.toml".to_owned(), str::to_owned);
+            let place = Place::of_options(run);
             let manifest = run
                 .tree()
                 .text(&options.manifest_path(&layout))
@@ -266,7 +264,7 @@ impl Rule<crate::Nest> for AdvisoryLockBoundary {
                 options,
                 &manifest_path,
                 manifest.as_ref(),
-                &options_file,
+                &place,
                 source::ShellPatterns::new()?,
                 &mut findings,
             );
@@ -393,7 +391,7 @@ fn rules<'o>(
     options: &'o Options,
     manifest_path: &str,
     manifest: Option<&Value>,
-    options_file: &str,
+    place: &Place,
     shell: source::ShellPatterns,
     findings: &mut Findings,
 ) -> Rules<'o> {
@@ -415,7 +413,7 @@ fn rules<'o>(
         (false, None) => {
             findings.push(
                 "migration",
-                options_file,
+                place,
                 None,
                 "Baseline migration boundaries need the ledger key they lock.",
             );
@@ -442,13 +440,7 @@ fn rules<'o>(
         (Some(manifest), Some(listed)) => match contextual::excluded(manifest, listed) {
             Ok(excluded) => excluded,
             Err(message) => {
-                findings.push_keyed(
-                    "inventory",
-                    options_file,
-                    None,
-                    "contextual-resources",
-                    message,
-                );
+                findings.push_keyed("inventory", place, None, "contextual-resources", message);
                 Vec::new()
             }
         },

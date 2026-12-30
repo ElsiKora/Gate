@@ -3,7 +3,7 @@
 
 mod support;
 
-use support::{check, row};
+use support::{check, check_unconfigured, row};
 
 const RULE: &str = "advisory-lock-boundary";
 const MANIFEST: &str = "src/common/advisory-lock/registry.manifest.json";
@@ -364,6 +364,15 @@ fn migrations_need_the_ledger_and_required_boundaries_must_be_observed() {
                 "Required source SQL boundary test/lock.test.ts was not observed."
             ),
         ]
+    );
+    assert_eq!(
+        check_unconfigured(RULE, options, &[(MANIFEST, MANIFEST_TEXT)])[0],
+        row(
+            "migration",
+            "",
+            None,
+            "Baseline migration boundaries need the ledger key they lock."
+        )
     );
 
     let ledger = r#"{

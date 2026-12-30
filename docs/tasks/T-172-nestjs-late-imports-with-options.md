@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waits for the lead |
+| Status | in work: code written, waits for a short run |
 | Release | a later `nestjs` |
 | Writer | a writer session on `task/T-172-nestjs-late-imports-with-options` |
 | Reviewer | an independent review session |
@@ -24,7 +24,7 @@ The languages library has two readers of `import()`. `loads::file_loads` reads o
    file, as in a project that a profile of the root describes. No such file is there. One rule of `nestjs` and
    `node/peer-versions` do so; both report without a location instead, as `typescript/forbidden-calls` does.
 
-## Design (2026-12-30, waits for the lead)
+## Design (2026-12-30, accepted by the lead)
 
 ### What the two readers read then
 
@@ -103,12 +103,12 @@ messages stay. The text `has no entry in gate.toml` of `field-inventory` stays t
 
 Pages: the four rules and `raw-config-access` name the forms; the pages of the seven say when there is no location.
 
-### Questions for the lead
+### Decisions of the lead (2026-12-30)
 
-1. All seven rules of `nestjs` in point 3, not only one: yes?
-2. `node/peer-versions` unchanged but for a comment and a test, without a changelog entry: yes?
-3. A line under `## Unreleased` in the changelogs of `cdk` and `frontend` from this branch, or from the writers of
-   `frontend`?
+All seven rules of `nestjs` take the one helper. `node/peer-versions` stays, with a comment and a test and without a
+changelog entry. The lines for `cdk` and `frontend` come from this branch. The pages and the changelog also say what
+stays wrong: inline options that a profile gives to a project with a `gate.toml` of its own are placed at that file,
+since the host does not say where they came from.
 
 ## Done when
 
@@ -117,5 +117,6 @@ Pages: the four rules and `raw-config-access` name the forms; the pages of the s
 
 ## Resume point
 
-2026-12-30: the design is written on `task/T-172-nestjs-late-imports-with-options`; no code yet. Next: the lead's answer
-to the three questions, then the code.
+2026-12-30: the code, tests, pages and changelogs are written; nothing is compiled yet. T-173 changes `resolver.rs` and
+`lib.rs` of the language library, this task `modules.rs`, `binding.rs` and `loads.rs`; only the changelogs meet. Next: a
+short run on the farm, main merged in after T-173, then the review.

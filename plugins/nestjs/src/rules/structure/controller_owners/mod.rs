@@ -34,7 +34,7 @@ use crate::shared::decorators::{
     object_property, parameter_type, type_identity,
 };
 use crate::shared::pattern;
-use crate::shared::report::Findings;
+use crate::shared::report::{Findings, Place};
 
 /// The options of `nestjs/controller-owners`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -127,14 +127,12 @@ impl Rule<crate::Nest> for ControllerOwners {
                 options.external_noun_plane
             );
             let contracts = options.controllers.clone();
-            let registry = run
-                .options_file()
-                .map_or_else(|| "gate.toml".to_owned(), str::to_owned);
+            let registry = Place::of_options(run);
             let sources = shared.contexts(&layout.source_root)?;
             let mut findings = Findings::default();
 
             contract::validate(&contracts, &external, |key, message| {
-                findings.push_keyed("registry-contract", registry.as_str(), None, key, message);
+                findings.push_keyed("registry-contract", &registry, None, key, message);
             });
 
             let mut by_path: BTreeMap<&str, Contract<'_>> = BTreeMap::new();
@@ -236,7 +234,7 @@ fn stale(
     contracts: &[ControllerRow],
     discovered: &BTreeSet<&str>,
     sources: &Sources<'_>,
-    registry: &str,
+    registry: &Place,
     findings: &mut Findings,
 ) {
     for fields in contracts {

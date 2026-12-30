@@ -37,7 +37,7 @@ use self::model::{Class, CodeKind, Entry, Field, Key, Plane, Reference, Role, Sc
 use crate::layout::{Layout, PluginOptions, folder_prefix};
 use crate::shared::decisions;
 use crate::shared::json_lines::element_lines;
-use crate::shared::report::location;
+use crate::shared::report::Place;
 
 /// The options of `nestjs/field-inventory`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -293,15 +293,11 @@ impl Rule<crate::Nest> for FieldInventory {
                 let decisions = index
                     .as_ref()
                     .and_then(|(_, text)| text.as_deref().map(decisions::accepted));
-                let located = match run.options_file() {
-                    Some(file) => Located {
-                        lines: element_lines(&shared.text(file).unwrap_or_default(), "fields"),
-                        path: file.to_owned(),
-                    },
-                    None => Located {
-                        path: "gate.toml".to_owned(),
-                        lines: Vec::new(),
-                    },
+                let located = Located {
+                    place: Place::of_options(run),
+                    lines: run.options_file().map_or_else(Vec::new, |file| {
+                        element_lines(&shared.text(file).unwrap_or_default(), "fields")
+                    }),
                 };
                 let names = Names::new(&layout, options);
                 let typescript = shared.typescript()?;
@@ -334,26 +330,26 @@ impl Rule<crate::Nest> for FieldInventory {
                 if let Some(message) = unread {
                     findings.push(Finding {
                         aspect: "classification",
-                        path: located.path.clone(),
+                        place: located.place.clone(),
                         line: None,
                         message,
                         target: None,
                         key: Some("decisions".to_owned()),
                     });
                     findings.sort_by(|left, right| {
-                        (&left.path, left.line, &left.message).cmp(&(
-                            &right.path,
+                        (&left.place, left.line, &left.message).cmp(&(
+                            &right.place,
                             right.line,
                             &right.message,
                         ))
                     });
                 }
-                let mut reported: Vec<(&'static str, String, Option<u32>, String)> = Vec::new();
+                let mut reported: Vec<(&'static str, Place, Option<u32>, String)> = Vec::new();
 
                 for finding in findings {
                     let row = (
                         finding.aspect,
-                        finding.path.clone(),
+                        finding.place.clone(),
                         finding.line,
                         finding.message.clone(),
                     );
@@ -368,7 +364,7 @@ impl Rule<crate::Nest> for FieldInventory {
                         .report()
                         .finding(
                             finding.aspect,
-                            location(&finding.path, line),
+                            finding.place.at(line),
                             finding.message,
                         )
                         .help(help(finding.aspect));
@@ -412,7 +408,7 @@ fn help(aspect: &str) -> &'static str {
 #[derive(Clone, Debug)]
 pub(crate) struct Finding {
     pub aspect: &'static str,
-    pub path: String,
+    pub place: Place,
     pub line: Option<u32>,
     pub message: String,
     /// `<path>:<Class>.<member>`, with ` [<PLANE>,…]` for `unclassified`; `None` for a finding
@@ -428,14 +424,14 @@ impl Finding {
     /// A finding about the field `key`.
     pub(crate) fn about(
         aspect: &'static str,
-        path: impl Into<String>,
+        place: impl Into<Place>,
         line: Option<u32>,
         message: String,
         key: &Key,
     ) -> Self {
         Self {
             aspect,
-            path: path.into(),
+            place: place.into(),
             line,
             message,
             target: Some(format!("{}:{key}", key.path)),
@@ -453,9 +449,9 @@ impl Finding {
     }
 }
 
-/// The options file location of the entries, for findings about them.
+/// Where the entries are written, for findings about them.
 pub(crate) struct Located {
-    pub path: String,
+    pub place: Place,
     lines: Vec<u32>,
 }
 
@@ -481,7 +477,7 @@ fn evaluate(
     for unread in &inventory.unreadable {
         findings.push(Finding {
             aspect: "unreadable",
-            path: unread.path.clone(),
+            place: unread.path.clone().into(),
             line: Some(unread.line),
             message: unread.message.clone(),
             target: None,
@@ -499,7 +495,7 @@ fn evaluate(
             entry,
             &derived,
             index.and_then(|index| located.line(index)),
-            &located.path,
+            &located.place,
         ));
     }
 
@@ -507,7 +503,7 @@ fn evaluate(
         if !inventory.fields.contains_key(key) {
             findings.push(Finding::about(
                 "stale-entry",
-                located.path.clone(),
+                located.place.clone(),
                 located.line(*index),
                 format!("entry {key} matches no entity column or DTO property"),
                 key,
@@ -523,7 +519,7 @@ fn evaluate(
             &entries[*index],
             inventory.fields.get(key),
             located.line(*index),
-            &located.path,
+            &located.place,
         )?);
     }
 
@@ -534,12 +530,12 @@ fn evaluate(
             &entries[*index],
             inventory.fields.get(key),
             located.line(*index),
-            &located.path,
+            &located.place,
         ));
     }
 
     findings.sort_by(|left, right| {
-        (&left.path, left.line, &left.message).cmp(&(&right.path, right.line, &right.message))
+        (&left.place, left.line, &left.message).cmp(&(&right.place, right.line, &right.message))
     });
 
     Ok(findings)
@@ -560,7 +556,7 @@ fn check_entries(
             findings.push(
                 Finding::about(
                     "classification",
-                    lines.path.clone(),
+                    lines.place.clone(),
                     lines.line(index),
                     message,
                     &key,
@@ -681,7 +677,7 @@ fn compare(
     entry: Option<&Entry>,
     derived: &BTreeSet<Plane>,
     entry_line: Option<u32>,
-    options_path: &str,
+    options: &Place,
 ) -> Vec<Finding> {
     let at_field = |aspect: &'static str, message: String| {
         Finding::about(
@@ -695,7 +691,7 @@ fn compare(
     let stale = |reason: String| {
         Finding::about(
             "stale-entry",
-            options_path,
+            options,
             entry_line,
             format!("entry {} classifies a field that {reason}", field.key),
             &field.key,
@@ -704,10 +700,11 @@ fn compare(
 
     match (&field.scope, entry) {
         (Scope::Text, None) => {
+            let file = options.file().unwrap_or("gate.toml");
             let mut finding = at_field(
                 "unclassified",
                 format!(
-                    "{} can hold free text and has no entry in {options_path}",
+                    "{} can hold free text and has no entry in {file}",
                     field.key
                 ),
             );
@@ -801,11 +798,11 @@ fn references(
     entry: &Entry,
     field: Option<&Field>,
     entry_line: Option<u32>,
-    options_path: &str,
+    options: &Place,
 ) -> gate_sdk::Result<Vec<Finding>> {
     let key = entry.key();
     let at_entry = |aspect: &'static str, message: String| {
-        Finding::about(aspect, options_path, entry_line, message, &key)
+        Finding::about(aspect, options, entry_line, message, &key)
     };
     let mut findings = Vec::new();
 

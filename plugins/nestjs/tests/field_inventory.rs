@@ -518,6 +518,16 @@ fn entries_without_their_decision_index_are_one_finding() {
             "the decision index docs/missing.md is not tracked; correct `decisions` or add the index"
         )]
     );
+    // A project that profiles alone describe has no file to name.
+    assert_eq!(
+        support::check_unconfigured(RULE, &missing, &files(&owned)),
+        [row(
+            "classification",
+            "",
+            None,
+            "the decision index docs/missing.md is not tracked; correct `decisions` or add the index"
+        )]
+    );
     assert!(
         support::check(RULE, "{}", &files(&owned))
             .iter()

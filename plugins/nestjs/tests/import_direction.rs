@@ -101,6 +101,31 @@ fn type_loads_and_declaration_files_follow_the_contract_flags() {
 }
 
 #[test]
+fn a_late_import_with_options_or_a_phase_is_a_runtime_load() {
+    let text = "const a = import(\"../../public/a\", { with: { type: \"json\" } });\n\
+                const b = import.defer(\"@modules/public/b\");\n\
+                const c = import.source(\"@scope/swagger\");\n\
+                const d = import(\"@modules/publication\", { with: {} });\n\
+                const e = import.defer(\"@scope/swaggerx\");\n\
+                const f = import.source(\"@shared/secret/other\");\n";
+    let reported = [
+        domain("../../public/a"),
+        domain("@modules/public/b"),
+        domain("@scope/swagger"),
+    ];
+
+    assert_eq!(check(RULE, CONTRACT, &[(DOMAIN, text)]), reported);
+    assert_eq!(
+        check(
+            RULE,
+            &CONTRACT.replace("\"aspect\":", "\"runtime-values-only\": true, \"aspect\":"),
+            &[(DOMAIN, text)]
+        ),
+        reported
+    );
+}
+
+#[test]
 fn allowed_files_folders_and_edges_win() {
     let text = "import { A } from \"../../public\";\nexport const B = A;\n";
     let allowed = r#"{ "contracts": [{

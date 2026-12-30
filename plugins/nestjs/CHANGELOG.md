@@ -3,6 +3,31 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+**Four rules can report a late import they passed before:** `nestjs/adapter-boundary`, `nestjs/import-direction`,
+`nestjs/import-aliases` and `nestjs/notification-egress` read `import("x", { with: … })`, `import.defer("x")` and
+`import.source("x")` as they read `import("x")`, with the same aspects, messages and keys.
+
+No rule id, aspect, option, finding message or key changes.
+
+### Bug Fixes
+
+- `nestjs/adapter-boundary`, `nestjs/import-direction`, `nestjs/import-aliases` and `nestjs/notification-egress` did not
+  see an `import()` with options or a phase. For `nestjs/notification-egress` such an import is also a use: an owner, a
+  transport module or a platform client that nothing else loads is no longer stale.
+- A name taken from `await import("x", { with: … })` or `await (import("x"))` is followed to its package. So
+  `nestjs/entity-descriptions`, `nestjs/module-registry`, `nestjs/owner-boundaries`, `nestjs/raw-config-access` and
+  `nestjs/runtime-factory` can see a use they missed. A name taken from `await import.source("x")` is not followed any
+  more: that is the module's source, not its exports.
+- A finding about inline options no longer names a `gate.toml` that is not there. In a project that only profiles of the
+  root describe, it has no location now; that concerns `nestjs/advisory-lock-boundary`, `nestjs/automator-metadata`,
+  `nestjs/controller-owners`, `nestjs/field-inventory`, `nestjs/notification-egress`, `nestjs/process-clock` and
+  `nestjs/typeorm-lock-owner`. A baseline entry matches on the path, so in such a project an entry for one of these
+  findings is stale and the finding is reported again: check that they pair, then write the baseline again. A project
+  with a `gate.toml` of its own sees no change. One thing stays wrong there: inline options that come from a profile of
+  the root are still placed at the project's own file, because the host does not say where they came from.
+
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.7...plugin-nestjs-v0.3.8) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.

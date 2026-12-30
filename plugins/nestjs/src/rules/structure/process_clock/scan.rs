@@ -11,7 +11,7 @@ use globset::GlobSet;
 
 use super::Options;
 use crate::shared::globals;
-use crate::shared::report::Findings;
+use crate::shared::report::{Findings, Place};
 use crate::shared::roots;
 
 /// The reads of every file that has any, by path, each with its line and its form, in source
@@ -74,7 +74,7 @@ impl Scan<'_, '_> {
     pub(super) fn unused_owners(
         &self,
         reads: &Reads,
-        (path, owner_lines): (&str, &[u32]),
+        (place, owner_lines): (&Place, &[u32]),
         findings: &mut Findings,
     ) {
         for (index, owner) in self.options.owners.iter().enumerate() {
@@ -84,7 +84,7 @@ impl Scan<'_, '_> {
 
             findings.push_keyed(
                 "unused-owner",
-                path,
+                place,
                 owner_lines.get(index).copied(),
                 format!("{}#owner", owner.root),
                 format!(
@@ -100,7 +100,7 @@ impl Scan<'_, '_> {
     /// `owner-classes`. The owner still owns its root.
     pub(super) fn unknown_classes(
         &self,
-        (path, owner_lines): (&str, &[u32]),
+        (place, owner_lines): (&Place, &[u32]),
         findings: &mut Findings,
     ) {
         let known = &self.options.owner_classes;
@@ -109,7 +109,7 @@ impl Scan<'_, '_> {
             for class in owner.classes.iter().filter(|class| !known.contains(class)) {
                 findings.push_keyed(
                     "unknown-class",
-                    path,
+                    place,
                     owner_lines.get(index).copied(),
                     format!("{}#{class}", owner.root),
                     format!(

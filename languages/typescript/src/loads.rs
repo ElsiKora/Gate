@@ -367,7 +367,9 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
 
 /// The `import()` an `await` waits for, through parentheses. `import.source` gives the module's
 /// source, not its exports, so destructuring it names none of them.
-fn awaited_import<'e, 'a>(wait: &'e AwaitExpression<'a>) -> Option<&'e ImportExpression<'a>> {
+pub(crate) fn awaited_import<'e, 'a>(
+    wait: &'e AwaitExpression<'a>,
+) -> Option<&'e ImportExpression<'a>> {
     let mut expression = &wait.argument;
     while let Expression::ParenthesizedExpression(inner) = expression {
         expression = &inner.expression;

@@ -36,8 +36,9 @@ impl ModuleLoads {
 /// The modules a file loads: through every import and export declaration with a source, a type
 /// only when the whole clause or every named element is type-only; through `import x =
 /// require(...)`, a type when written `import type`; through an `import("...")` type, always a
-/// type; and through a dynamic `import("...")` or a call of a `require` function with exactly one
-/// string argument, always a runtime value.
+/// type; and through a dynamic `import("...")`, with options or a phase (`import.defer("...")`,
+/// `import.source("...")`) or without, or a call of a `require` function with exactly one string
+/// argument, always a runtime value.
 #[must_use]
 pub fn module_loads(file: &SourceFile<'_>) -> ModuleLoads {
     // The semantic model resolves the references that the loader resolution reads.
@@ -120,10 +121,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
     }
 
     fn visit_import_expression(&mut self, import: &ImportExpression<'a>) {
-        if import.options.is_none()
-            && import.phase.is_none()
-            && let Some(specifier) = string_like(&import.source)
-        {
+        if let Some(specifier) = string_like(&import.source) {
             self.loads.add(&specifier, true);
         }
 

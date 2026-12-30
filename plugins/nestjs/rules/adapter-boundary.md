@@ -9,8 +9,9 @@ depends on contracts it owns and can be tested and replaced without the driver. 
 loads infrastructure directly binds itself to one adapter.
 
 Every `.ts` file below `layout.source-root` (outside `[languages.typescript] skip-folders`, declaration files included)
-is read for the modules it loads: imports, re-exports, type-only imports, `require`, `import()` and
-`import()` types.
+is read for the modules it loads: imports, re-exports, type-only imports, `require`, `import()` types and
+`import()` of a fixed string, with options (`import("x", { with: … })`) or a phase (`import.defer("x")`,
+`import.source("x")`) too.
 
 - `#external-package`: a file outside `infrastructure-prefix` loads a specifier that equals one of
   `external-packages` or is a subpath of one, or starts with one of `external-package-prefixes`.

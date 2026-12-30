@@ -10,8 +10,9 @@ dependency contract writes one such direction down for a folder, and the rule ho
 to the contract.
 
 For each contract, every `.ts` file below `source-directory` (outside `[languages.typescript] skip-folders`) is read
-for the modules it loads: imports, re-exports, `require`, `import()` and `import()` types. A load is
-reported when the contract forbids it:
+for the modules it loads: imports, re-exports, `require`, `import()` types and `import()` of a
+fixed string, with options (`import("x", { with: … })`) or a phase (`import.defer("x")`, `import.source("x")`) too.
+A load is reported when the contract forbids it:
 
 - it names a source path, through a relative specifier, a path below `layout.source-root` or a
   `layout.path-aliases` alias, that equals one of `forbidden-owner-paths` or lies below one, or that

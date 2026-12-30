@@ -49,8 +49,10 @@ counts only when imported from its module. Default imports are not read.
   `controller-class-decorators`. Reported at the decorator.
 - `#policy-key`: an entry of `hidden-properties`, `buffer-properties`, `custom-decorators`,
   `documentation-decorators` or `parameter-decorators` names no inventory entry. Reported at the line of
-  the entry's key in the options file, or at `gate.toml` when the options are written there. The
-  messages name the options by the automator's own inventory names (`hiddenProperties`,
+  the entry's key in the options file, or in the project's own `gate.toml` when the options are inline;
+  without a location in a project that only profiles of the root describe. The host does not say where inline
+  options came from, so those a profile gives to a project with a `gate.toml` of its own are placed at that file
+  too. The messages name the options by the automator's own inventory names (`hiddenProperties`,
   `bufferProperties`, `customDecorators`, `documentationExceptions`, `parameterDecorators`).
 
 Two identical findings are reported once.

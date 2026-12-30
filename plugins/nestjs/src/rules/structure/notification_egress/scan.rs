@@ -16,7 +16,7 @@ use gate_typescript::oxc_ast::ast::{
 use super::{Options, Transport};
 use crate::shared::globals;
 use crate::shared::json_lines::text_line;
-use crate::shared::report::Findings;
+use crate::shared::report::{Findings, Place};
 use crate::shared::roots;
 
 /// One egress use of a file.
@@ -203,7 +203,7 @@ impl<'a> Scan<'_, 'a> {
         &self,
         uses: &Uses,
         loaded: &HashMap<usize, BTreeSet<String>>,
-        (path, owner_lines): (&str, &[u32]),
+        (place, owner_lines): (&Place, &[u32]),
         findings: &mut Findings,
     ) {
         for (index, owner) in self.options.owners.iter().enumerate() {
@@ -215,7 +215,7 @@ impl<'a> Scan<'_, 'a> {
             if !sends {
                 findings.push_keyed(
                     "stale-owner",
-                    path,
+                    place,
                     line,
                     format!("{}#owner", owner.root),
                     format!(
@@ -233,7 +233,7 @@ impl<'a> Scan<'_, 'a> {
                 {
                     findings.push_keyed(
                         "stale-owner",
-                        path,
+                        place,
                         line,
                         format!("{}:{}#sender", owner.root, sender.path),
                         format!(
@@ -253,7 +253,7 @@ impl<'a> Scan<'_, 'a> {
         &self,
         uses: &Uses,
         platform_loaded: &BTreeSet<usize>,
-        (path, text): (&str, &str),
+        (place, text): (&Place, &str),
         findings: &mut Findings,
     ) {
         let (egress_text, egress_start) = block(text, "\"egress\"");
@@ -262,14 +262,19 @@ impl<'a> Scan<'_, 'a> {
         };
 
         if let Some(transport) = self.transport() {
-            self.stale_transport(uses, transport, (path, egress_text, egress_start), findings);
+            self.stale_transport(
+                uses,
+                transport,
+                (place, egress_text, egress_start),
+                findings,
+            );
         }
 
         for (index, platform) in self.options.egress.platform.iter().enumerate() {
             if !platform_loaded.contains(&index) {
                 findings.push_keyed(
                     "stale-owner",
-                    path,
+                    place,
                     line(
                         egress_text,
                         egress_start,
@@ -289,7 +294,7 @@ impl<'a> Scan<'_, 'a> {
         &self,
         uses: &Uses,
         transport: &Transport,
-        (path, egress_text, egress_start): (&str, &str, u32),
+        (place, egress_text, egress_start): (&Place, &str, u32),
         findings: &mut Findings,
     ) {
         let line = |block: &str, start: u32, needle: &str| {
@@ -304,7 +309,7 @@ impl<'a> Scan<'_, 'a> {
         if transport_files.is_empty() {
             findings.push_keyed(
                 "stale-owner",
-                path,
+                place,
                 line(egress_text, egress_start, &transport.root),
                 format!("{}#transport-root", transport.root),
                 format!(
@@ -324,7 +329,7 @@ impl<'a> Scan<'_, 'a> {
             if !declared {
                 findings.push_keyed(
                     "stale-owner",
-                    path,
+                    place,
                     line(egress_text, egress_start, &format!("\"{symbol}\"")),
                     format!("{symbol}#transport-symbol"),
                     format!(
@@ -350,7 +355,7 @@ impl<'a> Scan<'_, 'a> {
             if !loaded {
                 findings.push_keyed(
                     "stale-owner",
-                    path,
+                    place,
                     line(
                         transport_text,
                         egress_start + transport_start,

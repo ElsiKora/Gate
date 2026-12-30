@@ -3,6 +3,18 @@
 The plugin is versioned on its own; its source is `ElsiKora/Gate:cdk@<version>`. A rule id, aspect,
 option or finding message that changes is a breaking change.
 
+## Unreleased
+
+No rule id, aspect, option or finding message changes.
+
+### Bug Fixes
+
+- A construct or a function taken from `await import("aws-cdk-lib", { with: … })` or `await (import("aws-cdk-lib"))` is
+  known for what it is, as one from `await import("aws-cdk-lib")` is; the same holds for the other packages the rules
+  follow. So every rule that asks which construct a name is can report a use it missed, and can accept one it did not
+  know. A name taken from `await import.source("…")` is not followed any more: that is the module's source, not its
+  exports.
+
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-cdk-v0.3.1...plugin-cdk-v0.3.2) (2026-12-15)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.7.

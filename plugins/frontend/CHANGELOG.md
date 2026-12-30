@@ -3,6 +3,18 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+No rule id, aspect, option or finding message changes.
+
+### Bug Fixes
+
+- A function taken from `await import("x", { with: … })` or `await (import("x"))` is followed to its package, as one
+  from `await import("x")` is. So `frontend/messages` can see a translation function, `frontend/server-boundary` a
+  function of TanStack Start, `frontend/state-placement` a store, and the rules on the build's configuration a plugin
+  that they missed. A name taken from `await import.source("x")` is not followed any more: that is the module's source,
+  not its exports.
+
 ## [0.4.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.2...plugin-frontend-v0.4.3) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.

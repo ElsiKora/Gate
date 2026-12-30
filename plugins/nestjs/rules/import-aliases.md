@@ -14,7 +14,8 @@ resource in one place.
 
 Every `.ts` file below `layout.source-root` is read, declaration files included and folders named in
 `[languages.typescript] skip-folders` left out. Every module the file loads counts: imports and `export ... from`
-(type-only ones too), `import x = require(...)`, `import(...)` types, dynamic `import(...)` and
+(type-only ones too), `import x = require(...)`, `import(...)` types, dynamic `import(...)`,
+with options (`import("x", { with: … })`) or a phase (`import.defer("x")`, `import.source("x")`) too, and
 `require(...)` with one string argument. A file without a syntax tree is skipped;
 `typescript/parse` reports it.
 

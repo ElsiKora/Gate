@@ -1,6 +1,7 @@
 //! The loads of one file: the forms that are easy to miss beside the plain ones.
 
 use gate_typescript::loads::{Form, Load, Names, file_loads, late_loads, static_loads};
+use gate_typescript::modules::module_loads;
 use gate_typescript::{Allocator, parse_source};
 
 const SOURCE: &str = r#"export import shared = require("./shared");
@@ -115,4 +116,35 @@ const j = import("./outer").then(() => import("./inner"));
     let plain = "import { a } from \"./static\";\nexport const important = a;\n";
     let plain = parse_source(&allocator, "src/plain.ts", plain).expect("a TypeScript file");
     assert_eq!(late_loads(&plain), []);
+}
+
+#[test]
+fn the_modules_of_a_file_hold_every_late_import_of_a_fixed_string() {
+    let text = r#"
+import type { T } from "./typed";
+const plain = import("./plain");
+const options = import("./options.json", { with: { type: "json" } });
+const deferred = import.defer("./deferred");
+const wasm = import.source("./module.wasm");
+const parentheses = await (import(`./parentheses`));
+const computed = import(name, { with: { type: "json" } });
+const joined = import.defer("./a" + name);
+const required = require("./required", 1);
+"#;
+    let allocator = Allocator::default();
+    let file = parse_source(&allocator, "src/use.ts", text).expect("a TypeScript file");
+    assert!(!file.fatal());
+
+    let loads = module_loads(&file);
+    let late = [
+        "./plain",
+        "./options.json",
+        "./deferred",
+        "./module.wasm",
+        "./parentheses",
+    ];
+
+    assert_eq!(loads.runtime, late);
+    assert_eq!(loads.all[0], "./typed");
+    assert_eq!(loads.all[1..], late);
 }

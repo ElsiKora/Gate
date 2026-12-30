@@ -3,7 +3,7 @@
 
 mod support;
 
-use support::{Row, check, error, row, rows, run_from};
+use support::{Row, check, check_unconfigured, error, row, rows, run_from};
 
 const RULE: &str = "process-clock";
 const OPTIONS_FILE: &str = "gate/options/nestjs/process-clock.json";
@@ -284,6 +284,14 @@ fn owners_that_own_no_read_are_reported_at_their_line() {
             unused("gate.toml", None, "src/infrastructure/clock/scheduler/"),
         ]
     );
+
+    assert_eq!(
+        check_unconfigured(RULE, OPTIONS, &[SERVICE]),
+        [
+            unused("", None, "src/infrastructure/clock/"),
+            unused("", None, "src/infrastructure/clock/scheduler/"),
+        ]
+    );
 }
 
 #[test]
@@ -295,6 +303,10 @@ fn a_class_outside_the_closed_set_is_reported_and_the_owner_still_owns() {
     assert_eq!(
         check(RULE, &options, &clean()),
         [row("unknown-class", "gate.toml", None, message)]
+    );
+    assert_eq!(
+        check_unconfigured(RULE, &options, &clean()),
+        [row("unknown-class", "", None, message)]
     );
 
     let mut files = clean();

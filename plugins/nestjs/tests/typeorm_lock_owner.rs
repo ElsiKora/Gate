@@ -951,6 +951,22 @@ fn an_owner_that_does_not_export_exactly_one_function_stops_the_run() {
         )]
     );
 
+    // Profiles of the root alone describe the project: no file of it holds the option.
+    let findings = run_with(
+        RULE,
+        &Request {
+            options: missing,
+            unconfigured: true,
+            ..Request::default()
+        },
+        &tree(&pass),
+    )
+    .expect("the rule runs");
+    assert_eq!(
+        host::rows(&findings),
+        [row("owner", "", None, &message("src/lock/missing.ts"))]
+    );
+
     let mut files = tree(&pass);
     files[0] = (OWNER, two);
     let findings = run_with(
