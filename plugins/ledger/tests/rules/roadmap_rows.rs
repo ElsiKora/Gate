@@ -355,6 +355,27 @@ fn headings_are_read_as_markdown_does() {
 }
 
 #[test]
+fn a_line_break_separates_two_records_and_a_tab_after_a_fence_hides_nothing() {
+    assert_eq!(
+        one(
+            "| No | Record |",
+            "| 1 | `I-BASE-002`<br>`I-ALPHA-ONE-001` |",
+            ""
+        ),
+        []
+    );
+    assert_eq!(
+        rows(
+            OPTIONS,
+            &roadmap(
+                "## Features\n\n```text\nx\n```\t\n\n| No | Record |\n| --- | --- |\n| 1 | |\n"
+            )
+        ),
+        [no_record(9, "1")]
+    );
+}
+
+#[test]
 fn a_table_is_read_wherever_markdown_reads_one() {
     for table in [
         "No | Record\n--- | ---\n1 | none",
@@ -377,7 +398,7 @@ fn roadmap_shape_a_row_that_stands_in_no_table() {
             ROADMAP,
             Some(line),
             &format!(
-                "the line starts with | and stands in no table, so its row \"{first}\" is not read; remove what separates it from the table above, or write a header and a delimiter line with the same number of cells"
+                "the line looks like the table row \"{first}\", but it stands in no table and is not read; remove what separates it from the table above, put a blank line between an HTML tag and the table, or write a header and a delimiter line with the same number of cells; if it is no row, move the | off the start of the line"
             ),
         )
     };
@@ -388,6 +409,15 @@ fn roadmap_shape_a_row_that_stands_in_no_table() {
         ("\n| Name | Record |\n| --- |\n| 2 | |\n", unread(7, "Name")),
         ("\n      | 2 | |\n", unread(7, "2")),
         ("\n| | |\n", unread(7, "(empty)")),
+        (
+            "\n<details>\n<summary>More</summary>\n| No | Record |\n| --- | --- |\n| 2 | |\n</details>\n",
+            unread(9, "No"),
+        ),
+        (
+            "\n<br>\n| No | Record |\n| --- | --- |\n| 2 | |\n",
+            unread(8, "No"),
+        ),
+        ("\nRun `ls\n| sort`.\n", unread(8, "sort`.")),
     ] {
         let files = roadmap(&format!("{good}{rest}"));
         assert_eq!(rows(OPTIONS, &files), [expected], "{rest}");
@@ -400,6 +430,12 @@ fn roadmap_shape_a_row_that_stands_in_no_table() {
     assert_eq!(
         targets("roadmap-rows", OPTIONS, "", &files),
         [Some(ROADMAP.to_owned())]
+    );
+    let headless = roadmap("## Features\n\n| No | Record |\n| 1 | I-BASE-002 |\n");
+    assert_eq!(
+        rows(OPTIONS, &headless),
+        [unread(3, "No")],
+        "one finding for a table without its delimiter line"
     );
     let outside = roadmap(&format!("| 0 | |\n\n{good}\n## Questions\n\n| 2 | |\n"));
     assert_eq!(rows(OPTIONS, &outside), [], "outside the section");

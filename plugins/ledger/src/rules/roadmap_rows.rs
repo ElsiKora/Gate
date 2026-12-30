@@ -14,7 +14,7 @@ use crate::catalog::{At, Findings};
 use crate::input::{self, INPUT, Input};
 use crate::records::compile;
 use crate::settings::{Settings, check_path};
-use crate::text::{LineIndex, pattern, trim};
+use crate::text::{LineIndex, pattern, trim, without_trailing_tabs};
 
 /// The rule.
 #[derive(Debug, Default)]
@@ -182,14 +182,16 @@ impl Reader<'_> {
         let lines = LineIndex::new(text);
         let mut section = Section::default();
         let mut scope = Scope::default();
-        // What holds lines that may start with `|`: tables, fenced code and HTML.
+        // What holds lines that may start with `|`: tables, fenced code and comments.
         let mut blocks: Vec<Range<usize>> = Vec::new();
         let mut nested = 0_usize;
         let mut header: Vec<String> = Vec::new();
         let mut cells: Vec<String> = Vec::new();
         let mut in_cell = false;
 
-        for (event, range) in Parser::new_ext(text, syntax()).into_offset_iter() {
+        let source = without_trailing_tabs(text);
+
+        for (event, range) in Parser::new_ext(&source, syntax()).into_offset_iter() {
             match event {
                 Event::Start(Tag::BlockQuote(_) | Tag::Item | Tag::FootnoteDefinition(_)) => {
                     nested += 1;
@@ -205,9 +207,16 @@ impl Reader<'_> {
                         section.heading = section.heading.or(Some(line));
                     }
                 }
-                Event::Start(
-                    Tag::Table(_) | Tag::HtmlBlock | Tag::CodeBlock(CodeBlockKind::Fenced(_)),
-                ) => blocks.push(range),
+                Event::Start(Tag::Table(_) | Tag::CodeBlock(CodeBlockKind::Fenced(_))) => {
+                    blocks.push(range);
+                }
+                // A table right below another tag, such as `<details>`, is part of the HTML and is
+                // reported as unread.
+                Event::Start(Tag::HtmlBlock)
+                    if text[range.clone()].trim_start().starts_with("<!--") =>
+                {
+                    blocks.push(range);
+                }
                 Event::Start(Tag::TableHead | Tag::TableRow) => cells.clear(),
                 Event::Start(Tag::TableCell) => {
                     cells.push(String::new());
@@ -216,6 +225,12 @@ impl Reader<'_> {
                 Event::Text(part) | Event::Code(part) if in_cell => {
                     if let Some(cell) = cells.last_mut() {
                         cell.push_str(&part);
+                    }
+                }
+                // Such as the `<br>` between two records.
+                Event::InlineHtml(_) if in_cell => {
+                    if let Some(cell) = cells.last_mut() {
+                        cell.push(' ');
                     }
                 }
                 Event::End(TagEnd::TableCell) => in_cell = false,
@@ -475,7 +490,7 @@ impl Judge<'_> {
                 format!("unread/{first}"),
                 path.clone(),
                 format!(
-                    "the line starts with | and stands in no table, so its row \"{first}\" is not read; remove what separates it from the table above, or write a header and a delimiter line with the same number of cells"
+                    "the line looks like the table row \"{first}\", but it stands in no table and is not read; remove what separates it from the table above, put a blank line between an HTML tag and the table, or write a header and a delimiter line with the same number of cells; if it is no row, move the | off the start of the line"
                 ),
             );
         }
@@ -488,7 +503,7 @@ impl Judge<'_> {
                     "{path} has no heading \"{heading}\"; write it above the feature table, or set the option heading"
                 ),
             ),
-            Some(line) if !section.has_table => (
+            Some(line) if !section.has_table && section.unread.is_empty() => (
                 At::line(path, line),
                 "record-column",
                 format!(

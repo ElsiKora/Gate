@@ -83,7 +83,8 @@ and GitHub do:
 - A fence right below an HTML tag such as `<details>` is part of the HTML and no fence, so its content is
   read. The HTML ends at the next blank line. When that line stands inside the example, the marker that
   should close the fence opens one, and the rules do not see the rest of the file. Write a blank line after
-  the tag: GitHub needs it, too.
+  the tag: GitHub needs it, too. A table right below such a tag is no table either;
+  `ledger/roadmap-rows` reports its lines.
 
 HTML comments are ignored in the decision index, the ADR coverage table, the ADRs and the canonical files of
 decisions. Every other file, such as the records, the plan, the catalog of shared mechanisms and the

@@ -16,8 +16,9 @@ without it, the run stops with a configuration error (exit 2).
   `implementation`), reported at its path; the rule checks nothing else until it is. Create it, point the
   option at it, or turn the input off with `levels = { input = "off" }` and a `decision`.
 - `roadmap-shape`: the file has no such heading, no table below it has the record column, the tables that
-  have it hold no row, or a line of the section starts with `|` and stands in no table, for example below
-  a blank line that cuts a table in two. Otherwise the rule would go quiet about rows it does not read.
+  have it hold no row, or a line of the section starts with `|` and stands in no table. That is so below a
+  blank line that cuts a table in two, and right below an HTML tag such as `<details>`, which needs a blank
+  line after it. Otherwise the rule would go quiet about rows it does not read.
 - `row-record`: a row that names no implementation record and is not marked as not built.
 - `unknown-record`: a row that names an implementation record that does not exist.
 - `row-state`: a row that names a record and has a state of its own: a text in one of `state-columns`, a
@@ -31,7 +32,7 @@ The file is read as GitHub shows it:
 
 - The section ends at the next heading of its level or above. A "not built" heading holds up to the next
   heading of its own level or above. When `heading` stands twice, both sections are read. Headings in a
-  quote or a list do not count.
+  quote or a list do not count. A line of `---` right below a line of text makes that text a heading, too.
 - Fenced code and HTML comments are ignored.
 - A table may stand in a quote or a list item, and its lines may leave out the outer `|`. A table without the
   record column is left alone, so a legend can stand in the section. A cell beyond the header is dropped.

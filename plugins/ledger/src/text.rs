@@ -485,7 +485,8 @@ fn line_end(text: &str, end: usize) -> usize {
 
 /// `text` with the tabs at the end of a line as spaces. The parser closes a fence at a marker that
 /// spaces follow but, against `CommonMark`, not at one that a tab follows.
-fn without_trailing_tabs(text: &str) -> Cow<'_, str> {
+#[must_use]
+pub fn without_trailing_tabs(text: &str) -> Cow<'_, str> {
     if !text.contains('\t') {
         return Cow::Borrowed(text);
     }

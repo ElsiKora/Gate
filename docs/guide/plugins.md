@@ -226,8 +226,9 @@ manifest is the one list of what a complete ledger holds. `ledger/closing-notes`
 `ledger/reuses` its `catalog`, `ledger/roadmap-rows` its `path`, and `ledger/record-status` the shared
 `parity`: without them the run stops with exit 2. The generator
 [`ledger/layout`](../../plugins/ledger/generators/layout.md) seeds an empty ledger at the configured
-paths: the manifest and the five shared files. The rules then ask only for content: the files the project writes (`#input`) and its first implementation and
-production blocker records (`ledger/records`, keyed `#none`).
+paths: the manifest and the five shared files. The rules then ask only for content: the files the
+project writes (`#input`) and its first implementation and production blocker records
+(`ledger/records`, keyed `#none`).
 
 The decisions the configuration names are judged once for the whole workspace:
 `ledger/config-decisions`, repository scope, judges every decision written on a rule entry of any

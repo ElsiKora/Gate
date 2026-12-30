@@ -171,7 +171,11 @@ section "How a table is read" above:
   configuration errors, since neither could match.
 - The page says what the rule does not see and that headers are compared with their letter case.
 
-Left: the row in `docs/plan.md`, which is the lead's, and N5, `\\|`, where the parser decides now. The review's N6, `<!--` in inline code that starts a
+After the second look: a table right below an HTML tag is reported, `<br>` separates two records, a tab after
+a closing fence hides nothing, and a table without its delimiter line gives one finding.
+
+Left: `**later**` as a value of `not-built-cells` loads and never matches, but its rows are then reported.
+Also the row in `docs/plan.md`, which is the lead's, and N5, `\\|`, where the parser decides now. The review's N6, `<!--` in inline code that starts a
 comment, no longer concerns this rule; the shared function `comments` still has it.
 
 ## Done when
