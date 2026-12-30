@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned, after the second batch |
+| Status | design, waiting for the lead's yes |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-155-frontend-ui-kit` |
 | Reviewer | an independent review session |
 | Depends on | T-139 and T-145 merged (both touch `plugins/frontend`) |
-| Touches | `plugins/frontend` (new rules, their pages and tests), `plugins/frontend/CHANGELOG.md`, `docs/guide/plugins.md`, `docs/plan.md`, this task file |
+| Touches | `plugins/frontend` (new rules, their pages and tests, two dependencies), `plugins/frontend/CHANGELOG.md`, `Cargo.lock`, `docs/guide/plugins.md`, `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -80,6 +80,368 @@ that is not in it.
 Outside this task: contrast between colours, class names the theme does not know, browser storage,
 and a project's own list of packages.
 
+## Design (waiting for the lead's yes)
+
+### Rules
+
+Eight rules, one per norm, so that a project turns each on or off alone. Each has the aspect `input`: the rule
+could not read what its options name ([Nothing read](#nothing-read)).
+
+| Norm | Rule | Aspects | Its own options | Needs `kit` |
+| --- | --- | --- | --- | --- |
+| 1 | `frontend/native-controls` | `element`, `role`, `input` | `roles` | yes |
+| 2 | `frontend/kit-packages` | `import`, `input` | `packages` (required), `importers` | yes |
+| 3 | `frontend/kit-look` | `class`, `style`, `input` | `looks` | yes |
+| 4 | `frontend/colors` | `literal`, `raw`, `input` | `values` (required), `meanings`, `raw-prefix` | no |
+| 5 | `frontend/kit-imports` | `import`, `input` | `packages` | yes |
+| 6 | `frontend/kit-catalog` | `part`, `story`, `input` | `catalog` (required) | yes |
+| 7 | `frontend/story-pictures` | `missing`, `unknown`, `input` | `folder`, `themes` (both required) | yes |
+| 8 | `frontend/kit-stories` | `missing`, `empty`, `place`, `loose`, `input` | none | yes |
+
+The kit's folder is one key of the plugin's options, since seven rules read it:
+
+```toml
+[plugins.frontend]
+source = "ElsiKora/Gate:frontend@<version>"
+options = { pack = "react-vite", kit = "src/shared/ui" }
+
+[rules]
+"frontend/native-controls" = "error"
+"frontend/kit-look" = "error"
+"frontend/kit-imports" = "error"
+"frontend/kit-stories" = "error"
+"frontend/kit-packages" = { level = "error", options = { packages = ["@sample/*", "some-icons"], importers = ["src/shared/lib/classes/**"] } }
+"frontend/colors" = { level = "error", options = { values = ["src/app/styles/palette.css"], meanings = ["src/app/styles/meanings.css"], raw-prefix = "--raw-" } }
+"frontend/kit-catalog" = { level = "error", options = { catalog = "src/shared/ui/catalog.md" } }
+"frontend/story-pictures" = { level = "error", options = { folder = "test/screens", themes = ["light", "dark"] } }
+```
+
+`kit` is a folder below `src/`, relative to the project root, without `..`, a glob or a slash at the end; anything
+else is a configuration error. It has no default. The seven rules declare it as a need, as every rule declares
+`pack`, so a rule that is on without it stops the run with exit 2 and the line to write.
+
+### Presets and what an update changes
+
+No preset turns the eight rules on. A preset would have to stay silent in an app without a kit, and then also in
+an app that turned a rule on and forgot `kit`. So:
+
+- an app that updates gets no finding and no configuration error, whichever preset it extends;
+- a rule that is on always reads something, or says that it could not.
+
+`LEFT_OUT` in `plugins/frontend/tests/presets.rs`, the plugin's page and `docs/guide/plugins.md` name the rules and
+the reason, as for `typescript/forbidden-calls`.
+
+### Packs
+
+All four take all eight rules. They read configured folders, JSX and stylesheets, and no framework changes what
+a control or a color is. What differs by pack:
+
+- the default packages of `kit-imports` (below);
+- in `nextjs`, the root `app/` and the files Next.js looks up at the project root are outside the kit too;
+- in `react-library` the kit is mostly `src/ui`, and "outside" is the rest of `src/`.
+
+### What is read
+
+- **The kit**: the files below `kit`. **Outside**: every `.ts` and `.tsx` file the plugin's code rules read that is
+  not in the kit, tests and stories included, and without the generated API client, except for `kit-packages`,
+  which reads imports.
+- **A part**: a folder directly in the kit that holds, at any depth, a `.tsx` file that is neither a test nor a
+  story. So a folder of fonts or of helpers is no part, and needs no option to say so.
+- **The stories of a part**: the value exports of `<Part>/<Part>.stories.tsx` beside `default`, also
+  `export { Rest }`. Types and `__namedExportsOrder` are none. `export *` adds none, as in Storybook.
+- `[languages.typescript] skip-folders` holds for all of it but the pictures, which often lie in a skipped `test/`.
+
+### Norm 1: `frontend/native-controls`
+
+Reports, outside the kit:
+
+- `element`: a JSX element named `button`, `details`, `dialog`, `input`, `label`, `meter`, `progress`, `select`,
+  `style`, `summary`, `table` or `textarea`; a member element with such a name (`<motion.button>`); and
+  `createElement("button")` on any receiver (`React.`, `document.`).
+- `role`: a control's role on any element, `<div role="button">`, also in a choice (`a ? "button" : undefined`), in a
+  list of roles, and in the properties of `createElement("div", { role: "button" })`.
+
+`roles` replaces the default list: `alertdialog`, `button`, `checkbox`, `combobox`, `dialog`, `grid`, `listbox`, `menu`,
+`menubar`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `meter`, `option`, `progressbar`, `radio`, `radiogroup`,
+`searchbox`, `slider`, `spinbutton`, `switch`, `tab`, `table`, `tablist`, `textbox`, `tree`, `treegrid`, `treeitem`. The
+elements are fixed.
+
+### Norm 2: `frontend/kit-packages`
+
+- `packages`: at least one. A name covers its subpaths (`@sample/parts` covers `@sample/parts/dialog`), and
+  `@scope/*` every package of a scope. Another `*`, an empty or a repeated entry is a configuration error.
+- `importers`: globs of files outside the kit that may import them too; `[]` by default. `*` does not cross `/`.
+
+Every form the plugin's reader of imports knows is read: declarations, re-exports, `import()`, `import("…")` types,
+`require`. A type-only import counts: a type of the package in a screen's properties ties the screen to it.
+
+### Norm 3: `frontend/kit-look`
+
+**Which elements.** `style` on every element outside the kit. A class only on a **part of the kit**: an element
+whose name comes, through the file's imports and `const` bindings, from a module that resolves into the kit
+(`<Button>`, `<Dialog.Content>`, `const Main = Button; <Main>`). A capital letter alone is not enough: a router's
+`Link` or a widget of the app is not a part of the kit, and its look is its own matter. `createElement(Button, { … })`
+is read as the element it makes.
+
+**Which attributes.** `className`, and every attribute that ends in `ClassName` (`viewportClassName`), since it is the
+same door under another name.
+
+**Which texts.** In the attribute's value:
+
+- strings, and the written pieces of a template;
+- both sides of a choice, the right side of `&&`, both sides of `||` and `??`;
+- the arguments of any call, whatever the helper is called (`cn`, `clsx`, `cva`, `twMerge`), and the list in
+  `[…].join(" ")`;
+- the elements of a list, the keys and the values of an object;
+- what a function in the attribute returns, `(state) => cn(…)`.
+
+A comparison (`size === "text"`), a condition and a computed key are no classes. A class that a template cuts is
+judged by what is written before the cut: `` `bg-${tone}` `` is a class of ground. A piece after a cut
+(`` `${side}-card` ``) is not judged.
+
+**Which classes.** A list of looks decides; everything else is a place. A class is read without its variants
+(`hover:`, `data-[open]:`, a prefix), its minus and what follows `/`.
+
+| Group | Looks |
+| --- | --- |
+| ground | `accent-*`, `bg-*`, `fill-*`, `from-*`, `mask-*`, `opacity-*`, `to-*`, `via-*` |
+| text | `caret-*`, `decoration-*`, `line-through`, `no-underline`, `overline`, `placeholder-*`, `text-*`, `underline`, `underline-*` |
+| line | `border`, `border-*`, `divide-*`, `outline`, `outline-*`, `stroke-*` |
+| corner | `rounded`, `rounded-*` |
+| shadow | `drop-shadow`, `drop-shadow-*`, `inset-shadow-*`, `shadow`, `shadow-*` |
+| ring | `inset-ring`, `inset-ring-*`, `ring`, `ring-*` |
+| type | `antialiased`, `capitalize`, `font-*`, `italic`, `leading-*`, `lowercase`, `normal-case`, `not-italic`, `subpixel-antialiased`, `tabular-nums` and the other numeric forms, `tracking-*`, `uppercase` |
+| filter | `backdrop-*`, `blur`, `blur-*`, `brightness-*`, `contrast-*`, `grayscale`, `grayscale-*`, `hue-rotate-*`, `invert`, `invert-*`, `mix-blend-*`, `saturate-*`, `sepia`, `sepia-*` |
+
+Places, though they begin like a look:
+
+- `text-left`, `text-center`, `text-right`, `text-justify`, `text-start`, `text-end`, `text-wrap`, `text-nowrap`,
+  `text-balance`, `text-pretty`, `text-ellipsis`, `text-clip`;
+- `border-collapse`, `border-separate`, `border-spacing-*`.
+
+Reported whatever the class is: one that is forced (`!mt-2`, `mt-2!`) and a property in brackets (`[color:inherit]`).
+A value in brackets is judged by its class: `w-[27px]` is a place, `bg-[#fff]` a look.
+
+`looks` adds a project's own utilities in the same two forms, `headline` and `glow-*`. It is `[]` by default and takes
+nothing away from the list. Height, padding, gap, transforms, transitions and `hidden` are not on the list, and a
+project that wants them reported adds them.
+
+### Norm 4: `frontend/colors`
+
+`values` and `meanings` are lists of globs, because an app with several themes has one file of values for each:
+`["src/shared/themes/*/theme.css"]`. `meanings` and `raw-prefix` are set together or not at all; without them the
+aspect `raw` has nothing to hold. `raw-prefix` starts with `--`.
+
+**Literal, in every stylesheet and code file of the app, the kit included, but the files of values:**
+
+- `#` with 3, 4, 6 or 8 hexadecimal digits;
+- the functions `rgb`, `rgba`, `hsl`, `hsla`, `hwb`, `lab`, `lch`, `oklab`, `oklch` and `color`, unless the first argument is
+  `var(…)` or `from var(…)`: such a color is made from a named one and holds no value of its own;
+- the 148 color names of CSS. `transparent`, `currentcolor` and the system colors are none.
+
+**In a stylesheet** the values of declarations are read, those of custom properties, `@theme` blocks and `@apply`
+included, also in nested rules, `.scss` and `.less`. Comments, selectors, strings, `url(…)` and the conditions of
+`@media` and `@supports` are not. A color name does not count in a property whose words the author makes up:
+`animation*`, `container*`, `counter-*`, `font*`, `grid*`, `transition*`, `will-change`, names of timelines, anchors and
+view transitions.
+
+**In code** the first two forms are read in every string and template, but for `href`, `to`, `hash` and `id`, where `#add` is
+a place on a page, and in `url(#…)`. A name counts only where it is a color:
+
+- as the value of a property whose name ends in `color`, `colour`, `background`, `fill` or `stroke`;
+- in an attribute of an element with such a name (`color`, `fill`, `stroke`, `stopColor`);
+- in both, also inside a choice (`a ? "red" : b`, `a ?? "red"`).
+
+**Raw:** a name with the prefix anywhere in a stylesheet or in a text of the code (`bg-(--raw-red-500)`), but in the
+files of values and of meanings.
+
+### Norm 5: `frontend/kit-imports`
+
+In every file of the kit, tests and stories included, no import, type-only ones too, of:
+
+- the pack's translation library, router and query library, subpaths included:
+
+  | Pack | Packages |
+  | --- | --- |
+  | `react-vite`, `tanstack-start` | `@tanstack/react-query`, `@tanstack/react-router`, `@tanstack/react-start`, `@tanstack/router-core`, `i18next`, `react-i18next` |
+  | `nextjs` | `@tanstack/react-query`, `next-intl`, `next/headers`, `next/link`, `next/navigation`, `next/router` |
+  | `react-library` | `@tanstack/react-query`, `@tanstack/react-router`, `@tanstack/router-core`, `i18next`, `react-i18next` |
+
+- a file of the app's own messages module, `src/shared/i18n/` (a library's `src/i18n/`), by any path.
+
+`packages` adds further ones, `[]` by default, in the forms of norm 2. It takes nothing away. The API client is left to
+`api-boundary` ([Overlap](#overlap)).
+
+### Norm 6: `frontend/kit-catalog`
+
+The catalog is a tracked Markdown file. A row is a table row whose first cell is one name in backquotes, the
+part's folder as written. Its last cell names the stories, each in backquotes, in any order; the cells between are free.
+Reported: a part without a row, a row without a part, a second row of one part, a story its row does not name, and a
+name in the row that is no story. A part without a row gives one finding, not one more for each story.
+
+```markdown
+| Part | What it is for | Stories |
+| --- | --- | --- |
+| `button` | An act. | `Rest`, `FoundByName` |
+```
+
+### Norm 7: `frontend/story-pictures`
+
+A story has a picture in each of `themes`, at `<folder>/<theme>/<part>/<story>.png`. `<part>` is the part's folder as written.
+`<story>` is the name as Storybook writes it into the story's address, which is what a picture test has at hand:
+`FoundByName` is `found-by-name`, `OpenURL` is `open-url`, `Size2` is `size-2`.
+
+- `missing`: a story without its picture, one finding for each theme.
+- `unknown`: a tracked `.png` below `folder` that is no picture of a story: the story or the part is gone, the theme is
+  not listed, or it lies at another depth.
+
+Every other file of the folder (a script, a list of settings, a `README.md`) is no picture and is not read.
+
+**The folder in another project.** `test/` is often a project of its own, nested in the app's. The host drops a finding
+at a file that a nested project owns, so an unknown picture reported at itself would vanish without a word. Both
+aspects are therefore reported in the kit, at the part's stories file or the kit's folder, with the picture as target. The page
+also tells such an app to grant the folder, `reads = ["test/screens"]`: then a change of a picture alone selects the
+app's project.
+
+### Norm 8: `frontend/kit-stories`
+
+- `missing`: a part without `<Part>/<Part>.stories.tsx`.
+- `empty`: that file exports no story.
+- `place`: another `*.stories.tsx` in the kit. Norms 6 and 7 name a story by its part and its name, so a second file
+  could hide a story from both.
+- `loose`: a `.tsx` component directly in the kit. It is in no folder, so norms 6, 7 and 8 would never ask about it.
+
+### Nothing read
+
+The aspect `input`, at the file the options came from (`options-file`, or the project's `gate.toml`), as
+`typescript/forbidden-calls#unused-path`:
+
+| When | Rules | What else the rule reports then |
+| --- | --- | --- |
+| `kit` holds no tracked file, or no part | the seven with `kit` | nothing: with a wrong folder everything would be "outside" |
+| a glob of `importers`, `values` or `meanings` matches no file | `kit-packages`, `colors` | the rest as usual; with no file of values at all, nothing |
+| none of `packages` is in `package.json` | `kit-packages` | the rest as usual |
+| `catalog` is not tracked, or has no row | `kit-catalog` | nothing |
+| `folder` holds no `.png` | `story-pictures` | nothing |
+
+Each rule reports for itself, as the ledger's rules do for a missing file: they have levels of their own, and one of
+them may be the only one that is on. A single package that `package.json` does not have is no finding, because a
+project may close a package to its screens before the kit takes it.
+
+### Findings
+
+Every target is `<path>#<name>` unless the table says otherwise. `<kit>` is the configured folder.
+
+| Finding | Message | Target |
+| --- | --- | --- |
+| `native-controls#element` | `<path> draws a native button outside the kit <kit>/` | `<path>#button` |
+| `native-controls#role` | `<path> gives an element the role button outside the kit <kit>/` | `<path>#role:button` |
+| `kit-packages#import` | `<path> imports some-icons, a package of the kit <kit>/` | `<path>#<specifier>` |
+| `kit-look#class` | `<path> gives the part Button the class bg-card, a look (ground)`; `…, which is forced`; `…, a property in brackets` | `<path>#Button:bg-card` |
+| `kit-look#style` | `<path> gives the element div a style of its own` | `<path>#div:style` |
+| `colors#literal` | `<path> writes the color #ff0000; literal colors stand in <values>` | `<path>#<color as written>` |
+| `colors#raw` | `<path> reads the raw value --raw-red-500; only <meanings> reads it` | `<path>#--raw-red-500` |
+| `kit-imports#import` | `<path> imports react-i18next, and a part of the kit asks nobody` | `<path>#<specifier>` |
+| `kit-catalog#part` | `<kit>/button has no row in <catalog>` | the folder |
+| | `<catalog> has a row for carousel, which is no part of <kit>/`; `<catalog> has a second row for button` | `<catalog>#carousel` |
+| `kit-catalog#story` | `<stories file> exports the story Rest, which the row of button in <catalog> does not name` | `<stories file>#Rest` |
+| | `<catalog> names the story Old of button, which <stories file> does not export` | `<catalog>#button:Old` |
+| `story-pictures#missing` | `the story Rest of button has no picture <picture>` | the picture |
+| `story-pictures#unknown` | `<picture> shows no story: button has no story old`; `… <kit>/ has no part carousel`; `… sepia is no theme of the option themes`; `… a picture is <folder>/<theme>/<part>/<story>.png` | the picture |
+| `kit-stories#missing` | `<kit>/button has no button.stories.tsx` | the folder |
+| `kit-stories#empty` | `<path> exports no story` | the file |
+| `kit-stories#place` | `<path> is a second stories file of the part button`; `<path> is a stories file outside a part` | the file |
+| `kit-stories#loose` | `<path> is a component directly in the kit, so it has no story, row or picture` | the file |
+| `#input` | `kit names <kit>, which holds no file`; `kit names <kit>, which holds no part: a folder with a .tsx component`; `values names <glob>, which matches no file`; the others alike | the folder, the glob, or the option's name |
+
+Help lines, which the project reads as what to do:
+
+- norm 1: `use the part of the kit that draws it, or add one to <kit>/`
+- norm 2: `use the part of the kit that stands on it, or add one to <kit>/`
+- norm 3: `give a part a place and a width from outside; another look is a property of the part, such as a variant`; for
+  `style`: `write the place and the width as classes, and a value known only at run time inside a part of the kit`
+- norm 4: `give the value a name in <values> and use the name`; for `raw`: `use the meaning of the value from <meanings>, or add one there`
+- norm 5: `take the words, the data and the links as properties; the screen that uses the part gives them`
+- norms 6 to 8: the row, the picture or the file to add, or the one to delete, by its path.
+
+### Overlap
+
+| Fault | Reported by | So the new rule |
+| --- | --- | --- |
+| a part imports the API client | `api-boundary#client-import`, type-only imports too | `kit-imports` leaves it out, and its page says that `api-boundary` has to be on |
+| a part imports an HTTP package or calls `fetch` | `api-boundary#raw-call` | the same |
+| a part imports a feature, a page, another layer | `import-direction#layer` | `kit-imports` leaves it out |
+| a part imports the messages module by a wrong path form | `import-paths` reports the form | `kit-imports` reports the import: two faults |
+| two router or translation packages in `package.json` | `packages` | reads no import, no overlap |
+| a stylesheet in a wrong place | `style-files` | `colors` reads what a sheet holds, not where it is |
+| a story without its component | `colocated-files` | `kit-stories` holds the reverse |
+| `<Button className="bg-[#fff]">` outside the kit | `kit-look#class` and `colors#literal` | both: another look, and a color without a name. In the kit only the second is a fault |
+
+### What the rules cannot see
+
+This goes on the pages in plain words:
+
+- a tag in a variable or a property (`const Tag = "button"`, `as="button"`), `styled.button`, HTML in a string;
+- a role, a class or a color that is computed or comes in a variable; a class of a CSS module on a part; properties
+  that are spread (`{...given}`);
+- a part that comes through a module outside the kit which exports it again, or through `lazy(() => import(…))`;
+- a kit that is a package of the workspace instead of a folder of the app;
+- a part that asks through a helper: `src/shared/lib/use-profile` that imports the query library;
+- an HTML id of three, four, six or eight letters from `a` to `f` in a text, `querySelector("#add")`, which reads as a color
+  and needs an exception; a color in an asset, in HTML or JSON; `.sass`, whose indented syntax is not read;
+- a state of a part that has no story, and whether a picture still shows what the page draws;
+- a story's `includeStories` and `excludeStories`: a helper that a stories file exports counts as a story.
+
+### Delivery in three steps
+
+Each step is reviewed, green on the farm and merged on its own, and each is useful without the next.
+
+1. The option `kit`, the shared reader of drawn elements, and norms 1, 2, 3 and 5: what stands in the code.
+2. Norms 8, 6 and 7: parts, stories, the catalog, the pictures. New dependency `pulldown-cmark`, which five plugins
+   already link.
+3. Norm 4: the reader of stylesheets, the largest single piece, and the one that no other norm waits for.
+
+`globset`, which six plugins already link, comes with step 1. T-167 merges first, and main is merged into the branch
+before step 1 is reviewed.
+
+### Tests
+
+Synthetic trees, each row of the table above right and wrong, for `react-vite` and `tanstack-start`; what differs by
+pack also for `nextjs` and `react-library`.
+
+- **Setting.** Each rule without `kit` is a configuration error that names the key; a `kit` outside `src/`, with `..` or a slash
+  at the end; every row of [Nothing read](#nothing-read); both presets on an app without a kit give what they gave.
+- **Norm 1.** Each element; `createElement` on `React`, on `document` and alone; `<motion.button>`; a role in a choice and in a
+  list; the same code in the kit passes; `roles` replaces the list.
+- **Norm 2.** A subpath, a scope, `import()`, a re-export, a type; `some-icons-extra` is not `some-icons`; an importer passes.
+- **Norm 3.** Each group once, each place that begins like a look; force before and after; brackets; variants; a cut
+  template; `cn` with a condition and an object; a function; a comparison passes; a router's `Link` passes; a part under
+  another name and a member part are found; `style` on a native element and on a part; `looks`.
+- **Norm 4.** Each form in a sheet, in a custom property, in `@theme`, nested, in a comment and in a selector; an animation named
+  `snow`; `hsl(var(--main))`; a name in a choice and in an attribute; `href="#add"`; raw values in a class; two theme files.
+- **Norm 5.** Each pack's packages, a type, a story, the messages module by both path forms; the API client gives no finding here
+  and one in `api-boundary`.
+- **Norms 6 to 8.** Each finding of the table; a folder of fonts is no part; a part's name in capitals; a table in a code
+  fence is no row; a picture of an unlisted theme; other files beside the pictures; `skip-folders = ["/test"]`; the location of an
+  unknown picture is in the kit.
+
+**The comparison** runs outside this repository, on an export of each consumer's tree with the farm's component: first the
+tree as it is, then with each fault the consumer plants in its own tests. Differences expected from the design, all of
+them to be shown there: a class on a component that is not of the kit; `text-center`; `color: "inherit"`, which is no
+color; `hsl(var(…))`; more roles and `…ClassName`; components without a folder.
+
+### Questions for the lead
+
+1. **No preset**, eight lines in `[rules]` instead. Recommended: a rule that is on and reads nothing would pass in silence.
+2. **`kit-stories#loose` and `#place`** go past the text of norm 8. Recommended: without them a component avoids norms 6
+   to 8 by having no folder. A project can set either aspect to `off`.
+3. **A part is told by its import**, not by its capital letter. Recommended: it is what norm 3 says, and it spares
+   the components of other packages. One consumer's own check is wider here.
+4. **The API client stays with `api-boundary` alone.** Recommended, for one finding per fault. The cost: a project that turned
+   `api-boundary` off gets no word from `kit-imports` either.
+5. **`hsl(var(--main))` is not literal.** Recommended. One consumer's own check reports it, and the other one uses it.
+6. **Three steps**, each with its own round and review. If rounds are scarce, steps 1 and 2 can be one.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
@@ -91,3 +453,6 @@ and a project's own list of packages.
 
 2026-12-30: planned by the lead, from a consumer's written norms and their working checks. The
 same day the consumer extended its checks, and norms 4 and 7 were brought up to them. Norm 8 came from the second consumer, also that day.
+
+2026-12-30: the design is written, no code yet. Next: the lead's answers to its six questions, then step 1 of its
+three, after T-167 is merged into main.
