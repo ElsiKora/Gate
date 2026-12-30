@@ -21,15 +21,18 @@ Each shared plugin keeps its own changelog next to its code.
 
 - **host:** a `gate` that a step of `gate run` starts gets no token, on purpose, and when GitHub refused it a
   plugin of a private repository, the error advised to set one. It now says that a step gets none and
-  to call `gate` from an entry of the job's `run` or of the hook, which keeps the token; `gate lock` says to
-  run it outside `gate run`. To know this, `gate run` sets `GATE_STEP` to the step's name, unless the
-  step's `env` sets it. The guide has a section on such steps, with a way to try one at home.
-- **host:** `gate sync` reads the command of a step as the shell does when it chooses the fetch depth of a
-  job that runs the step. A rule in quotes was not read, so a step with `--rule layers/imports --rule
-  'git/*'` got a shallow checkout, in which a rule that reads history fails. A `gate check` that does not
-  start the command, as after `cd apps &&`, counts now too. A step that names only other rules, in
-  quotes, gets the shallow checkout it needs. Where a job's depth changes, `gate sync --check` asks for
-  one `gate sync`.
+  to call `gate` outside `gate run`, from an entry of the job's `run` or of the hook, which keeps the token;
+  `gate lock` says to run it outside `gate run`. To know this, `gate run` sets `GATE_STEP` to the step's
+  name, unless the step's `env` sets it. The guide has a section on such steps, with a way to try one at
+  home.
+- **host:** a job whose step runs `gate check` no longer gets a shallow checkout by mistake. To choose the
+  fetch depth, `gate sync` read a step's command only when it started with `gate check`, and skipped a
+  rule in quotes, so a step with `--rule layers/imports --rule 'git/*'` got a checkout in which a rule that
+  reads history fails. These jobs change, unless they set `fetch-depth`: one whose step runs a rule that reads
+  history in quotes or after another command, one whose step holds a `gate run`, or a `gate check` with a
+  comment, a `$`, an escape or a redirection, gets the whole history; and one whose step names only other
+  rules, in quotes, gets the shallow checkout it needs. Run `gate sync` once after the update: until then
+  `gate sync --check` reports the workflow of such a repository as out of date.
 
 ## [0.3.9](https://github.com/ElsiKora/Gate/compare/v0.3.8...v0.3.9) (2026-12-30)
 

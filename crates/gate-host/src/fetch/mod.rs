@@ -829,7 +829,7 @@ impl Fetcher {
                 TOKEN_VARIABLES[0], TOKEN_VARIABLES[1]
             ),
             Some(lost) => format!(
-                "{refused}: {lost}. If {owner}/{repo} is private, call gate from an entry of the CI job's run or of the hook instead, such as \"check --rule git/*\": an entry keeps the token. On your own machine, gh auth login works too"
+                "{refused}: {lost}. If {owner}/{repo} is private, call gate outside gate run, from an entry of the CI job's run or of the hook, such as \"check --rule git/*\": an entry keeps the token. On your own machine, gh auth login works too"
             ),
         })
     }

@@ -1994,12 +1994,33 @@ fn a_gate_in_a_step_says_why_it_has_no_credential_and_the_same_check_as_an_entry
     assert_eq!(output.status.code(), Some(1), "{said}");
     assert!(
         said.contains(&format!(
-            "at {url} was refused without a credential (HTTP 404): step history of gate run started this gate, and a step gets neither GATE_GITHUB_TOKEN nor GITHUB_TOKEN. If acme/rules is private, call gate from an entry of the CI job's run or of the hook instead"
+            "at {url} was refused without a credential (HTTP 404): step history of gate run started this gate, and a step gets neither GATE_GITHUB_TOKEN nor GITHUB_TOKEN. If acme/rules is private, call gate outside gate run, from an entry of the CI job's run or of the hook"
         )),
         "{said}"
     );
     assert!(!said.contains(token), "the token shows: {said}");
     assert!(!fetched(), "the step had no credential");
+
+    // The variable alone names the step, and a value that is no step's name counts as none.
+    for (step, named) in [("history", true), ("No Step", false), ("", false)] {
+        let output = repo.gate(&["check"], Some(&server), &[("GATE_STEP", step)]);
+        let said = text(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{step:?}: {said}");
+        assert!(
+            said.contains("was refused without a credential (HTTP 404)"),
+            "{step:?}: {said}"
+        );
+        assert_eq!(
+            said.contains("of gate run started this gate"),
+            named,
+            "{step:?}: {said}"
+        );
+        assert_eq!(
+            said.contains("; if acme/rules is private, set GATE_GITHUB_TOKEN"),
+            !named,
+            "{step:?}: {said}"
+        );
+    }
 
     // What the job runs for a `check` entry: the download succeeds, and only then is the file found
     // to be no plugin.

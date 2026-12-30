@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waiting for a run on the farm |
+| Status | reviewed, the fix round is written; waiting for its run on the farm |
 | Release | a later core |
 | Writer | a writer session on `task/T-166-credential-of-a-step` |
 | Reviewer | an independent review session |
@@ -67,7 +67,7 @@ named, a refusal by github.com keeps today's text, because there a token in the 
 In a step, for a pinned download:
 
 ```text
-<asset> at <url> was refused without a credential (HTTP 404): step history of gate run started this gate, and a step gets neither GATE_GITHUB_TOKEN nor GITHUB_TOKEN. If acme/rules is private, call gate from an entry of the CI job's run or of the hook instead, such as "check --rule git/*": an entry keeps the token. On your own machine, gh auth login works too
+<asset> at <url> was refused without a credential (HTTP 404): step history of gate run started this gate, and a step gets neither GATE_GITHUB_TOKEN nor GITHUB_TOKEN. If acme/rules is private, call gate outside gate run, from an entry of the CI job's run or of the hook, such as "check --rule git/*": an entry keeps the token. On your own machine, gh auth login works too
 ```
 
 In a step, for `gate lock`, which no entry can run (the release is not found, or the rate limit is used up):
@@ -136,8 +136,8 @@ The tokens need not be unset: `gate run` removes them from the step, as it does 
 ### What changes for an existing user
 
 - One more variable in the environment of a step.
-- The text of an error that ends the run with exit code 2 in a step. It is no finding, so no baseline or
-  exception matches on it.
+- The text of an error in a step: the check there ends with exit code 2, and `gate run` with 1. It is no
+  finding, so no baseline or exception matches on it.
 - Entries that were refused are accepted. None that was accepted is refused or written differently.
 
 ### What stays unseen
@@ -161,6 +161,9 @@ The tokens need not be unset: `gate run` removes them from the step, as it does 
    without quotes. The hook then runs in a repository that has files under `git/`, and its `gate` receives
    `git/*`.
 6. A job with a family that holds a history rule gets `fetch-depth: 0`, and one without gets none.
+7. A `GATE_STEP` that is no step's name counts as none, through the command itself: a test cannot set a
+   variable of its own process without unsafe code.
+8. The commands of a step, read and unread, each with the checkout its job gets.
 
 ### The lead's answer
 
@@ -176,12 +179,18 @@ For a `run` entry, `gate sync` reads the step's command to choose the fetch dept
 value in quotes. A step with `--rule layers/imports --rule 'git/*'` got a shallow checkout, where a history
 rule fails. It was so before this task.
 
-- The command is split into words and commands as the shell does it, without the quotes, and `gate check` is
-  found anywhere in it: after `cd apps &&`, after `;`, inside `sh -c '...'`.
-- A `--rule` value that cannot be read, such as `"$RULE"`, counts as any rule. A `gate run` in a step
-  counts as a check of every rule.
+- A command that calls `gate check` or `gate run` anywhere, in a quoted text too, and that holds a `#`, a `$`, a
+  backquote, a backslash, a `<` or a `>`, is not read further: the job gets the whole history. A checkout
+  that is too deep costs time, and one that is too shallow fails a rule for a reason nobody sees.
+- Any other command is split into words and commands: at spaces, `;`, `&`, `|`, parentheses and line ends,
+  without the quotes. `gate check` is then found anywhere: after `cd apps &&`, inside `sh -c '...'`, and
+  under a path with a space.
+- A `gate run` in a step counts as a check of every rule, and its `--push`, `--changed` and `--base` need the
+  history as those of a check do.
 - A step whose only rules are quoted and read no history now gets the shallow checkout. Until now the quoted
   rule was ignored, which counted as every rule.
+- The one common form that turns deep without need is a redirection, such as `bin/gate check --rule
+  layers/imports > report.txt`. The guide names it, and `fetch-depth` on the job still wins.
 - A script or a package manager's task that starts `gate` out of sight stays unseen: the whole history there
   would deepen nearly every job that runs a step. The guide says to set `fetch-depth` for it.
 
@@ -199,3 +208,5 @@ sends the run. T-158 merges first; then main comes into this branch and the new 
 2026-12-30: the reading of a step's command is a commit of its own. Both wait for one run on the farm.
 2026-12-30: the short run of `c19ff11a` found one line for clippy and one fault in a new test, both mended.
 Main at `92126332` is merged, with T-158's helper in the new hook test. Next: the short run of the merge.
+2026-12-30: the short run of `6e085314` is green, as the lead reports it: 634 tests passed. The review asked for
+ten small fixes; they are written. Next: the short run, then the full round together with T-159.

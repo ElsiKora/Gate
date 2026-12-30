@@ -961,9 +961,12 @@ job, `--push` takes no value: the job passes the pull request's or the push's ra
 
 A job whose `run` starts a rule that reads history, or checks a pushed range, a revision or a change since a
 base, checks out the whole history; any other job gets a shallow checkout. For a `run` entry that names a
-step, `gate sync` looks for `gate check` and `gate run` in the step's command. It does not look into a script
-or a package manager's task, such as `pnpm run check`: when one of those starts such a rule, set
-`fetch-depth = 0` on the job yourself.
+step, `gate sync` looks for `gate check` and `gate run` in the step's command. It reads plain commands only:
+when such a command holds a `#`, a `$`, a backquote, a backslash, a `<` or a `>`, as in `bin/gate check
+--format sarif > gate.sarif`, the job gets the whole history whatever its rules are. A `gate run` in a step
+counts as a check of every rule. `gate sync` does not look into a script or a package manager's task, such
+as `pnpm run check`: when one of those starts such a rule, set `fetch-depth = 0` on the job yourself. A
+`fetch-depth` on the job always wins.
 
 `needs` names the jobs of `[ci.github.jobs]` a job runs after, each once, and `when`, required with
 `needs` and refused without it, says how:
@@ -1047,7 +1050,8 @@ plugins. Actions and other steps get neither, and a `[steps]` command gets no `G
 Do not start `bin/gate check` from a `[steps]` command when a plugin comes from a private repository. The
 step gets no token, so it can fetch nothing. A warm cache hides that: the job passes until the first
 run with an empty cache, for example after an upgrade of the core, or until `git/main-history` needs a
-plugin that only an older commit pins. The run then ends with exit code `2`, and the error names the step.
+plugin that only an older commit pins. The check in the step then ends with exit code `2` and an error that
+names the step, and `gate run`, whose step failed, with `1`.
 
 Write the check as an entry of the job's `run` instead, which gets the token. A family takes the rules that
 a later version of the plugin adds, too:
@@ -1071,8 +1075,10 @@ PATH="$trial:$PATH" GATE_CACHE_DIR="$trial/cache" bin/gate run history
 rm -rf "$trial"
 ```
 
-`gate run` takes both tokens from the step here as well, so they need not be unset. The trial downloads the
-core and the plugins again; the last line removes them with the folder.
+`gate run` takes both tokens from the step here as well, so they need not be unset. If the core or one of the
+step's `[tools]` comes from a private repository, the trial even needs `GATE_GITHUB_TOKEN`: the refusing `gh`
+answers the outer run too. The trial downloads the core and the plugins again; the last line removes
+them with the folder.
 
 ### Quick Pushes to the Default Branch
 

@@ -661,7 +661,7 @@ fn a_download_refused_in_a_step_says_that_a_step_gets_no_credential() {
     assert_eq!(
         refused(in_step(&server, None, "history")),
         format!(
-            "house.wasm at {url} was refused without a credential (HTTP 404): step history of gate run started this gate, and a step gets neither GATE_GITHUB_TOKEN nor GITHUB_TOKEN. If acme/rules is private, call gate from an entry of the CI job's run or of the hook instead, such as \"check --rule git/*\": an entry keeps the token. On your own machine, gh auth login works too"
+            "house.wasm at {url} was refused without a credential (HTTP 404): step history of gate run started this gate, and a step gets neither GATE_GITHUB_TOKEN nor GITHUB_TOKEN. If acme/rules is private, call gate outside gate run, from an entry of the CI job's run or of the hook, such as \"check --rule git/*\": an entry keeps the token. On your own machine, gh auth login works too"
         )
     );
 

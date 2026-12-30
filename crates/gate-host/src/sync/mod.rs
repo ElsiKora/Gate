@@ -480,71 +480,76 @@ fn entry_reads_history(workspace: &Workspace, words: &[&str], generators: &dyn G
     }
 }
 
-/// Whether a step's shell command starts a `gate` that needs the history: anywhere in the command,
-/// also in a quoted text, which may be a command for another shell. A `gate run` counts as a check of
-/// every rule, since its own steps are not followed. A script or a package manager's task that starts
-/// `gate` out of sight is not seen; such a job sets `fetch-depth` itself.
+/// Whether a job that runs a step with the shell command `run` needs the history: a `gate check` or
+/// `gate run` in it does, wherever it stands, also in a quoted text, which may be a command for
+/// another shell. Where the command is not plain enough to read ([`shell::commands`]), it does: a
+/// checkout that is too deep costs time, and one that is too shallow fails the rule. A script or a
+/// package manager's task that starts `gate` out of sight is not seen; such a job sets `fetch-depth`
+/// itself.
 fn step_reads_history(run: &str, generators: &dyn Generators) -> bool {
-    shell::commands(run).iter().any(|command| {
+    if !shell::calls_gate(run) {
+        return false;
+    }
+    let Some(commands) = shell::commands(run) else {
+        return true;
+    };
+    commands.iter().any(|command| {
         let words: Vec<&str> = command.iter().map(String::as_str).collect();
-        (0..words.len()).any(|at| {
-            let quoted = words[at];
-            if quoted.contains(char::is_whitespace) {
-                return step_reads_history(quoted, generators);
-            }
-            if Path::new(quoted)
-                .file_name()
-                .is_none_or(|file| file != "gate")
-            {
-                return false;
-            }
-            match &words[at + 1..] {
-                ["check", arguments @ ..] => check_reads_history(arguments, generators),
-                ["run", ..] => generators.reads_history(&RuleFilter::new(Vec::new())),
-                _ => false,
-            }
+        words.iter().enumerate().any(|(at, word)| {
+            let called = shell::is_gate(word)
+                && match &words[at + 1..] {
+                    ["check", arguments @ ..] => check_reads_history(arguments, generators),
+                    // Its own steps are not followed: they may check any rule.
+                    ["run", flags @ ..] => {
+                        names_commits(flags)
+                            || generators.reads_history(&RuleFilter::new(Vec::new()))
+                    }
+                    _ => false,
+                };
+            called || (word.contains(char::is_whitespace) && step_reads_history(word, generators))
         })
     })
 }
 
-/// Whether `gate check <arguments>` needs the history: it checks a pushed range, a revision or a
-/// change since a base, or runs a rule that reads history. A `--rule` value that cannot be read,
-/// such as a variable of the shell, may name any rule.
-fn check_reads_history(arguments: &[&str], generators: &dyn Generators) -> bool {
-    let flag = |word: &str, name: &str| word == name || word.starts_with(&format!("{name}="));
-    if arguments.iter().any(|word| {
+/// Whether the arguments of a `gate check` or a `gate run` name a pushed range, a revision or a
+/// change since a base.
+fn names_commits(arguments: &[&str]) -> bool {
+    arguments.iter().any(|word| {
         ["--push", "--rev", "--changed", "--base"]
             .iter()
-            .any(|name| flag(word, name))
-    }) {
+            .any(|flag| {
+                word.strip_prefix(flag)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
+            })
+    })
+}
+
+/// Whether `gate check <arguments>` needs the history: it checks a pushed range, a revision or a
+/// change since a base, or runs a rule that reads history.
+fn check_reads_history(arguments: &[&str], generators: &dyn Generators) -> bool {
+    if names_commits(arguments) {
         return true;
     }
     let mut keys = Vec::new();
     let mut skip = Vec::new();
-    let mut any_rule = false;
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
-        let (narrows, value) = match *word {
-            "--rule" => (true, words.next().copied()),
-            "--skip-rule" => (false, words.next().copied()),
+        let (list, value) = match *word {
+            "--rule" => (&mut keys, words.next().copied()),
+            "--skip-rule" => (&mut skip, words.next().copied()),
             _ => {
                 if let Some(value) = word.strip_prefix("--rule=") {
-                    (true, Some(value))
+                    (&mut keys, Some(value))
                 } else if let Some(value) = word.strip_prefix("--skip-rule=") {
-                    (false, Some(value))
+                    (&mut skip, Some(value))
                 } else {
                     continue;
                 }
             }
         };
-        match value.and_then(|value| RuleFilter::parse(value).ok()) {
-            Some(key) if narrows => keys.push(key),
-            Some(key) => skip.push(key),
-            None => any_rule |= narrows,
+        if let Some(key) = value.and_then(|value| RuleFilter::parse(value).ok()) {
+            list.push(key);
         }
-    }
-    if any_rule {
-        keys.clear();
     }
     generators.reads_history(&RuleFilter::new(keys).skipping(skip))
 }

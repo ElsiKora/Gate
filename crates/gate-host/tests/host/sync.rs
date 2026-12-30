@@ -215,7 +215,7 @@ fn an_entry_takes_a_plugins_family_as_a_rule_and_no_other_shell_syntax() {
 }
 
 #[test]
-fn a_steps_command_is_read_as_the_shell_reads_it_to_choose_the_depth() {
+fn a_steps_command_is_read_to_choose_the_depth_and_what_is_not_plain_takes_the_history() {
     let steps = [
         ("bin/gate check --rule 'history/*'", true),
         (
@@ -228,29 +228,74 @@ fn a_steps_command_is_read_as_the_shell_reads_it_to_choose_the_depth() {
         ),
         ("bin/gate check --rule 'layers/*'", false),
         ("bin/gate check --skip-rule 'history/*'", false),
-        // Any rule, as far as the command says; the skip still holds.
-        (
-            "bin/gate check --rule layers/imports --rule \"$RULE\"",
-            true,
-        ),
-        (
-            "bin/gate check --rule \"$RULE\" --skip-rule 'history/*'",
-            false,
-        ),
-        // Not at the start, or in a command for another shell.
+        ("'/my tools/bin/gate' check", true),
+        ("'/my tools/bin/gate' check --rule layers/imports", false),
+        // Not at the start, on a line of its own, or in a command for another shell.
         ("cd apps && ../bin/gate check", true),
         ("bin/gate check --rule layers/imports; bin/gate check", true),
+        ("bin/gate check --rule layers/imports\nbin/gate check", true),
+        ("(bin/gate check --rule layers/imports)", false),
         (
             "bin/gate check --rule layers/imports | tee 'history/report'",
             false,
         ),
         ("sh -c 'bin/gate check --rule history/commits'", true),
+        ("sh -c 'bin/gate check --rule layers/imports'", false),
+        // The steps of another run may check any rule, and its flags may name commits.
         ("bin/gate run other", true),
+        // A comment, an expansion, an escape or a redirection is not read: the whole history.
+        (
+            "bin/gate check --rule layers/imports # --rule history/commits",
+            true,
+        ),
+        ("bin/gate check --rule layers/imports $EXTRA", true),
+        ("bin/gate check --rule layers/imports \"$@\"", true),
+        ("bin/gate check --rule layers/imports 2>&1", true),
+        ("bin/gate \\\n  check --rule layers/imports", true),
+        ("echo `bin/gate check --rule layers/imports`", true),
+        ("bin/gate check>out --rule layers/imports", true),
         // No check of gate, or none that the command shows.
-        ("bin/gate sync --check", false),
-        ("pnpm run check", false),
+        ("bin/gate sync --check > report.txt", false),
+        ("pnpm run check # every rule", false),
         ("test -x bin/gate", false),
+        ("scripts/gate.sh check $EXTRA", false),
     ];
+    chooses(&steps, &OneHistoryRule);
+}
+
+#[test]
+fn a_run_in_a_step_that_names_commits_needs_the_history_whatever_rules_are_on() {
+    /// A runtime without a rule that reads history.
+    struct NoHistoryRule;
+
+    impl Generators for NoHistoryRule {
+        fn generate(
+            &self,
+            _project: Option<&str>,
+            _generator: &PluginItem,
+            _options: Option<&serde_json::Value>,
+        ) -> Result<Vec<GeneratedFile>> {
+            Ok(Vec::new())
+        }
+
+        fn reads_history(&self, _filter: &RuleFilter) -> bool {
+            false
+        }
+    }
+
+    let steps = [
+        ("bin/gate run other", false),
+        ("bin/gate run other --staged", false),
+        ("bin/gate run other --push origin/main..HEAD", true),
+        ("bin/gate run other --changed --base=origin/main", true),
+        ("bin/gate check", false),
+        ("bin/gate check --rev HEAD", true),
+    ];
+    chooses(&steps, &NoHistoryRule);
+}
+
+/// Asserts for each step's command whether a job that runs the step checks out the whole history.
+fn chooses(steps: &[(&str, bool)], generators: &dyn Generators) {
     let mut text = format!(
         "{ROOT}\n[ci.github]\nworkflow = \".github/workflows/gate.yml\"\ncheckout = \"actions/checkout@0123456789abcdef0123456789abcdef01234567\"\n"
     );
@@ -264,14 +309,14 @@ fn a_steps_command_is_read_as_the_shell_reads_it_to_choose_the_depth() {
     repo.write("gate.toml", &text);
     repo.commit("ci");
     let workspace = Workspace::open(repo.path(), Source::WorkTree).expect("open");
-    let outputs = plan(&workspace, &OneHistoryRule).expect("plan");
+    let outputs = plan(&workspace, generators).expect("plan");
     let workflow = outputs
         .iter()
         .find(|output| output.item == "ci")
         .expect("workflow");
     let workflow = String::from_utf8(workflow.contents.clone()).expect("utf-8");
 
-    for (index, (command, deep)) in steps.into_iter().enumerate() {
+    for (index, (command, deep)) in steps.iter().enumerate() {
         let (_, job) = workflow
             .split_once(&format!("\n  job-{index}:\n"))
             .expect("the job");
@@ -282,7 +327,7 @@ fn a_steps_command_is_read_as_the_shell_reads_it_to_choose_the_depth() {
             .map_or(job.len(), |(at, _)| at);
         assert_eq!(
             job[..end].contains("fetch-depth: 0\n"),
-            deep,
+            *deep,
             "{command}: {}",
             &job[..end]
         );
