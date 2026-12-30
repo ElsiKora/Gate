@@ -51,11 +51,12 @@ A color's name counts for nothing where the author makes the names up:
   the names of timelines, anchors and view transitions, and Tailwind's `--animate-*` and `--font-*`. A property whose name
   ends in `color` always takes one, `--font-color` too;
 - in an at-rule outside parentheses and brackets, since it names mixins and classes: `@include red` is none, and
-  `@include tone(red)` and `@apply bg-[red]` are. `@return` and `@value` take a color anywhere.
+  `@include tone(red)` and `@apply bg-[red]` are. `@return` and `@value` take a color anywhere;
+- in the brackets of `animate-`, `font-` and `grid-` in an `@apply`: `animate-[snow_2s]`.
 
 **In code** strings and templates are read, not the text between two tags. In `href`, `to`, `hash`, `id`, `htmlFor`, `xlinkHref`
 and `xlink:href` a `#…` is no color, since `#add` is a place on a page there; `to` beside a `from` is the end of a range and
-is read. A `#…` that ends an address is none either: `"/page#add"`, `` `${path}#add` ``, `path + "#add"`. A color's name counts only
+is read, unless the `from` is a path (`from="/a"`). A `#…` that ends an address is none either: `"/page#add"`, `` `${path}#add` ``, `path + "#add"`. A color's name counts only
 where the name of what takes it ends in `color`, `colour`, `background`, `fill` or `stroke`, also inside a choice:
 
 - a property, an attribute or a field of a class: `{ color: active ? "red" : main }`, `<stop stopColor="red" />`;
@@ -75,9 +76,11 @@ An HTML id of three, four, six or eight letters from `a` to `f`, or a number of 
 is reported there too; `currentcolor` says the same without a literal. An exception is also right for a color that must be written out, such as the
 `theme-color` of a page's `<meta>`, which takes no variable.
 
-Two places of a stylesheet look like a color and are read as one:
+These places of a stylesheet look like a color and are read as one:
 
 - a key of a map, `map.get($colors, red)`: write it in quotes, `map.get($colors, "red")`;
+- another word in the parentheses of an at-rule or a mixin, `@each $name in (gold, silver)`, `when (@mode = black)`: quotes
+  help here too;
 - `initial-value` of `@property`, which takes no variable: keep the `@property` in a file of `values`.
 
 Packs: all four.

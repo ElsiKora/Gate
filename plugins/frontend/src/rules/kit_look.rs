@@ -357,9 +357,10 @@ fn matches(pattern: &str, name: &str) -> bool {
     }
 }
 
-/// Whether `class` is forced (`!mt-2`, `mt-2!`), and its utility: the class without its variants, the
+/// Whether the class `class` is forced (`!mt-2`, `mt-2!`), and its utility: the class without its variants, the
 /// mark, a minus and what follows a slash.
-fn utility(class: &str) -> (bool, &str) {
+#[must_use]
+pub fn utility(class: &str) -> (bool, &str) {
     let mut depth = 0_usize;
     let mut start = 0;
     let mut slash = None;

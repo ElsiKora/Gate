@@ -561,4 +561,5 @@ reader, which is mended. The comparison is above. The lead accepted three choice
 color function decides, `raw` covers a declaration too, and `.sass` is named as unread. The review of `fd81e525` had one major
 finding, seven minor ones and seven nits, all taken in one fix round. The run of `7ddc6689`: clippy stopped at one name, and
 one test did not expect the head of `@function`; both are mended. `kit-look` names the right line of a text with a line break
-that is written out. Next: a second look at the change and a clean run.
+that is written out. A second look at the change left four points, taken too. Next: a clean run, and the comparison once
+more with its component.

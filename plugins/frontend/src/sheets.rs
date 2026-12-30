@@ -104,6 +104,9 @@ pub fn declarations(text: &str) -> Vec<Declaration<'_>> {
     let mut found = Vec::new();
     let mut start = 0;
     let mut inserted = 0_usize;
+    // Less separates the arguments of a mixin with `;`, which ends a statement only outside them. A
+    // brace starts anew, so that a parenthesis no one closes does not take the rest of the file.
+    let mut depth = 0_usize;
 
     for (index, byte) in bytes.iter().enumerate() {
         match byte {
@@ -113,11 +116,16 @@ pub fn declarations(text: &str) -> Vec<Declaration<'_>> {
             b'{' => {
                 found.extend(head(text, start, index));
                 start = index + 1;
+                depth = 0;
             }
+            b';' if depth > 0 => {}
             b';' | b'}' => {
                 found.extend(statement(text, start, index));
                 start = index + 1;
+                depth = 0;
             }
+            b'(' => depth += 1,
+            b')' => depth = depth.saturating_sub(1),
             _ => {}
         }
     }
@@ -304,6 +312,27 @@ mod tests {
                 ("main", "#bbb"),
                 ("@value", "#aaa"),
             ])
+        );
+    }
+
+    #[test]
+    fn a_semicolon_between_arguments_ends_nothing() {
+        assert_eq!(
+            read(
+                ".tone(@c: #fff; @d: #eee) { color: @c; }\n.a { .tone(#ddd; #ccc); .tone(@c; #bbb); margin: 0; }\n"
+            ),
+            pairs(&[
+                (".tone", "(@c: #fff; @d: #eee)"),
+                ("color", "@c"),
+                (".tone", "(#ddd; #ccc)"),
+                (".tone", "(@c; #bbb)"),
+                ("margin", "0"),
+            ])
+        );
+        // A parenthesis no one closes takes no more than its block.
+        assert_eq!(
+            read("a { width: calc(1px; color: #fff; }\nb { color: #eee; }\n"),
+            pairs(&[("width", "calc(1px; color: #fff;"), ("color", "#eee")])
         );
     }
 

@@ -11,19 +11,21 @@ use gate_sdk::{Rule, Run};
 use gate_typescript::call::TypeScriptCall;
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
-    AssignmentTarget, BindingPattern, JSXAttributeItem, JSXAttributeName, ObjectPropertyKind,
+    AssignmentTarget, BindingPattern, Expression, JSXAttributeItem, JSXAttributeName,
+    ObjectPropertyKind,
 };
 use gate_typescript::oxc_span::{GetSpan, Span};
 use gate_typescript::oxc_syntax::operator::BinaryOperator;
-use gate_typescript::value::string_like;
+use gate_typescript::value::{string_like, unwrap};
 use gate_typescript::{LineIndex, SourceFile};
 use globset::GlobMatcher;
 
 use crate::code::{Project, line_within};
-use crate::colors::{Hash, Names, literal_colors, prefixed};
+use crate::colors::{Hash, Names, joins, literal_colors, prefixed};
 use crate::elements::{Reach, Value, attribute_value, texts};
 use crate::kit::{INPUT, globs, input};
 use crate::options::{PACK, Pack};
+use crate::rules::kit_look::utility;
 use crate::rules::{Found, report};
 use crate::sheets::{blanked, declarations};
 use crate::standard::{NEXT_APP, SOURCE_ROOT, extension_of, within};
@@ -300,6 +302,9 @@ fn in_sheet(text: &str, line_comments: bool, prefix: Option<&str>) -> Vec<Writte
         found.extend(
             literal_colors(declaration.value, names, Hash::Value)
                 .into_iter()
+                .filter(|color| {
+                    declaration.property != "@apply" || !named_by_class(declaration.value, color)
+                })
                 .map(|color| written(false, declaration.start + color.start, color.text)),
         );
     }
@@ -331,6 +336,26 @@ fn naming(property: &str) -> bool {
     })
 }
 
+/// Whether `color`, found in the classes `classes` of an `@apply`, is a name the class makes up: that
+/// of an animation, a font or a line of a grid, as in `animate-[snow_2s]`.
+fn named_by_class(classes: &str, color: &crate::colors::Written<'_>) -> bool {
+    if color.text.starts_with('#') || color.text.contains('(') {
+        return false;
+    }
+    let before = classes[..color.start]
+        .rsplit(char::is_whitespace)
+        .next()
+        .unwrap_or("");
+    let class = classes[color.start - before.len()..]
+        .split_whitespace()
+        .next()
+        .unwrap_or("");
+    let (_, name) = utility(class);
+    ["animate-", "font-", "grid-"]
+        .iter()
+        .any(|start| name.starts_with(start))
+}
+
 /// The texts of a file, by where they start, that stand in the place of a color, and those that stand
 /// in the place of an address or an id.
 #[derive(Default)]
@@ -357,9 +382,15 @@ impl Marks {
         );
     }
 
-    /// Marks the values of the properties or attributes `named` of one object or element.
+    /// Marks the values of the properties or attributes `named` of one object or element. A `from` that
+    /// is a path is that of a link, whose `to` is an address.
     fn note_all(&mut self, named: &[(String, Value<'_>)]) {
-        let beside_from = named.iter().any(|(name, _)| name == "from");
+        let beside_from = named.iter().any(|(name, value)| {
+            name == "from"
+                && !texts(*value, Reach::Choice)
+                    .iter()
+                    .any(|text| text.content.starts_with('/'))
+        });
         for (name, value) in named {
             self.note(name, *value, beside_from);
         }
@@ -445,8 +476,32 @@ fn marks(file: &SourceFile<'_>) -> Marks {
 struct Piece<'t> {
     text: &'t str,
     span: Span,
-    /// Whether a computed piece, or a text without a space at its end, stands right before it.
+    /// Whether a computed piece, or a text that joins a `#` to it, stands right before it.
     cut: bool,
+}
+
+/// Whether a `#` right after the text `expression` makes would be joined to it: by its last character,
+/// or because what stands there is computed.
+fn ends_joined(expression: &Expression<'_>) -> bool {
+    match unwrap(expression) {
+        Expression::BinaryExpression(sum) if sum.operator == BinaryOperator::Addition => {
+            let nothing = string_like(&sum.right).is_some_and(|text| text.is_empty());
+            ends_joined(if nothing { &sum.left } else { &sum.right })
+        }
+        Expression::TemplateLiteral(template) => {
+            let last = template.quasis.last().map_or("", |quasi| {
+                quasi
+                    .value
+                    .cooked
+                    .as_ref()
+                    .unwrap_or(&quasi.value.raw)
+                    .as_str()
+            });
+            last.ends_with(joins) || (last.is_empty() && !template.expressions.is_empty())
+        }
+        Expression::StringLiteral(literal) => literal.value.as_str().ends_with(joins),
+        _ => true,
+    }
 }
 
 /// The strings and the pieces of the templates of `file`.
@@ -463,8 +518,7 @@ fn pieces<'a>(file: &SourceFile<'a>) -> Vec<Piece<'a>> {
                     AstKind::BinaryExpression(sum)
                         if sum.operator == BinaryOperator::Addition
                             && sum.right.span() == literal.span
-                            && !string_like(&sum.left)
-                                .is_some_and(|text| text.ends_with(char::is_whitespace))
+                            && ends_joined(&sum.left)
                 ),
             }),
             AstKind::TemplateLiteral(template) => {

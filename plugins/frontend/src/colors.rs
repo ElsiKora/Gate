@@ -296,6 +296,12 @@ fn word_end(bytes: &[u8], at: usize) -> usize {
         .unwrap_or(bytes.len())
 }
 
+/// Whether a `#` right after `character` ends an address or a word: `page#add`, `/#add`, `?a#add`.
+#[must_use]
+pub fn joins(character: char) -> bool {
+    character.is_ascii_alphanumeric() || matches!(character, '&' | '/' | '#' | '?' | '.')
+}
+
 /// Where the color `#…` at `at` ends; `None` when it is none: a wrong number of digits, a reference
 /// (`url(#add)`), the start of a longer name (`#add-item`), or in the code the end of an address.
 fn hexadecimal(text: &str, at: usize, hash: Hash) -> Option<usize> {
@@ -303,10 +309,7 @@ fn hexadecimal(text: &str, at: usize, hash: Hash) -> Option<usize> {
     let joined = match hash {
         Hash::Value => false,
         Hash::Text { cut } if at == 0 => cut,
-        Hash::Text { .. } => {
-            let before = bytes[at - 1];
-            before.is_ascii_alphanumeric() || matches!(before, b'&' | b'/' | b'#' | b'?' | b'.')
-        }
+        Hash::Text { .. } => joins(char::from(bytes[at - 1])),
         Hash::Place => true,
     };
     if joined || text[..at].trim_end_matches(['"', '\'']).ends_with("url(") {
