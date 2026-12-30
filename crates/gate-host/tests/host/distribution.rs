@@ -156,7 +156,7 @@ fn a_server_that_never_answers_fails_within_its_read_bound() {
 fn a_server_that_never_completes_the_connection_fails_within_its_connect_bound() {
     // A listener that takes the TCP connection and never speaks TLS. The TLS handshake is part of
     // connecting, so the connect bound ends it, on any machine and without the network.
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let address = listener.local_addr().expect("address");
     let _accepting = std::thread::spawn(move || {
         if let Ok((stream, _)) = listener.accept() {
