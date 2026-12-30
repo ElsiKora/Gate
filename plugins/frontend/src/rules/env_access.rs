@@ -30,23 +30,29 @@ struct Module {
     guard: Option<&'static str>,
 }
 
+/// The environment module the browser loads. Its name is written out because common lint rules refuse
+/// the abbreviation `env` in a file name.
+const ENVIRONMENT: &str = "src/shared/config/environment.ts";
+
+/// The module of the keys only the server may see.
+const SERVER_ENVIRONMENT: &str = "src/shared/config/server-environment.ts";
+
 /// The environment module of a Vite app.
 const VITE_MODULES: [Module; 1] = [Module {
-    path: "src/shared/config/env.ts",
+    path: ENVIRONMENT,
     syntax: Syntax::ImportMeta,
     guard: None,
 }];
 
-/// The environment modules of a `TanStack` Start app. Their long names differ from the other packs'
-/// on purpose: common lint rules refuse the abbreviation `env` in a file name.
+/// The environment modules of a `TanStack` Start app.
 const START_MODULES: [Module; 2] = [
     Module {
-        path: "src/shared/config/environment.ts",
+        path: ENVIRONMENT,
         syntax: Syntax::ImportMeta,
         guard: None,
     },
     Module {
-        path: "src/shared/config/server-environment.ts",
+        path: SERVER_ENVIRONMENT,
         syntax: Syntax::Process,
         guard: Some(START_SERVER_ONLY),
     },
@@ -55,12 +61,12 @@ const START_MODULES: [Module; 2] = [
 /// The environment modules of a Next.js app.
 const NEXT_MODULES: [Module; 2] = [
     Module {
-        path: "src/shared/config/env.ts",
+        path: ENVIRONMENT,
         syntax: Syntax::Process,
         guard: None,
     },
     Module {
-        path: "src/shared/config/server-env.ts",
+        path: SERVER_ENVIRONMENT,
         syntax: Syntax::Process,
         guard: Some("server-only"),
     },
@@ -163,10 +169,18 @@ fn check(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
 fn outside(pack: Pack, path: &str, read: &Read) -> Found {
     let text = read.syntax.text();
     let modules = modules(pack);
-    // The module that reads with the same syntax, or else the one the browser loads.
-    let home = modules
+    // The module that reads with the same syntax, for a key without the public prefix the server's,
+    // or else the one the browser loads.
+    let secret = read.key.as_deref().is_some_and(|key| !public(pack, key));
+    let same: Vec<&Module> = modules
         .iter()
-        .find(|module| module.syntax == read.syntax)
+        .filter(|module| module.syntax == read.syntax)
+        .collect();
+    let home = same
+        .iter()
+        .copied()
+        .find(|module| secret && module.guard.is_some())
+        .or(same.first().copied())
         .or(modules.first());
 
     let (message, help) = match home {

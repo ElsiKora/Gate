@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waits for the lead; code after T-139 |
+| Status | written, waits for its first run on the farm |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-145-frontend-packs-aligned` |
 | Reviewer | an independent review session |
@@ -24,8 +24,12 @@ those packs unchanged so that a patch release brings them no new findings:
 ## Scope
 
 1. Design first. Write the shape in this file and message the lead before any code. The names are the
-   hard part: one name for every pack, and how an existing project moves without a red gate on the day
-   of its update. Say which findings are new and which end.
+   hard part: one name for every pack. Say which findings are new and which end.
+
+   The scope also asked how an existing project moves without a red gate on the day of its update. The lead
+   took that out on 2026-12-30. The one user of the plugin known to the lead has the `tanstack-start` pack,
+   where nothing changes, so there is nobody to move, and `AGENTS.md` allows no reader of an old form. The
+   changelog names the files to rename.
 2. After the lead's yes, implement it for every pack it applies to, with fixtures for each.
 
 ## Design
@@ -46,45 +50,12 @@ Vite 8 and off by default.
 
 ### 2. How an existing project moves
 
-`react-vite` and `nextjs` projects have `env.ts`, and `nextjs` ones `server-env.ts`. On the update:
+It renames one file, `env.ts`, and in Next.js a second one, `server-env.ts`, and corrects their imports. There
+is no transition: the old names are files like any other, and a read in them is `outside`. The text and the
+help of that finding name the pack's modules. The changelog starts with "Breaking" and the exact names.
 
-- The short-named file is still read as the environment module it was. Every aspect holds it to what it
-  holds today, with the same texts and keys.
-- `frontend/env-access` gets one new aspect, `name`: one finding for each short-named file that is
-  tracked. `frontend/recommended` sets this one aspect to `warning`, so it is reported and the gate stays
-  green. `frontend/adoption` has every rule at `warning` already.
-- The move is a rename of one or two files and of the imports in `src/shared/config/`. The rest of
-  the app imports `@/shared/config`, which `frontend/import-paths` holds it to.
-
-| Aspect | Text | Help |
-| --- | --- | --- |
-| `name` | `src/shared/config/env.ts is an environment module under its old name; the name is environment.ts` | `rename it to src/shared/config/environment.ts; the next breaking release of the plugin no longer reads env.ts` |
-
-When both files are there, both are read, and the help says to merge the old one into the new one. The
-target is the path.
-
-A finding that names a home for a key (`outside`, and `prefix` for the other module) names the file the
-project has: the old name when only that one is tracked, the new name otherwise. So nobody is sent to
-create a second module beside the first, and a project that has not moved keeps its texts.
-
-**The two cases this does not keep green,** both named in the changelog:
-
-- A project that sets a level on the whole rule, `"frontend/env-access" = "error"`. That replaces the
-  preset's aspect levels, so `name` is an error too. It renames the file, or writes
-  `levels = { name = "warning" }`.
-- A project with a baseline entry or an exception for `env.ts`. They name the path, so they move with the
-  file, in the commit that renames it.
-
-**The end of the old names.** The next breaking release of the plugin drops them, and with them the
-aspect `name`: `env.ts` is then a file like any other, and a read in it is `outside`, as under
-`tanstack-start` today. This goes into a task of its own, so that the transition has an end and does not
-become the compatibility branch `AGENTS.md` forbids.
-
-The other ways were weighed:
-
-- *Both names for good.* Two ways to do one thing, and the lint rule's conflict stays for new projects.
-- *An option for the names.* The standard would have a setting whose only use is the past.
-- *The new names at once.* Every read in `env.ts` becomes an `outside` error on the day of the update.
+In `nextjs` both modules read `process.env`, and the help named the browser's for every key. It now names the
+server's for a key without the public prefix, so that a read in `server-env.ts` is sent to the right file.
 
 ### 3. `resolve.tsconfigPaths: true`
 
@@ -106,48 +77,30 @@ give the text of the file, not a stylesheet on the page, and stay unread; the pa
 
 | Pack | New findings | Findings that end |
 | --- | --- | --- |
-| `react-vite` | `env-access` `name` (a warning in the presets); `style-files` `import` and `global` for a `?url` import | `import-alias` `vite` with `tsconfigPaths: true`; `env-access` `outside` for reads in `environment.ts` |
-| `nextjs` | the same | the same, and `outside` for reads in `server-environment.ts` |
+| `react-vite` | `env-access` `outside` for reads in `env.ts`; `style-files` `import` and `global` for a `?url` import | `import-alias` `vite` with `tsconfigPaths: true`; `env-access` `outside` for reads in `environment.ts` |
+| `nextjs` | the same, and `outside` for reads in `server-env.ts`; `server-guard` for a `server-environment.ts` that does not start with `import "server-only"` | the same, and `outside` for reads in `server-environment.ts` |
 | `react-library` | `style-files` `import` and `global` for a `?url` import | none |
 | `tanstack-start` | none | none |
 
-A `react-vite` or `nextjs` project may already have a file called `environment.ts` or
-`server-environment.ts`. Its reads are `outside` today; they pass, or become `prefix` or `dynamic`. One case
-can turn a green gate red: a `nextjs` `server-environment.ts` that reads no key and does not start with
-`import "server-only"` gets `server-guard`. The changelog names it.
-
-The `style-files` findings are errors under `frontend/recommended`, and they can turn a green gate red: a
-component that imports the global stylesheet, or a second global stylesheet, which the rule missed only
-because of `?url`. They are the faults the rule already reports without `?url`, so they get no
-softer level.
+All have the level of their rule. The `?url` ones are faults the rule already reports without `?url`.
 
 T-155 adds rules of its own with their own options. This task adds no option and takes no name.
 
 ### Tests
 
-1. `env-access`: the new names pass and fail as `env.ts` and `server-env.ts` do in the existing tests, for
-   `react-vite` and `nextjs`; the test that keeps the long names to one pack goes away.
-2. The old names: each aspect as today, and one `name` finding per file; both names together; the `name`
-   finding for an old file that reads nothing; none under `tanstack-start` and `react-library`.
-3. The home in the help and the text: the old name when only it is there, the new one otherwise.
-4. The presets: `recommended` holds `name` at `warning`; the preset test takes a list of such aspects.
-5. `import-alias`: the option passes in the three packs, `false` or the wrong place fails, one help.
-6. `style-files`: the `?url` test runs for `react-vite` too, a `react-library` case, and an `?inline` import
-   that is not read.
-7. The layout fixtures of `paths.rs` take the new names.
+1. `env-access`: the new names pass and fail in `react-vite` and `nextjs` as the old ones did; a library has no
+   environment module.
+2. `env.ts` and `server-env.ts` with a read give `outside`, with the text and the help.
+3. `import-alias`: the option passes in the three app packs, `false` or the wrong place fails, with the help.
+4. `style-files`: `?url` in `tanstack-start`, `react-vite` and `react-library`; `?inline` and `?raw` are not read.
+5. The layout fixtures of `paths.rs` take the new names.
 
-The pages of the three rules, the plugin's `README.md` (its list of what `tanstack-start` does differently
-loses three points) and the changelog change with the code.
+### Agreed
 
-### Questions for the lead
-
-1. The transition reads the old names until the next breaking release, with a warning. `AGENTS.md` asks for
-   no compatibility branch, and this task asks for no red gate. Is a transition with a set end right, and
-   will you plan the task that ends it?
-2. A project that sets a level on the whole rule gets `name` as an error. The rule cannot choose its
-   level, so the way out is the changelog. Is that enough?
-3. The `?url` findings can turn a green gate red in `react-vite`. As errors with a line in the changelog, or
-   only in the breaking release of question 1? The proposal is now: they are real faults.
+By the lead, on 2026-12-30: sections 1, 3 and 4 as designed. The first form of section 2, a transition in which
+the old names were read and reported by an aspect `name`, was turned down for the reason in the scope. The
+`?url` and `server-guard` findings ship at the level of their rules, named in the changelog. The version number
+is the lead's.
 
 ## Done when
 
@@ -156,6 +109,6 @@ loses three points) and the changelog change with the code.
 
 ## Resume point
 
-2026-12-30: the design is above, with three questions for the lead. The branch is cut from the tip of
-`task/T-139-frontend-messages-silent-folder`. No product code is written; it starts after the lead's yes
-and after the code of T-139.
+2026-12-30: the code, tests, pages and changelog entry are written and pushed, on top of T-139's branch, which
+is merged in. Nothing has been compiled yet. Next: a short run on the farm (clippy and the tests of
+`gate-plugin-frontend`), after the one of T-139.

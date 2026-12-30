@@ -5,6 +5,33 @@ versioning; a rule id, aspect, option or finding message that changes is a break
 
 ## Unreleased
 
+### Breaking
+
+**Rename the environment modules of a `react-vite` or `nextjs` app.** Every app pack now has the names
+`tanstack-start` has, since a common ESLint rule, `unicorn/name-replacements`, refuses `env` in a file name:
+
+| Pack | From | To |
+| --- | --- | --- |
+| `react-vite`, `nextjs` | `src/shared/config/env.ts` | `src/shared/config/environment.ts` |
+| `nextjs` | `src/shared/config/server-env.ts` | `src/shared/config/server-environment.ts` |
+
+Correct the imports of the two files with the rename. Until then `frontend/env-access` reports each read in
+them as `outside`, as in any other file; its message and help name the new modules. An exception or a
+baseline entry for one of the files names its path, so it moves with the file.
+
+Three more findings can be new:
+
+- `frontend/env-access`, `server-guard`: a `nextjs` app that already has a file
+  `src/shared/config/server-environment.ts` whose first statement is not `import "server-only"`.
+- `frontend/style-files`, `import`: a `react-vite` app or a library that imports a global stylesheet with
+  `?url` outside the app layer. Import it from the app layer.
+- `frontend/style-files`, `global`: a second global stylesheet, imported with `?url`. Import it from the first
+  one.
+
+The last two were reported before without the `?url`, or in a `tanstack-start` app, where nothing changes.
+
+### Also new
+
 **`frontend/messages` can report a project that changes nothing.** It passed without a word when it found
 no messages file, and when the messages folder held files it does not read. Now it reports both:
 
@@ -14,11 +41,16 @@ no messages file, and when the messages folder held files it does not read. Now 
 | `unread` | the messages folder holds a folder, a file that is not `.json`, or a `.json` that is not an object | set `layout = "area-files"` for one file per locale and area; move anything else, a `README.md` or an `index.ts` too, out of the folder |
 
 They have the level of the rule: an error with `frontend/recommended`, a warning with `frontend/adoption`. A
-project whose folder holds only `<locale>.json` files, the base locale among them, gets neither, and so does an
-app without translations. No existing rule id, aspect, option, message, target or key changes.
+project whose folder holds only `<locale>.json` files, the base locale among them, gets neither, nor does an
+app without translations. What the rule already reported keeps its message, target and key.
 
 ### Features
 
+- `frontend/import-alias` passes Vite's own `resolve.tsconfigPaths: true` in every app pack, no longer in
+  `tanstack-start` alone. Its help names that option first.
+- `frontend/style-files` reads a stylesheet imported with `?url` in every pack.
+- `frontend/env-access` sends a key without the public prefix to the server's module: the help of `outside`
+  named the browser's in a `nextjs` app.
 - `frontend/messages` reads one file per locale and area, `<locale>/<area>.json`, with the new option
   `layout = "area-files"`. With i18next an area is a namespace: the rule reads `t("home:title")`, the option
   `ns`, the hook's namespace and the new options `default-area` and `fallback-areas`, i18next's `defaultNS` and

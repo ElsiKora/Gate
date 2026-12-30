@@ -9,14 +9,14 @@ app needs. The environment modules, which an inventory of the app's environment 
 
 | Pack | The module the browser loads | Keys only the server may see |
 | --- | --- | --- |
-| `react-vite` | `src/shared/config/env.ts`, `import.meta.env` | none |
+| `react-vite` | `src/shared/config/environment.ts`, `import.meta.env` | none |
 | `tanstack-start` | `src/shared/config/environment.ts`, `import.meta.env` | `src/shared/config/server-environment.ts`, `process.env` |
-| `nextjs` | `src/shared/config/env.ts`, `process.env` | `src/shared/config/server-env.ts`, `process.env` |
+| `nextjs` | `src/shared/config/environment.ts`, `process.env` | `src/shared/config/server-environment.ts`, `process.env` |
 
-The long names of `tanstack-start` are a deliberate difference: a common ESLint rule,
-`unicorn/name-replacements`, refuses the abbreviation `env` in a file name, and an app that runs it could
-pass only one of the two tools. No module is required: an app that reads no environment has none, and
-a missing one is not reported.
+The names are written out because a common ESLint rule, `unicorn/name-replacements`, refuses the
+abbreviation `env` in a file name. Any other name, `env.ts` too, is a file like any other, and a read in it
+is `outside`. No module is required: an app that reads no environment has none, and a missing one is not
+reported.
 
 The files of `src/`, of Next.js's root `app/` and Next.js's root files
 (`middleware.ts`, `proxy.ts`, `instrumentation.ts`, `instrumentation-client.ts`) are read. A read is
@@ -48,15 +48,15 @@ None. The rule reads the plugin's `pack` ([the plugin's page](README.md)).
 ## Example finding
 
 ```text
-error frontend/env-access src/shared/config/env.ts:2
-  src/shared/config/env.ts reads DATABASE_URL, which has no NEXT_PUBLIC_ prefix
+error frontend/env-access src/shared/config/environment.ts:2
+  src/shared/config/environment.ts reads DATABASE_URL, which has no NEXT_PUBLIC_ prefix
 ```
 
 ## How to fix it
 
 Read each key once, as `import.meta.env.VITE_<KEY>` or `process.env.NEXT_PUBLIC_<KEY>`, in the pack's
 module, export it typed, and import the value elsewhere. In Next.js, read server keys in
-`server-env.ts`, which starts with `import "server-only"`. A library takes its values from its caller.
+`server-environment.ts`, which starts with `import "server-only"`. A library takes its values from its caller.
 
 In TanStack Start, read server keys in `server-environment.ts`, re-export them from
 `src/shared/config/index.server.ts`, and import them in server code as `@/shared/config/index.server`.

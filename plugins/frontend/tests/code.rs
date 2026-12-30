@@ -589,7 +589,7 @@ fn api_boundary_opens_the_client_to_a_start_app_s_middleware_and_server() {
 fn env_access_keeps_literal_public_reads_in_the_environment_module() {
     let vite = [
         (
-            "src/shared/config/env.ts",
+            "src/shared/config/environment.ts",
             "export const api = import.meta.env.VITE_API_URL;\nexport const mode = import.meta.env.MODE;\nexport const secret = import.meta.env.SECRET;\nconst key = \"X\";\nexport const dynamic = import.meta.env[key];\nconst { VITE_A } = import.meta.env;\nexport const node = process.env.VITE_B;\n",
         ),
         (
@@ -600,33 +600,37 @@ fn env_access_keeps_literal_public_reads_in_the_environment_module() {
     assert_eq!(
         check("env-access", VITE, &vite),
         vec![
-            row("dynamic", "src/shared/config/env.ts", Some(5)),
-            row("dynamic", "src/shared/config/env.ts", Some(6)),
+            row("dynamic", "src/shared/config/environment.ts", Some(5)),
+            row("dynamic", "src/shared/config/environment.ts", Some(6)),
             row("outside", "src/entities/user/ui/user-card.tsx", Some(1)),
-            row("prefix", "src/shared/config/env.ts", Some(3)),
-            row("prefix", "src/shared/config/env.ts", Some(7)),
+            row("prefix", "src/shared/config/environment.ts", Some(3)),
+            row("prefix", "src/shared/config/environment.ts", Some(7)),
         ]
     );
 
     let next = [
         (
-            "src/shared/config/env.ts",
+            "src/shared/config/environment.ts",
             "export const api = process.env.NEXT_PUBLIC_API_URL;\nexport const secret = process.env.DATABASE_URL;\nexport const mode = process.env.NODE_ENV;\n",
         ),
         (
-            "src/shared/config/server-env.ts",
+            "src/shared/config/server-environment.ts",
             "export const secret = process.env.DATABASE_URL;\n",
         ),
     ];
     assert_eq!(
         check("env-access", NEXT, &next),
         vec![
-            row("prefix", "src/shared/config/env.ts", Some(2)),
-            row("server-guard", "src/shared/config/server-env.ts", None),
+            row("prefix", "src/shared/config/environment.ts", Some(2)),
+            row(
+                "server-guard",
+                "src/shared/config/server-environment.ts",
+                None
+            ),
         ]
     );
     let guarded = [(
-        "src/shared/config/server-env.ts",
+        "src/shared/config/server-environment.ts",
         "import \"server-only\";\nexport const secret = process.env.DATABASE_URL;\n",
     )];
     assert_eq!(check("env-access", NEXT, &guarded), vec![]);
@@ -673,7 +677,7 @@ fn env_access_reads_a_start_app_s_environment_in_two_modules() {
             "export const secret = import.meta.env.DATABASE_URL;\nexport const node = process.env.DATABASE_URL;\nexport const all = import.meta.env;\n",
         ),
         (server, wrong_server.as_str()),
-        // The other packs' names are no environment module here.
+        // Any other name is no environment module.
         (
             "src/shared/config/env.ts",
             "export const api = import.meta.env.VITE_API_URL;\n",
@@ -713,18 +717,57 @@ fn env_access_reads_a_start_app_s_environment_in_two_modules() {
         );
     }
 
-    // The long names are this pack's alone.
+    // A library has no environment module, whatever the name.
     let read = [(
         environment,
         "export const api = import.meta.env.VITE_API_URL;\n",
     )];
-    for pack in [VITE, NEXT, LIBRARY] {
-        assert_eq!(
-            check("env-access", pack, &read),
-            vec![row("outside", environment, Some(1))],
-            "{pack}"
-        );
-    }
+    assert_eq!(
+        check("env-access", LIBRARY, &read),
+        vec![row("outside", environment, Some(1))]
+    );
+}
+
+#[test]
+fn env_access_takes_env_ts_for_any_other_file() {
+    let old = "src/shared/config/env.ts";
+    let vite = [(old, "export const api = import.meta.env.VITE_API_URL;\n")];
+    assert_eq!(
+        check("env-access", VITE, &vite),
+        vec![row("outside", old, Some(1))]
+    );
+    assert_eq!(
+        messages("env-access", VITE, &vite),
+        ["src/shared/config/env.ts reads import.meta.env outside src/shared/config/environment.ts"]
+    );
+    assert_eq!(
+        support::helps("env-access", VITE, &vite),
+        ["read the key in src/shared/config/environment.ts and import the typed value from there"]
+    );
+
+    // The help sends a key without the public prefix to the server's module.
+    let server = "src/shared/config/server-env.ts";
+    let next = [
+        (old, "export const api = process.env.NEXT_PUBLIC_API_URL;\n"),
+        (
+            server,
+            "import \"server-only\";\nexport const secret = process.env.DATABASE_URL;\n",
+        ),
+    ];
+    assert_eq!(
+        check("env-access", NEXT, &next),
+        vec![
+            row("outside", old, Some(1)),
+            row("outside", server, Some(2))
+        ]
+    );
+    assert_eq!(
+        support::helps("env-access", NEXT, &next),
+        [
+            "read the key in src/shared/config/environment.ts and import the typed value from there",
+            "read the key in src/shared/config/server-environment.ts and import the typed value from there",
+        ]
+    );
 }
 
 #[test]
@@ -1218,7 +1261,7 @@ fn style_files_lets_the_vite_entry_import_the_global_stylesheet() {
 }
 
 #[test]
-fn style_files_reads_the_stylesheet_urls_of_a_start_app() {
+fn style_files_reads_the_url_of_a_stylesheet_as_an_import_of_it() {
     let files = [
         ("src/app/styles/globals.css", ""),
         ("src/app/styles/extra.css", ""),
@@ -1231,15 +1274,37 @@ fn style_files_reads_the_stylesheet_urls_of_a_start_app() {
             "import globals from \"@/app/styles/globals.css?url\";\nexport function Card() { return null; }\n",
         ),
     ];
-    assert_eq!(
-        check("style-files", START, &files),
-        vec![
-            row("global", "src/app/routes/__root.tsx", Some(2)),
-            row("import", "src/shared/ui/card/card.tsx", Some(1)),
-        ]
-    );
     let one = support::without(&files[..3], "src/app/styles/extra.css");
-    assert_eq!(check("style-files", START, &one), vec![]);
-    // The other packs do not read the form.
-    assert_eq!(check("style-files", VITE, &files), vec![]);
+    for pack in [START, VITE] {
+        assert_eq!(
+            check("style-files", pack, &files),
+            vec![
+                row("global", "src/app/routes/__root.tsx", Some(2)),
+                row("import", "src/shared/ui/card/card.tsx", Some(1)),
+            ],
+            "{pack}"
+        );
+        assert_eq!(check("style-files", pack, &one), vec![], "{pack}");
+    }
+
+    let library = [
+        ("src/ui/globals.css", ""),
+        (
+            "src/ui/card.tsx",
+            "import globals from \"./globals.css?url\";\nexport function Card() { return null; }\n",
+        ),
+    ];
+    assert_eq!(
+        check("style-files", LIBRARY, &library),
+        vec![row("import", "src/ui/card.tsx", Some(1))]
+    );
+    // The text of a stylesheet is no stylesheet of the page.
+    let text = [
+        ("src/app/styles/globals.css", ""),
+        (
+            "src/shared/ui/card/card.tsx",
+            "import text from \"@/app/styles/globals.css?inline\";\nimport raw from \"@/app/styles/globals.css?raw\";\nexport function Card() { return null; }\n",
+        ),
+    ];
+    assert_eq!(check("style-files", VITE, &text), vec![]);
 }

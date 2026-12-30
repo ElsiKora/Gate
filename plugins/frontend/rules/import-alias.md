@@ -16,9 +16,9 @@ array, the last entry winning, a path with or without `.json`) to the file that 
   `<config>#<key>`.
 - `vite`: a Vite configuration (the first of `vite.config.js`, `.mjs`, `.ts`, `.cjs`, `.mts`, `.cts`,
   in Vite's order) that neither maps `@` to `src` in `resolve.alias` (object form, or
-  `{ find, replacement }` in the array form with `find` `"@"` or `/^@\//`) nor calls the
-  `vite-tsconfig-paths` plugin. In a TanStack Start app, Vite's own `resolve.tsconfigPaths: true`
-  passes too. An alias whose value the rule cannot read without running the file (a
+  `{ find, replacement }` in the array form with `find` `"@"` or `/^@\//`), nor sets Vite's own
+  `resolve.tsconfigPaths: true`, nor calls the `vite-tsconfig-paths` plugin. The option is new in Vite 8,
+  which no longer needs the plugin; the rule does not read Vite's version. An alias whose value the rule cannot read without running the file (a
   variable, a spread) gives no finding. A project without a Vite configuration is not read for `vite`.
 
 A library imports by relative paths and is not read.
@@ -44,5 +44,5 @@ error frontend/import-alias tsconfig.json
 ## How to fix it
 
 Declare `"paths": { "@/*": ["./src/*"] }` in `compilerOptions` and nothing else, and in the Vite
-configuration either (in a TanStack Start app) `resolve: { tsconfigPaths: true }`, or `resolve: { alias: { "@": path.resolve(__dirname, "./src") } }` or the
-`vite-tsconfig-paths` plugin.
+configuration `resolve: { tsconfigPaths: true }` (Vite 8 or later), or
+`resolve: { alias: { "@": path.resolve(__dirname, "./src") } }`, or the `vite-tsconfig-paths` plugin.

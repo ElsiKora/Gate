@@ -81,7 +81,7 @@ const NEXT_APP: &[(&str, &str)] = &[
     ("src/shared/api/generated/model/user-dto.ts", "export {};\n"),
     ("src/shared/config/index.ts", "export {};\n"),
     ("src/shared/config/index.server.ts", "export {};\n"),
-    ("src/shared/config/env.ts", "export {};\n"),
+    ("src/shared/config/environment.ts", "export {};\n"),
     ("src/shared/i18n/index.ts", "export {};\n"),
     ("src/shared/i18n/messages/en.json", "{}"),
     ("src/shared/routes/index.ts", "export {};\n"),
