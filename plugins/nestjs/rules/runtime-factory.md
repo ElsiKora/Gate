@@ -14,8 +14,9 @@ start file and reports:
 - each other method of the factory class the file calls, at the line of its first call.
 
 Calls count through named, aliased and namespace imports of `layout.nest-core-package`, through `const`
-aliases, `require` and `await import(...)`, with options or `import.defer` too, and as optional calls; a local name that shadows the import does not count. Files without a
-contract are never read, and a file that cannot be parsed is left to `typescript/parse`.
+aliases, `require` and `await import(...)`, with options or `import.defer` too, and as optional calls; a
+local name that shadows the import does not count. Files without a contract are never read, and a file that
+cannot be parsed is left to `typescript/parse`.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: none. Findings carry no target.
 

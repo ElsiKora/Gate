@@ -127,6 +127,30 @@ fn classified_fields_pass() {
 }
 
 #[test]
+fn an_entry_no_file_of_the_project_holds_has_no_location() {
+    let mut owned = clean();
+    owned.push(("docs/decisions.md", DECISIONS.to_owned()));
+    let options = FIELDS
+        .replacen('{', "{ \"decisions\": \"docs/decisions.md\",", 1)
+        .replace("\"member\": \"bio\"", "\"member\": \"gone\"");
+
+    // The field the entry named before is where it is, and its message still says where an entry
+    // is written.
+    assert_eq!(
+        support::check_unconfigured(RULE, &options, &files(&owned)),
+        [
+            row(
+                "stale-entry",
+                "",
+                None,
+                "entry UserEntity.gone matches no entity column or DTO property"
+            ),
+            unclassified(ENTITY, 8, "UserEntity.bio"),
+        ]
+    );
+}
+
+#[test]
 fn unclassified_fields_and_exposure_drift_are_reported() {
     let owned = clean();
 

@@ -43,7 +43,8 @@ exactly one argument.
 
 ### What each of the four rules can newly report
 
-Messages, keys and places do not change. Each finding is one that the plain `import("x")` gives today. A specifier
+Messages and keys do not change, and one place can move: `unclassified-egress` stands at the first use of a file, so an
+`import.defer("node:https")` above a `fetch` takes the finding from the `fetch`, with the same key. Each finding is one that the plain `import("x")` gives today. A specifier
 that the file also loads in another form was read before and gives nothing new.
 
 | Rule | Aspects | Key |
@@ -117,7 +118,6 @@ since the host does not say where they came from.
 
 ## Resume point
 
-2026-12-30: the first farm run of `cfdbccd8` had clippy and the `nestjs` tests of `gate` green, and one of the six
-crates' tests red: an older test of the bindings expected that an awaited import with options is not followed. The
-design says it is, so the expectation changed. Next: the review's points in one push with it, main merged in after
-T-173, and a second run.
+2026-12-30: the first farm run of `cfdbccd8` was green but for one older expectation of the bindings' test, corrected
+since. The review of the same commit says merge, without a fault in the code; its points on the changelog, the pages,
+this file and the missing tests are taken. Next: main merged in when T-173 is there, then a second run.

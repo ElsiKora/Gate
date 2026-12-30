@@ -5,9 +5,16 @@ a rule id, aspect, option or finding message that changes is a breaking change.
 
 ## Unreleased
 
-**Four rules can report a late import they passed before:** `nestjs/adapter-boundary`, `nestjs/import-direction`,
-`nestjs/import-aliases` and `nestjs/notification-egress` read `import("x", { with: … })`, `import.defer("x")` and
-`import.source("x")` as they read `import("x")`, with the same aspects, messages and keys.
+**Nine rules can report a late import they passed before**, with the aspects, messages and keys that a plain
+`import("x")` has. `nestjs/adapter-boundary`, `nestjs/import-direction`, `nestjs/import-aliases` and
+`nestjs/notification-egress` read `import("x", { with: … })`, `import.defer("x")` and `import.source("x")`.
+`nestjs/entity-descriptions`, `nestjs/module-registry`, `nestjs/owner-boundaries`, `nestjs/raw-config-access` and
+`nestjs/runtime-factory` follow a name taken from `await import("x", { with: … })` or `await (import("x"))`.
+
+**Three rules can also find less:** `nestjs/runtime-factory` when a start file takes the factory from an import with
+options, `nestjs/raw-config-access` for a name taken from `await import.source("x")`, and `stale-owner` of
+`nestjs/notification-egress` for what only such an import uses. A baseline entry for such a finding is then stale: run
+`bin/gate baseline prune`.
 
 No rule id, aspect, option, finding message or key changes.
 
@@ -24,8 +31,11 @@ No rule id, aspect, option, finding message or key changes.
   root describe, it has no location now; that concerns `nestjs/advisory-lock-boundary`, `nestjs/automator-metadata`,
   `nestjs/controller-owners`, `nestjs/field-inventory`, `nestjs/notification-egress`, `nestjs/process-clock` and
   `nestjs/typeorm-lock-owner`. A baseline entry matches on the path, so in such a project an entry for one of these
-  findings is stale and the finding is reported again: check that they pair, then write the baseline again. A project
-  with a `gate.toml` of its own sees no change. One thing stays wrong there: inline options that come from a profile of
+  findings is stale and the finding is reported again. Then, in this order: run `bin/gate baseline prune`, which prints
+  the entries it removes; run `bin/gate check` and pair each reported finding with a removed entry by rule, aspect and
+  message; fix a finding that pairs with none, or make it an exception, since it is new; and only when every one that is
+  left pairs, run `bin/gate baseline write`, which accepts every finding it sees. A project with a `gate.toml` of its own
+  sees no change. One thing stays wrong there: inline options that come from a profile of
   the root are still placed at the project's own file, because the host does not say where they came from.
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.7...plugin-nestjs-v0.3.8) (2026-12-30)

@@ -256,6 +256,28 @@ fn registered_identifiers_and_structural_keys_stay_in_their_files() {
 }
 
 #[test]
+fn a_contextual_list_no_file_of_the_project_holds_has_no_location() {
+    let options = r#"{
+        "executor": "src/common/advisory-lock/function/execute.function.ts",
+        "contextual-resources": [{ "group": "STOCK", "name": "GONE", "id": 1 }]
+    }"#;
+    let message = "Contextual resource STOCK.GONE is not a resource of the manifest.";
+
+    assert!(check(RULE, options, &with(&[])).contains(&row(
+        "inventory",
+        "gate.toml",
+        None,
+        message
+    )));
+    assert!(check_unconfigured(RULE, options, &with(&[])).contains(&row(
+        "inventory",
+        "",
+        None,
+        message
+    )));
+}
+
+#[test]
 fn a_registered_identifier_is_found_in_any_numeric_form_and_only_at_its_exact_value() {
     // The executor's `$1` is the contextual resource AUDIT: left out of the inventory here, and
     // renumbered 0 in the manifest of the second check.
