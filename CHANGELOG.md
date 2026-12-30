@@ -19,6 +19,16 @@ itself. For Gate's own plugins, every table of options that `gate sync` accepted
 The answers about generated files at past commits are computed once more after the upgrade, so the
 first run of the history rules on a long history is slow.
 
+### Features
+
+- **host:** `[ci.github] default-branch-runs = "every-push"` gives each push to the default branch a run
+  of its own in the generated workflow. GitHub keeps one waiting run per `concurrency` group and drops the
+  older one, so of three quick pushes the second could go unjudged. The default, `"latest"`, is the
+  workflow as before, letter for letter: `gate sync` rewrites nothing after the update. After setting
+  the key, run `gate sync`: it rewrites the workflow's `group` line. With `"every-push"`, each push takes
+  the minutes of a full run, runs overlap, and so can a job that deploys; the configuration guide says
+  what to do with one.
+
 ### Bug Fixes
 
 - **host:** the options of a `[generate]` entry are checked against the schema its generator declares, as

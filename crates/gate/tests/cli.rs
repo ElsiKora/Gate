@@ -1408,6 +1408,35 @@ fn the_workflow_cancels_superseded_runs_except_on_the_default_branch() {
     );
 }
 
+#[test]
+fn default_branch_runs_gives_each_push_to_the_default_branch_a_run_only_when_asked() {
+    let default = workflow_0_3_0_now();
+    let every_push = replace_once(
+        &default,
+        "  group: .github/workflows/gate.yml@${{ github.ref }}\n",
+        "  group: .github/workflows/gate.yml@${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.run_id || github.ref }}\n",
+    );
+    for (extra, expected) in [
+        ("", &default),
+        ("default-branch-runs = \"latest\"\n", &default),
+        ("default-branch-runs = \"every-push\"\n", &every_push),
+    ] {
+        let repo = workflow_0_3_0_repo(extra);
+        let output = repo.gate(&["sync"]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let workflow = repo.read(".github/workflows/gate.yml");
+        assert!(workflow == *expected, "{extra}:\n{workflow}");
+    }
+
+    let output = workflow_0_3_0_repo("default-branch-runs = \"all\"\n").gate(&["sync"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stdout(&output));
+    assert!(
+        stderr(&output).contains("unknown variant `all`, expected `latest` or `every-push`"),
+        "{}",
+        stderr(&output)
+    );
+}
+
 const ACTION: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// The text of one job of a workflow, from its id line to the next job.
@@ -3200,7 +3229,8 @@ const CANCEL_0_3_0: &str = "cancel-in-progress: ${{ github.event_name == 'pull_r
 const CANCEL: &str = "cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}";
 
 /// [`WORKFLOW_0_3_0`] as this core writes it for the same configuration: only the
-/// `cancel-in-progress` line differs.
+/// `cancel-in-progress` line differs. The released 0.3.8 writes this very file; its sha256 is
+/// `fe881aa64b2f2dd8164081989b29e89ff9a51515965167a4ebe2ef43c4cc9a37`.
 fn workflow_0_3_0_now() -> String {
     assert_eq!(WORKFLOW_0_3_0.matches(CANCEL_0_3_0).count(), 1);
     WORKFLOW_0_3_0.replace(CANCEL_0_3_0, CANCEL)

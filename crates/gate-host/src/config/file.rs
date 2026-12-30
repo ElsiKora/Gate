@@ -736,6 +736,11 @@ pub struct CiGithub {
     /// globs, written to the workflow as given (`["**"]` is every branch); defaults to `["main"]`.
     #[serde(default)]
     pub branches: Vec<String>,
+    /// Which pushes to the repository's default branch get a run of their own; defaults to
+    /// `latest`. It has no effect on the runs of a workflow whose `branches` leave the default
+    /// branch out.
+    #[serde(default)]
+    pub default_branch_runs: DefaultBranchRuns,
     /// The checkout action, pinned by commit, with its release after ` # `:
     /// `actions/checkout@<40 hex digits> # v4.2.2`. The workflow carries the release as a comment.
     pub checkout: String,
@@ -819,6 +824,18 @@ pub struct CiJob {
     /// required by `ci/environment` for a job that writes `contents`, `deployments`, `id-token` or
     /// `packages`.
     pub environment: Option<String>,
+}
+
+/// Which pushes to the default branch the generated workflow runs for when they come quickly.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum DefaultBranchRuns {
+    /// One run at a time, and the newest push waits for it: GitHub drops the run that was waiting
+    /// before, so the push it was for has no run.
+    #[default]
+    Latest,
+    /// Each push has a run, at once; runs of quick pushes overlap, and each costs its minutes.
+    EveryPush,
 }
 
 /// When a job with `needs` runs.
