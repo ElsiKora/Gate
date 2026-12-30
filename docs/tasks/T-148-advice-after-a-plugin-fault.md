@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waits for the lead's yes |
+| Status | in progress: written, not run yet |
 | Release | a later core |
 | Writer | a writer session on `task/T-148-advice-after-a-plugin-fault` |
 | Reviewer | an independent review session |
 | Depends on | T-142 merged |
-| Touches | `crates/gate-host` (how a failed plugin load is classed and stored), its tests, `CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `crates/gate-host` (how a failed plugin load is classed and stored), its tests, a comment of the probe plugin, `docs/architecture.md`, `CHANGELOG.md`, `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -56,43 +56,53 @@ tell the two apart.
 1. **What is stored does not change.** A trap stays "not lasting": the call fails closed and nothing is
    stored. To make it lasting would let the commit pass without the plugin, for good, and a trap from a
    full machine would be stored as well.
-2. `LoadFailure.lasting: bool` becomes an enum of three: `Lasting`, `Fault` (the runtime's `Trap`) and
-   `Passing` (`Setup`, the deadline, a panic of the thread). Only `Lasting` marks a plugin unloadable.
+2. `LoadFailure.lasting: bool` becomes `next_run`, an enum of three: `Same`, `SameUnlessNoMemory` (the
+   runtime's `Trap`) and `MayPass` (`Setup`, the deadline, a panic of the thread). Only `Same` marks a
+   plugin unloadable.
 3. `commit_plugins` words each:
-   - `Passing`, as today: ``plugin <name>, which this commit's gate.lock pins, did not load in a way
+   - `MayPass`, as before: ``plugin <name>, which this commit's gate.lock pins, did not load in a way
      that may pass (<error>); run again``
-   - `Fault`: ``plugin <name>, which this commit's gate.lock pins, fails while it describes itself
-     (<error>); it is the plugin's own fault and comes back on every run, unless this machine was out of
-     memory: report it to the plugin's authors``. When this run's configuration declares the plugin, it
-     goes on: ``, or pass --plugin <name>=<path.wasm> with a build that loads``. Otherwise the hint is
-     left out, because `--plugin` refuses a plugin no `gate.toml` declares.
-   - when a commit pins two plugins that fail, a `Fault` is named before a `Passing` failure: running
-     again cannot get past it.
+   - `SameUnlessNoMemory`: ``plugin <name>, which this commit's gate.lock pins, fails while it describes
+     itself (<error>); it is the plugin's own fault and comes back on every run, unless this machine was
+     out of memory: report it to the plugin's authors``
+   - when a commit pins two plugins that fail, the trap is named first: running again cannot get past it.
 4. The text around a failed download loses "run again with network access". Each download error already
-   says what to do, and for a wrong checksum the addition contradicts it. It becomes: ``a plugin this
-   commit's gate.lock pins cannot be fetched or does not match its pin: <error>; or pass --plugin
-   <name>=<path.wasm> for it``.
+   says what to do, and for a wrong checksum the addition contradicts it.
+5. The trap and the download end with a sentence of their own, ``. To use a build of your own, pass
+   --plugin <name>=<path.wasm>``, with the plugin's name. It is left out when the run's configuration does
+   not declare the plugin, because `--plugin` refuses it then.
 
 For an existing user: two error texts change, both with exit code 2. They are not findings, so no
 baseline matches on them. No configuration, stored answer or cache format changes.
 
 Not changed: a run's own plugin that traps. Its error gives no wrong advice.
 
-Seen, and left for the lead: during a load, "cannot instantiate" is lasting too, although a machine
-without memory can cause it, and the answer without the plugin is then stored. After the load, the same
-error counts as passing. That changes what is stored, so it is not part of this task.
+Not part of this task, planned as T-159: during a load, "cannot instantiate" counts as lasting too,
+although a machine without memory can cause it. After the load, the same error counts as passing. What
+the wrong answer then does, read in `state_in` and in `git/main-history`:
+
+- When the run's configuration still has a generator of that plugin, the paths it writes there are
+  answered as drift, so the rule reports a change of one as "differs from gate sync at that commit".
+- Otherwise those paths are not known as generated, and the rule reports them as code.
+- The CI workflow is answered as drift in both cases.
+
+So the rule reports more, never less. The answer stays until the core's version changes. When a
+generator of that plugin is part of the commit, it also ends when the run's configuration or the paths
+its generators write change, because it is stored under those as well.
 
 ## Tests
 
-- `crates/gate`, with the probe builds that exist:
-  - `describe-traps` and `describe-recurses`, pinned by another commit: exit code 2, the fault's text,
-    no "run again", nothing stored. This changes the assertion of
-    `a_component_whose_describe_fails_in_a_way_that_may_pass_fails_the_call` and its name.
-  - the same with the plugin declared by the run: the `--plugin` hint is there; not declared: it is not.
-  - a pinned download whose server refuses the connection: exit code 2, the network advice, no text of a
-    fault, nothing stored. Then the server answers, and the same command succeeds.
-  - a pinned download with another checksum: the text does not say to run again.
-- `crates/gate-host`, a unit test: the class of each `ErrorKind` of the runtime.
+- `crates/gate`, with the probe builds that exist, a plugin that another commit pins:
+  - it traps in `describe` by a panic, and by endless recursion: exit code 2, the text of a fault, no "run
+    again", nothing stored; the `--plugin` sentence only when the run declares the plugin;
+  - with `--plugin` and a build that loads, the commit is answered;
+  - its download is refused: exit code 2, the advice about the network, nothing stored, and the same
+    command succeeds once the download is in the cache;
+  - its download has another checksum: the text does not say to run again.
+- `crates/gate-host`, unit tests: what the next run meets for each `ErrorKind` of the runtime, and which
+  of several failures is reported.
+
+No test covers the wording of a load that may pass: a deadline in `describe` takes minutes to reach.
 
 ## Done when
 
@@ -101,4 +111,5 @@ error counts as passing. That changes what is stored, so it is not part of this 
 
 ## Resume point
 
-2026-12-30: the design above is written and no code is. Next: the lead's yes, then the code.
+2026-12-30: the lead said yes to the design; the code, the tests and the changelog are written, nothing
+is compiled or run yet. Next: a short run on the farm, then the review.
