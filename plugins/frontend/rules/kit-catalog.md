@@ -21,11 +21,23 @@ between are free, and so is the rest of the page.
 - `part`: [a part](README.md#the-ui-kit) has no row (target: its folder); a row names no part of the kit, or a part that
   has a row already (target `<catalog>#<part>`). A part without a row is one finding, not one more for each story.
 - `story`: the part's stories file exports a story that the row does not name (target `<stories file>#<story>`), or the row
-  names one that the file does not export (target `<catalog>#<part>:<story>`).
+  names one that the file does not export (target `<catalog>#<part>:<story>`). A row that names stories of a part without a
+  stories file is one finding (target `<catalog>#<part>`).
 - `input`: nothing else is reported then. Target: the folder, at the project's `gate.toml`, or the
   catalog, at the rule's options file when it has one.
   - `kit` names a folder that holds no file, or no part of a kit.
   - `catalog` names a file that is not tracked, or one without a row.
+
+**The findings stand in the kit**, at the part or at the kit's folder; those about a row name the catalog as their target and
+its line in the message. `docs/` is often a project of its own, and a finding at a file of another project is not reported
+([which project owns a path](../../../docs/guide/monorepo.md#-which-project-owns-a-path)). An app whose catalog lies in one
+grants it to the plugin, so that a change of the catalog alone selects the app as well. The path is written from the
+repository root, `catalog` from the app's:
+
+```toml
+[plugins.frontend]
+reads = ["apps/web/docs/catalog.md"]
+```
 
 The stories of a part are the exports of `<Part>/<Part>.stories.tsx`, as [`frontend/kit-stories`](kit-stories.md) reads them.
 

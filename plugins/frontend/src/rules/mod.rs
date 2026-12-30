@@ -80,6 +80,16 @@ impl Found {
         self
     }
 
+    /// The finding with the target `target` and the key `key`, for a finding about something else than
+    /// the file it stands at. The host drops a finding at a file of a nested project, so one about
+    /// such a file stands at a file of the project and names the other as its target.
+    #[must_use]
+    pub fn about(mut self, target: impl Into<String>, key: &str) -> Self {
+        self.target = target.into();
+        key.clone_into(&mut self.key);
+        self
+    }
+
     /// The finding with the target `<path>#<name>`, for a finding about one name of a file.
     #[must_use]
     pub fn named(mut self, name: &str) -> Self {

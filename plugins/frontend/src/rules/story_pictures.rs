@@ -117,8 +117,7 @@ fn check(options: &Options, kit: &Kit, parts: &[Part], pictures: &BTreeSet<&str>
                     address(&story.name)
                 );
                 if !pictures.contains(picture.as_str()) {
-                    found.push(about(
-                        &picture,
+                    found.push(
                         Found::at(
                             "missing",
                             &part.file,
@@ -128,8 +127,9 @@ fn check(options: &Options, kit: &Kit, parts: &[Part], pictures: &BTreeSet<&str>
                             ),
                             format!("take the picture and commit it as {picture}"),
                         )
-                        .line(story.line),
-                    ));
+                        .line(story.line)
+                        .about(&picture, &picture),
+                    );
                 }
                 wanted.insert(picture);
             }
@@ -143,25 +143,18 @@ fn check(options: &Options, kit: &Kit, parts: &[Part], pictures: &BTreeSet<&str>
         let Some((place, reason)) = unknown(options, kit, parts, picture) else {
             continue;
         };
-        found.push(about(
-            picture,
+        // In the kit, not at the picture, whose folder may be another project's.
+        found.push(
             Found::at(
                 "unknown",
                 place,
                 format!("{picture} shows no story: {reason}"),
                 "delete the picture, or give it the theme, the part and the name of its story",
-            ),
-        ));
+            )
+            .about(*picture, picture),
+        );
     }
 
-    found
-}
-
-/// The finding with the picture `picture` as what it is about. It stands in the kit, not at the
-/// picture: the folder of the pictures may be another project's, and a finding there is dropped.
-fn about(picture: &str, mut found: Found) -> Found {
-    picture.clone_into(&mut found.target);
-    picture.clone_into(&mut found.key);
     found
 }
 

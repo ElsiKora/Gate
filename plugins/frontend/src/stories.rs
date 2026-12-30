@@ -1,7 +1,13 @@
 //! The stories of the kit's parts: the file each part keeps them in, the names it exports, and the
 //! name Storybook writes into a story's address.
 
-use crate::code::{Project, exports};
+use gate_typescript::SourceFile;
+use gate_typescript::oxc_ast::AstKind;
+use gate_typescript::oxc_ast::ast::{
+    BindingPattern, Declaration, ImportOrExportKind, ModuleExportName, Statement,
+};
+
+use crate::code::Project;
 use crate::kit::Kit;
 use crate::standard::{FileName, name_of};
 
@@ -63,21 +69,9 @@ pub fn parts(project: &Project<'_, '_>, kit: &Kit) -> gate_sdk::Result<Vec<Part>
             let folder = format!("{}/{name}", kit.folder);
             let file = format!("{folder}/{name}.stories.tsx");
             let stories = if project.contains(&file) {
-                project.parse(&file)?.map_or(Stories::Unread, |source| {
-                    Stories::Read(
-                        exports(&source)
-                            .names
-                            .into_iter()
-                            .filter(|export| {
-                                !export.type_only && !NO_STORIES.contains(&export.name.as_str())
-                            })
-                            .map(|export| Story {
-                                name: export.name,
-                                line: export.line,
-                            })
-                            .collect(),
-                    )
-                })
+                project
+                    .parse(&file)?
+                    .map_or(Stories::Unread, |source| Stories::Read(stories(&source)))
             } else {
                 Stories::Missing
             };
@@ -91,11 +85,87 @@ pub fn parts(project: &Project<'_, '_>, kit: &Kit) -> gate_sdk::Result<Vec<Part>
         .collect()
 }
 
-/// Whether `path` is a stories file: `<name>.stories.tsx`, or `.ts`.
+/// The stories `file` exports, as Storybook's index finds them: a variable with a plain name, a
+/// function, and each name of an `export { … }`. A class, an enum, a destructured name, a type and
+/// `export *`, with a name or without, are none.
+fn stories(file: &SourceFile<'_>) -> Vec<Story> {
+    let mut found: Vec<Story> = Vec::new();
+    let mut add = |name: &str, start: u32| {
+        if !NO_STORIES.contains(&name) && !found.iter().any(|story| story.name == name) {
+            found.push(Story {
+                name: name.to_owned(),
+                line: file.line(start),
+            });
+        }
+    };
+
+    for statement in &file.program().body {
+        match statement {
+            Statement::ExportDeclaration(export) => match &export.declaration {
+                Declaration::VariableDeclaration(variables) => {
+                    for variable in &variables.declarations {
+                        if let BindingPattern::BindingIdentifier(name) = &variable.id {
+                            add(name.name.as_str(), export.span.start);
+                        }
+                    }
+                }
+                Declaration::FunctionDeclaration(function) => {
+                    if let Some(name) = &function.id {
+                        add(name.name.as_str(), export.span.start);
+                    }
+                }
+                _ => {}
+            },
+            Statement::ExportNamedDeclaration(export)
+                if export.export_kind != ImportOrExportKind::Type =>
+            {
+                for specifier in &export.specifiers {
+                    if specifier.export_kind != ImportOrExportKind::Type
+                        && !local_type(file, &specifier.local)
+                    {
+                        add(specifier.exported.name().as_str(), specifier.span.start);
+                    }
+                }
+            }
+            Statement::ExportFromDeclaration(export)
+                if export.export_kind != ImportOrExportKind::Type =>
+            {
+                for specifier in &export.specifiers {
+                    if specifier.export_kind != ImportOrExportKind::Type {
+                        add(specifier.exported.name().as_str(), specifier.span.start);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    found
+}
+
+/// Whether the local name an `export { name }` exports is a type of `file`.
+fn local_type(file: &SourceFile<'_>, local: &ModuleExportName<'_>) -> bool {
+    let ModuleExportName::IdentifierReference(name) = local else {
+        return false;
+    };
+    let semantic = file.semantic();
+    name.reference_id
+        .get()
+        .and_then(|reference| semantic.scoping().get_reference(reference).symbol_id())
+        .is_some_and(|symbol| {
+            matches!(
+                semantic.symbol_declaration(symbol).kind(),
+                AstKind::TSTypeAliasDeclaration(_) | AstKind::TSInterfaceDeclaration(_)
+            )
+        })
+}
+
+/// Whether `path` is a stories file: `<name>.stories.tsx`, or `.ts`. A test of one,
+/// `<name>.stories.test.tsx`, is none.
 #[must_use]
 pub fn stories_file(path: &str) -> bool {
     let name = FileName::new(name_of(path));
-    matches!(name.extension, "ts" | "tsx") && name.dotted.contains(&"stories")
+    matches!(name.extension, "ts" | "tsx") && name.dotted == ["stories"]
 }
 
 /// The name of the story `name` as Storybook writes it into the story's address: lowercase words
@@ -159,5 +229,8 @@ mod tests {
         assert!(!stories_file("src/shared/ui/button/button.tsx"));
         assert!(!stories_file("src/shared/ui/button/stories.tsx"));
         assert!(!stories_file("src/shared/ui/button/button.stories.md"));
+        assert!(!stories_file(
+            "src/shared/ui/button/button.stories.test.tsx"
+        ));
     }
 }

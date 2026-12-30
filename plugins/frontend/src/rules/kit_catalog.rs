@@ -14,6 +14,7 @@ use crate::code::Project;
 use crate::kit::{INPUT, Kit, input};
 use crate::options::{KIT, PACK};
 use crate::rules::{Found, report};
+use crate::standard::name_of;
 use crate::stories::{Part, Stories, parts};
 
 /// The rule.
@@ -155,32 +156,34 @@ fn read(text: &str) -> Vec<Row> {
     rows
 }
 
+/// The differences between the kit and the catalog. Each finding stands in the kit: the catalog may
+/// lie in another project, such as `docs/`, and a finding there is dropped.
 fn check(kit: &Kit, catalog: &str, parts: &[Part], rows: &[Row]) -> Vec<Found> {
     let mut found = Vec::new();
     let mut seen = BTreeSet::new();
 
-    for row in rows {
-        let (message, help) = if kit.parts.contains(&row.part) {
-            if seen.insert(row.part.as_str()) {
+    for Row { part, line, .. } in rows {
+        let (place, message, help) = if kit.parts.contains(part) {
+            if seen.insert(part.as_str()) {
                 continue;
             }
             (
-                format!("{catalog} has a second row for {}", row.part),
+                format!("{}/{part}", kit.folder),
+                format!("{catalog}:{line} is a second row for {part}"),
                 "keep one row for each part",
             )
         } else {
             (
+                kit.folder.clone(),
                 format!(
-                    "{catalog} has a row for {}, which is no part of {}/",
-                    row.part, kit.folder
+                    "{catalog}:{line} is a row for {part}, which is no part of {}/",
+                    kit.folder
                 ),
                 "delete the row, or write the name of the part's folder in it",
             )
         };
         found.push(
-            Found::at("part", catalog, message, help)
-                .line(row.line)
-                .named(&row.part),
+            Found::at("part", &place, message, help).about(format!("{catalog}#{part}"), part),
         );
     }
 
@@ -203,12 +206,33 @@ fn check(kit: &Kit, catalog: &str, parts: &[Part], rows: &[Row]) -> Vec<Found> {
 }
 
 /// The differences between the stories of `part` and those its `row` names. A stories file without a
-/// syntax tree is `typescript/parse`'s to report.
+/// syntax tree is `typescript/parse`'s to report. A row that names stories of a part without the file
+/// is one finding.
 fn stories(catalog: &str, part: &Part, row: &Row) -> Vec<Found> {
-    if part.stories == Stories::Unread {
-        return Vec::new();
-    }
-    let known = part.known();
+    let line = row.line;
+    let known = match &part.stories {
+        Stories::Unread => return Vec::new(),
+        Stories::Missing if row.stories.is_empty() => return Vec::new(),
+        Stories::Missing => {
+            return vec![
+                Found::at(
+                    "story",
+                    &part.folder,
+                    format!(
+                        "{catalog}:{line} names stories of {}, which has no {}",
+                        part.name,
+                        name_of(&part.file)
+                    ),
+                    format!(
+                        "add {} with the stories, or take their names out of the row",
+                        part.file
+                    ),
+                )
+                .about(format!("{catalog}#{}", part.name), &part.name),
+            ];
+        }
+        Stories::Read(stories) => stories,
+    };
     let unnamed = known
         .iter()
         .filter(|story| !row.stories.contains(&story.name))
@@ -230,17 +254,17 @@ fn stories(catalog: &str, part: &Part, row: &Row) -> Vec<Found> {
         .iter()
         .filter(|name| !known.iter().any(|story| story.name == **name))
         .map(|name| {
+            let key = format!("{}:{name}", part.name);
             Found::at(
                 "story",
-                catalog,
+                &part.file,
                 format!(
-                    "{catalog} names the story {name} of {}, which {} does not export",
+                    "{catalog}:{line} names the story {name} of {}, which {} does not export",
                     part.name, part.file
                 ),
                 "take the name out of the row, or export the story",
             )
-            .line(row.line)
-            .named(&format!("{}:{name}", part.name))
+            .about(format!("{catalog}#{key}"), &key)
         });
     unnamed.chain(gone).collect()
 }
@@ -248,6 +272,26 @@ fn stories(catalog: &str, part: &Part, row: &Row) -> Vec<Found> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_pipes_and_windows_lines_are_read() {
+        let text = "| Part | For | Stories |\r\n| --- | --- | --- |\r\n| [`button`](button/button.tsx) | `a \\| b` or not | `Rest` |\r\n| see [`icon`](icon.md) | a \\| b | `Rest` |\r\n| `field` | a \\| b | [`Rest`](#rest), `Busy` |\r\n";
+        let found: Vec<(String, u32, Vec<String>)> = read(text)
+            .into_iter()
+            .map(|row| (row.part, row.line, row.stories.into_iter().collect()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("button".to_owned(), 3, vec!["Rest".to_owned()]),
+                (
+                    "field".to_owned(),
+                    5,
+                    vec!["Busy".to_owned(), "Rest".to_owned()]
+                ),
+            ]
+        );
+    }
 
     #[test]
     fn a_row_starts_with_one_name_and_ends_with_the_stories() {
