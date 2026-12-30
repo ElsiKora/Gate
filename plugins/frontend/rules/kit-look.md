@@ -59,6 +59,8 @@ These start like a look and are a place: `border-collapse`, `border-separate`, `
 ### What it does not see
 
 - A class that comes in a variable, and one in properties that are spread (`{...given}`).
+- A class that stands as a value in an object inside the attribute: `className={{ root: "bg-card" }}`,
+  `pick({ wide: "bg-card" })`. Only the keys are read there.
 - A class of a CSS module: `<Button className={styles.wide}>`.
 - A part that comes through a module outside the kit which exports it again, or through `lazy(() => import("…"))`.
 - A kit that is a package of the workspace: `kit` is a folder of the app.

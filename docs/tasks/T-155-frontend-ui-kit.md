@@ -387,6 +387,7 @@ Help lines, which the project reads as what to do:
 This goes on the pages in plain words:
 
 - a tag in a variable or a property (`const Tag = "button"`, `as="button"`), `styled.button`, HTML in a string;
+- a class that stands as a value in an object inside the attribute;
 - a role, a class or a color that is computed or comes in a variable; a class of a CSS module on a part; properties
   that are spread (`{...given}`);
 - a part that comes through a module outside the kit which exports it again, or through `lazy(() => import(…))`;
