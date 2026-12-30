@@ -183,6 +183,10 @@ reference for every ported rule is the reference implementation, outside this re
 | T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue | planned, after the second batch | T-139, T-145 |
 | T-156 | later nestjs | `nestjs/migrations` keeps installed migrations unchanged: a list of files with their hashes | planned, second batch; before the consumers' first production deploy | none |
 | T-157 | later core | The history rules cost less on a cold cache, and the guide keeps them out of a job with a tight budget | planned, second batch | none |
+| T-158 | - | Tests of `gate` that write a script and run it no longer risk "Text file busy" | planned, after the second batch | T-146, T-148, T-153, T-157 |
+| T-159 | later core | A plugin that cannot be instantiated for lack of memory is not stored as broken | planned, after the second batch | T-146, T-148, T-157 |
+| T-160 | later ledger | A code fence that is never closed in a ledger file is reported | planned, after the second batch | T-147 |
+| T-161 | later markdown, nestjs, agents | The three plugins read code fences as Markdown does | planned, after the second batch | T-147 |
 
 ## Open after rc.1
 
