@@ -200,7 +200,8 @@ On `2915b7bf`, on the farm with git 2.54.0: fmt 0, clippy 0, `cargo deny` 0, the
 random manifests through `gate sync`, and all 800 enums and all 800 registries are equal to Prettier's
 output byte for byte.
 
-Open before the release: the second product's lint on the sample kept outside this repository.
+The second product answered on 2026-12-30: its lint, Prettier check, type check and the 124 test cases that
+read the registry pass on the sample, and the exported value is the same.
 
 ## Resume point
 

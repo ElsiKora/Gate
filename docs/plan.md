@@ -178,6 +178,8 @@ reference for every ported rule is the reference implementation, outside this re
 | T-150 | - | The test that runs an installed tool no longer meets "Text file busy" when other tests fork beside it | planned, after T-127 to T-135 | none |
 | T-151 | - | Gate checks itself with the released 0.3.8: `[gate] version = "0.3.8"` and `git` at 0.3.2 | done (lock, sync and check exit 0; sync writes nothing) | T-149 |
 | T-152 | later ledger | `ledger/records` requires named fields of every implementation record, by its status, not only of paired ones | planned, second batch | none |
+| T-153 | later core | The staged index is judged in every hook run, also when a commit touches a nested project alone | planned, second batch | none |
+| T-154 | later typescript | `typescript/forbidden-calls` sees a call through a constant key of the same file | planned, second batch | none |
 
 ## Open after rc.1
 
