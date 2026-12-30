@@ -399,6 +399,11 @@ The run after the fix round,
 - The real build passed the check of the dep-info line, so rustc notes a read by `option_env!`.
 - The scenarios, 68 passed, and `shellcheck`.
 
+The run after the second look and the merge of `main`,
+[52710959132](https://github.com/ElsiKora/Gate/actions/runs/52710959132) at `eebad0e4`: every job passed, the
+dry run and 76 scenarios among them. A real crate that keeps `env!("CARGO_MANIFEST_DIR")` in its module was
+refused, and the synthetic crate's sha256 is the one of the runs before.
+
 ## Found while writing the page
 
 After a release that failed behind the publication, semantic-release computes the same version again. If
@@ -408,5 +413,5 @@ unpinned release. The page describes both, with the command that shows that noth
 
 ## Resume point
 
-2026-12-30: the second look is answered on `task/T-137-product-plugin-release`, and `main` is merged into it. Open: a
-green run of that tip, to be linked above. Then the lead reads the difference and merges.
+2026-12-30: everything is on `task/T-137-product-plugin-release`, with `main` merged in and a green run linked above.
+Open: the lead reads the difference and merges.
