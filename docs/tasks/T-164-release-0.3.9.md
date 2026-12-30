@@ -27,6 +27,16 @@ interface stays as it is.
 4. An independent review of the changelogs against the merged tasks.
 5. Merge, wait for the workflows, tag, and verify every published asset against its checksum.
 
+## Results
+
+- **The round on `2c89ba07`**, on the farm with git 2.54.0 (2026-12-30): fmt, clippy, `cargo deny`, the release
+  build and the components of all 13 plugins exit 0, and so does `cargo test --locked` for the whole
+  workspace: 2,027 passed, 0 failed, 7 ignored. After it only documents changed.
+- **The independent review of `2c89ba07`**: nothing that must be fixed, two points that should be (new findings
+  that a call's own `keyPrefix` can give, and stale status lines) and nine small ones. All are taken in.
+- `scripts/release-check.sh 0.3.9`, with `--keep` for each plugin, exits 0: 145 places agree.
+
 ## Resume point
 
-2026-12-30: the versions and changelogs are moved; the round and the review come next.
+2026-12-30: merged. Next: the workflows on `main`, the six tags one at a time, and every asset against its
+checksum.
