@@ -2467,6 +2467,8 @@ fn a_hook_hands_a_family_to_gate_and_not_the_files_of_a_directory_of_that_name()
             "#!/bin/sh\n{MARKER}\nset -e\nbin/gate check --staged --rule 'git/*' '--skip-rule=layers/*' --hook\n"
         )
     );
+    // Added and not committed: a commit would run the hook, and its launcher is not written yet.
+    repo.git(&["add", "-A"]);
     let output = repo.gate(&["sync", "--check"]);
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
 
