@@ -34,7 +34,7 @@ scenario() {
   state=$case_directory/state
   echo "$2 $1" >> "$work/scenarios"
   (
-    mkdir -p "$case_directory/repository/bin" "$case_directory/repository/$crate" "$state/releases" "$state/drafts" "$state/checked"
+    mkdir -p "$case_directory/repository/bin" "$case_directory/repository/$crate" "$state/releases" "$state/drafts" "$state/tags" "$state/checked"
     : > "$state/calls"
     : > "$state/writes"
     cp -R "$tests/bin" "$case_directory/bin"
@@ -93,31 +93,48 @@ pin() {
   save pin
 }
 
-# release [<argument>...]: runs the command for version 1.1.0 as a job would, with secrets under known
-# and unknown names in its environment; sets `code` and keeps both outputs in `said`.
-release() {
+# start [<argument>...]: becomes the command for version 1.1.0 as a job would run it, with secrets under
+# known and unknown names in its environment.
+start() {
+  exec env PATH="$case_directory/bin:$PATH" GITHUB_REPOSITORY="${job_repository-acme/rules}" \
+    GITHUB_TOKEN="${job_token-planted-token}" NPM_TOKEN=planted-npm ACTIONS_RUNTIME_TOKEN=planted-runtime \
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN=planted-id SOME_OTHER_NAME=planted-unknown GITHUB_ENV="$state/planted-env" \
+    GITHUB_PATH="$state/planted-path" GITHUB_OUTPUT="$state/output" TMPDIR="${job_tmp:-$state/tmp}" \
+    "${TEST_SHELL:-sh}" "$command" --plugin sample --crate "$crate" --version "${release_version:-1.1.0}" "$@"
+}
+
+prepare() {
   cp gate.toml gate.lock "$case_directory/"
+  mkdir -p "$state/tmp"
   : > "$state/output"
   : > "$state/calls"
   : > "$state/writes"
-  code=0
-  said=$(
-    PATH="$case_directory/bin:$PATH" GITHUB_REPOSITORY=${job_repository:-acme/rules} GITHUB_TOKEN=${job_token-planted-token} \
-      NPM_TOKEN=planted-npm ACTIONS_RUNTIME_TOKEN=planted-runtime ACTIONS_ID_TOKEN_REQUEST_TOKEN=planted-id \
-      SOME_OTHER_NAME=planted-unknown GITHUB_ENV=$state/planted-env GITHUB_PATH=$state/planted-path \
-      GITHUB_OUTPUT=$state/output \
-      "${TEST_SHELL:-sh}" "$command" --plugin sample --crate "$crate" --version "${release_version:-1.1.0}" "$@" 2>&1
-  ) || code=$?
-  echo "$said"
 }
 
-# publish <version> <file>...: puts a release with these files there, as built from the crate now.
+# release [<argument>...]: runs the command; sets `code` and keeps both outputs in `said`.
+release() {
+  prepare
+  code=0
+  said=$(start "$@" 2>&1) || code=$?
+  echo "$said"
+  [ -z "$(ls -A "$state/tmp")" ] || wrong "it left temporary files: $(ls -A "$state/tmp")"
+}
+
+# tag <version>: tags HEAD for this version of the plugin, in the clone and on GitHub.
+tag() {
+  git tag "plugin-sample-v$1"
+  git rev-parse "plugin-sample-v$1" > "$state/tags/plugin-sample-v$1"
+}
+
+# publish <version> <file>...: puts a release with these files there, as built from the crate now, with
+# its tag on HEAD.
 publish() {
-  tag=plugin-sample-v$1
-  mkdir -p "$state/releases/$tag"
+  tag "$1"
+  release_directory=$state/releases/plugin-sample-v$1
+  mkdir -p "$release_directory"
   shift
   for file in "$@"; do
-    cp "$state/built/$file" "$state/releases/$tag/$file"
+    cp "$state/built/$file" "$release_directory/$file"
   done
 }
 
@@ -126,6 +143,7 @@ build_once() {
   release
   exits 0
   mv "$state/releases/plugin-sample-v1.1.0" "$state/built"
+  rm "$state/tags/plugin-sample-v1.1.0"
   git checkout --quiet -- gate.toml gate.lock
 }
 
@@ -171,7 +189,7 @@ outputs() {
 }
 
 # pinned_to_published [<version>]: gate.toml names the version, gate.lock the sha256 of the published
-# file, and only the version changed in gate.toml.
+# file, only the version changed in gate.toml, and the clone holds no other change.
 pinned_to_published() {
   published=${1:-1.1.0}
   sed "s/sample@[^\"]*/sample@$published/" "$case_directory/gate.toml" | cmp - gate.toml || wrong "gate.toml is not only moved to $published"
@@ -181,6 +199,7 @@ pinned_to_published() {
     || wrong "gate.lock does not hold the url of the published file"
   outputs released=true
   outputs "sha256=$sum"
+  ! git status --porcelain | grep -v '^ M gate' || wrong "it left files: $(git status --porcelain)"
 }
 
 # refused <text>: exit code 1 with the text, nothing written, both files as before.
@@ -224,7 +243,6 @@ changed_crate() {
   [ "$order" = "rustup toolchain,cargo build,gate lock,gate check,gh create," ] || wrong "the order is $order"
   same gate.toml "$state/checked/gate.toml"
   same gate.lock "$state/checked/gate.lock"
-  ! git status --porcelain | grep -v '^ M gate' || wrong "it left files: $(git status --porcelain)"
 }
 scenario "a changed crate is built, pinned, checked and published on HEAD, in this order" changed_crate
 
@@ -304,7 +322,6 @@ scenario "a different published checksum file stops before the pin moves" differ
 adds_missing() {
   change_crate
   build_once
-  git tag plugin-sample-v1.1.0
   publish 1.1.0 ${1:+"$1"}
   release
   exits 0
@@ -327,21 +344,90 @@ upload plugin-sample-v1.1.0 sample.wasm.sha256 --repo=acme/rules"
 }
 scenario "both missing files are added" missing_both
 
-tag_of_another_crate() {
-  git tag plugin-sample-v1.1.0
+same_file_on_an_older_commit() {
+  change_crate
+  build_once
+  publish 1.1.0 sample.wasm sample.wasm.sha256
+  echo text > README.md
+  save later
+  release
+  exits 0
+  writes_nothing
+  pinned_to_published
+}
+scenario "a run on a later commit takes the file of the run before" same_file_on_an_older_commit
+
+older_tag() {
+  tag 1.1.0
   change_crate
   release
-  refused "the tag plugin-sample-v1.1.0 exists without sample.wasm and stands on another state of gate/plugins/sample"
+  refused "the tag plugin-sample-v1.1.0 exists without sample.wasm and stands on $(git rev-parse HEAD~1), not on $(git rev-parse HEAD)"
 }
-scenario "a tag on another state of the crate stops" tag_of_another_crate
+scenario "a tag on another commit stops when the module is missing" older_tag
 
-release_without_local_tag() {
+tag_on_head() {
+  change_crate
+  git tag --annotate --message text plugin-sample-v1.1.0
+  git rev-parse plugin-sample-v1.1.0 > "$state/tags/plugin-sample-v1.1.0"
+  release
+  exits 0
+  pinned_to_published
+}
+scenario "an annotated tag on HEAD without a release gets one" tag_on_head
+
+remote_tag_only() {
+  git rev-parse HEAD > "$state/tags/plugin-sample-v1.1.0"
+  change_crate
+  release
+  refused "acme/rules has the tag plugin-sample-v1.1.0 and this clone does not have the same one; run git fetch --tags"
+}
+scenario "a tag that only GitHub has stops" remote_tag_only
+
+other_local_tag() {
+  git rev-parse HEAD > "$state/tags/plugin-sample-v1.1.0"
+  change_crate
+  git tag plugin-sample-v1.1.0
+  release
+  refused "this clone does not have the same one"
+}
+scenario "a tag that names something else on GitHub stops" other_local_tag
+
+release_without_tag() {
   change_crate
   publish 1.1.0
+  rm "$state/tags/plugin-sample-v1.1.0"
   release
-  refused "its tag is not in this clone; fetch the tags"
+  refused "the release plugin-sample-v1.1.0 exists without its tag"
 }
-scenario "a release whose tag the clone lacks stops when the module is missing" release_without_local_tag
+scenario "a release without its tag stops" release_without_tag
+
+tags_unreachable() {
+  change_crate
+  : > "$state/tags-unreachable"
+  release
+  refused "cannot read the tag plugin-sample-v1.1.0"
+}
+scenario "a tag that cannot be read is not taken for none" tags_unreachable
+
+tag_made_meanwhile() {
+  change_crate
+  git rev-parse HEAD~1 > "$state/other-tag"
+  release
+  exits 1
+  says "so it was made by someone else during the release"
+  files_as_before
+}
+scenario "a tag made on another commit during the release puts the files back" tag_made_meanwhile
+
+no_tag_after() {
+  change_crate
+  : > "$state/no-tag"
+  release
+  exits 1
+  says "is published but has no tag that can be read"
+  files_as_before
+}
+scenario "a release that gets no tag puts the files back" no_tag_after
 
 draft() {
   change_crate
@@ -458,6 +544,48 @@ inline_source() {
 }
 scenario "the inline form moves alone" inline_source
 
+# keyed <key> <line of gate.toml>...: gate lock gets this key.
+keyed() {
+  key=$1
+  shift
+  change_crate
+  printf '%s\n' "$@" > gate.toml
+  save key
+  release
+  exits 0
+  pinned_to_published
+  grep -q "^gate lock --set $key=https://" "$state/calls" || wrong "gate got: $(grep '^gate lock' "$state/calls")"
+}
+other_key() {
+  keyed house '[plugins.house] # ours' 'options = { source = "x" }' 'source = "acme/rules:sample@1.0.0"' '[plugins.sample]' 'source = "acme/rules:other@1.0.0"'
+}
+scenario "a plugin with another key is locked by its key" other_key
+
+quoted_key() {
+  keyed house '[plugins."house"]' 'source = "acme/rules:sample@1.0.0"'
+}
+scenario "a quoted key" quoted_key
+
+dotted_key() {
+  keyed house '[plugins]' 'house.source = "acme/rules:sample@1.0.0"'
+}
+scenario "a dotted key" dotted_key
+
+root_key() {
+  keyed house 'plugins.house.source = "acme/rules:sample@1.0.0"' '[gate]' 'version = "0.0.0"'
+}
+scenario "a dotted key outside every table" root_key
+
+no_key() {
+  change_crate
+  printf '%s\n' '[plugins.sample.options]' 'source = "acme/rules:sample@1.0.0"' > gate.toml
+  save key
+  release
+  refused "line 2 of gate.toml names sample outside of a [plugins.<key>] table"
+  builds_nothing
+}
+scenario "a source line that is not a plugin's" no_key
+
 other_repository() {
   change_crate
   job_repository=acme/product
@@ -474,6 +602,29 @@ no_token() {
   refused "neither GITHUB_TOKEN nor GH_TOKEN is set"
 }
 scenario "a job without a token is refused" no_token
+
+no_repository() {
+  change_crate
+  job_repository=
+  release
+  refused "GITHUB_REPOSITORY is not set"
+}
+scenario "a run outside a job is refused" no_repository
+
+no_gate_files() {
+  change_crate
+  prepare
+  for file in bin/gate gate.lock gate.toml; do
+    rm "$file"
+    code=0
+    said=$(start 2>&1) || code=$?
+    echo "$said"
+    exits 1
+    says "there is no $file at the repository root"
+    git checkout --quiet -- "$file"
+  done
+}
+scenario "a repository without Gate is refused" no_gate_files
 
 shallow() {
   change_crate
@@ -492,45 +643,204 @@ uncommitted() {
 }
 scenario "an uncommitted file in the crate is refused" uncommitted
 
-no_toolchain() {
-  git rm --quiet "$crate/rust-toolchain.toml"
-  save toolchain
+# lacks <file>: a crate without this file is refused.
+lacks() {
+  git rm --quiet "$crate/$1"
+  save lacks
   release
-  refused "HEAD has no gate/plugins/sample/rust-toolchain.toml"
+  refused "HEAD has no gate/plugins/sample/$1"
+}
+no_toolchain() {
+  lacks rust-toolchain.toml
 }
 scenario "a crate without its own toolchain is refused" no_toolchain
 
-other_workspace() {
-  change_crate
-  pwd -P > "$state/workspace-root"
-  release
-  refused "gate/plugins/sample builds from files outside it (the workspace "
-  builds_nothing
+no_cargo_lock() {
+  lacks Cargo.lock
 }
-scenario "a crate of a larger workspace is refused" other_workspace
+scenario "a crate without its own Cargo.lock is refused" no_cargo_lock
 
 outside_dependency() {
   change_crate
   echo "$(pwd -P)/gate/plugins/sample-parts/Cargo.toml" > "$state/outside"
   release
-  refused "gate/plugins/sample-parts/Cargo.toml); make it a Cargo workspace of its own"
+  refused "gate/plugins/sample-parts/Cargo.toml); keep every path dependency inside its directory"
   builds_nothing
 }
 scenario "a path dependency outside the crate is refused" outside_dependency
+
+libraries() {
+  change_crate
+  echo "$1" > "$state/libraries"
+  release
+  refused "gate/plugins/sample/Cargo.toml is not a package with one cdylib target"
+  builds_nothing
+}
+two_libraries() {
+  libraries "gate_plugin_sample other"
+}
+scenario "a crate with two cdylibs is refused" two_libraries
+
+built_outside() {
+  change_crate
+  mkdir .cargo shared
+  echo '[profile.release]' > .cargo/config.toml
+  release
+  exits 0
+  case $(cat "$state/built-in") in
+    "$(pwd -P)"/*) wrong "it built inside the checkout" ;;
+  esac
+}
+scenario "the crate is built outside the checkout" built_outside
+
+# reads <file, from the crate's directory>: a crate whose build reads it is refused.
+reads() {
+  echo "$1" > "$state/reads"
+  release
+  refused "the build of gate/plugins/sample failed; it is built from its directory at HEAD alone"
+}
+reads_outside() {
+  mkdir shared
+  echo table > shared/table.txt
+  change_crate
+  reads ../../../shared/table.txt
+}
+scenario "a build that reads a file outside the crate is refused" reads_outside
+
+reads_through_link() {
+  mkdir shared
+  echo table > shared/table.txt
+  ln -s ../../../shared/table.txt "$crate/table.txt"
+  change_crate
+  cat "$crate/table.txt"
+  reads table.txt
+}
+scenario "a build that reads a link out of the crate is refused" reads_through_link
+
+reads_ignored() {
+  echo generated.rs > .gitignore
+  change_crate
+  echo generated > "$crate/src/generated.rs"
+  reads src/generated.rs
+}
+scenario "a build that reads a file git ignores is refused" reads_ignored
+
+rewrites_source() {
+  change_crate
+  echo src/lib.rs > "$state/rewrites"
+  release
+  exits 0
+  pinned_to_published
+}
+scenario "a build that rewrites its own sources leaves the checkout alone" rewrites_source
+
+# changes <file>: a build that appends to this file of the checkout is refused.
+changes() {
+  echo "$(pwd -P)/$1" > "$state/rewrites"
+  release
+  exits 1
+  says "the build of gate/plugins/sample changed the checkout"
+  writes_nothing
+  files_as_before
+  ! grep -q '^gate' "$state/calls" || wrong "it ran bin/gate afterwards"
+}
+changes_gate_toml() {
+  change_crate
+  changes gate.toml
+}
+scenario "a build that changes gate.toml is refused" changes_gate_toml
+
+changes_launcher() {
+  change_crate
+  changes bin/gate
+}
+scenario "a build that changes bin/gate is refused" changes_launcher
+
+changes_changelog() {
+  echo first > CHANGELOG.md
+  change_crate
+  echo second >> CHANGELOG.md
+  changes CHANGELOG.md
+}
+scenario "a build that changes a file the release had changed is refused" changes_changelog
+
+changed_changelog() {
+  echo first > CHANGELOG.md
+  change_crate
+  echo second >> CHANGELOG.md
+  release
+  exits 0
+  [ "$(tail -n 1 CHANGELOG.md)" = second ] || wrong "the release's own change is gone"
+}
+scenario "a file the release changed before is left as it is" changed_changelog
+
+inner_temporary_directory() {
+  change_crate
+  mkdir temporary
+  job_tmp=$PWD/temporary
+  release
+  exits 1
+  says "is inside the checkout; set TMPDIR to one outside it"
+  builds_nothing
+}
+scenario "a temporary directory inside the checkout is refused" inner_temporary_directory
 
 version_ignored() {
   change_crate
   : > "$state/version-ignored"
   release
-  refused "the build does not hold the version 1.1.0"
+  refused "gate/plugins/sample does not read GATE_PLUGIN_VERSION, so it cannot report the version 1.1.0"
 }
-scenario "a crate that does not report the version is refused" version_ignored
+scenario "a crate that does not read the version is refused, though its module holds it" version_ignored
+
+# signal <name> <exit code>: the command gets this signal while gate check runs.
+signal() {
+  change_crate
+  prepare
+  : > "$state/wait"
+  (
+    PLAIN_SHELL=${TEST_SHELL:-sh}
+    TEST_SHELL=$tests/default-signals
+    export PLAIN_SHELL
+    start
+  ) > "$state/said" 2>&1 &
+  pid=$!
+  waited=0
+  until [ -f "$state/waiting" ]; do
+    waited=$((waited + 1))
+    [ "$waited" -lt 300 ] || wrong "gate check never ran: $(cat "$state/said")"
+    /bin/sleep 0.1
+  done
+  ! cmp -s gate.toml "$case_directory/gate.toml" || wrong "the pin had not moved yet"
+  kill -s "$1" "$pid"
+  : > "$state/go"
+  code=0
+  wait "$pid" || code=$?
+  exits "$2"
+  writes_nothing
+  files_as_before
+  [ -z "$(ls -A "$state/tmp")" ] || wrong "it left temporary files"
+}
+signal_hup() {
+  signal HUP 129
+}
+scenario "HUP puts the files back" signal_hup
+
+signal_int() {
+  signal INT 130
+}
+scenario "INT puts the files back" signal_int
+
+signal_term() {
+  signal TERM 143
+}
+scenario "TERM puts the files back" signal_term
 
 clean_environment() {
   change_crate
   release
   exits 0
-  for file in rustup-env build-env; do
+  for file in rustup-env metadata-env build-env; do
     ! grep planted "$state/$file" || wrong "$file holds a planted value"
     # What the command passes, what the build script adds, and what a shell sets by itself.
     names=$(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$state/$file" \
@@ -570,7 +880,7 @@ dry_run_check() {
 scenario "a dry run fails when gate check does" dry_run_check
 
 wrong_calls() {
-  for arguments in "--version 1.1" "--version v1.1.0" "--crate ../sample" "--crate /sample" "--plugin Sample" "--skip-rule git" "--force" "--version"; do
+  for arguments in "--version 1.1" "--version v1.1.0" "--version 1.1.0-a..b" "--version 1.1.0-" "--crate ../sample" "--crate /sample" "--plugin Sample" "--skip-rule git" "--force" "--version"; do
     # shellcheck disable=SC2086 # the words are separate arguments
     release $arguments
     exits 2

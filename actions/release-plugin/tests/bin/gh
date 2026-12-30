@@ -1,10 +1,12 @@
 #!/bin/sh
 # Stands in for the GitHub CLI: a release is the directory ../state/releases/<tag> with its files, and
-# an empty file ../state/drafts/<tag> makes it a draft. Every write is one line in ../state/writes.
+# an empty file ../state/drafts/<tag> makes it a draft. The file ../state/tags/<tag> holds the object
+# the tag on GitHub names. Every write is one line in ../state/writes.
 #
 # Files in ../state change what it does: `refuse-writes` fails a write before it stores anything,
-# `damage` names a file to store damaged, `create-draft` leaves a new release a draft, and `hide`
-# holds how many reads after a write still answer that there is no release.
+# `damage` names a file to store damaged, `create-draft` leaves a new release a draft, `other-tag` holds
+# the object a new tag names instead of the target, `no-tag` makes none, `tags-unreachable` fails the
+# read of a tag, and `hide` holds how many reads after a write still answer that there is no release.
 set -eu
 state=$(cd "$(dirname "$0")/../state" && pwd -P)
 
@@ -13,6 +15,23 @@ unknown() {
   exit 1
 }
 
+if [ "${1:-}" = api ]; then
+  case "$2 $3 $4" in
+    "repos/acme/rules/git/ref/tags/"*" --jq .object.sha" | "repos/$GITHUB_REPOSITORY/git/ref/tags/"*" --jq .object.sha") ;;
+    *) unknown "$@" ;;
+  esac
+  if [ -f "$state/tags-unreachable" ]; then
+    echo "gh: Server Error (HTTP 502)" >&2
+    exit 1
+  fi
+  if [ ! -f "$state/tags/${2##*/}" ]; then
+    echo '{"message":"Not Found","status":"404"}'
+    echo "gh: Not Found (HTTP 404)" >&2
+    exit 1
+  fi
+  cat "$state/tags/${2##*/}"
+  exit 0
+fi
 [ "${1:-}" = release ] || unknown "$@"
 action=${2:-}
 tag=${3:-}
@@ -26,6 +45,7 @@ directory=
 while [ "$#" -gt 0 ]; do
   case $1 in
     --repo | --json | --target | --title | --notes)
+      [ "$1" != --target ] || target=$2
       options="$options $1=$2"
       shift
       ;;
@@ -100,6 +120,11 @@ case $action in
     written
     mkdir "$release"
     [ ! -f "$state/create-draft" ] || : > "$state/drafts/$tag"
+    if [ -f "$state/other-tag" ]; then
+      cp "$state/other-tag" "$state/tags/$tag"
+    elif [ ! -f "$state/no-tag" ] && [ ! -f "$state/tags/$tag" ]; then
+      echo "$target" > "$state/tags/$tag"
+    fi
     store
     ;;
   upload)

@@ -1,10 +1,12 @@
 #!/bin/sh
-# whole.sh release|refuse: gate-release-plugin on the synthetic product with the real cargo and the
+# whole.sh release|refuse|outside: gate-release-plugin on the synthetic product with the real cargo and the
 # released core that this repository pins. Only gh is a stand-in, so nothing is published.
 #
-# release: publishes, publishes the same version again from a second build, as after a release commit
-#   that could not be pushed, and finds nothing to do once the release is committed and tagged.
+# release: publishes, then runs again for the same version, as after a release commit that could not be
+#   pushed: a second build, in a temporary directory at another depth and below a cargo configuration of
+#   the checkout, must give the same bytes. Once the release is committed there is nothing to do.
 # refuse: gate check runs the new build, so a file that breaks its rule stops the release.
+# outside: a crate that includes a file outside its directory does not build.
 #
 # It needs git, jq, rustup and cargo, and GITHUB_TOKEN with read access, which bin/gate may use.
 set -eu
@@ -12,7 +14,7 @@ set -eu
 tests=$(cd "$(dirname "$0")" && pwd -P)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/bin" "$work/state/releases" "$work/state/drafts"
+mkdir -p "$work/bin" "$work/state/releases" "$work/state/drafts" "$work/state/tags"
 cp "$tests/bin/gh" "$work/bin/gh"
 writes=$work/state/writes
 : > "$writes"
@@ -40,12 +42,15 @@ case ${1:-} in
     cp gate.toml gate.lock "$work/"
 
     git checkout --quiet -- gate.toml gate.lock
-    release 0.1.0
+    git tag plugin-sample-v0.1.0
+    mkdir -p .cargo "$work/another/temporary/directory"
+    printf '[profile.release]\nopt-level = 1\n' > .cargo/config.toml
+    TMPDIR=$work/another/temporary/directory release 0.1.0
+    rm -r .cargo
     [ "$(grep -c . "$writes")" -eq 1 ] || wrong "the second run wrote: $(cat "$writes")"
     cmp gate.toml "$work/gate.toml" || wrong "the second run made another gate.toml"
     cmp gate.lock "$work/gate.lock" || wrong "the second run made another gate.lock"
 
-    git tag plugin-sample-v0.1.0
     git commit --quiet --all --message "chore(release): 0.1.0"
     release 0.2.0
     grep -qx released=false "$work/output" || wrong "an unchanged crate was released"
@@ -63,8 +68,21 @@ case ${1:-} in
     [ ! -s "$writes" ] || wrong "it wrote: $(cat "$writes")"
     [ -z "$(git status --porcelain)" ] || wrong "it left changes: $(git status --porcelain)"
     ;;
+  outside)
+    echo table > shared.txt
+    echo 'pub static SHARED: &str = include_str!("../../../../shared.txt");' >> gate/plugins/sample/src/lib.rs
+    git add --all
+    git commit --quiet --message "a crate that reads a file outside its directory"
+    code=0
+    release 0.1.0 > "$work/said" 2>&1 || code=$?
+    cat "$work/said"
+    [ "$code" -eq 1 ] || wrong "exit code $code, not 1"
+    grep -qF "couldn't read" "$work/said" || wrong "the build did not miss the file"
+    [ ! -s "$writes" ] || wrong "it wrote: $(cat "$writes")"
+    [ -z "$(git status --porcelain)" ] || wrong "it left changes: $(git status --porcelain)"
+    ;;
   *)
-    echo "usage: actions/release-plugin/tests/whole.sh release|refuse" >&2
+    echo "usage: actions/release-plugin/tests/whole.sh release|refuse|outside" >&2
     exit 2
     ;;
 esac

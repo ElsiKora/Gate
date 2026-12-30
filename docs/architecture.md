@@ -709,7 +709,8 @@ The first readers raised these points; each is settled:
   do.
 - **Releasing a product's plugin in one commit.** The composite action `actions/release-plugin` puts the
   command `gate-release-plugin` on the `PATH` of the product's release job. The product runs it when its
-  version is known and its release commit is not made yet. The command builds the plugin (reproducibly),
+  version is known and its release commit is not made yet. The command builds the plugin (reproducibly, from an export
+  of the crate alone),
   runs `gate lock --set <name>=<release asset URL> --file <the build>`, which writes the build's sha256
   into the pin and admits the build into the blob cache under it, runs `gate check` on that exact file
   before the asset exists, uploads the file as the asset of the plugin's tag and reads it back. The

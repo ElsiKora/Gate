@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | everything is written; the command is in review |
+| Status | the fix round after the review is done; the changed command waits for its second reading |
 | Release | the Gate repository's release, with no core or plugin version |
 | Writer | a writer session on `task/T-137-product-plugin-release` |
 | Reviewer | an independent review session |
@@ -138,33 +138,40 @@ call.
 2. **Unchanged crate.** The tree of the crate at HEAD is compared with its tree at the tag of the
    pinned version. If they are equal and the pin is no pre-release, the command ends with
    `released=false`.
-3. **Build** with `rustup toolchain install` in the crate, then `build-component.sh`, into a temporary
-   target directory. The package and the file come from `cargo metadata`. The version must stand in
-   the built file as text; otherwise the crate does not read `GATE_PLUGIN_VERSION`.
-   - The crate must be its own Cargo workspace, without a path dependency outside its directory:
-     point 1 compares the crate's tree, which must hold all that is built. This is refused before the
-     build and not in step 1, so that a release with an unchanged crate, the common one, needs no
-     toolchain. A crate this command released has passed it. Only a release made in another way, by a
-     crate with such a dependency, can still be taken for unchanged.
-   - The toolchain, `cargo metadata` and the build run under `env -i` with `PATH`, `HOME`, `TMPDIR`,
-     `CARGO_HOME` and `RUSTUP_HOME`, as far as they are set, and the build with `CARGO_TARGET_DIR` and
-     `GATE_PLUGIN_VERSION` too. So no secret of the job reaches them, whatever its name, and none of
-     the runner's files that change later steps.
+3. **Build** from an export: `git archive HEAD:<crate>` goes into a temporary directory outside the
+   checkout. There run `rustup toolchain install`, `cargo metadata`, which gives the package and the
+   file, and `build-component.sh`.
+   - Nothing outside the crate's tree is there: an `include_str!` or a link out of the crate and a file
+     git ignores make the build fail, and a cargo configuration above the crate does not count. So an
+     unchanged tree is an unchanged build, but for the toolchain's and the registry's own content. That
+     holds for a pinned version this command released. One released in another way may have been
+     built with more than its tree, and a change there is still taken for no change.
+   - The build's bytes do not depend on the temporary directory: `build-component.sh` remaps the path.
+     The whole run builds the same commit in two directories of different depth and compares.
+   - All of it runs under `env -i` with `PATH`, `HOME`, `TMPDIR`, `CARGO_HOME` and `RUSTUP_HOME`, as far as
+     they are set, and the build with `CARGO_TARGET_DIR` and `GATE_PLUGIN_VERSION` too. So no secret of the
+     job stands in its environment, whatever its name.
+   - `git status` and the difference to HEAD must be the same before and after the build.
+   - rustc notes a variable that `env!` or `option_env!` reads as `# env-dep:<name>=<value>` in the
+     dep-info file. The crate's own file must hold the line for the exact version.
 4. **Compare with what is published** under the tag, for `<name>.wasm` and `<name>.wasm.sha256` alike:
    - a published file that differs stops the command;
    - a draft release of the tag stops it;
-   - if the tag exists without `<name>.wasm`, the crate at the tag must be the crate at HEAD, or the
-     file would hang on a source it was not built from.
-5. **Pin**: rewrite the source line, then `bin/gate lock --set <name>=<url> --file <the build>`. Every
-   other pin stays as it is.
+   - a tag on GitHub that the clone lacks, or that names something else there, stops it: GitHub does not
+     use the commit a new release names when the tag exists;
+   - a tag without `<name>.wasm` must stand on HEAD, or the file would hang on a source it was not
+     built from. With the same file already there, the tag may stand on an older commit: that is the
+     run after a push that failed.
+5. **Pin**: rewrite the source line, then `bin/gate lock --set <key>=<url> --file <the build>`. The key is
+   the one of the `[plugins.<key>]` that holds the line. Every other pin stays as it is.
 6. **Check**: `bin/gate check` with the `--skip-rule` options. It runs the new build from the cache.
 7. **Publish**: create the release on HEAD with `latest=false`, or add only the missing files. A
    version with a pre-release part becomes a GitHub pre-release. `--clobber` is never used.
-8. **Read back**: the release must be no draft, and both files there must have the sha256 of the
-   build. A file that differs ends the run. A release that is not there yet is asked for five times,
+8. **Read back**: the release must be no draft, its tag must stand on HEAD or name what it named
+   before, and both files there must have the sha256 of the build. A file that differs ends the run. A release that is not there yet is asked for five times,
    three seconds apart.
 
-A failure in steps 5 to 8 puts `gate.toml` and `gate.lock` back, so a caller that commits after a
+A failure in steps 3 to 8 puts `gate.toml` and `gate.lock` back, so a caller that commits after a
 failed command still pins nothing that is not published. A dry run does steps 1 to 6 with the real
 build and the real read of the release, prints what step 7 would do and the difference of both
 files, and puts them back.
@@ -181,17 +188,21 @@ Each starts with `gate-release-plugin: ` and goes to the standard error, except 
 | Case | Text |
 | --- | --- |
 | Unchanged | `<name> <pinned> is built from this crate; nothing to release` |
-| Source lines | `gate.toml must name <name> in exactly one source line and has <n>; keep one [plugins.<name>] source` |
+| Source lines | `gate.toml must name <name> in exactly one source line and has <n>; keep one source, in double quotes, and name no other in a comment on that line` |
 | Other repository | `gate.toml takes <name> from <source>, and this job runs in <repository>; a job releases only its own repository's plugin` |
 | Shallow clone | `the clone is shallow, so the tag of the pinned version cannot be read; check out with fetch-depth: 0` |
 | Uncommitted crate | `<crate> has uncommitted changes; the release must stand on a commit` |
-| Not self-contained | `<crate> builds from files outside it (<what>); make it a Cargo workspace of its own with its own Cargo.lock` |
-| Version not read | `the build does not hold the version <version>; report option_env!("GATE_PLUGIN_VERSION") as the plugin's version` |
+| No key | `line <n> of gate.toml names <name> outside of a [plugins.<key>] table; write it as the source of one` |
+| Not a workspace | `cargo cannot read <crate> on its own; make it a Cargo workspace of its own, with its own Cargo.lock and no path dependency outside it` |
+| Build failed | `the build of <crate> failed; it is built from its directory at HEAD alone, so a file outside it or one git ignores is not there` |
+| Checkout changed | `the build of <crate> changed the checkout; a build may write only below its own OUT_DIR` |
+| Version not read | `<crate> does not read GATE_PLUGIN_VERSION, so it cannot report the version <version>; report option_env!("GATE_PLUGIN_VERSION") as the plugin's version` |
+| Tag not in the clone | `<repository> has the tag <tag> and this clone does not have the same one; run git fetch --tags --force, then run again` |
 | Different file | `the release <tag> already holds another <file>; a published file is never replaced, so the pin stays` |
 | Draft | `the release <tag> is a draft; publish or delete it by hand, then run again` |
 | Damaged file | `the release <tag> holds <file> with another sha256 than the build; the pin stays, release under another version` |
 | Not complete | `the release <tag> is published but <problem>; the pin stays, look at the release and run again` |
-| Tag of another source | `the tag <tag> exists without <file> and stands on another state of <crate>; release under another version` |
+| Tag of another source | `the tag <tag> exists without <file> and stands on <commit>, not on <HEAD>; release under another version` |
 
 ### How a product calls it
 
@@ -252,7 +263,11 @@ No test can publish: the workflow has `contents: read` and no environment or sec
    - a module or a checksum file that arrives damaged, a release that stays a draft: exit 1, both
      files put back; a release that GitHub shows late is waited for;
    - no source line, two, one in a comment; the inline form `{ source = "..." }`; other repository;
-   - shallow clone, uncommitted crate, workspace outside the crate, path dependency outside it;
+   - shallow clone, uncommitted crate, path dependency outside it;
+   - a build that reads a file outside the crate, a link out of it or an ignored file; one that rewrites its
+     own sources; one that changes the checkout;
+   - a tag that GitHub has and the clone lacks, one made during the release, a release without its tag;
+   - each form of the plugin's key; HUP, INT and TERM while `gate check` runs;
    - the toolchain and the build get none of the planted secrets, one of them under an unknown name,
      and no name beyond the list;
    - dry run: no write, both files put back, `released=false`.
@@ -273,10 +288,14 @@ workflow itself. `shellcheck` checks the scripts in it; the runner image has it.
 
 ### What stays unseen
 
-- The build runs in the job that can write. Its environment is clean, but a build script runs as the
-  same user and is not isolated from the job. Gate's own releases build in
-  a separate read-only job; here the version is known too late for that. The guide says to check
-  out with `persist-credentials: false` where the product's release allows it.
+- The build runs in the job that can write. Its environment is clean, but it is not isolated: it can read
+  the token from `.git/config` and from the environment of its parent process, and it can write to the
+  runner's command files, whose place is known. Gate's own releases build in a separate read-only job;
+  here the version is known too late for that. The guide says so.
+- A build that reads an absolute path of the machine, or the network, and does not say so.
+- The command sees that the crate reads the version, not that the plugin reports it. The core does not
+  compare the two either.
+- A dry run with a read-only token does not see a draft: GitHub shows one only to a token that can push.
 - `gate check` judges the tree before the release commit. The history rules see that commit only at the
   next push.
 - The command does not check that the caller commits both files.
@@ -303,15 +322,33 @@ Repository It Checks" of `writing-a-plugin.md` gives way to a link to it, so one
 6. Added to the design: the build's clean environment and the read back after publishing.
 7. The workflow may run on `task/**`, with `contents: read` and nothing else.
 
+## The review and its fix round, 2026-12-30
+
+The review: the command M1 S5 N7, the workflow and the page M0 S5 N7. The M and every S are fixed, each
+with a scenario where it touches the command. The first pin is described on the page and not made by the
+command: `main` would have to name a version before it is published, which point 6 forbids.
+
+Left as they are:
+
+- Command N4, "release not found" that hides a server error: `gh release create` asks again and refuses an
+  existing release, and the read back follows.
+- Command N6 in `scripts/build-component.sh`: the farm has compared that file, and the command unsets
+  `CDPATH` before it calls the script.
+- A plugin that a project's own `gate.toml` declares too: `gate lock` refuses it and nothing is
+  published. A search before the build would also find the `gate.toml` files of test fixtures.
+
 ## Checks
 
 2026-12-30, on the writer's machine:
 
-- `actions/release-plugin/tests/run.sh`: exit 0, 40 passed, 0 failed; the same with
-  `TEST_SHELL=dash`.
-- Twelve copies of the command with one guard each taken out: the scenario for that guard failed in
-  every one.
-- `shellcheck` on the command, the tests, the stand-ins and `scripts/build-component.sh`: exit 0.
+- `actions/release-plugin/tests/run.sh`: exit 0, 68 passed, 0 failed; the same with `TEST_SHELL=dash`.
+- 37 copies of the command with one guard each taken out, run under `dash`: the scenario for that guard
+  failed in every one. For one of them the stand-in for cargo had to be corrected first.
+- `shellcheck` on the command, the tests and the stand-ins, and `actionlint` on the workflow: exit 0.
+
+On the farm, by the lead: `docs` built with this `scripts/build-component.sh` without the third argument and
+with main's has the same sha256,
+`78d0093803e7cf65d8291ca012f1f06aca0303c5712fd430a6c72bf9377dd49c`.
 
 In CI, the workflow's first run,
 [52704071611](https://github.com/ElsiKora/Gate/actions/runs/52704071611) at `f7529456`:
@@ -337,6 +374,5 @@ unpinned release. The page describes both, with the command that shows that noth
 
 ## Resume point
 
-2026-12-30: all parts are on `task/T-137-product-plugin-release`. Open: the review of the command, then its
-one fix round with the `shellcheck` advice; the farm's comparison of the build script; a run of the
-workflow with every job green, to be linked above.
+2026-12-30: the fix round is on `task/T-137-product-plugin-release`. Open: a run of the workflow with every job
+green, to be linked above, and the reviewer's second reading of the command. The lead merges.

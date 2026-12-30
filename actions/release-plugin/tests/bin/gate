@@ -1,6 +1,8 @@
 #!/bin/sh
 # Stands in for bin/gate of the product: `lock --set` writes the one pin, `check` keeps the files it
-# would judge. The files `refuse-lock` and `refuse-check` in the state directory make them fail.
+# would judge. As in the core, `lock --set` takes the key of a plugin of gate.toml. The files
+# `refuse-lock` and `refuse-check` in the state directory make them fail; with `wait` there, `check`
+# says that it runs and goes on once `go` is there.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 state=$root/../state
@@ -8,16 +10,25 @@ echo "gate $*" | sed 's/ --file .*//' >> "$state/calls"
 case $1 in
   lock)
     [ "$2" = --set ] && [ "$4" = --file ] || exit 2
+    key=${3%%=*}
+    if ! grep -qE "^(\[plugins\.\"?$key\"?\]|$key(\.source)? *=|plugins\.$key\.source *=)" "$root/gate.toml"; then
+      echo "no gate.toml declares plugin $key" >&2
+      exit 2
+    fi
     source=$(sed -n 's/.*source *= *"\([^"]*:sample@[^"]*\)".*/\1/p' "$root/gate.toml")
     {
       echo "[plugins.\"$source\"]"
-      echo "url = \"${3#sample=}\""
+      echo "url = \"${3#*=}\""
       echo "sha256 = \"$(sha256sum < "$5" | cut -d ' ' -f 1)\""
     } > "$root/gate.lock"
     [ ! -f "$state/refuse-lock" ] || exit 2
     ;;
   check)
     cp "$root/gate.toml" "$root/gate.lock" "$state/checked/"
+    if [ -f "$state/wait" ]; then
+      : > "$state/waiting"
+      until [ -f "$state/go" ]; do /bin/sleep 0.1; done
+    fi
     [ ! -f "$state/refuse-check" ] || exit 1
     ;;
   *) exit 2 ;;

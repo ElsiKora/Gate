@@ -8,9 +8,12 @@
 # publish; read the release back. A published file is never replaced. A failure after the pin moved
 # puts gate.toml and gate.lock back.
 #
-# The build runs third-party code, so its environment holds only the names `clean` lists: no token and
-# no file of the runner through which it could change a later step.
+# The crate is built from an export of HEAD outside the checkout, so nothing but its tree and the locked
+# dependencies counts, and an unchanged tree is an unchanged build. The build runs third-party code: its
+# environment holds only the names `clean` lists. That hides the secrets of the job from it, but it is no
+# sandbox: it runs as the same user and can read and write what that user can.
 set -euf
+unset CDPATH
 
 name=gate-release-plugin
 module_target=wasm32-wasip2
@@ -72,9 +75,11 @@ while [ "$#" -gt 0 ]; do
     *) usage ;;
   esac
 done
-[ -n "$plugin" ] && [ -n "$crate" ] && [ -n "$version" ] || usage
+if [ -z "$plugin" ] || [ -z "$crate" ] || [ -z "$version" ]; then
+  usage
+fi
 number='(0|[1-9][0-9]*)'
-semver="${number}[.]${number}[.]${number}(-[0-9A-Za-z.-]+)?"
+semver="${number}[.]${number}[.]${number}(-[0-9A-Za-z-]+([.][0-9A-Za-z-]+)*)?"
 matches "$plugin" '[a-z0-9]+(-[a-z0-9]+)*' || wrong_call "--plugin $plugin is not a plugin name; use lowercase letters, digits and single dashes"
 matches "$version" "$semver" || wrong_call "--version $version is not <major>.<minor>.<patch>[-<pre-release>]"
 case "/$crate/" in
@@ -87,7 +92,7 @@ tag=plugin-$plugin-v$version
 
 # 1. Refuse a wrong start.
 
-for tool in git gh jq rustup cargo sha256sum; do
+for tool in git gh jq rustup cargo sha256sum tar; do
   command -v "$tool" > /dev/null 2>&1 || fail "$tool is not on the PATH; install it in the release job"
 done
 [ -n "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ] || fail "neither GITHUB_TOKEN nor GH_TOKEN is set; give the step the job's own token, GITHUB_TOKEN: \${{ github.token }}"
@@ -107,28 +112,46 @@ for file in Cargo.toml Cargo.lock rust-toolchain.toml; do
 done
 [ -z "$(git status --porcelain -- "$crate")" ] || fail "$crate has uncommitted changes; the release must stand on a commit"
 
-# One line per source of the plugin in gate.toml, comment lines left out: its line number, a tab and
-# <owner>/<repo>:<name>@<version>.
+# One line per source of the plugin in gate.toml, comment lines left out: its line number,
+# <owner>/<repo>:<name>@<version> and the key of its [plugins.<key>], with tabs between them. The key is
+# what gate lock takes; it is left out when the line does not stand in such a table.
 sources=$(PLUGIN=$plugin awk '
   BEGIN {
     pattern = "(^|[^A-Za-z0-9_-])source[ \t]*=[ \t]*\"[^\"/:@]+/[^\"/:@]+:" ENVIRON["PLUGIN"] "@[^\"]+\""
   }
   /^[ \t]*#/ { next }
+  /^[ \t]*\[[^][]+\][ \t]*(#.*)?$/ {
+    table = $0
+    sub(/^[ \t]*\[/, "", table)
+    sub(/\].*$/, "", table)
+    next
+  }
   {
     rest = $0
     while (match(rest, pattern)) {
       found = substr(rest, RSTART, RLENGTH)
+      # What stands before `source`: nothing, `<key> = {` or `<key>.`.
+      key = substr(rest, 1, RSTART + index(found, "source") - 2)
+      if (key ~ /=/) { sub(/=.*$/, "", key) } else { sub(/[.][ \t]*$/, "", key) }
+      key = table "." key
+      gsub(/[ \t"\047]/, "", key)
+      gsub(/^[.]|[.]$/, "", key)
+      if (key !~ /^plugins[.][a-z0-9-]+$/) { key = "" }
+      sub(/^plugins[.]/, "", key)
+      rest = substr(rest, RSTART + RLENGTH)
       sub(/^[^"]*"/, "", found)
       sub(/"$/, "", found)
-      print NR "\t" found
-      rest = substr(rest, RSTART + RLENGTH)
+      print NR "\t" found "\t" key
     }
   }
 ' gate.toml)
 count=$(printf '%s' "$sources" | grep -c . || true)
-[ "$count" -eq 1 ] || fail "gate.toml must name $plugin in exactly one source line and has $count; keep one [plugins.$plugin] source"
-line=${sources%%	*}
-source=${sources#*	}
+[ "$count" -eq 1 ] \
+  || fail "gate.toml must name $plugin in exactly one source line and has $count; keep one source, in double quotes, and name no other in a comment on that line"
+IFS='	' read -r line source key << SOURCE
+$sources
+SOURCE
+[ -n "$key" ] || fail "line $line of gate.toml names $plugin outside of a [plugins.<key>] table; write it as the source of one"
 repository=${source%%:*}
 pinned=${source##*@}
 matches "$pinned" "$semver" || fail "gate.toml pins $source, whose version is not <major>.<minor>.<patch>[-<pre-release>]"
@@ -162,12 +185,13 @@ case $pinned in
     ;;
 esac
 
-work=$(mktemp -d)
-pin_moved=no
+work=$(mktemp -d "${TMPDIR:-/tmp}/gate-release-plugin.XXXXXX")
+work=$(cd "$work" && pwd -P)
+saved=no
 finish() {
   status=$?
   trap - EXIT
-  if [ "$pin_moved" = yes ]; then
+  if [ "$saved" = yes ] && ! { cmp -s "$work/gate.toml" gate.toml && cmp -s "$work/gate.lock" gate.lock; }; then
     cat "$work/gate.toml" > gate.toml
     cat "$work/gate.lock" > gate.lock
     say "gate.toml and gate.lock are as they were" >&2
@@ -176,8 +200,15 @@ finish() {
   exit "$status"
 }
 trap finish EXIT
+trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+case $work/ in
+  "$(pwd -P)"/*) fail "the temporary directory $work is inside the checkout; set TMPDIR to one outside it" ;;
+esac
+cp gate.toml gate.lock "$work/"
+saved=yes
 
 # 3. Build.
 
@@ -192,34 +223,58 @@ clean() {
     "$@"
 }
 
-crate_directory=$(cd "$crate" && pwd -P)
-(cd "$crate_directory" && clean rustup toolchain install) || fail "cannot install the toolchain of $crate/rust-toolchain.toml"
-metadata=$(cd "$crate_directory" && clean cargo metadata --locked --format-version 1) \
-  || fail "cargo metadata failed in $crate"
+# checkout_state: every difference between the checkout and HEAD, and the name of every new file.
+checkout_state() {
+  git status --porcelain && git diff --binary --no-ext-diff --no-textconv HEAD
+}
 
-# A file outside the crate would be built and not seen by the comparison of the crate's trees.
-outside=$(printf '%s' "$metadata" | jq -r --arg crate "$crate_directory" '
-  if .workspace_root != $crate then "the workspace " + .workspace_root
-  else [.packages[] | select(.source == null) | .manifest_path | select(startswith($crate + "/") | not)] | first // empty
-  end')
-[ -z "$outside" ] || fail "$crate builds from files outside it ($outside); make it a Cargo workspace of its own with its own Cargo.lock"
+checkout_state > "$work/state-before"
+exported=$work/crate
+mkdir "$exported"
+git archive --format=tar "HEAD:$crate" > "$work/crate.tar"
+tar -xf "$work/crate.tar" -C "$exported"
+
+(cd "$exported" && clean rustup toolchain install) || fail "cannot install the toolchain of $crate/rust-toolchain.toml"
+metadata=$(cd "$exported" && clean cargo metadata --locked --format-version 1) \
+  || fail "cargo cannot read $crate on its own; make it a Cargo workspace of its own, with its own Cargo.lock and no path dependency outside it"
+outside=$(printf '%s' "$metadata" | jq -r --arg crate "$exported/" '
+  [.packages[] | select(.source == null) | .manifest_path | select(startswith($crate) | not)] | first // empty')
+[ -z "$outside" ] || fail "$crate builds from files outside it ($outside); keep every path dependency inside its directory"
 
 # The package of the crate and the file cargo writes for its cdylib.
-component=$(printf '%s' "$metadata" | jq -r --arg manifest "$crate_directory/Cargo.toml" '
+component=$(printf '%s' "$metadata" | jq -r --arg manifest "$exported/Cargo.toml" '
   [.packages[] | select(.manifest_path == $manifest) | .name as $package
     | .targets[] | select(.kind | index("cdylib")) | "\($package) \(.name | gsub("-"; "_")).wasm"]
   | if length == 1 then .[0] else empty end')
 [ -n "$component" ] || fail "$crate/Cargo.toml is not a package with one cdylib target; a plugin is one"
 package=${component% *}
+file=${component#* }
 
 clean CARGO_TARGET_DIR="$work/target" GATE_PLUGIN_VERSION="$version" \
-  sh "$build_script" "$package" "$module_target" "$crate_directory" || fail "the build of $crate failed"
+  sh "$build_script" "$package" "$module_target" "$exported" \
+  || fail "the build of $crate failed; it is built from its directory at HEAD alone, so a file outside it or one git ignores is not there"
+checkout_state > "$work/state-after"
+if ! cmp -s "$work/state-before" "$work/state-after"; then
+  git status --short >&2
+  fail "the build of $crate changed the checkout; a build may write only below its own OUT_DIR"
+fi
+
+# rustc notes each variable that env! or option_env! reads, with its value, beside what it builds.
+built=$work/target/$module_target/release
+find "$built/deps" -name "${file%.wasm}.d" -o -name "${file%.wasm}-*.d" > "$work/dep-info"
+version_read=no
+while read -r dep_info; do
+  if grep -qxF "# env-dep:GATE_PLUGIN_VERSION=$version" "$dep_info"; then
+    version_read=yes
+  fi
+done < "$work/dep-info"
+[ "$version_read" = yes ] \
+  || fail "$crate does not read GATE_PLUGIN_VERSION, so it cannot report the version $version; report option_env!(\"GATE_PLUGIN_VERSION\") as the plugin's version"
+
 mkdir "$work/built"
-cp "$work/target/$module_target/release/${component#* }" "$work/built/$module"
+cp "$built/$file" "$work/built/$module"
 (cd "$work/built" && sha256sum "$module" > "$checksum")
 read -r module_sha256 _ < "$work/built/$checksum"
-LC_ALL=C grep -aqF -- "$version" "$work/built/$module" \
-  || fail "the build does not hold the version $version; report option_env!(\"GATE_PLUGIN_VERSION\") as the plugin's version"
 
 sha256_of() {
   sha256sum < "$1" | cut -d ' ' -f 1
@@ -227,15 +282,27 @@ sha256_of() {
 
 # 4. What the tag already holds.
 
-# read_release: sets `release` to the release of the tag as JSON, or to nothing when there is none.
-read_release() {
-  if release=$(gh release view "$tag" --repo "$repository" --json isDraft,assets 2> "$work/error"); then
-    return 0
-  fi
-  release=
-  grep -q 'release not found' "$work/error" && return 0
+# absent <text>: whether the last call of gh failed because there is no such thing; else prints its error.
+absent() {
+  grep -q "$1" "$work/error" && return 0
   cat "$work/error" >&2
   return 1
+}
+
+# read_release: sets `release` to the release of the tag as JSON, or to nothing when there is none.
+read_release() {
+  if ! release=$(gh release view "$tag" --repo "$repository" --json isDraft,assets 2> "$work/error"); then
+    release=
+    absent 'release not found'
+  fi
+}
+
+# read_tag: sets `tag_object` to the object GitHub's tag names, or to nothing when it has no such tag.
+read_tag() {
+  if ! tag_object=$(gh api "repos/$repository/git/ref/tags/$tag" --jq .object.sha 2> "$work/error"); then
+    tag_object=
+    absent 'HTTP 404'
+  fi
 }
 
 release_is_draft() {
@@ -258,6 +325,11 @@ same_as_built() {
 }
 
 read_release || fail "cannot read the release $tag of $repository"
+read_tag || fail "cannot read the tag $tag of $repository"
+local_tag=$(git rev-parse --verify --quiet "refs/tags/$tag" || true)
+[ -z "$tag_object" ] || [ "$tag_object" = "$local_tag" ] \
+  || fail "$repository has the tag $tag and this clone does not have the same one; run git fetch --tags --force, then run again"
+[ -n "$tag_object" ] || [ -z "$release" ] || fail "the release $tag exists without its tag; look at it on GitHub"
 missing=
 if [ -n "$release" ]; then
   ! release_is_draft || fail "the release $tag is a draft; publish or delete it by hand, then run again"
@@ -274,22 +346,21 @@ else
   missing="$module $checksum"
 fi
 
-# A tag that has no module yet must stand on the crate this module is built from.
+# The module goes only to a tag on the commit it is built from.
 case " $missing " in
   *" $module "*)
-    if git rev-parse --verify --quiet "refs/tags/$tag" > /dev/null; then
-      [ "$(crate_at "$version")" = "$crate_at_head" ] \
-        || fail "the tag $tag exists without $module and stands on another state of $crate; release under another version"
-    elif [ -n "$release" ]; then
-      fail "the release $tag exists and its tag is not in this clone; fetch the tags, then run again"
+    if [ -n "$local_tag" ]; then
+      tagged=$(git rev-parse "refs/tags/$tag^{commit}")
+      [ "$tagged" = "$head" ] \
+        || fail "the tag $tag exists without $module and stands on $tagged, not on $head; release under another version"
     fi
     ;;
 esac
+# What the tag must name after the publication: what it names now, or HEAD when it is new.
+wanted_tag=${tag_object:-$head}
 
 # 5. The pin.
 
-cp gate.toml gate.lock "$work/"
-pin_moved=yes
 LINE=$line OLD="\"$source\"" NEW="\"$repository:$plugin@$version\"" awk '
   NR == ENVIRON["LINE"] + 0 {
     at = index($0, ENVIRON["OLD"])
@@ -297,7 +368,7 @@ LINE=$line OLD="\"$source\"" NEW="\"$repository:$plugin@$version\"" awk '
   }
   { print }
 ' "$work/gate.toml" > gate.toml
-bin/gate lock --set "$plugin=$url" --file "$work/built/$module" || fail "gate lock failed; nothing is published"
+bin/gate lock --set "$key=$url" --file "$work/built/$module" || fail "gate lock failed; nothing is published"
 
 # 6. The check, with the new build.
 
@@ -339,13 +410,17 @@ else
   done
 fi
 
-# read_back: whether the release can be read, is no draft and holds both files; sets `problem` if not.
-# A file that differs from the build ends the run at once.
+# read_back: whether the release and its tag can be read, and it is no draft and holds both files; sets
+# `problem` if not. A file that differs from the build, or a tag on something else, ends the run at once.
 read_back() {
   problem="cannot be read"
   read_release && [ -n "$release" ] || return 1
   problem="is still a draft"
   ! release_is_draft || return 1
+  problem="has no tag that can be read"
+  read_tag && [ -n "$tag_object" ] || return 1
+  [ "$tag_object" = "$wanted_tag" ] \
+    || fail "the tag $tag names $tag_object and not $wanted_tag, so it was made by someone else during the release; the pin stays, release under another version"
   for file in "$module" "$checksum"; do
     problem="does not give $file"
     release_holds "$file" && download "$file" || return 1
@@ -362,7 +437,7 @@ until read_back; do
   sleep 3
 done
 
-pin_moved=no
+saved=no
 say "$plugin $version is published and pinned with sha256 $module_sha256; commit gate.toml and gate.lock with the release"
 output released true
 output tag "$tag"

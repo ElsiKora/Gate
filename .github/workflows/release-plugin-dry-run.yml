@@ -13,6 +13,8 @@ on:
     paths:
       - actions/release-plugin/**
       - scripts/build-component.sh
+      - bin/gate
+      - gate.lock
       - .github/workflows/release-plugin-dry-run.yml
 
 permissions:
@@ -51,6 +53,7 @@ jobs:
         part:
           - release
           - refuse
+          - outside
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
