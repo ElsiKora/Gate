@@ -37,7 +37,7 @@ impl Host for Counted {
     fn log(&self, _message: &str) {}
 }
 
-const RULES: [&str; 3] = ["blockers", "records", "record-status"];
+const RULES: [&str; 4] = ["blockers", "closed-blocks", "records", "record-status"];
 
 #[test]
 fn the_rules_of_one_call_read_each_ledger_file_once_and_find_what_they_find_alone() {

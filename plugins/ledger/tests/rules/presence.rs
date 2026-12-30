@@ -27,8 +27,9 @@ const SYNTHETIC: &str = r#"{
 }"#;
 
 /// Every rule of the plugin, with the options it requires.
-const RULES: [(&str, &str); 10] = [
+const RULES: [(&str, &str); 11] = [
     ("blockers", ""),
+    ("closed-blocks", ""),
     ("closing-notes", r#"{"field":"`TEMPORARY_DELTA` records"}"#),
     ("config-decisions", ""),
     ("decisions", ""),
@@ -115,6 +116,7 @@ fn an_absent_ledger_fails_every_rule_that_reads_a_file_naming_it() {
         every_rule(&Files::default()),
         [
             ("blockers", records("blockers")),
+            ("closed-blocks", vec![implementation("closed-blocks")]),
             ("closing-notes", records("closing-notes")),
             ("config-decisions", vec![]),
             (

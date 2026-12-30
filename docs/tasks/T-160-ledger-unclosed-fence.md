@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: design |
+| Status | in progress: code |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-160-ledger-unclosed-fence` |
 | Reviewer | an independent review session |
@@ -23,23 +23,23 @@ through one missing line.
 2. After the lead's yes, implement it, with tests for a fence at the top level, one inside a list item that
    ends with the item, and one that closes at the last line.
 
-## Design (waits for the lead's yes)
+## Design (approved by the lead, 2026-12-30, with comments taken in)
 
-### One rule of its own: `ledger/closed-fences`
+### One rule of its own: `ledger/closed-blocks`
 
 An aspect on the rules that exist would not be reported once per file. The records are read by five rules,
 an identifier family of the manifest may name the same files, and `ledger/decisions` reads the index that
 `ledger/config-decisions` and `ledger/reuses` read too. A project that turns one of them off would lose
 the report or get it from another rule. So the check is a rule of its own, with one thing to turn off and one
-target to except.
+target to except. A comment that is never closed is the same fault, so the rule takes both.
 
 | | |
 | --- | --- |
-| Title | Every code fence in a ledger file is closed |
+| Title | Every code fence and comment in a ledger file is closed |
 | Scope | project |
-| Aspects | none for the fence itself, and `input` |
-| Finding | one per file, at the line of its first fence that is never closed |
-| Key and target | the key is `fence`, the target is the path |
+| Aspects | `fence`, `comment`, `input` |
+| Finding | one per file, at the line of the first fence or comment that is not closed |
+| Key and target | the key is `unclosed`, the target is the path |
 | Presets | `recommended` at `error`, `adoption` at `warning`, as every rule that needs no option |
 
 The first one is enough. After a fence that runs to the end of the file there is no other. After one that ends
@@ -48,51 +48,79 @@ a fence of its own. Closing the first corrects both.
 
 ### Which files it reads
 
-1. The files `[plugins.ledger] options` name (`decisions`, `implementation`, `verification`, `follow-ups`,
-   `blockers` and `parity.plan`), each with the Markdown files of its same-stem directory.
+1. The files `[plugins.ledger] options` name: `decisions`, and `implementation`, `verification`, `follow-ups`,
+   `blockers` and `parity.plan`, each of these with the Markdown files of its same-stem directory.
 2. The option `paths`: files, and directories whose Markdown files are read at any depth. Absent, it is
-   `docs/ledger` and `docs/adr`, the defaults of `ledger/decisions`. A project that has its ledger, its ADRs,
-   its roadmap or its catalog of shared mechanisms elsewhere names them here: a rule cannot read another
-   rule's options.
+   `docs/ledger`.
+3. The option `decision-paths`: the files that are read without their comments, as `ledger/decisions` reads the
+   ADRs, their coverage and the canonical files. Absent, it is `docs/adr` and `docs/ledger/decisions`. The
+   decision index is always read so.
 
-`input` keeps the rule from passing over nothing: a path of `paths` that the project wrote and that holds no
-tracked file is reported at that path, and with the default the rule reports `docs/ledger` when there is
-no file to read at all. A default directory that a project does not have is left alone, and so is a missing file
-of the shared options, which the rules that need it report.
+Whether a comment mark in a line hides text depends on the file, and the paths of the ADRs and the decisions are
+options of `ledger/decisions`, which another rule cannot read. So a project that moved them names them here.
 
 ### What counts as never closed
 
-As in CommonMark and as T-147 reads: a fence that no closing marker ends before the end of the file, or before its
-list item, block quote or footnote ends. Both hide text. The second hides the rest of a record, its
-fields included.
+As in CommonMark and as T-147 reads:
 
-`fences` in `text.rs` says of each fence whether it is closed. The parser gives no such word, but the
+- A fence that no closing marker ends before the end of the file, or before its list item, block quote or
+  footnote ends. The second hides the rest of a record, its fields included.
+- A comment that starts an HTML block and runs to the end of the file, in every file.
+- In a file that is read without its comments, any `<!--` outside of a fence that no `-->` follows. Markdown
+  shows such a mark in the middle of a line as text, but the rules read nothing below it. In a file that is read
+  with its comments it hides nothing and is not reported.
+
+One parse finds the fences and what is not closed. The parser gives no word on the closing marker, but the
 text of a fence covers every line of its content, so a closed fence has its marker between the end of that
-text and the end of the block, and an unclosed one has nothing there. A document keeps the fences it was read
-with, so a record file is still parsed once.
+text and the end of the block, and an unclosed one has nothing there. A document keeps the result, so a record
+file is still parsed once.
 
 ### Finding texts
 
-At the end of the file:
+A fence that runs to the end of the file:
 
 ```text
-error ledger/closed-fences docs/ledger/verification.md:41
+error ledger/closed-blocks#fence docs/ledger/verification.md:41
   the code fence that opens here is never closed, so the rest of the file is code and no ledger rule reads it; close it with its marker on a line of its own, or, if this line was to close a fence, see why the one above did not open
 ```
 
-In a list item, a block quote or a footnote:
+A fence that ends with its list item, block quote or footnote:
 
 ```text
-error ledger/closed-fences docs/ledger/verification.md:41
+error ledger/closed-blocks#fence docs/ledger/verification.md:41
   the code fence that opens here is not closed before its list item, block quote or footnote ends, so the rest of that block is code and no ledger rule reads it; indent the closing marker like the opening one, because further out it opens a fence of its own
 ```
 
-`input`, for a path of `paths`:
+A comment that runs to the end of the file in Markdown:
 
 ```text
-error ledger/closed-fences#input docs/decisions
-  docs/decisions holds no tracked Markdown file, and ledger/closed-fences reads it (its option paths); correct the path, or turn the input off with a decision: "ledger/closed-fences" = { levels = { input = "off" }, decision = "<record>" }
+error ledger/closed-blocks#comment docs/ledger/verification.md:41
+  the comment that opens here is never closed, so the rest of the file is a comment: Markdown does not show it, and the rules that ignore comments do not read it; close it with -->
 ```
+
+A comment mark that Markdown shows as text, in a file that is read without its comments:
+
+```text
+error ledger/closed-blocks#comment docs/adr/0004-storage.md:12
+  the <!-- on this line is never closed, so the rules that ignore comments do not read the rest of the file, although Markdown shows it; close it with -->, or take it out
+```
+
+A path of `paths` or `decision-paths` that holds no file:
+
+```text
+error ledger/closed-blocks#input docs/decisions
+  docs/decisions holds no tracked Markdown file, and ledger/closed-blocks reads it (its option decision-paths); correct the path, or turn the input off with a decision: "ledger/closed-blocks" = { levels = { input = "off" }, decision = "<record>" }
+```
+
+### `input` and existing users
+
+A path that the project writes and that holds no tracked file is reported. A default directory that a project does
+not have is left alone. Only when there is no file to read at all, the untracked `implementation` file is
+reported, with the text every rule of the plugin has for it.
+
+Of the seven trees, five take `ledger/recommended`, each at its root, and each has a ledger there. No nested
+project takes a preset of the plugin. So none of them gets `input`. A project elsewhere that takes the preset
+without a ledger has the `input` findings of the other rules for the same file already.
 
 ### What a hidden record gives today
 
@@ -121,15 +149,19 @@ Seven consumer trees, read-only, by `git archive`, each fence read by a CommonMa
 
 | | Count |
 | --- | --- |
-| Files below `docs/ledger` and `docs/adr` | 558 |
+| Files below a `docs/ledger` or `docs/adr` | 588 |
 | Fences in them | 170 |
 | Fences that are never closed | 0 |
+| Files with a `<!--` | 13 |
+| Of these, files that are read without their comments | 10 |
+| Comments that run to the end of the file in Markdown | 0 |
+| Comment marks without an end in a file that is read without its comments | 0 |
 
 ### What changes for an existing user
 
 - A project with `ledger/recommended` or `ledger/adoption` gets the rule with the update. It gets a finding
-  only for a file with a fence that is never closed, so none in the seven trees. A project that names its
-  rules one by one gets nothing until it names this one, and one that uses `"ledger/*"` gets it.
+  only for a file with a fence or a comment that is never closed, so none in the seven trees. A project that names its
+  rules one by one gets nothing until it names this one, and one that uses `"ledger/*"` gets it. The changelog opens with this.
 - No finding text, key, target, aspect or option of another rule changes.
 - The cost is one parse of each file that holds a marker and that no record rule reads: 137 units of fuel a
   byte, by `gate check --timings` on a synthetic file of 1,010,052 bytes with and without a fence. The files
@@ -140,32 +172,27 @@ Seven consumer trees, read-only, by `git archive`, each fence read by a CommonMa
 ### What stays unseen
 
 - A fence in an HTML comment that ends with the comment. It hides nothing outside the comment.
-- A comment that is never closed. It hides the rest of the file in the files that are read without their
-  comments, and in Markdown when it starts a line. No rule says so.
+- A comment that ends with its list item, in a file that is read with its comments.
 - A fence that closes, but later than its author meant: one marker is missing and the next fence's marker closes
   it. The last marker of the file is then left alone and is reported, at that line and not at the cause.
-- A ledger file outside `paths` and the shared options.
+- A ledger file outside `paths`, `decision-paths` and the shared options.
 
 ### Tests
 
 - `text.rs`: closed or not for a fence at the top level, in a list item, a quote and a footnote; one that
   closes at the last line, with and without a line feed; a marker that does not close (too short, of the other
-  character, with text after it, indented by four); an empty fence; a fence with a tilde in its info string;
-  Windows line endings; and on every generated text of T-147, that a fence counts as unclosed exactly when a
-  marker of its own at the end closes it (top level only).
-- The rule: no finding for closed fences; the three cases the scope names; two fences left open in a file give one
-  finding at the first; an item's fence whose closing marker stands outside; a fence in a comment; each source
-  of files (a shared option, its same-stem directory, `paths` as a file and as a directory) and a file outside of
-  them; `input` for a written path and for no file at all; key and target; a path not in normal form.
-- The presets and the test of an absent ledger name the new rule; one end-to-end run with the component.
+  character, with text after it, indented by four); an empty fence; a tilde in the info string; Windows line
+  endings; comments in both readings; and which of two comes first.
+- The rule: a pass; each finding text; one finding in a file with two; each source of files and a file outside
+  of them; `input` for a written path and none for a default one; key and target; a path not in normal form.
+- The tests of an absent, a seeded and a complete ledger, of the presets and of the shared call take the new rule in.
+  Two end-to-end tests run the component: without a ledger, and a fence left open with an exception for the file.
 
-### Questions for the lead
+### The lead's answers
 
-1. A rule of its own instead of an aspect: yes? The writer recommends it.
-2. In both presets, so that an update can bring a finding: yes? No tree of the seven gets one, and off by
-   default it would stay unknown to the ledgers that need it.
-3. A fence that ends with its list item is reported too, with a text of its own: yes?
-4. A comment that is never closed: leave it, or a task of its own?
+1. A rule of its own: yes. 2. In both presets: yes, and the changelog says it in its first line. 3. A fence that ends
+with its list item, with its own text: yes. 4. A comment that is never closed: into this rule, only where it hides
+text from a rule.
 
 ## Done when
 
@@ -174,4 +201,4 @@ Seven consumer trees, read-only, by `git archive`, each fence read by a CommonMa
 
 ## Resume point
 
-2026-12-30: planned by the lead, from T-147. The design above waits for the lead's yes; no code yet.
+2026-12-30: planned by the lead, from T-147. The design is approved and the code is written; the short run on the farm is next.

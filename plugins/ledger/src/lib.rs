@@ -1,7 +1,7 @@
 //! The `ledger` plugin: rules over a Markdown ledger of decisions, ADRs, plan, implementation,
 //! verification, follow-up and production blocker records, over the rows of a roadmap, over the
-//! owners every exception and the decisions every rule entry and exception of the workspace names,
-//! and the generators that write the counts of a decision index and the review progress of a
+//! fences and comments that would hide them, over the owners every exception and the decisions
+//! every rule entry and exception of the workspace names, and the generators that write the counts of a decision index and the review progress of a
 //! roadmap into their managed blocks and seed the manifest and the shared files of an empty ledger.
 //!
 //! The shared paths, the parity plan and the status vocabularies are `[plugins.ledger] options`
@@ -27,6 +27,7 @@ pub use self::generators::decision_counts::DecisionCounts;
 pub use self::generators::layout::Layout;
 pub use self::generators::review_progress::ReviewProgress;
 pub use self::rules::blockers::Blockers;
+pub use self::rules::closed_blocks::ClosedBlocks;
 pub use self::rules::closing_notes::ClosingNotes;
 pub use self::rules::config_decisions::ConfigDecisions;
 pub use self::rules::decisions::Decisions;
@@ -44,6 +45,7 @@ pub use self::settings::{Parity, Settings};
 /// `exception-owners`, from `[workspace] extends`.
 const RECOMMENDED: &str = r#"{
     "blockers": { "level": "error" },
+    "closed-blocks": { "level": "error" },
     "config-decisions": { "level": "error" },
     "decisions": { "level": "error" },
     "exception-owners": { "level": "error" },
@@ -55,6 +57,7 @@ const RECOMMENDED: &str = r#"{
 /// the standard.
 const ADOPTION: &str = r#"{
     "blockers": { "level": "warning" },
+    "closed-blocks": { "level": "warning" },
     "config-decisions": { "level": "warning" },
     "decisions": { "level": "warning" },
     "exception-owners": { "level": "warning" },
@@ -69,6 +72,7 @@ gate_sdk::plugin! {
     call: LedgerCall,
     rules: [
         Blockers,
+        ClosedBlocks,
         ClosingNotes,
         ConfigDecisions,
         Decisions,
