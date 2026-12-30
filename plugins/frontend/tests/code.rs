@@ -821,7 +821,25 @@ fn env_access_sends_a_next_js_read_to_the_module_of_its_key() {
     assert_eq!(
         support::helps("env-access", NEXT, &browser),
         [
-            "read a server key in src/shared/config/server-environment.ts, or name a key the browser needs NEXT_PUBLIC_<KEY>"
+            "read a server key in src/shared/config/server-environment.ts; only if the value may be public, name the key NEXT_PUBLIC_<KEY>"
+        ]
+    );
+
+    // The other packs name the prefix on the same condition.
+    let vite = [(
+        "src/shared/config/environment.ts",
+        "export const secret = import.meta.env.DATABASE_URL;\n",
+    )];
+    assert_eq!(
+        support::helps("env-access", START, &vite),
+        [
+            "read a server key in src/shared/config/server-environment.ts; only if the value may be public, name the key VITE_<KEY>"
+        ]
+    );
+    assert_eq!(
+        support::helps("env-access", VITE, &vite),
+        [
+            "only if the value may be public, name the key VITE_<KEY>; Vite exposes no other key to the browser"
         ]
     );
 }

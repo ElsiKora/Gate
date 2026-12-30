@@ -275,10 +275,12 @@ fn inside(pack: Pack, module: &Module, read: &Read) -> Option<Found> {
     let server = modules(pack).iter().find(|other| other.guard.is_some());
     let help = match server {
         Some(server) => format!(
-            "read a server key in {}, or name a key the browser needs {prefix}<KEY>",
+            "read a server key in {}; only if the value may be public, name the key {prefix}<KEY>",
             server.path
         ),
-        None => format!("name the key {prefix}<KEY>; Vite exposes no other key to the browser"),
+        None => format!(
+            "only if the value may be public, name the key {prefix}<KEY>; Vite exposes no other key to the browser"
+        ),
     };
     Some(
         Found::at(

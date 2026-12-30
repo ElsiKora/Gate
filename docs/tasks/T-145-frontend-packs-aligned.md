@@ -111,6 +111,8 @@ in section 2; the option is read through `satisfies`; the changelog has every fi
 "Breaking" and says what to do with a baseline entry; the pages name the limits of the option and of `?url`; the
 missing tests and fixtures.
 
+The help of `prefix` offers the public prefix on the same condition, in every pack: only if the value may be public.
+
 Left as it is, and named on the pages: a `resolve` anywhere in the Vite configuration counts, and only the exact
 ending `?url` is read. Reading either more strictly could give a `tanstack-start` app new findings.
 
