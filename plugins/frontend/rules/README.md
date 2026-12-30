@@ -129,7 +129,7 @@ above.
 | [`frontend/literal-text`](literal-text.md) | user-visible text goes through the translation layer |
 | [`frontend/messages`](messages.md) | locales match, the code uses only messages that exist, and no messages file goes unread |
 | [`frontend/asset-placement`](asset-placement.md) | imported assets sit in the `ui` segment of what shows them |
-| [`frontend/style-files`](style-files.md) | one global stylesheet place; CSS modules beside their component |
+| [`frontend/style-files`](style-files.md) | one global stylesheet place, and named theme files; CSS modules beside their component |
 | [`frontend/route-files`](route-files.md) | the route folder holds route files with their required exports |
 | [`frontend/client-boundary`](client-boundary.md) | Next.js route files stay server components |
 | [`frontend/server-boundary`](server-boundary.md) | in a TanStack Start app, server functions sit in `api` segments and server-only code stays out of the browser build |
