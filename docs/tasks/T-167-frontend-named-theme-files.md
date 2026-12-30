@@ -46,4 +46,5 @@ have them cannot say so, and a fault at the start of the work goes unseen.
 
 2026-12-30: planned by the lead, from a consumer's request. The lead chose the keys `theme-files` and `required`.
 The exception per file was tried with the released 0.3.9 and `frontend` 0.4.0: it covers the named file alone,
-and is reported once the file is gone.
+and is reported once the file is gone. The consumer confirmed the way in: the app layer's one global
+stylesheet takes each theme with `@import`, and no code imports a theme.
