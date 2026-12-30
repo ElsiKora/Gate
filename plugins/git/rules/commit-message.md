@@ -103,9 +103,9 @@ as `commitlint --from` reads it:
 
 ### A `#` line
 
-Git removes the lines that start with `#` from a message it opened in an editor. It keeps them in one
-given with `-m` or `-F`, or finished with `--no-edit`, and then they are part of the commit. The rule
-follows git:
+By default git removes the lines that start with `#` from a message it opened in an editor. It keeps
+them in one given with `-m` or `-F`, or finished with `--no-edit`, and then they are part of the
+commit. The rule follows git:
 
 - In the message being written, such a line is a comment and is not read.
 - In a pushed commit it is text. As the first line it is the header, so `#12 Fix it` fails `type-empty`.
@@ -117,11 +117,13 @@ The hook cannot tell whether git will remove a `#` line, since the message file 
 `git commit -m '#12 Fix it'` passes the hook, and the push refuses the commit. Start the header with the
 type, and name the issue in the footer: `Refs: #12`.
 
-Two things are read the same way in both messages:
+In both messages, git's own lines are left out and trailers are found:
 
 - **Git's own conflict block.** A merge, rebase or cherry-pick that stopped on a conflict and was
   finished with `--no-edit` stores the line `# Conflicts:` and a `#<tab><path>` line for each file at the
-  end of the message. Git wrote it, so it is not judged. With other text below it, it is text.
+  end of the message, once more for each further conflict. With `commit.cleanup = scissors` git writes
+  the scissors line and three `#` lines above it. Git wrote all of this, so it is not judged. In a pushed
+  commit with other text below the block, the block is text.
 - **The trailer block.** Git skips `#` lines when it looks for trailers, in a stored commit too, so a
   `#` line inside or after the block does not hide a trailer from `prohibited-trailers`.
 

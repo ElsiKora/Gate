@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | code written, waiting for a run on the farm |
+| Status | reviewed, fix round written, waiting for the full round on the farm |
 | Release | a later `git` |
 | Writer | a writer session on `task/T-143-git-stored-message-comments` |
 | Reviewer | an independent review session |
@@ -56,7 +56,9 @@ towards `commitlint --from --to`, not away from it.
   `--no-edit`, git stores the list it wrote: `# Conflicts:` and one `#<tab><path>` line per file. Nobody
   wrote that text, and no path ends with a full stop, so reading it as body would fail
   `body-full-stop` on every such commit. The rule leaves it out of a stored message: a line
-  `# Conflicts:` below the first line, followed only by `#<tab>` lines and blank lines to the end.
+  `# Conflicts:` below some text, followed only by `#<tab>` lines and blank lines to the end. A commit
+  that conflicted twice has two such blocks, and all at the end are left out. With `commit.cleanup =
+  scissors` git writes the scissors line and three `#` lines above the block, which go with it.
   `prohibited-body-lines` already leaves out the old form, `Conflicts:` without the `#`; that does not
   change. commitlint judges the block, so the page lists this difference.
 - **Trailers.** Checked with git 2.54.0: `git log --format='%(trailers)'` of a stored commit finds a block
@@ -69,7 +71,8 @@ towards `commitlint --from --to`, not away from it.
 
 In the code, `stored`, which `verdicts` has already, is also given to `message_lines`, `Parsed::read`,
 `body_lines` and `above_trailers`. The default ignores of a stored message still read its first line that
-is not blank, a `gpg:` line included, so a merge form below one turns nothing off. No option, aspect, finding text or key changes.
+is not blank, a `gpg:` line included, so a merge form below one turns nothing off. No option, aspect,
+finding text or key changes.
 
 ### What changes for an existing user
 
@@ -93,23 +96,27 @@ says so, and says to start the header with the type.
 
 ### Measured on existing commits
 
-Read-only, with a script over `git log --all --format=%B` of five repositories, as counts:
+Read-only, with a script over `git log --all --format=%B` of five repositories, as counts, taken again
+with the rule as it is after the review:
 
 | Messages | Count |
 | --- | --- |
-| all | 52,915 |
+| all | 52,982 |
 | with a line that starts with `#` | 1,008 |
 | of these, with git's conflict block | 995 |
-| of these, whose header no default ignore skips | 161 |
+| of these, with two or more blocks | 3 |
+| with a block, and a header that no default ignore skips | 67 |
 | with another `#` line | 13 |
 | of these, with a line the parser reads as an issue reference | 12 |
 | only `#` lines, or a header that starts with `#` | 0 |
 | with a scissors line, or a `gpg:` line | 0 |
 
-So without the exception for the conflict block, 161 old messages could newly fail `body-full-stop`.
-With it, 13 messages are read differently, and 12 of them would get `footer-leading-blank`: their
-reference stands directly below a body line. A push judges only the commits it adds, so an old commit is
-met only by a push of main without a base, or through an exception for it.
+So without the exception for the conflict block, 67 old messages could newly fail `body-full-stop`. (The
+design first said 161: that script did not know the ignored form `Merge ... into ...`.) With it, 13
+messages are read differently, and 12 of them would get `footer-leading-blank`: their reference stands
+directly below a body line. An old commit is met by a push of main without a base, through an exception
+for it, in the next CI run of the pull request that holds it, and by the first push of a new branch made
+from an unmerged one.
 
 ### Tests
 
@@ -137,7 +144,22 @@ Added by the lead: a `#` in the middle of a line (`word#id`) reads the same in b
 2. `gpg:` lines stay dropped in both messages, as in the parser; the page says that a message such as
    `gpg: rotate the key` is not checked. Closing that is a separate change.
 
+### The review's findings and what became of them
+
+The independent review of `d0082f0b` found 0 M, 4 S and 7 N. This is the one fix round.
+
+- **S1, S2, fixed.** Every conflict block at the end is left out, and with it the scissors line and the
+  `#` lines git writes above it. Those lines alone, without a block, stay text.
+- **S3, fixed.** The changelog and this file name the open pull request and the branch made from an
+  unmerged one.
+- **S4, fixed.** Tests for the old form of the block, for prohibited lines below a stored scissors line,
+  for a block below a merge header that is not ignored, and for prose below a block.
+- **N1, left:** a path with a line feed makes the block text. Taking any `#` line for part of the block
+  would hide a note below it, and such a path is very rare.
+- **N2 to N7, fixed:** a block needs text above it; the page and the changelog say what they left out or
+  said wrongly; two comments in the code are exact again; the length of a `#` footer line has a test.
+
 ## Resume point
 
-2026-12-30: the code, tests, page and changelog are written on `task/T-143-git-stored-message-comments`
-and not compiled yet. Next: a short run on the farm of clippy and the tests of `git`, then the review.
+2026-12-30: the fix round is written on `task/T-143-git-stored-message-comments` and not compiled yet.
+Next: the full round on the farm, with the `git` component. The lead merges.

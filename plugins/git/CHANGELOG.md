@@ -20,14 +20,18 @@ passed before; the message being written is judged as before.
     line with it;
   - a message whose first line starts with `#`: that line is the header, and fails `type-empty`;
   - a `#` line in the body that is too long, is the last line without a full stop, stands directly
-    below the header, or matches `prohibited-body-lines`.
+    below the header, or matches `prohibited-body-lines`, and a `#` line in the footer that is too long;
+  - text below a stored scissors line, which every body and footer check now reads.
 
-  A push judges only the commits it adds, so commits already pushed are not judged again, but for a
-  push of main without a base and a commit an exception names. The line number in a
-  `body-max-line-length` finding of a pushed commit counts `#` lines too. A body whose last line is a
-  `#` line with a full stop now passes `body-full-stop`.
+  Commits that main already holds are not judged again, but for a push of main without a base and a
+  commit an exception names. **The commits of an open pull request are judged again in its next CI
+  run**, and so are those of an unmerged branch when a new branch made from it is pushed first.
 
-  The `# Conflicts:` block that git stores after a conflict is not judged, unlike in commitlint.
+  The line number in a `body-max-line-length` finding of a pushed commit counts `#` lines too. Two
+  bodies now pass `body-full-stop`: one whose last line is a `#` line with a full stop, and one with an
+  old-style `Conflicts:` block below its trailers.
+
+  The `# Conflicts:` blocks that git stores after a conflict are not judged, unlike in commitlint.
   `git commit -m '#12 Fix it'` still passes the hook, which cannot tell whether git will remove the line.
 
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-git-v0.3.1...plugin-git-v0.3.2) (2026-12-30)

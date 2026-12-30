@@ -1099,7 +1099,7 @@ fn a_hash_line_is_a_comment_in_the_message_being_written_and_text_in_a_stored_on
     const HEADER: &str = "feat(core): add the thing";
     let untyped = ["type-empty", "body-leading-blank", "body-full-stop"];
     // The message, what it fails while it is written, and what it fails once stored.
-    let cases: [(String, &[&str], &[&str]); 13] = [
+    let cases: [(String, &[&str], &[&str]); 14] = [
         ("#12 Fix it".to_owned(), &[], &["type-empty"]),
         (format!("#12 Fix it\n{HEADER}"), &[], &untyped),
         (format!("{HEADER}\n# a note."), &[], &["body-leading-blank"]),
@@ -1107,6 +1107,11 @@ fn a_hash_line_is_a_comment_in_the_message_being_written_and_text_in_a_stored_on
             format!("{HEADER}\n\nThe body.\n# {}.", "b".repeat(100)),
             &[],
             &["body-max-line-length"],
+        ),
+        (
+            format!("{HEADER}\n\nThe body.\n\n#12 {}", "b".repeat(100)),
+            &[],
+            &["footer-max-line-length"],
         ),
         (
             format!("{HEADER}\n\nThe body.\n# a note"),
@@ -1156,32 +1161,87 @@ fn a_hash_line_is_a_comment_in_the_message_being_written_and_text_in_a_stored_on
     }
 }
 
+/// The conflict block git writes at the end of a message it stores with `--no-edit`.
+const CONFLICTS: &str = "# Conflicts:\n#\tsrc/a.rs\n#\tsrc/b.rs";
+
 #[test]
-fn the_conflict_block_git_writes_at_the_end_of_a_stored_message_is_not_judged() {
-    let block = "# Conflicts:\n#\tsrc/a.rs\n#\tsrc/b.rs";
+fn the_conflict_blocks_git_writes_at_the_end_of_a_stored_message_are_not_judged() {
+    let options = r#"{"prohibited-body-lines": ["src/", "ignored"]}"#;
+    // With `commit.cleanup = scissors` git writes these lines above the block.
+    let scissors = format!(
+        "{SCISSORS}\n# Do not modify or remove the line above.\n\
+         # Everything below it will be ignored.\n#\n{CONFLICTS}"
+    );
     for message in [
-        format!("feat(core): add the thing\n\n{block}\n"),
-        format!("feat(core): add the thing\n\nThe body.\n\n{block}\n"),
-        format!("feat(core): add the thing\n\nThe body.\n\nSigned-off-by: A\n\n{block}\n"),
+        format!("feat(core): add the thing\n\n{CONFLICTS}\n"),
+        format!("feat(core): add the thing\n\nThe body.\n\n{CONFLICTS}\n"),
+        format!("feat(core): add the thing\n\nThe body.\n\nSigned-off-by: A\n\n{CONFLICTS}\n"),
+        format!("feat(core): add the thing\n\nThe body.\n\n{scissors}\n"),
+        // The commit conflicted twice.
+        format!("feat(core): add the thing\n\nThe body.\n\n{CONFLICTS}\n\n{CONFLICTS}\n"),
+        format!("feat(core): add the thing\n\nThe body.\n\n{scissors}\n\n{scissors}\n"),
     ] {
-        let options = r#"{"prohibited-body-lines": ["src/"]}"#;
         assert_eq!(
             stored_aspects(&message, options),
             Vec::<String>::new(),
             "{message}"
         );
     }
-    // With more text below it, or as the whole message, it is text.
+    // A merge whose header no default ignore skips fails for its header alone.
+    assert_eq!(
+        stored_aspects(&format!("Merge commit 'abc'\n\n{CONFLICTS}\n"), options),
+        ["header-case", "type-empty"]
+    );
+}
+
+#[test]
+fn a_conflict_block_with_text_below_it_or_none_above_it_is_text() {
+    for more in ["# and more", "and more"] {
+        assert_eq!(
+            stored_aspects(
+                &format!("feat(core): add the thing\n\n{CONFLICTS}\n{more}"),
+                "{}"
+            ),
+            ["body-full-stop"],
+            "{more}"
+        );
+    }
+    assert_eq!(
+        stored_aspects(CONFLICTS, "{}"),
+        ["type-empty", "body-leading-blank", "body-full-stop"]
+    );
+    // The scissors line and `#` lines are git's own only above a conflict block.
     assert_eq!(
         stored_aspects(
-            &format!("feat(core): add the thing\n\n{block}\n# and more"),
+            &format!("feat(core): add the thing\n\nThe body.\n{SCISSORS}\n# a note"),
             "{}"
         ),
         ["body-full-stop"]
     );
+}
+
+#[test]
+fn prohibited_body_lines_reads_below_a_stored_scissors_line_but_no_old_conflicts_block() {
+    let options = r#"{"prohibited-body-lines": ["src/"]}"#;
+    let below = format!("feat(core): add the thing\n\nThe body.\n{SCISSORS}\nSee src/a.rs.");
+    assert_eq!(aspects(Some(&below), options), Vec::<String>::new());
+    assert_eq!(stored_aspects(&below, options), ["prohibited-body-lines"]);
+    // Git's old form of the block: its paths are no body lines, but they still end the body, unless
+    // a trailer block stands above them.
+    let old = "Conflicts:\n\tsrc/a.rs\n";
     assert_eq!(
-        stored_aspects(block, "{}"),
-        ["type-empty", "body-leading-blank", "body-full-stop"]
+        stored_aspects(
+            &format!("feat(core): add the thing\n\nThe body.\n\n{old}"),
+            options
+        ),
+        ["body-full-stop"]
+    );
+    assert_eq!(
+        stored_aspects(
+            &format!("feat(core): add the thing\n\nThe body.\n\nSigned-off-by: A\n\n{old}"),
+            options
+        ),
+        Vec::<String>::new()
     );
 }
 

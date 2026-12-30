@@ -71,7 +71,7 @@ pub struct Options {
     pub prohibited_trailers: Vec<String>,
     /// Regular expressions of the body lines the message being written and the pushed commits'
     /// messages may not carry, each searched in every line after the header that is neither
-    /// blank nor in the trailer block. An ignored message is checked too.
+    /// blank nor a trailer. An ignored message is checked too.
     pub prohibited_body_lines: Vec<String>,
 }
 
@@ -663,21 +663,32 @@ fn is_gpg(line: &str) -> bool {
     trim(line).starts_with("gpg:")
 }
 
-/// Where the conflict block that git writes at the end of `lines` starts, or their count without
-/// one: the line `# Conflicts:`, below the first line, with only `#<tab><path>` lines and empty
-/// lines after it. A merge, rebase or cherry-pick that stopped on a conflict stores it when it is
-/// finished with `--no-edit`.
+/// Where the conflict blocks that git writes at the end of `lines` start, or their count without
+/// one. A merge, rebase or cherry-pick that stopped on a conflict stores a block when it is finished
+/// with `--no-edit`, below the one of an earlier conflict.
 fn conflict_block(lines: &[&str]) -> usize {
-    lines
+    let mut end = lines.len();
+    while let Some(start) = last_conflict_block(&lines[..end]) {
+        end = start;
+    }
+    end
+}
+
+/// Where the conflict block at the end of `lines` starts: the line `# Conflicts:`, below some text,
+/// with only `#<tab><path>` lines and empty lines after it. With `commit.cleanup = scissors` git
+/// writes the scissors line and a few `#` lines, which it translates, above it: they are part of it.
+fn last_conflict_block(lines: &[&str]) -> Option<usize> {
+    let conflicts = lines.iter().rposition(|line| *line == "# Conflicts:")?;
+    let start = lines[..conflicts]
         .iter()
-        .rposition(|line| *line == "# Conflicts:")
-        .filter(|&at| {
-            at > 0
-                && lines[at + 1..]
-                    .iter()
-                    .all(|line| line.is_empty() || line.starts_with("#\t"))
-        })
-        .unwrap_or(lines.len())
+        .rposition(|line| *line == SCISSORS || !line.starts_with('#'))
+        .filter(|&at| lines[at] == SCISSORS)
+        .unwrap_or(conflicts);
+    let listed = lines[conflicts + 1..]
+        .iter()
+        .all(|line| line.is_empty() || line.starts_with("#\t"));
+    let below_text = lines[..start].iter().any(|line| !trim(line).is_empty());
+    (listed && below_text).then_some(start)
 }
 
 /// The length the reference measures: JavaScript's `length`, in UTF-16 code units, so a character
@@ -809,7 +820,8 @@ struct Parsed {
     footer: Option<String>,
 }
 
-/// The line `git commit --verbose` writes above the diff; git stores nothing from it on.
+/// The line `git commit --verbose` writes above the diff; with that option git stores nothing from it
+/// on. `git commit -m`, `-F` and `--no-edit` store it.
 pub(crate) const SCISSORS: &str = "# ------------------------ >8 ------------------------";
 
 /// The message of a `commit-msg` file above the scissors line, trimmed. Comment lines stay: git
