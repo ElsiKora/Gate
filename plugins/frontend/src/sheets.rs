@@ -23,8 +23,8 @@ pub fn blanked(text: &str, line_comments: bool) -> String {
     let mut rest = text;
 
     while let Some(character) = rest.chars().next() {
-        let length = if rest.starts_with("/*") {
-            rest[2..].find("*/").map_or(rest.len(), |end| end + 4)
+        let length = if let Some(comment) = rest.strip_prefix("/*") {
+            comment.find("*/").map_or(rest.len(), |end| end + 4)
         } else if line_comments && rest.starts_with("//") {
             rest.find('\n').unwrap_or(rest.len())
         } else if character == '"' || character == '\'' {
