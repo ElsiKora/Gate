@@ -203,7 +203,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-175 | frontend 0.4.3 | The release of `frontend` with the other two steps of the UI-kit rules | released 2026-12-30 (the asset matches its published checksum) | T-155 |
 | T-176 | - | Gate checks itself with the released 0.3.10 | done (lock, sync and check exit 0) | T-174 |
 | T-177 | frontend 0.4.4 | The UI-kit rules can be stricter: every component judged by its class, a package for named files alone, made colors, a kit folder without a component | merged 2026-12-30 | T-155, T-173 |
-| T-178 | cdk 0.3.3, frontend 0.4.4, nestjs 0.3.9, typescript 0.3.6 | The release of the four plugins that the fourth batch changed | in progress | T-172, T-173, T-177 |
+| T-178 | cdk 0.3.3, frontend 0.4.4, nestjs 0.3.9, typescript 0.3.6 | The release of the four plugins that the fourth batch changed | released 2026-12-30 (every asset matches its published checksum) | T-172, T-173, T-177 |
 
 ## Open after rc.1
 

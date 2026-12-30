@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | done: released 2026-12-30 |
 | Release | `cdk` 0.3.3, `frontend` 0.4.4, `nestjs` 0.3.9, `typescript` 0.3.6 |
 | Writer | the lead |
 | Reviewer | an independent review session |
@@ -29,6 +29,11 @@ uses the module resolver or the readers of `import()` that changed. `node` got a
   project that only profiles describe) and six smaller ones. All are taken in.
 - `scripts/release-check.sh 0.3.10`, with `--keep` for each plugin, exits 0: 147 places agree.
 
+## Released
+
+The tags stand on `2af98bae`, whose two workflows on `main` passed. All four release runs succeeded. Each downloaded asset
+matches its published checksum and equals the farm's build of `0b0b38bd` byte for byte.
+
 ## Resume point
 
-2026-12-30: merged. Next: the workflows on `main`, the four tags, the check of every asset.
+2026-12-30: done.
