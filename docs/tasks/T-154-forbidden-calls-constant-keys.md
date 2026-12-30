@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in review: the fix round is made, the farm run is next |
+| Status | in review: the fix round is taken, a short run is left |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-154-forbidden-calls-constant-keys` |
 | Reviewer | an independent review session |
@@ -64,7 +64,7 @@ in the member expression, not at the line of the constant, and names the member 
   conditional;
 - a constant without an initializer of its own: `declare const KEY: "query"`, a destructured name, the
   variable of a `for ... of`;
-- an enum member or an object's property, `db[Key.Query]()`, `db[KEYS.query]()`;
+- an enum member or an object's property, `db[Key.Query]()`, `db[KEYS.run]()`;
 - a parameter whose type is the literal, `(key: "query") => db[key]()`.
 
 A parameter, a variable or an import that shadows the constant is a different symbol, so its own
@@ -161,5 +161,7 @@ One M, two S and four N; the one fix round answers them.
 
 ## Resume point
 
-2026-12-30: the review of `7604229d` is answered on `task/T-154-forbidden-calls-constant-keys`. Nothing is
-compiled yet. Next: the run on the farm.
+2026-12-30: the lead took the fix round. The full round of `185ecd48` on the farm had three faults, all in
+`plugins/typescript/tests/forbidden_calls.rs`: one source whose object property is itself a read of a
+forbidden name, and two lints. fmt, deny, the release build, the component and 1,896 other tests passed. The
+three are corrected. Next: a short run, then the lead merges.
