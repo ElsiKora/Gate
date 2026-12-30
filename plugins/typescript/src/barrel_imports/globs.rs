@@ -200,7 +200,12 @@ impl GlobCall {
             if matchers.is_empty() {
                 return Ok(Vec::new());
             }
-            without.extend(matchers);
+            // A list may write the dot beside a wildcard, `{*,.*}`, and then takes the name away.
+            let listed = pattern.contains('{');
+            without.extend(matchers.into_iter().map(|one| Matcher {
+                exhaustive: one.exhaustive || listed,
+                ..one
+            }));
         }
 
         let mut taken = Vec::new();
@@ -257,15 +262,15 @@ impl GlobCall {
             vec![pattern]
         } else {
             let mut targets = typescript.alias_targets(&pattern)?;
-            // A `baseUrl` maps the alias of another tool too; a folder that is there tells it from a
-            // path below the `baseUrl`.
+            // A `baseUrl` maps the alias of another tool too; a folder that the pattern writes out and
+            // that is there tells it from a path below the `baseUrl`.
             if !targets.named {
+                let written = !fixed_folder(&pattern).is_empty();
                 targets.paths.retain(|glob| {
-                    let folder = fixed_folder(glob);
-                    !folder.is_empty()
+                    written
                         && typescript
                             .source()
-                            .paths_with_prefix(&folder)
+                            .paths_with_prefix(&fixed_folder(glob))
                             .next()
                             .is_some()
                 });

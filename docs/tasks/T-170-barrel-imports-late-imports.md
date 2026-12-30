@@ -98,7 +98,7 @@ The call is read as Vite reads it (its `importMetaGlob.ts`):
 - **Keys alone.** `Object.keys(import.meta.glob(…))` loads nothing in Vite and is not judged; `Object.values` is.
 - **Where a pattern starts.** `./` and `../` at the importing file; `/` and `**` at the project root; any other
   start is an alias of the tsconfig `paths`. A `baseUrl` maps every specifier, an alias of Vite's configuration
-  too, so its mapping counts only when the project has files in the folder the pattern writes out. The option `base` moves the start of `./` and `../`. An alias that
+  too, so its mapping counts only when the project has files in the folder the pattern writes out, and none for a pattern that writes out no folder. The option `base` moves the start of `./` and `../`. An alias that
   only Vite's configuration knows is not read.
 - **What it matches.** Tracked files a static import can name: TypeScript, JavaScript and JSON. Left out are
   `node_modules` and a file or a folder whose name starts with `.`, unless `exhaustive: true` is set or the pattern
@@ -184,4 +184,5 @@ Rule, each with the option on, and all together with it off (no finding):
 rule's module became a folder with `globs.rs`.
 
 2026-12-30: the review found two majors, three minors and two nits, all fixed. The reading of a glob was checked
-against the released sources of Vite 8.3.8 and picomatch 4.0.7. Next: the short run on the farm, then the full round.
+against the released sources of Vite 8.3.8 and picomatch 4.0.7. The second look found two rare false findings, both
+fixed. Next: the short run on the farm, then the joined full round.

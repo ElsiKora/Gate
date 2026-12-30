@@ -671,6 +671,8 @@ fn a_glob_starts_and_matches_as_in_vite() {
         // Taken away, wherever the pattern with `!` stands.
         ("['!../themes/sample/**', '../themes/*/theme.ts']", acme),
         ("['../themes/*/theme.ts', '!**/theme.ts']", None),
+        ("['../themes/acme/.d*.ts', '!../themes/*/{*,.*}.ts']", None),
+        ("['../themes/acme/.d*.ts', '!../themes/*/*.ts']", draft),
         // What the rule does not read as picomatch does: a group, with an extended glob too, and a
         // range of numbers.
         ("'../themes/(acme|sample)/theme.ts'", None),
@@ -769,23 +771,23 @@ fn a_glob_whose_keys_alone_are_read_loads_nothing() {
 
 #[test]
 fn a_base_url_maps_a_pattern_only_to_a_folder_that_is_there() {
-    let based = |code: &'static str| -> Vec<String> {
+    let based_at = |tsconfig: &'static str, code: &'static str| -> Vec<String> {
         let files: Vec<(&str, &str)> = THEMES[1..]
             .iter()
             .copied()
-            .chain([
-                (
-                    "tsconfig.json",
-                    "{ \"compilerOptions\": { \"baseUrl\": \".\", \"paths\": { \"@/*\": [\"./src/*\"] } } }\n",
-                ),
-                ("src/app/load.ts", code),
-            ])
+            .chain([("tsconfig.json", tsconfig), ("src/app/load.ts", code)])
             .collect();
         check(&files, LATE)
             .expect("runs")
             .into_iter()
             .map(|finding| finding.message)
             .collect()
+    };
+    let based = |code: &'static str| {
+        based_at(
+            "{ \"compilerOptions\": { \"baseUrl\": \".\", \"paths\": { \"@/*\": [\"./src/*\"] } } }\n",
+            code,
+        )
     };
     let acme = "(src/themes/acme/theme.ts)";
     let named = based("import.meta.glob('src/themes/acme/t*.ts');\n");
@@ -804,6 +806,14 @@ fn a_base_url_maps_a_pattern_only_to_a_folder_that_is_there() {
     ] {
         assert_eq!(based(code), Vec::<String>::new(), "{code}");
     }
+    // The `baseUrl` itself being there says nothing about an alias without a folder of its own.
+    let below = "{ \"compilerOptions\": { \"baseUrl\": \"./src\" } }\n";
+    let alias = "import.meta.glob(['../themes/*/theme.ts', '!~{acme,sample}/theme.ts']);\n";
+    assert_eq!(based_at(below, alias), Vec::<String>::new());
+    let folder = "import.meta.glob(['../themes/*/theme.ts', '!themes/sample/**']);\n";
+    let taken = based_at(below, folder);
+    assert_eq!(taken.len(), 1, "{taken:?}");
+    assert!(taken[0].contains(acme), "{taken:?}");
 }
 
 #[test]
