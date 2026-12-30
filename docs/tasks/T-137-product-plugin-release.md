@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | the command and its scenario tests are written and wait for review; the workflow and the page follow |
+| Status | everything is written; the command is in review |
 | Release | the Gate repository's release, with no core or plugin version |
 | Writer | a writer session on `task/T-137-product-plugin-release` |
 | Reviewer | an independent review session |
 | Depends on | nothing in the first batch |
-| Touches | `actions/release-plugin/` (new), `scripts/build-component.sh`, `.github/workflows/release-plugin-dry-run.yml` (new), `docs/guide/releasing-a-product-plugin.md` (new), `docs/guide/README.md`, `docs/guide/writing-a-plugin.md`, `docs/architecture.md`, this task file |
+| Touches | `actions/release-plugin/` (new), `scripts/build-component.sh`, `.github/workflows/release-plugin-dry-run.yml` (new), `docs/guide/releasing-a-product-plugin.md` (new), `README.md`, `docs/guide/README.md`, `docs/guide/writing-a-plugin.md`, `CHANGELOG.md`, `docs/architecture.md`, this task file |
 
 ## Goal
 
@@ -90,6 +90,8 @@ actions/release-plugin/bin/gate-release-plugin    the command, POSIX sh
 actions/release-plugin/tests/run.sh               the scenario tests
 actions/release-plugin/tests/bin/                 stand-ins for gh, cargo, rustup, sleep and bin/gate
 actions/release-plugin/tests/crate/               the synthetic plugin crate
+actions/release-plugin/tests/product.sh           makes the synthetic product's repository
+actions/release-plugin/tests/whole.sh             the whole run with a real build
 .github/workflows/release-plugin-dry-run.yml      the tests and the dry run
 ```
 
@@ -256,7 +258,9 @@ No test can publish: the workflow has `contents: read` and no environment or sec
    - dry run: no write, both files put back, `released=false`.
 2. **Whole run with a real build.** The same synthetic product, with the real cargo and the pinned
    released core. Only `gh` is the stand-in. The run publishes into its directory, commits, tags, and
-   runs the command again: the second run must release nothing.
+   runs the command again: that run must release nothing. Before the commit it also runs once more for
+   the same version, as after a push that failed: a second build must give the same file. A second
+   part checks that a file the plugin reports stops the release.
 3. **Dry run as a caller.** The workflow uses the action as `./actions/release-plugin` and runs the
    command with `--dry-run`, the real `gh` and the job's read-only token. This is the run that gets
    linked here.
@@ -309,11 +313,26 @@ Repository It Checks" of `writing-a-plugin.md` gives way to a link to it, so one
   every one.
 - `shellcheck` on the command, the tests, the stand-ins and `scripts/build-component.sh`: exit 0.
 
-Not run yet: a real build, the released core and the real `gh`. They come with the workflow.
+In CI, the workflow's first run,
+[52704071611](https://github.com/ElsiKora/Gate/actions/runs/52704071611) at `f7529456`:
+
+- the dry run passed: the action called as a caller does, the real `gh`, a read-only token;
+- the whole run passed: a real build with the released core 0.3.8, a second build with the same sha256,
+  and nothing to do after the release commit;
+- two jobs failed. `whole.sh refuse` expected another form of the finding's line; the command itself
+  refused as it must. `shellcheck` on the runner reports SC2015, an advice on style, on line 75 of the
+  command, which the newer version on the writer's machine does not. The first is fixed; the second
+  waits for the review, since the command does not change before it.
+
+## Found while writing the page
+
+After a release that failed behind the publication, semantic-release computes the same version again. If
+the crate changed in between, the command refuses, as it must, and the product cannot simply take
+another version: that needs a commit which asks for a larger release, or a person who deletes the
+unpinned release. The page describes both, with the command that shows that nothing pins it.
 
 ## Resume point
 
-2026-12-30: the build script's third argument, the action, the command, the synthetic crate and the
-scenario tests are on `task/T-137-product-plugin-release` and wait for the review and for the farm's
-comparison of the build script. Next: the workflow with the whole run and the dry run, the guide
-page, `architecture.md`, `writing-a-plugin.md` and the changelog.
+2026-12-30: all parts are on `task/T-137-product-plugin-release`. Open: the review of the command, then its
+one fix round with the `shellcheck` advice; the farm's comparison of the build script; a run of the
+workflow with every job green, to be linked above.

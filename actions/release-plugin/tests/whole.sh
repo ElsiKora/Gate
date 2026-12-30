@@ -59,7 +59,7 @@ case ${1:-} in
     release 0.1.0 > "$work/said" 2>&1 || code=$?
     cat "$work/said"
     [ "$code" -eq 1 ] || wrong "exit code $code, not 1"
-    grep -q 'sample/no-tabs notes.md' "$work/said" || wrong "gate check did not report notes.md"
+    grep -qF 'error[sample/no-tabs] notes.md:1:' "$work/said" || wrong "gate check did not report notes.md"
     [ ! -s "$writes" ] || wrong "it wrote: $(cat "$writes")"
     [ -z "$(git status --porcelain)" ] || wrong "it left changes: $(git status --porcelain)"
     ;;

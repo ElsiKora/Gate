@@ -35,13 +35,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Run the scenarios
+        run: actions/release-plugin/tests/run.sh
+
       - name: Check the scripts
         run: >-
           shellcheck scripts/build-component.sh actions/release-plugin/bin/* actions/release-plugin/tests/*.sh
           actions/release-plugin/tests/bin/*
-
-      - name: Run the scenarios
-        run: actions/release-plugin/tests/run.sh
 
   whole:
     name: Whole run, ${{ matrix.part }}

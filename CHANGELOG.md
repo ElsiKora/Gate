@@ -8,6 +8,17 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+### Features
+
+- **release-plugin:** the action `ElsiKora/Gate/actions/release-plugin` puts the command
+  `gate-release-plugin` on the `PATH` of a repository's release job. It releases the plugin a repository
+  keeps for itself: it builds the crate, runs `gate check` with the build, publishes it without ever
+  replacing a file, reads it back and moves the pin, which then goes into the repository's own release
+  commit. The guide has a page for it, "Releasing a product's plugin". `scripts/build-component.sh`
+  takes the directory of another Cargo workspace as an optional third argument.
+
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 
 The plugin interface stays `gate:plugin@0.3.0`. This release fixes two ways in which `gate check` could

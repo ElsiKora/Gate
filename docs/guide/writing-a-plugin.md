@@ -302,28 +302,9 @@ When a repository keeps its own plugin next to the code it checks, its `main` pi
 So the asset is published first and the pin is committed after it: a `main` that pins an asset not
 uploaded yet fails every run that has to fetch it.
 
-1. Tag the commit that holds the plugin's new version `plugin-todo-v<version>` and push the tag
-   only. The release job builds the plugin with `scripts/build-component.sh`.
-2. In its own checkout, the job runs `bin/gate lock --set todo=<release asset URL> --file <the built
-   todo.wasm>`, which pins the build's sha256 and puts the build in the cache, and `bin/gate check`,
-   which runs exactly that file. Nothing of this is committed.
-3. It uploads the file as the tag's asset, as the last step of the workflow above does: a rerun never
-   replaces an asset, so the same sha256 continues to the next step and another one fails the job
-   and changes nothing.
-4. Only then is the pin committed: the release commit moves `source` to `@<version>` and pins the
-   published file as it was downloaded, never a build of your own. A rebuild gives the same sha256
-   only on the same build host and runner image with the same toolchain; a build made anywhere else
-   may not, and every run that fetches the asset would then fail closed with a checksum mismatch:
-
-   ```bash
-   gh release download plugin-todo-v<version> --pattern todo.wasm --dir published
-   bin/gate lock --set todo=<release asset URL> --file published/todo.wasm
-   ```
-
-   Commit `gate.toml` and `gate.lock` as the release commit and push it to `main`.
-
-Between steps 3 and 4 the asset exists and nothing pins it yet, which is harmless: `main` still pins
-the previous release, whose asset stays published.
+The command `gate-release-plugin` does this inside the repository's own release: it builds the crate,
+runs `gate check` with the build, publishes it and moves the pin, and the release commit then takes
+`gate.toml` and `gate.lock`. See [Releasing a product's plugin](releasing-a-product-plugin.md).
 
 ### Adopting a Core Release That Changes the Plugin Interface
 
@@ -372,9 +353,8 @@ Keep the pre-release and its asset published; never delete them. `main` keeps co
 fetches it from its `url`, and a deleted asset fails that run with an environment error.
 
 The next release commit, `chore(release): 1.4.0`, moves the plugin's pin from the pre-release to the
-release: `source` to `acme/rules:product@1.4.0`, and its `gate.lock` entry with
-`bin/gate lock --set product=<the 1.4.0 asset URL> --file published/product.wasm`, after the
-release job published that asset, as in [A Plugin Kept in the Repository It Checks](#a-plugin-kept-in-the-repository-it-checks).
+release: `source` to `acme/rules:product@1.4.0`, and its `gate.lock` entry. `gate-release-plugin` makes
+that move, as it releases a plugin whose pin is a pre-release even when the crate has not changed.
 `release-plugin` admits that move. Its `<file>#version` check reads only the version the pin moves
 to, which must be the release's, so the pre-release it moves from passes.
 
