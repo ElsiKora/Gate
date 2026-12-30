@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed, waits for the run |
+| Status | reviewed, waits for the full round |
 | Release | later `frontend` and `typescript`; `nestjs` and `cdk` with their next release |
 | Writer | a writer session on `task/T-173-frontend-alias-of-a-referenced-tsconfig` |
 | Reviewer | an independent review session |
@@ -111,6 +111,8 @@ else changed. Four more older apps have the third row's shape, which keeps its a
 - An alias that only Vite's configuration knows.
 - A solution file whose own `paths` contradict those of the reference: its own are taken.
 - A file that no reference names, when the references disagree about the import.
+- The compiler's defaults for the files of a reference: without an `exclude` it leaves out the `outDir`, and a wildcard of
+  `include` enters no folder whose name starts with a dot. Here such a file counts as named by the reference.
 
 ### Tests
 
@@ -168,4 +170,5 @@ changelogs are on `task/T-173-frontend-alias-of-a-referenced-tsconfig`. The shor
 2026-12-30: the review found one major, six minors and three nits, and no input where an answer of today changes. All are
 fixed but the row in `docs/plan.md`, which is the lead's: the lists a reference inherits, `exclude` of a folder by a
 wildcard, the order of `alias_targets`, a granted reference outside the project, the changelogs and the help of
-`import-paths#alias`. Next: the run on the farm and a second look.
+`import-paths#alias`. The run of `6cabb83a` passed, and the second
+look left two nits, both taken. Next: the joined full round.
