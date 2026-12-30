@@ -15,7 +15,7 @@
 
 > [!NOTE]
 > `v0.3.9` is the current release: the core, the plugin runtime, the Rust SDK, the launcher and
-> 13 shared plugins, `frontend` at 0.4.0, `nestjs` at 0.3.7, `ledger` at 0.3.6, `typescript` at 0.3.4,
+> 13 shared plugins, `frontend` at 0.4.1, `nestjs` at 0.3.7, `ledger` at 0.3.6, `typescript` at 0.3.4,
 > `git` at 0.3.3, `cdk` and `node` at 0.3.2 and the others at 0.3.1. What changes from one release to the next is in the
 > [changelog](CHANGELOG.md).
 
