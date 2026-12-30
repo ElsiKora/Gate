@@ -18,10 +18,10 @@ reports it.
 **The match is by name.** The plugin parses and does not type-check, so the rule does not know which
 type declares the member; [below](#what-the-name-match-sees-and-does-not) is what that means.
 
-- **`#call`**: the member is called. That is `x.query(…)`, `x["query"](…)` with a literal key,
-  `x?.query(…)`, `x.query?.(…)`, `x.query<Row>(…)`, `x.query.call(…)`, `x.query.apply(…)`,
-  `x.query.bind(…)`, `new x.query(…)`, the member as a template tag, `` x.query`…` ``, and as a
-  decorator, `@x.query`.
+- **`#call`**: the member is called. That is `x.query(…)`, `x["query"](…)`, `x[KEY](…)` with a
+  [constant key](#a-constant-key), `x?.query(…)`, `x.query?.(…)`, `x.query<Row>(…)`,
+  `x.query.call(…)`, `x.query.apply(…)`, `x.query.bind(…)`, `new x.query(…)`, the member as a template
+  tag, `` x.query`…` ``, and as a decorator, `@x.query`.
 - **`#reference`**: the member is read without being called, which is how a call escapes `#call`:
   `const run = x.query`, `execute(x.query)`, `Reflect.apply(x.query, …)`, `const { query } = x`,
   `({ query: run } = x)`, `import run = x.query`, the JSX tag `<x.query />`.
@@ -50,15 +50,15 @@ assertions, `!`, `await` and optional chaining:
 | Code | Receiver |
 | --- | --- |
 | `dataSource.query()`, `this.dataSource.query()`, `this.#dataSource.query()` | `dataSource` |
-| `source.manager.query()`, `source["manager"].query()`, `const { manager: { query } } = source` | `manager` |
+| `source.manager.query()`, `source["manager"].query()`, `source[MANAGER].query()` with a constant key, `const { manager: { query } } = source` | `manager` |
 | `source.createQueryRunner().query()` | `createQueryRunner`, the function called |
 | `new orm.DataSource(options).query()` | `DataSource`, the class constructed |
 | `this.query()`, `super.query()` | `this`, `super` |
 | `runners[index].query()`, `(first ?? second).query()`, a destructured parameter | none |
 
 A receiver without a name is reported only by an entry without `receivers`. An entry without
-`receivers` is the strict form: it misses no direct call, and it also reports unrelated members with
-the same name.
+`receivers` is the strict form: it misses no direct call whose member has a known name, and it also
+reports unrelated members with the same name.
 
 **The order of the entries matters.** Entries may overlap. One use gives one finding, by the first
 entry that matches it, so the order decides which `help` is shown: write the narrow entry before the
@@ -67,6 +67,28 @@ one of `query` and one of `call`.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `call`, `reference`,
 `unused-path`.
+
+### A constant key
+
+A computed key names the member when it is a string literal, or a `const` of the same file whose
+initializer is one:
+
+```ts
+const KEY = "query";
+dataSource[KEY](text); // #call, dataSource.query
+const { [KEY]: run } = dataSource; // #reference, dataSource.query
+```
+
+A template without substitutions counts as a literal, and parentheses, `as const`, `satisfies` and a
+type annotation change nothing. The name is looked up in its scope: a parameter or a variable that
+shadows the constant decides instead. The finding is at the use, not at the constant. The same holds
+for the key of a receiver, `source[MANAGER].query()`, and for `call`, `apply` and `bind`.
+
+Every other key has no known name, so the member is not reported: an imported constant, a `let` or a
+`var`, a constant whose value is another constant, a concatenation or a call, a constant without an
+initializer of its own (`declare const`, a destructured name, the variable of a `for … of`), an enum
+member, an object's property, and a parameter typed by the literal. As the key of a receiver, such a
+key leaves the receiver without a name, which only an entry without `receivers` reports.
 
 ## What the name match sees and does not
 
@@ -84,7 +106,11 @@ It does not report, where a rule that knows types would:
 - a receiver under another name, when `receivers` is set: `const db = dataSource; db.query()`;
 - the later call of a name bound earlier. The read is reported instead, where it stands, and when it
   stands outside `paths` nothing is;
-- a key that is not a literal, `x[name]()`, also when `name` is a constant.
+- a key that is neither a literal nor [a constant of the file](#a-constant-key): `x[name]()`;
+- a call of a value typed as the member, `(run: DataSource["query"]) => run(text)`. The type is not
+  reported either, because `Request["query"]` names data in the same form. Where the function is
+  taken from an object, that use is reported where it stands, as a `#reference`, or as a `#call` when it
+  is bound or wrapped: cover the callers' files with `paths` too.
 
 Neither sees a helper outside `paths` that makes the call itself, or `Reflect.get(x, "query")`. A
 private member, `this.#query()`, is another member and is not reported.

@@ -179,7 +179,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-151 | - | Gate checks itself with the released 0.3.8: `[gate] version = "0.3.8"` and `git` at 0.3.2 | done (lock, sync and check exit 0; sync writes nothing) | T-149 |
 | T-152 | later ledger | `ledger/records` requires named fields of every implementation record, by its status, not only of paired ones | planned, second batch | none |
 | T-153 | later core | The staged index is judged in every hook run, also when a commit touches a nested project alone | planned, second batch | none |
-| T-154 | later typescript | `typescript/forbidden-calls` sees a call through a constant key of the same file | planned, second batch | none |
+| T-154 | later typescript | `typescript/forbidden-calls` sees a call through a constant key of the same file | merged 2026-12-30 | none |
 | T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue | planned, after the second batch | T-139, T-145 |
 | T-156 | later nestjs | `nestjs/migrations` keeps installed migrations unchanged: a list of files with their hashes | planned, second batch; before the consumers' first production deploy | none |
 | T-157 | later core | The history rules cost less on a cold cache, and the guide keeps them out of a job with a tight budget | planned, second batch | none |
