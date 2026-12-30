@@ -177,4 +177,7 @@ The union, with the finding on the smaller side. An entry of `optional` that not
 2026-12-30: planned by the lead, from a consumer's request. The lead approved the design the same day, with four
 points for the text, which are in it. The rule, its tests, its page and the end-to-end test are written.
 The review found two majors in the comparison and some minors; all are fixed in the one fix round, which holds the
-points on T-168 as well. It waits for the runs on the farm. The branch is cut from the tip of T-168, whose files it touches.
+points on T-168 as well. The
+short run on the farm at `4ad83381` had clippy and the tests of `gate` green and 56 of the plugin's 57 tests in
+`tests/repository`; the one that failed expected the message of the error without the rule's name in front, and is
+corrected. Next is the full round. The branch is cut from the tip of T-168, whose files it touches.

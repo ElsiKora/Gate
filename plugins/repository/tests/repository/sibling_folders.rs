@@ -620,10 +620,11 @@ fn a_file_that_is_not_json_and_options_that_say_too_little_stop_the_run() {
         )
         .expect_err("not JSON");
     assert!(!error.is_config(), "{error}");
+    // The SDK names the rule in front of what it says.
     assert!(
         error
             .message()
-            .starts_with("themes/a/words.json is not JSON ("),
+            .starts_with("rule sibling-folders failed: themes/a/words.json is not JSON ("),
         "{error}"
     );
 
