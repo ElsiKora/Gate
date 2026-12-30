@@ -279,6 +279,8 @@ fn a_part_needs_its_stories_file_with_a_story() {
         "export * as Rest from \"./other\";\n",
         "type Rest = 1;\nexport { Rest };\n",
         "type Rest = 1;\nexport type { Rest };\n",
+        "import type { Rest } from \"./other\";\nexport { Rest };\n",
+        "import { type Rest } from \"./other\";\nexport { Rest };\n",
         "",
     ] {
         let found = findings("kit-stories", &changed(BUTTON, none));
@@ -315,6 +317,13 @@ fn a_part_keeps_its_stories_in_one_file() {
             "move the stories of src/shared/ui/SidePanel/parts/Fold.stories.tsx to src/shared/ui/SidePanel/SidePanel.stories.tsx"
         )
     );
+
+    let second = "src/shared/ui/button/button.mobile.stories.tsx";
+    let found = findings(
+        "kit-stories",
+        &with(&[(second, "export const Rest = {};\n")]),
+    );
+    assert_eq!(rows(&found), [row("place", second, None)]);
 
     let outside = "src/shared/ui/helpers/join.stories.tsx";
     let found = findings(
@@ -361,7 +370,7 @@ fn the_catalog_has_a_row_for_each_part() {
         "kit-catalog",
         &changed(
             CATALOG,
-            "| Part | Stories |\n| --- | --- |\n| `button` | `Rest`, `FoundByName` |\n| `carousel` | `Rest` |\n| `button` | `Rest` |\n",
+            "| Part | Stories |\n| --- | --- |\n| `button` | `Rest`, `FoundByName` |\n| `carousel` | `Rest` |\n| `button` | `Rest` |\n| `carousel` | |\n| `button` | |\n",
         ),
     );
     // Each stands in the kit: a finding at a catalog of another project would be dropped.
@@ -378,7 +387,7 @@ fn the_catalog_has_a_row_for_each_part() {
         [
             (
                 "src/shared/ui/catalog.md#carousel",
-                "src/shared/ui/catalog.md:4 is a row for carousel, which is no part of src/shared/ui/"
+                "src/shared/ui/catalog.md has a row for carousel, which is no part of src/shared/ui/: lines 4, 6"
             ),
             (
                 "src/shared/ui/SidePanel",
@@ -386,10 +395,27 @@ fn the_catalog_has_a_row_for_each_part() {
             ),
             (
                 "src/shared/ui/catalog.md#button",
-                "src/shared/ui/catalog.md:5 is a second row for button"
+                "src/shared/ui/catalog.md has more than one row for button: lines 3, 5, 7"
             ),
         ]
     );
+    // The part's folder is also where a missing row is reported: the two are not one for a baseline.
+    let missing = findings(
+        "kit-catalog",
+        &changed(CATALOG, "| `icon` |\n| --- |\n| `icon` |\n"),
+    );
+    let key = |found: &[Finding], path: &str| -> Vec<Option<String>> {
+        found
+            .iter()
+            .filter(|finding| {
+                matches!(&finding.location, Some(Location::File(file)) if file.path == path)
+            })
+            .map(|finding| finding.key.clone())
+            .collect()
+    };
+    let button = "src/shared/ui/button";
+    assert_eq!(key(&missing, button), [Some("button".to_owned())]);
+    assert_eq!(key(&found, button), [Some("row:button".to_owned())]);
 }
 
 #[test]
@@ -403,10 +429,7 @@ fn a_row_names_the_stories_of_its_part() {
     );
     assert_eq!(
         rows(&found),
-        [
-            row("story", BUTTON, Some(6)),
-            row("story", CATALOG, Some(3))
-        ]
+        [row("story", BUTTON, None), row("story", BUTTON, Some(6))]
     );
     assert_eq!(
         told(&found),
@@ -492,6 +515,12 @@ fn a_story_is_a_variable_a_function_or_a_name_of_an_export() {
         ("export function Rest() {}\n", 1),
         ("const a = {};\n\nexport { a as Rest };\n", 3),
         ("export { Rest } from \"./other\";\n", 1),
+        ("import { Rest } from \"./other\";\nexport { Rest };\n", 2),
+        // One name for the type and for the story.
+        (
+            "type Rest = object;\nconst Rest: Rest = {};\nexport { Rest };\n",
+            3,
+        ),
     ] {
         let both = format!("{text}export const FoundByName = {{}};\n");
         let text = if text.contains("FoundByName") {

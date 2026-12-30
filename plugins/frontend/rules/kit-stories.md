@@ -15,8 +15,8 @@ kit that holds a component.
 - `empty`: that file exports no story. A story is what Storybook's index takes for one: an exported variable or function, or
   a name of `export { … }`. `default` and `__namedExportsOrder` are none, and neither are a type, a class, an enum, a
   destructured name and `export *`. Target: the file.
-- `place`: a stories file of the kit that is not the one of its part: a second one in the part's folder, or one outside a
-  part. [`frontend/kit-catalog`](kit-catalog.md) and [`frontend/story-pictures`](story-pictures.md) know a story by its part and
+- `place`: a stories file of the kit, `*.stories.tsx` or `*.stories.ts`, that is not the one of its part: a second one in the
+  part's folder, such as `button.mobile.stories.tsx`, or one outside a part. [`frontend/kit-catalog`](kit-catalog.md) and [`frontend/story-pictures`](story-pictures.md) know a story by its part and
   its name, so the stories of a second file would be asked for by nobody. Target: the file.
 - `loose`: a `.tsx` component directly in the kit. It has no folder, so no rule would ask for its stories, its row and its
   pictures. Target: the file.

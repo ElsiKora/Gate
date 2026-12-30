@@ -19,7 +19,7 @@ between are free, and so is the rest of the page.
 ```
 
 - `part`: [a part](README.md#the-ui-kit) has no row (target: its folder); a row names no part of the kit, or a part that
-  has a row already (target `<catalog>#<part>`). A part without a row is one finding, not one more for each story.
+  has a row already (target `<catalog>#<part>`, one finding that names all the lines). A part without a row is one finding, not one more for each story.
 - `story`: the part's stories file exports a story that the row does not name (target `<stories file>#<story>`), or the row
   names one that the file does not export (target `<catalog>#<part>:<story>`). A row that names stories of a part without a
   stories file is one finding (target `<catalog>#<part>`).
