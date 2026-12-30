@@ -27,10 +27,12 @@ It reads every tracked `.ts` file below `roots` (declaration files and the folde
 | `<x>.orderBy({ ... })` of a query builder | the first argument is the order itself |
 
 `count` and `exists` take the same options, but their answer has no order. Only the property `order` of the
-options is read. The options and their `order` are followed through parentheses, `as`, `satisfies`, `!`, both
-sides of a conditional and of `??`, `||` and `&&`, spreads into an object literal, `const` bindings, members
-of object literals (`BOOK_CONSTANT.ORDER`), and imports of a top-level `const` or a default export of a file
-below `roots`, through barrels.
+options is read. The options and their `order` are followed through parentheses, `as`, `satisfies`, `!`,
+`Object.freeze`, both sides of a conditional and of `??`, `||` and `&&`, spreads into an object literal,
+`const` bindings, members of object literals (`BOOK_CONSTANT.ORDER`, `BOOK_ORDERS["newest"]`), and imports of
+a top-level `const` or a default export. An import is followed when the file that declares the value and
+every barrel on the way are below one of the `roots`; they need not be below the same one. An `order` that a
+later property or a later spread certainly replaces is not read.
 
 **Forms.**
 
@@ -53,10 +55,13 @@ case, a number other than `1` and `-1`, a boolean, `null`, a list, a template wi
 a `new` expression. A name or a call can be a direction, so an object with such values in a read is reported.
 
 The finding is at the `order` property; for `orderBy`, at the method's name; when the options stand in
-another file, at the read's method name. An order that several reads share is reported once.
+another file, at the read's method name. One `order` property is one finding, however many reads of its file
+use the options it stands in. A constant that holds the order itself is reported at each `order` that names
+it.
 
 Each finding's key is the enclosing `Class.member` or named function (`module` at the top level) and the
-columns as they are written, such as `BookService.list:createdAt,id`. When a fix sorts the keys of an order
+columns as they are written, such as `BookService.list:createdAt,id`; the columns of several objects, as the
+two sides of a conditional give, are joined with `|`. When a fix sorts the keys of an order
 the baseline holds, the key changes and the order is reported again. Two reads with the same columns in one
 function have the same key and stay two findings, each at its line; a baseline holds one entry for each, so a
 third is new.
@@ -70,6 +75,8 @@ preset turns the rule on: its finding asks for a function the project writes its
 - The default order of an entity, `@Entity({ orderBy: { ... } })`.
 - An order that a function returns, or that a parameter, a `let`, a destructured name or a class member
   holds; one that is assigned (`options.order = { ... }`); and an unknown spread alone (`{ ...base }`).
+- A member with a computed key (`BOOK_ORDERS[sort]`), and one that a later spread or computed key of its
+  object could replace.
 - A read through a method the rule does not know, a destructured method or an element access
   (`repository["find"]`).
 - A step with several keys whose direction is a name: `orderSteps([{ createdAt: direction, id: direction }])`.
@@ -141,6 +148,10 @@ function append(order: Order, step: Order): void {
 
 	const [key, value] = entry;
 
+	if (key === "__proto__") {
+		throw new Error("An order cannot name __proto__.");
+	}
+
 	if (!Object.hasOwn(order, key)) {
 		order[key] = isNested(value) ? nested(value) : value;
 		return;
@@ -164,7 +175,13 @@ function nested(step: Order): Order {
 
 /** Whether a value is the order of a relation, and not the direction of a column. */
 function isNested(value: unknown): value is Order {
-	return typeof value === "object" && value !== null && !("direction" in value) && !("nulls" in value);
+	if (typeof value !== "object" || value === null) {
+		return false;
+	}
+
+	const keys = Object.keys(value);
+
+	return keys.length === 0 || keys.some((key: string) => key !== "direction" && key !== "nulls");
 }
 ```
 
@@ -178,7 +195,10 @@ It keeps what a plain `Object.assign({}, ...steps)` loses:
 - **A step with two keys, or none.** `[{ createdAt: "DESC", id: "ASC" }]` throws, since its keys could be
   sorted again.
 - **The value of one column.** `{ createdAt: { direction: "DESC", nulls: "LAST" } }` is one step and stays as
-  it is.
+  it is. An object whose only keys are `direction` and `nulls` is read as such a value, by the function and by
+  the rule. So a relation with a column of its own named `direction` or `nulls` can be sorted by that column
+  in one step, but the step cannot be joined with a neighbour of the same relation: the function throws.
+- **The name `__proto__`.** An object drops it without a word, so the function throws.
 
 A key that is a whole number, such as `{ 1: "ASC" }`, comes first in every JavaScript object, whatever the
 steps say. No entity should have such a property.

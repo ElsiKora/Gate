@@ -14,14 +14,15 @@ use std::rc::Rc;
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Location, Run};
+use gate_typescript::SourceFile;
 use gate_typescript::owners::{
     Identity, SourceContext, Sources, call_expression, export_name, property_access, top_level,
     unwrap,
 };
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
-    Argument, ArrayExpressionElement, CallExpression, Expression, ObjectExpression, ObjectProperty,
-    ObjectPropertyKind, PropertyKind, Statement, UnaryOperator,
+    Argument, ArrayExpressionElement, CallExpression, ChainElement, Expression, ObjectExpression,
+    ObjectProperty, ObjectPropertyKind, PropertyKind, Statement, UnaryOperator,
 };
 use gate_typescript::oxc_span::{GetSpan, Span};
 use gate_typescript::oxc_syntax::node::NodeId;
@@ -146,43 +147,86 @@ enum Direction {
     No,
 }
 
-/// The columns an object names, as they are written, and the least its values say.
-#[derive(Debug, Default)]
-struct Columns {
-    names: Vec<String>,
+/// One key of an order: the columns it gives, as they are written, and what its value says.
+#[derive(Debug)]
+struct Entry {
+    key: String,
+    columns: Vec<String>,
     direction: Direction,
 }
 
+/// The keys of an order. A key written twice keeps its first place and takes the last value, as in
+/// JavaScript.
+#[derive(Debug, Default)]
+struct Columns {
+    entries: Vec<Entry>,
+    /// The least the values say that are not in `entries`: those of a shorter alternative.
+    least: Direction,
+}
+
 impl Columns {
-    fn one(name: String, direction: Direction) -> Self {
+    /// The one column `key`.
+    fn one(key: String, direction: Direction) -> Self {
         Self {
-            names: vec![name],
-            direction,
+            entries: vec![Entry {
+                columns: vec![key.clone()],
+                key,
+                direction,
+            }],
+            least: Direction::Written,
         }
     }
 
-    /// Adds the columns of one property; a name that is there already keeps its place, as a key
-    /// written twice does.
     fn add(&mut self, part: Self) {
-        self.direction = self.direction.max(part.direction);
+        self.least = self.least.max(part.least);
 
-        for name in part.names {
-            if !self.names.contains(&name) {
-                self.names.push(name);
+        for entry in part.entries {
+            match self.entries.iter_mut().find(|known| known.key == entry.key) {
+                Some(known) => *known = entry,
+                None => self.entries.push(entry),
             }
         }
     }
 
-    /// The columns below the property `name` of the object that holds this one, if it is one's
-    /// value and not spread.
-    fn below(mut self, name: Option<&str>) -> Self {
-        if let Some(name) = name {
-            for column in &mut self.names {
-                *column = format!("{name}.{column}");
-            }
-        }
+    fn direction(&self) -> Direction {
+        self.entries
+            .iter()
+            .map(|entry| entry.direction)
+            .fold(self.least, Direction::max)
+    }
 
-        self
+    fn count(&self) -> usize {
+        self.entries.iter().map(|entry| entry.columns.len()).sum()
+    }
+
+    /// This order as the value of the key `name`: one key with every column below it.
+    fn below(self, name: &str) -> Self {
+        let direction = self.direction();
+        let columns = self
+            .entries
+            .into_iter()
+            .flat_map(|entry| entry.columns)
+            .map(|column| format!("{name}.{column}"))
+            .collect();
+
+        Self {
+            entries: vec![Entry {
+                key: name.to_owned(),
+                columns,
+                direction,
+            }],
+            least: Direction::Written,
+        }
+    }
+
+    /// The columns as a finding's key lists them.
+    fn text(&self) -> String {
+        self.entries
+            .iter()
+            .flat_map(|entry| &entry.columns)
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(",")
     }
 }
 
@@ -212,11 +256,11 @@ struct Read<'w, 'a> {
 struct Site {
     node: NodeId,
     case: Case,
-    columns: Vec<String>,
 }
 
-/// The findings of one file by their offset: one place is reported once, however many reads use it.
-type Sites = BTreeMap<u32, Site>;
+/// The findings of one file by their offset and columns: one `order` property is reported once,
+/// however many reads use the options it stands in.
+type Sites = BTreeMap<(u32, String), Site>;
 
 /// A finding: its line, its key and its case.
 struct Pending {
@@ -367,8 +411,8 @@ impl<'a> Context<'_, 'a> {
         self.exported(identity.source.as_deref()?, &identity.name)
     }
 
-    /// What a value is behind assertions, `const` bindings, imports and members of object
-    /// literals: the last expression that can be followed.
+    /// What a value is behind assertions, `Object.freeze`, `const` bindings, imports and members of
+    /// object literals: the last expression that can be followed.
     fn resolve<'w>(&'w self, value: Value<'w, 'a>, depth: usize) -> Value<'w, 'a> {
         let expression = unwrap(value.expression);
         let here = value.with(expression);
@@ -390,8 +434,11 @@ impl<'a> Context<'_, 'a> {
                 }
                 _ => None,
             },
-            _ => property_access(expression)
-                .and_then(|(object, name)| self.member(value.with(object), name, depth + 1)),
+            _ => match frozen(&value.source.file, expression) {
+                Some(inner) => Some(value.with(inner)),
+                None => member_access(expression)
+                    .and_then(|(object, name)| self.member(value.with(object), &name, depth + 1)),
+            },
         };
 
         next.map_or(here, |next| self.resolve(next, depth + 1))
@@ -428,7 +475,9 @@ impl<'a> Context<'_, 'a> {
                 ObjectPropertyKind::ObjectProperty(property) if named(property, name) => {
                     return Some(holder.with(&property.value));
                 }
-                ObjectPropertyKind::ObjectProperty(property) if !property.computed => {}
+                ObjectPropertyKind::ObjectProperty(property)
+                    if !property.computed
+                        && key_name(&property.key, false).as_deref() != Some(name) => {}
                 _ => return None,
             }
         }
@@ -487,10 +536,7 @@ impl<'a> Context<'_, 'a> {
                 ObjectPropertyKind::ObjectProperty(property)
                     if property.method || property.kind != PropertyKind::Init =>
                 {
-                    Columns {
-                        names: Vec::new(),
-                        direction: Direction::No,
-                    }
+                    Columns::one(column_name(source, property), Direction::No)
                 }
                 ObjectPropertyKind::ObjectProperty(property) => {
                     let value = Value {
@@ -520,6 +566,7 @@ impl<'a> Context<'_, 'a> {
         depth: usize,
     ) -> Columns {
         let mut longest = Columns::default();
+        let mut least = Direction::Written;
 
         for alternative in self.alternatives(value) {
             let found = match (alternative.expression, name) {
@@ -528,9 +575,14 @@ impl<'a> Context<'_, 'a> {
                 {
                     Columns::one(name.to_owned(), Direction::Written)
                 }
-                (Expression::ObjectExpression(object), _) if depth < DEPTH => self
-                    .columns(alternative.source, object, value_keys, depth + 1)
-                    .below(name),
+                (Expression::ObjectExpression(object), _) if depth < DEPTH => {
+                    let inner = self.columns(alternative.source, object, value_keys, depth + 1);
+
+                    match name {
+                        Some(name) => inner.below(name),
+                        None => inner,
+                    }
+                }
                 (expression, Some(name)) => Columns::one(name.to_owned(), direction(expression)),
                 (expression, None) if spreads_nothing(expression) => Columns::default(),
                 (_, None) => Columns::one(
@@ -542,13 +594,14 @@ impl<'a> Context<'_, 'a> {
                 ),
             };
 
-            longest.direction = longest.direction.max(found.direction);
+            least = least.max(found.direction());
 
-            if found.names.len() >= longest.names.len() {
-                longest.names = found.names;
+            if found.count() >= longest.count() {
+                longest = found;
             }
         }
 
+        longest.least = least;
         longest
     }
 
@@ -561,79 +614,104 @@ impl<'a> Context<'_, 'a> {
     ) -> Option<Columns> {
         let columns = self.columns(source, object, value_keys, 0);
 
-        (columns.names.len() > 1 && columns.direction != Direction::No).then_some(columns)
+        (columns.count() > 1 && columns.direction() != Direction::No).then_some(columns)
     }
 
-    /// What is wrong with the `order` of a read, and the columns of the object that is.
-    fn order(&self, value: Value<'_, 'a>) -> Option<(Case, Vec<String>)> {
-        self.alternatives(value).into_iter().find_map(|value| {
+    /// What is wrong with the `order` of a read, and the columns of each object that is: all of
+    /// them, so that a sort of any one changes the finding's key.
+    fn order(&self, value: Value<'_, 'a>) -> Option<(Case, String)> {
+        let mut case = Case::Step;
+        let mut columns = Vec::new();
+
+        for value in self.alternatives(value) {
             if let Expression::ObjectExpression(object) = value.expression {
-                return self
-                    .several(value.source, object, FIND_VALUE)
-                    .map(|columns| (Case::Object, columns.names));
+                if let Some(found) = self.several(value.source, object, FIND_VALUE) {
+                    case = Case::Object;
+                    columns.push(found.text());
+                }
+            } else if let Some(call) = call_expression(value.expression) {
+                for argument in call.arguments.iter().filter_map(argument) {
+                    self.steps(value.with(argument), 0, &mut columns);
+                }
             }
+        }
 
-            call_expression(value.expression)?
-                .arguments
-                .iter()
-                .filter_map(argument)
-                .find_map(|argument| self.step(value.with(argument), 0))
-                .map(|columns| (Case::Step, columns))
-        })
+        (!columns.is_empty()).then(|| (case, columns.join("|")))
     }
 
-    /// The columns of the first object of several, with every value written as a direction, that an
+    /// The columns of each object of several, with every value written as a direction, that an
     /// argument is or that a list in it holds.
-    fn step(&self, value: Value<'_, 'a>, depth: usize) -> Option<Vec<String>> {
-        self.alternatives(value)
-            .into_iter()
-            .find_map(|value| match value.expression {
-                Expression::ObjectExpression(object) => self
-                    .several(value.source, object, FIND_VALUE)
-                    .filter(|columns| columns.direction == Direction::Written)
-                    .map(|columns| columns.names),
-                Expression::ArrayExpression(list) if depth < DEPTH => list
-                    .elements
-                    .iter()
-                    .filter_map(element)
-                    .find_map(|element| self.step(value.with(element), depth + 1)),
-                _ => None,
-            })
+    fn steps(&self, value: Value<'_, 'a>, depth: usize, columns: &mut Vec<String>) {
+        for value in self.alternatives(value) {
+            match value.expression {
+                Expression::ObjectExpression(object) => columns.extend(
+                    self.several(value.source, object, FIND_VALUE)
+                        .filter(|found| found.direction() == Direction::Written)
+                        .map(|found| found.text()),
+                ),
+                Expression::ArrayExpression(list) if depth < DEPTH => {
+                    for element in list.elements.iter().filter_map(element) {
+                        self.steps(value.with(element), depth + 1, columns);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
-    /// The sites of a find-options object: its last `order`, and those of the spreads after it. An
-    /// `order` in the read's file is a site itself; for one in another file the read is.
-    fn options(&self, value: Value<'_, 'a>, read: Read<'_, 'a>, depth: usize, sites: &mut Sites) {
+    /// Collects the sites of a find-options object: its last `order`, and those of the spreads that
+    /// may replace it. An `order` in the read's file is a site itself; for one in another file the
+    /// read is. Answers whether every object the value can be sets an `order`, so that nothing
+    /// before a spread of it counts.
+    fn options(
+        &self,
+        value: Value<'_, 'a>,
+        read: Read<'_, 'a>,
+        depth: usize,
+        sites: &mut Sites,
+    ) -> bool {
+        let mut certain = true;
+
         for value in self.alternatives(value) {
             let Expression::ObjectExpression(object) = value.expression else {
+                certain = false;
                 continue;
             };
+            let mut sets = false;
 
             for property in object.properties.iter().rev() {
-                match property {
-                    ObjectPropertyKind::SpreadProperty(spread) if depth < DEPTH => {
-                        self.options(value.with(&spread.argument), read, depth + 1, sites);
+                sets = match property {
+                    ObjectPropertyKind::SpreadProperty(spread) => {
+                        depth < DEPTH
+                            && self.options(value.with(&spread.argument), read, depth + 1, sites)
                     }
-                    ObjectPropertyKind::ObjectProperty(property) if named(property, "order") => {
-                        if let Some((case, columns)) = self.order(value.with(&property.value)) {
+                    ObjectPropertyKind::ObjectProperty(property) => {
+                        let order = named(property, "order");
+
+                        if order
+                            && let Some((case, columns)) = self.order(value.with(&property.value))
+                        {
                             let (start, node) = if value.source.path == read.source.path {
                                 (property.span.start, property.node_id.get())
                             } else {
                                 (read.start, read.node)
                             };
-                            sites.entry(start).or_insert(Site {
-                                node,
-                                case,
-                                columns,
-                            });
+                            sites.entry((start, columns)).or_insert(Site { node, case });
                         }
 
-                        break;
+                        order
                     }
-                    _ => {}
+                };
+
+                if sets {
+                    break;
                 }
             }
+
+            certain &= sets;
         }
+
+        certain
     }
 
     /// The sites of a call: the `order` of a read's options, or the object given to a query
@@ -671,10 +749,9 @@ impl<'a> Context<'_, 'a> {
                 });
 
             if let Some(columns) = columns {
-                sites.entry(read.start).or_insert(Site {
+                sites.entry((read.start, columns.text())).or_insert(Site {
                     node,
                     case: Case::Builder,
-                    columns: columns.names,
                 });
             }
 
@@ -709,10 +786,10 @@ impl<'a> Context<'_, 'a> {
 
         sites
             .into_iter()
-            .map(|(start, site)| Pending {
+            .map(|((start, columns), site)| Pending {
                 path: source.path.clone(),
                 line: source.file.line(start),
-                key: format!("{}:{}", label(nodes, site.node), site.columns.join(",")),
+                key: format!("{}:{columns}", label(nodes, site.node)),
                 case: site.case,
             })
             .collect()
@@ -725,6 +802,43 @@ fn default_expression<'a>(source: &SourceContext<'a>) -> Option<&'a Expression<'
         Statement::ExportDefaultDeclaration(export) => export.declaration.as_expression(),
         _ => None,
     })
+}
+
+/// The value `x` of a call `Object.freeze(x)` of the global `Object`: the same object, which keeps
+/// its keys as they are written.
+fn frozen<'a>(file: &SourceFile<'a>, expression: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
+    let call = call_expression(expression)?;
+    let (object, "freeze") = property_access(unwrap(&call.callee))? else {
+        return None;
+    };
+    let Expression::Identifier(object) = unwrap(object) else {
+        return None;
+    };
+
+    match call.arguments.as_slice() {
+        [argument] if object.name == "Object" && binding(file, object).is_none() => {
+            argument.as_expression()
+        }
+        _ => None,
+    }
+}
+
+/// The object and the name of a member access: `object.name` or `object["name"]`.
+fn member_access<'a>(expression: &'a Expression<'a>) -> Option<(&'a Expression<'a>, String)> {
+    if let Some((object, name)) = property_access(expression) {
+        return Some((object, name.to_owned()));
+    }
+
+    let member = match expression {
+        Expression::ComputedMemberExpression(member) => member,
+        Expression::ChainExpression(chain) => match &chain.expression {
+            ChainElement::ComputedMemberExpression(member) => member,
+            _ => return None,
+        },
+        _ => return None,
+    };
+
+    Some((&member.object, string_like(&member.expression)?))
 }
 
 /// The expression an argument is or spreads.

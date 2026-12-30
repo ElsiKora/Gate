@@ -106,6 +106,14 @@ fn an_order_of_several_columns_is_a_finding() {
             "createdAt,id",
         ),
         (
+            r#"isNewest ? { createdAt: "DESC", id: "ASC" } : { rank: "ASC", id: "ASC" }"#,
+            "createdAt,id|rank,id",
+        ),
+        (
+            r#"{ ...{ author: { name: "ASC" }, id: "ASC" }, author: { id: "ASC" } }"#,
+            "author.id,id",
+        ),
+        (
             r#"({ createdAt: "ASC", id: "ASC" } as const) satisfies object"#,
             "createdAt,id",
         ),
@@ -123,6 +131,7 @@ fn an_order_of_one_column_and_an_unknown_one_pass() {
         r#"{ author: { name: { nulls: "LAST", direction: "ASC" } } }"#,
         r#"{ [column]: "ASC" }"#,
         r#"{ ...{ id: "DESC" }, id: "ASC" }"#,
+        r#"{ ...{ author: { name: "ASC" } }, author: { id: "ASC" } }"#,
         r#"isNewest ? { createdAt: "DESC" } : { id: "ASC" }"#,
         r#"{ ...(isNewest ? undefined : {}), id: "ASC" }"#,
         "{ ...base }",
@@ -385,6 +394,188 @@ export async function list(repository) {
 }
 
 #[test]
+fn a_frozen_object_is_the_object() {
+    let constant = "src/modules/book/book.constant.ts";
+    let constants = r#"export const BOOK_CONSTANT = Object.freeze({
+  ORDER: { title: "ASC", id: "ASC" },
+  RANK: Object.freeze({ rank: "ASC", id: "ASC" } as const),
+});
+export const BOOK_OPTIONS = Object.freeze({ order: { createdAt: "ASC", id: "ASC" } });
+"#;
+    let text = r#"import { BOOK_CONSTANT, BOOK_OPTIONS } from "./book.constant";
+
+const ORDER = Object.freeze({ createdAt: "ASC", id: "ASC" });
+
+export async function list(repository) {
+  await repository.find({ order: BOOK_CONSTANT.ORDER });
+  await repository.find({ order: BOOK_CONSTANT.RANK });
+  await repository.find(BOOK_OPTIONS);
+  await repository.find({ order: ORDER });
+  await repository.find({ order: Object.freeze({ createdAt: "ASC", id: "ASC" }) });
+  await repository.find({ order: Object.freeze({ id: "ASC" }) });
+}
+
+export function local(repository, Object) {
+  return repository.find({ order: Object.freeze({ createdAt: "ASC", id: "ASC" }) });
+}
+"#;
+    let files = [(constant, constants), (FILE, text)];
+    let mut expected: Vec<_> = (6..=10)
+        .map(|line| row("", FILE, Some(line), &object(FILE, line)))
+        .collect();
+    // A local `Object` is a function like any other.
+    expected.push(row("", FILE, Some(15), &step(FILE, 15)));
+
+    assert_eq!(check(RULE, "{}", &files), expected);
+    assert_eq!(
+        places("{}", &files)
+            .into_iter()
+            .map(|(_, _, key)| key)
+            .collect::<Vec<_>>(),
+        [
+            "list:title,id",
+            "list:rank,id",
+            "list:createdAt,id",
+            "list:createdAt,id",
+            "list:createdAt,id",
+            "local:createdAt,id",
+        ]
+    );
+}
+
+#[test]
+fn a_member_is_followed_by_a_written_key_that_nothing_later_replaces() {
+    let text = r#"const ORDERS = { newest: { createdAt: "DESC", id: "ASC" } };
+const SPREAD_LATER = { newest: { createdAt: "DESC", id: "ASC" }, ...other };
+const KEY_LATER = { newest: { createdAt: "DESC", id: "ASC" }, [other]: 1 };
+const EARLIER = { ...other, [other]: 1, newest: { createdAt: "DESC", id: "ASC" }, oldest: 1 };
+
+export async function list(repository, sort) {
+  await repository.find({ order: ORDERS["newest"] });
+  await repository.find({ order: ORDERS?.["newest"] });
+  await repository.find({ order: EARLIER.newest });
+  await repository.find({ order: ORDERS[sort] });
+  await repository.find({ order: ORDERS.missing });
+  await repository.find({ order: SPREAD_LATER.newest });
+  await repository.find({ order: KEY_LATER.newest });
+}
+"#;
+
+    assert_eq!(
+        places("{}", &[(FILE, text)]),
+        [7_u32, 8, 9].map(|line| (FILE.to_owned(), line, "list:createdAt,id".to_owned()))
+    );
+}
+
+#[test]
+fn an_order_that_a_later_one_replaces_is_not_read() {
+    let text = r#"const OWN = { order: { id: "ASC" } };
+const TAKE = { take: 10 };
+
+export async function list(repository, unknown, isNewest) {
+  const shared = {
+    order: { createdAt: "ASC", id: "ASC" },
+  };
+  await repository.find({ ...shared, ...OWN });
+  await repository.find({ order: { rank: "ASC", id: "ASC" }, ...OWN });
+  await repository.find({ order: { rank: "ASC", id: "ASC" }, ...{ ...OWN, take: 1 } });
+  await repository.find({ order: { rank: "ASC", id: "ASC" }, ...(isNewest ? OWN : { order: undefined }) });
+  await repository.find({ order: { rank: "ASC", id: "ASC" }, ...TAKE });
+  await repository.find({ order: { rank: "ASC", id: "ASC" }, ...unknown });
+  await repository.find({ order: { rank: "ASC", id: "ASC" }, ...(isNewest && OWN) });
+}
+"#;
+
+    assert_eq!(
+        places("{}", &[(FILE, text)]),
+        [12_u32, 13, 14].map(|line| (FILE.to_owned(), line, "list:rank,id".to_owned()))
+    );
+}
+
+#[test]
+fn every_side_of_the_options_is_read() {
+    let constant = "src/modules/book/book.constant.ts";
+    let constants = r#"export const A_OPTIONS = { order: { createdAt: "ASC", id: "ASC" } };
+export const B_OPTIONS = { order: { rank: "ASC", id: "ASC" } };
+"#;
+    let text = r#"import { A_OPTIONS, B_OPTIONS } from "./book.constant";
+
+export async function list(repository, given, isNewest) {
+  await repository.find(given ?? { order: { createdAt: "ASC", id: "ASC" } });
+  await repository.find(given || { order: { createdAt: "ASC", id: "ASC" } });
+  await repository.find(isNewest && { order: { createdAt: "ASC", id: "ASC" } });
+  await repository.find(isNewest ? A_OPTIONS : B_OPTIONS);
+  await repository.find(isNewest ? A_OPTIONS : A_OPTIONS);
+}
+"#;
+    let at = |line: u32, key: &str| (FILE.to_owned(), line, key.to_owned());
+
+    assert_eq!(
+        places("{}", &[(constant, constants), (FILE, text)]),
+        [
+            at(4, "list:createdAt,id"),
+            at(5, "list:createdAt,id"),
+            at(6, "list:createdAt,id"),
+            at(7, "list:createdAt,id"),
+            at(7, "list:rank,id"),
+            at(8, "list:createdAt,id"),
+        ]
+    );
+}
+
+#[test]
+fn a_constant_is_reported_in_each_file_that_reads_by_it() {
+    let reader = "import { ORDER } from \"./order\";\n\
+                  export const list = (repository) => repository.find({ order: ORDER });\n";
+    let files = [
+        (
+            "src/order.ts",
+            "export const ORDER = { title: \"ASC\", id: \"ASC\" };\n",
+        ),
+        ("src/reader.ts", reader),
+        ("src/writer.ts", reader),
+    ];
+
+    assert_eq!(
+        places("{}", &files),
+        ["src/reader.ts", "src/writer.ts"].map(|path| (
+            path.to_owned(),
+            2_u32,
+            "list:title,id".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn constants_that_name_each_other_end() {
+    let text = r#"import { FAR } from "./far";
+
+export const NEAR = FAR;
+const FIRST = SECOND;
+const SECOND = FIRST;
+const LOOP = { ...LOOP, take: 1 };
+const LEFT = { ...RIGHT, id: "ASC" };
+const RIGHT = { ...LEFT, rank: "ASC" };
+
+export async function list(repository) {
+  await repository.find({ order: NEAR });
+  await repository.find({ order: FIRST });
+  await repository.find(LOOP);
+  await repository.find({ order: LEFT });
+}
+"#;
+    let far = "import { NEAR } from \"./reader\";\n\nexport const FAR = NEAR;\n";
+    let found = places("{}", &[(FILE, text), ("src/modules/book/far.ts", far)]);
+
+    // Only the last names columns of its own, two of them.
+    assert_eq!(
+        found.iter().map(|(_, line, _)| *line).collect::<Vec<_>>(),
+        [14],
+        "{found:?}"
+    );
+}
+
+#[test]
 fn two_reads_of_one_function_with_the_same_columns_are_two_findings() {
     let text = r#"export async function list(repository, other) {
   await repository.find({ order: { createdAt: "ASC", id: "ASC" } });
@@ -504,6 +695,21 @@ export async function list(repository, helper) {
         places(r#"{ "roots": ["src", "test", ""] }"#, &files),
         [at(4, "list:title,id")]
     );
+    // A barrel of one root leads into the other, and only when both are read.
+    let through = [
+        ("src/order.ts", constant),
+        ("test/index.ts", "export * from \"../src/order\";\n"),
+        (
+            scenario,
+            "import { ORDER } from \"./index\";\n\
+             export const list = (repository) => repository.find({ order: ORDER });\n",
+        ),
+    ];
+    assert_eq!(
+        places(r#"{ "roots": ["src", "test"] }"#, &through),
+        [at(2, "list:title,id")]
+    );
+    assert_eq!(places(r#"{ "roots": ["test"] }"#, &through), []);
     // An added method leaves the built-in ones.
     assert_eq!(
         places(

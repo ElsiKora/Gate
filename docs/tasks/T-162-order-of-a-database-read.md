@@ -201,8 +201,27 @@ and the page says so. Added on the lead's points:
 
 - Two reads with the same columns in one function have the same key and stay two findings, each at its line.
   A baseline entry accepts one finding, so a baseline holds one for each and a third is new.
-- The page's function was run in Node on eleven cases and type-checked, strict, against the types of
-  `TypeORM` 1.1.2. It was not run against a database.
+- The page's function was run in Node on seventeen cases. It was not run against a database.
+- The function has no type error against the types of `TypeORM` 1.1.2. The workstation has TypeScript 6.0.3 as
+  a library without `tsc`, so a script of a few lines asks the library for what `tsc --project` reports:
+  `node check.js <typescript.js> tsconfig.json`, exit 0, 0 diagnostics. The `tsconfig.json` has `strict`,
+  `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `"module": "ESNext"`,
+  `"moduleResolution": "Bundler"`, `"types": []`, `skipLibCheck`, `noEmit`, and `paths` that lead `typeorm`
+  to the package. It checks the function's file as the page has it and this one beside it:
+
+  ```ts
+  import type { Repository } from "typeorm";
+  import { orderSteps } from "./order-steps";
+  interface Author { id: string; name: string }
+  interface Book { id: string; createdAt: Date; author: Author }
+  export async function read(repository: Repository<Book>): Promise<Book[]> {
+    return repository.find({ order: orderSteps<Book>([{ createdAt: "DESC" }, { author: { name: "ASC" } }, { id: "ASC" }]) });
+  }
+  // @ts-expect-error an unknown column
+  export const wrong = orderSteps<Book>([{ titel: "ASC" }]);
+  ```
+
+  Without the `@ts-expect-error` line the same command exits 1 and names `titel`, so the types were read.
 - A file without a syntax tree is left to `typescript/parse`, as in the plugin's other rules, and the rule has
   no budget of its own.
 
@@ -211,9 +230,20 @@ and the page says so. Added on the lead's points:
 - One round on the farm exits 0 on the pushed tip, with the `nestjs` component.
 - No tag is pushed. The lead releases.
 
+### The review of `9dcea8e6` (2026-12-30)
+
+One major, five minors, four nits, all taken. What changed in the behaviour since the design:
+
+- `Object.freeze` of the global `Object` is followed, for a constant, a member, the options and the order.
+- A member is followed by a string key as well (`BOOK_ORDERS["newest"]`).
+- An `order` that a later spread certainly replaces is not read, as one that a later property replaces.
+- A key that comes twice through a spread keeps its first place and takes the last value, a relation too.
+- Options that are one of two imported constants give a finding for each. The two sides of one `order` stay
+  one finding, whose key now lists the columns of both, so a sort of either changes it.
+
 ## Resume point
 
-2026-12-30: the first farm run of `9dcea8e6` had clippy clean and four `nestjs` tests red. One was a gap in the
-rule: no order behind an import was seen, because `Sources::owner` has no answer for such a `const`. The rule
-now follows exports itself. The other changes are the count of rules in the speed test and the prefix of an
-error text. Next: the review's points, one push, and a second run.
+2026-12-30: the first farm run of `9dcea8e6` had clippy clean and four `nestjs` tests red. One cause was a gap
+in the rule: no order behind an import was seen, because `Sources::owner` has no answer for such a `const`. The
+rule now follows exports itself. That and the review's findings are in one push, with main merged in. Next: the
+second farm run, then the full round.
