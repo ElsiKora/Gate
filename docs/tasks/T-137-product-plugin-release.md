@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | both looks of the review are answered; the lead reads the last difference and merges |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | the Gate repository's release, with no core or plugin version |
 | Writer | a writer session on `task/T-137-product-plugin-release` |
 | Reviewer | an independent review session |
@@ -411,7 +411,14 @@ the crate changed in between, the command refuses, as it must, and the product c
 another version: that needs a commit which asks for a larger release, or a person who deletes the
 unpinned release. The page describes both, with the command that shows that nothing pins it.
 
+## Results of the final round
+
+Thirteen tasks went through one full round together, joined on `task/T-146-merge` at `93f3ba84`: T-136 to
+T-140, T-143 to T-147, T-152, T-153 and T-157. On the farm, with git 2.54.0 (2026-12-30), every step exits 0:
+`cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo deny --locked check`, the release build, the components of `frontend`, `git`, `ledger`, `nestjs` and
+`typescript`, and `cargo test --locked` for the whole workspace: 2,027 passed, 0 failed, 7 ignored.
+
 ## Resume point
 
-2026-12-30: everything is on `task/T-137-product-plugin-release`, with `main` merged in and a green run linked above.
-Open: the lead reads the difference and merges.
+2026-12-30: merged by the lead. The release is v0.3.9 and its plugins, T-164.

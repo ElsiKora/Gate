@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in review: one fix round made, not run yet |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later core; the pages with their plugins |
 | Writer | a writer session on `task/T-146-generator-options-checked` |
 | Reviewer | an independent review session |
@@ -104,15 +104,14 @@ the key of the answer.
 - One round on the farm exits 0 on the pushed tip, with the components of the plugins it touches.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+Thirteen tasks went through one full round together, joined on `task/T-146-merge` at `93f3ba84`: T-136 to
+T-140, T-143 to T-147, T-152, T-153 and T-157. On the farm, with git 2.54.0 (2026-12-30), every step exits 0:
+`cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo deny --locked check`, the release build, the components of `frontend`, `git`, `ledger`, `nestjs` and
+`typescript`, and `cargo test --locked` for the whole workspace: 2,027 passed, 0 failed, 7 ignored.
+
 ## Resume point
 
-2026-12-30: the lead said yes to the design, and the test failed on the old code as expected. The
-review of `fbd24a30` found nothing that must be fixed, three points that should be and eight small ones;
-all are taken in, except the comment below and a check for `2.0`. `main` with T-148 is merged in. The
-change is not compiled or run yet. Next: the full round on the farm, then the lead merges.
-
-- `SYNC_STATE_VERSION` is 9 here; the lead settles the number if another branch raises it too.
-- The lead corrects one comment at the merge with T-156: `plugins/nestjs/src/generators/advisory_lock_registry.rs`
-  says that the core reads no generator's schema. The check it explains stays, for older cores.
-- `wit/gate.wit` still says `gate/sync#<generator>`; the file is left alone because its bytes may matter
-  for released plugins.
+2026-12-30: merged by the lead. The release is v0.3.9 and its plugins, T-164.
