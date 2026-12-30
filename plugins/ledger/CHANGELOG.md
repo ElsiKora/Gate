@@ -31,7 +31,9 @@ No finding text, key, target or option changes, but these files can get new find
 - a file whose fence opens inside a list item and closes with an unindented marker: Markdown opens a new
   fence there, so the text after it is no longer read;
 - a file with a fence right below an HTML tag such as `<details>`: that is raw HTML and no fence, so an
-  example record in it now counts as a record. Write a blank line after the tag;
+  example record in it now counts as a record. When the example has a blank line, the HTML ends there, and
+  the closing marker opens a fence that hides the rest of the file, records included, often without a
+  finding. Write a blank line after the tag;
 - a file with a comment whose fenced example holds `-->`: the comment ends there, and the closing marker of
   the example opens a fence that hides the text after it. Take the `-->` out of the example.
 

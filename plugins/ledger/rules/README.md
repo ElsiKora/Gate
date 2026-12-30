@@ -80,12 +80,16 @@ and GitHub do:
   the text it hides.
 - An indented code block has no fence and is read like any other text.
 - A fence right below an HTML tag such as `<details>` is part of the HTML and no fence, so its content is
-  read. Write a blank line after the tag, as GitHub needs it, too.
+  read. The HTML ends at the next blank line. When that line stands inside the example, the marker that
+  should close the fence opens one, and the rules do not see the rest of the file. Write a blank line after
+  the tag: GitHub needs it, too.
 
 HTML comments are ignored in the decision index, the ADR coverage table, the ADRs and the canonical files of
 decisions. Every other file, such as the records, the plan, the catalog of shared mechanisms and a
-roadmap, is read with its comments as text.
+roadmap, is read with its comments as text. `ledger/manifest` reads every file so, a decisions file that an
+identifier family names included.
 
 One thing differs from CommonMark: in a file that is read with its comments, a fence inside a comment still
 hides its content. Otherwise the example record of a template that stands in a comment would count as a
-record.
+record. This does not hold for a comment inside other HTML, such as `<details>`, whose example has a blank
+line: the HTML ends there, as above.

@@ -165,15 +165,21 @@ small ones. All are fixed except the row in `docs/plan.md`, which is the lead's.
 - A lone carriage return after a closing marker ended the parser's line but not the range, so two ranges
   overlapped and `blank` panicked. The range now ends where the parser's line ends, and `blank` accepts any
   ranges. A test feeds every text of four pieces out of sixteen (markers, line endings, tabs, list items,
-  comments, HTML, multi-byte characters) and 20,000 longer ones.
+  comments, HTML, multi-byte characters), every text of five and six out of the six pieces that broke it,
+  and 20,000 longer ones.
 - A fence in a comment inside a list item was read at the indentation of the file and missed. The lines
   of a comment now lose the comment's own indentation first, and a comment inside other HTML, such as
   `<details>`, is read too.
 - The changelog names a fence right below an HTML tag and a comment whose example holds `-->`, and says of
   each generator what changes. The README says by file, not by rule, where comments are ignored.
 
-A comment inside `<details>` with a blank line in it ends the HTML block there, as in CommonMark; a fence that
-is open at that point is not carried over.
+An example with a blank line right below `<details>`, or in a comment there, ends the HTML block at that line,
+as in CommonMark, and its closing marker opens a fence that hides the rest of the file. The README and the
+changelog say so, a test holds it, and T-160 is to report such a fence.
+
+The second look found nothing that must be fixed. Its other points are fixed as well: a fence in a comment no
+longer takes the tab before the line after it, a comment without markers is not parsed, and the README says
+what `ledger/manifest` reads.
 
 ## Done when
 

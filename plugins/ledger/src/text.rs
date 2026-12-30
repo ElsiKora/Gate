@@ -336,7 +336,7 @@ impl LineIndex {
 /// caller, so its inside is read as Markdown of its own and a fence there is blanked too.
 #[must_use]
 pub fn blank_fenced(content: &str, blank_comments: bool) -> String {
-    let blanked = if content.contains("```") || content.contains("~~~") {
+    let blanked = if has_marker(content) {
         blank(
             content,
             &fences(&without_trailing_tabs(content), !blank_comments),
@@ -350,6 +350,11 @@ pub fn blank_fenced(content: &str, blank_comments: bool) -> String {
     } else {
         blanked
     }
+}
+
+/// Whether `text` can hold a fence: it has three equal markers in a row.
+fn has_marker(text: &str) -> bool {
+    text.contains("```") || text.contains("~~~")
 }
 
 /// `text` with every byte of `ranges` but line feeds as a space. A range that starts before the end
@@ -404,13 +409,18 @@ fn fences(text: &str, in_comments: bool) -> Vec<Range<usize>> {
 /// The fenced code blocks inside the comment at `comment`, read as Markdown of its own. Its lines
 /// lose the indentation of the comment, which is that of the list item it stands in.
 fn comment_fences(text: &str, comment: &Range<usize>) -> Vec<Range<usize>> {
+    let start = comment.start + "<!--".len();
+    let inside = &text[start..comment.end];
+    let inside = inside.strip_suffix("-->").unwrap_or(inside);
+
+    if !has_marker(inside) {
+        return Vec::new();
+    }
+
     let line = text[..comment.start]
         .rfind('\n')
         .map_or(0, |offset| offset + 1);
     let depth = columns(&text[line..comment.start]);
-    let start = comment.start + "<!--".len();
-    let inside = &text[start..comment.end];
-    let inside = inside.strip_suffix("-->").unwrap_or(inside);
     let mut shifted = String::with_capacity(inside.len());
     // Where each line starts in `shifted`, and where that text stands in `text`.
     let mut lines: Vec<(usize, usize)> = Vec::new();
@@ -441,7 +451,8 @@ fn comment_fences(text: &str, comment: &Range<usize>) -> Vec<Range<usize>> {
     };
     fences(&shifted, false)
         .into_iter()
-        .map(|fence| original(fence.start)..original(fence.end))
+        // The end follows the last byte, so it takes no indentation of the line after the fence.
+        .map(|fence| original(fence.start)..original(fence.end - 1) + 1)
         .collect()
 }
 
@@ -679,6 +690,11 @@ mod tests {
             "- a\n\t<!--\n\t   \n  \n    \n\t-->\n- b\n",
             "the tab before an opening marker stays"
         );
+        assert_eq!(
+            blank_fenced("- a\n\t<!--\n\t- ```\n\t  x\n\tb\n\t-->\n", false),
+            "- a\n\t<!--\n\t-    \n    \n\tb\n\t-->\n",
+            "the tab before the line after the fence stays"
+        );
         let deeper = "<!--\n    ```\n    x\n-->\nb\n";
         assert_eq!(blank_fenced(deeper, false), deeper);
     }
@@ -693,6 +709,12 @@ mod tests {
                 blank_fenced(markdown, comments),
                 without(markdown, &[3, 4, 5])
             );
+        }
+
+        // The HTML ends at the blank line in the example, so the closing marker opens a fence.
+        let cut = "<details>\n```\n- a\n\n  - b\n```\n</details>\n\n- c\n";
+        for comments in [false, true] {
+            assert_eq!(blank_fenced(cut, comments), without(cut, &[6, 7, 8, 9]));
         }
     }
 
@@ -736,6 +758,15 @@ mod tests {
         })
     }
 
+    /// Every text of `length` out of `pieces`.
+    fn texts(pieces: &[&str], length: u32) -> impl Iterator<Item = String> {
+        (0..pieces.len().pow(length)).map(move |number| {
+            (0..length)
+                .map(|place| pieces[number / pieces.len().pow(place) % pieces.len()])
+                .collect()
+        })
+    }
+
     #[test]
     fn no_text_moves_a_line_or_an_offset() {
         const PIECES: [&str; 16] = [
@@ -757,11 +788,13 @@ mod tests {
             "\u{e9}\u{4e16}",
         ];
 
-        // Every text of four pieces.
-        for number in 0..PIECES.len().pow(4) {
-            let text: String = (0..4)
-                .map(|place| PIECES[number / PIECES.len().pow(place) % PIECES.len()])
-                .collect();
+        // The pieces of two fences that a lone carriage return joins, in every order.
+        const FENCES: [&str; 6] = ["```", "~~~", "\n", "\r", "- ", "<!--"];
+
+        for text in texts(&PIECES, 4)
+            .chain(texts(&FENCES, 5))
+            .chain(texts(&FENCES, 6))
+        {
             assert!(keeps_its_place(&text), "{text:?}");
         }
 
