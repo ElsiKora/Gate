@@ -697,7 +697,9 @@ The first readers raised these points; each is settled:
   `[staged] whole-files = true` in the root file, the core refuses a commit where they can differ: a
   staged path that also differs in the working tree, an intent-to-add entry, or an index that is not
   the repository's own. A refusal is an error finding of the core rule `gate/whole-files`, exit code
-  1; `gate run` then runs no step. Off by default.
+  1; `gate run` then runs no step. `gate run` judges the index with `--staged`, with a step that takes
+  the staged files, and in every hook of a commit, which git marks by setting `GIT_INDEX_FILE`; there a
+  step may stage files on its own, and nothing else says so. Off by default.
 
 **Plugins**
 - **Local development of a plugin.** `gate check` and `gate sync` take `--plugin <name>=<path.wasm>`,

@@ -40,6 +40,27 @@ first run of the history rules on a long history is slow.
 - **host:** a download that a server answers with HTTP 408, 429 or a server error (5xx) says "try again
   later" instead of "check the URL in gate.lock, or run gate lock again". This holds for every download
   from a pinned URL, a run's own plugins included.
+- **host:** with `[staged] whole-files = true`, every `gate run` that a hook of a commit starts judges the
+  index before its first step, whatever its steps take and whatever the commit touches. A hook entry
+  `run <name>` without `--staged` judged nothing unless a step had `files = "staged"`, so a tool that
+  stages files itself could commit a partly staged file whole. With `--staged`, a step of a root project
+  was left out when the commit touched only a project nested in it. For a tool that stages files itself,
+  the guide now advises `pre-commit = ["check --staged", "run fix-staged", "check --staged"]`, with no
+  `--staged` on the step.
+
+  Newly refused, only where the key is set:
+  - a `gate run` without `--staged` in `pre-commit`, `pre-merge-commit`, `prepare-commit-msg` or
+    `commit-msg`, when the index is not whole files, also in a merge or a cherry-pick that moves a
+    submodule;
+  - the same in `post-commit`, where the commit is already made, for what is left in the index;
+  - a `gate run` that a tool inside a step calls after it edited staged files and before it staged them.
+    Write that inner call as `env -u GIT_INDEX_FILE bin/gate run <name>`.
+
+  A run with `--push` and a run by hand are as before.
+
+  Git marks such a hook by setting `GIT_INDEX_FILE`. `git hook run`, which git gui uses, does not, so a
+  `gate run` there judges the index only as by hand. `check --staged` first in the hook, or a step with
+  `files = "staged"` in front of the suite, judges it there too: keep it.
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 

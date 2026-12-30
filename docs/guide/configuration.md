@@ -604,9 +604,26 @@ git commit -o src/main.ts
 git commit -i src/main.ts
 ```
 
-- It covers `gate check --staged`, `gate run <name> --staged`, and `gate run <name>` when a step it
-  would run has `files = "staged"`, in a hook and by hand. Other runs are as without it. By hand, only
-  the first two rows can apply, unless you set `GIT_INDEX_FILE` to another file yourself.
+- In a hook and by hand, it covers `gate check --staged`, `gate run <name> --staged`, and
+  `gate run <name>` when a step it would run has `files = "staged"`. By hand, only the first two rows
+  can apply, unless you set `GIT_INDEX_FILE` to another file yourself.
+- In a hook of a commit, it covers every `gate run` but one with `--push`, whatever its steps take and
+  whatever the commit touches. Gate knows such a hook because git sets `GIT_INDEX_FILE` for
+  `pre-commit`, `pre-merge-commit`, `prepare-commit-msg`, `commit-msg` and `post-commit`, and for no
+  other hook that `[hooks]` can name. `git rebase --exec`, `git bisect run` and a shell alias do not set
+  it, so a run there is as by hand; the editor that `git commit` opens does get it.
+- `git hook run` does not set the variable, and git gui starts its hooks that way. A hook that starts
+  Gate in a container can lose it too. There, a `gate run` is judged only as by hand, so start the hook
+  with `check --staged`, which judges the index whoever runs it.
+- `git commit --no-verify` skips `pre-commit` and `commit-msg` but not `prepare-commit-msg`, so a
+  `gate run` there still refuses. In `post-commit` the commit is already made: a `gate run` there cannot
+  refuse it and no longer sees what it held. It refuses only for what is left in the index, such as a
+  `git add -N` entry.
+- A tool that edits staged files and calls `gate run` itself before it stages them is refused there:
+  the commit does not hold the edit yet. lint-staged with a `gate run` among its tasks does this. Write
+  that call as `env -u GIT_INDEX_FILE bin/gate run <name>`, and judge the index before the tool, as
+  [below](#before-a-tool-that-stages-files). This does not help a call with `--staged` or with a step that
+  takes `files = "staged"`, which is judged without the variable too.
 - `gate check --staged` reads `[staged]` from the index, with the rest of the configuration. `gate run`
   reads it from the working tree, so an unstaged `whole-files = false` turns the refusal off there.
 - `gate check --staged` still runs its other rules and reports everything at once. `gate run` runs no
@@ -621,39 +638,46 @@ git commit -i src/main.ts
 - `git rm --cached <file>` passes and leaves the file on disk. A step with `files = "staged"` is still
   given that file, although the commit removes it.
 - A submodule is compared by its commit: changes inside it pass, and it is refused when the commit it is
-  checked out at is not the staged one. A merge that moves a submodule does this, because git stages
-  the merged commit and leaves the checkout as it was. To keep the staged commit, run
+  checked out at is not the staged one. A merge or a cherry-pick that moves a submodule does this,
+  because git stages the new commit and leaves the checkout as it was. To keep the staged commit, run
   `git submodule update --checkout -- <path>`. `git add -- <path>` stages the checked-out commit
   instead, which after a merge drops the merged one.
 
 ### Before a Tool That Stages Files
 
 Some tools run `git add` on what they changed; lint-staged is one. After such a tool a partly staged file
-looks whole, and nothing is left to refuse. So the hook's first gate command must run before the tool.
-Either make the tool a step and run it with `--staged`, which refuses before the step starts:
+looks whole, and nothing is left to refuse. So the index must be judged before the tool. Put
+`check --staged` on both sides of it:
 
 ```toml
 [steps]
 fix-staged = { run = "pnpm lint-staged" }
 
 [hooks]
-pre-commit = ["run fix-staged --staged", "check --staged"]
+pre-commit = ["check --staged", "run fix-staged", "check --staged"]
 ```
 
-or, in a hook written by hand, put the check before the tool:
+The first check refuses an index that is not whole files, whoever starts the hook. The second one checks
+what the tool changed. In a commit made by `git commit`, `run fix-staged` would refuse such an index by
+itself, but not in one made by git gui, where git does not mark the hook. The cost is one more check;
+when the tool changed nothing, the second one takes its results from the cache.
+
+A hook written by hand does the same:
 
 ```sh
 #!/bin/sh
 set -e
 bin/gate check --staged --hook
 pnpm lint-staged
+bin/gate check --staged --hook
 ```
 
-In the second form the check does not see what the tool changes, so prefer the first when the tool
-edits files.
+Leave `--staged` off a root step like `fix-staged`, which finds the staged files on its own. `--staged`
+limits the run to the projects the commit touches. When the root is a project and the commit touches only
+a project nested in it, `gate run fix-staged --staged` leaves the step out, and the tool never runs.
 
-A step like `fix-staged` finds the staged files on its own and has no `files = "staged"`, so
-`gate run fix-staged` alone does not refuse anything. It needs `--staged` on the command line.
+By hand, `gate run fix-staged` refuses nothing, because no commit is being made and the step has no
+`files = "staged"`. Add `--staged` to have the index judged there.
 
 ## `[hooks]`
 
