@@ -3,6 +3,31 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+**One new finding can reach a project that changes nothing:** `nestjs/migrations#installed-list`, when
+`single-baseline` is off, as it is by default, and `generated-folder` holds a migration. It has the
+level of the rule: an error with `nestjs/recommended`, a warning with `nestjs/adoption`. Answer it in
+one of three ways:
+
+- A release has installed migrations: list each one in the new option `installed`.
+- Nothing is installed yet, and one baseline still changes in place: set `single-baseline = true`.
+- Nothing is installed yet, and the project already adds migrations: record an exception for
+  `nestjs/migrations#installed-list` with `generated-folder` as its target. Gate reports the exception
+  as unused once a generated migration is listed.
+
+No existing rule id, aspect, option or finding message changes.
+
+### Features
+
+- `nestjs/migrations` keeps installed migrations unchanged. Each entry of the new option `installed`
+  names a file, its SHA-256 and the release that installed it, for the generated migrations and for any
+  hand-written history. Four new aspects: `installed` reports a listed file that is missing or changed;
+  `installed-import` a listed file that loads a value from another module or a package, with the target
+  `<file>:<specifier>`; `installed-list` a generated history of which nothing is listed; and
+  `installed-order` a generated migration that is not listed and sorts before a listed one. The rule's
+  page says when to add an entry, how to compute a hash and what the rule does not see.
+
 ## [0.3.6](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.5...plugin-nestjs-v0.3.6) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.8.

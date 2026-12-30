@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waits for the lead's yes; second batch; must be released before the first production deploy of its consumers (date not fixed) |
+| Status | in progress, design approved; second batch; must be released before the first production deploy of its consumers (date not fixed) |
 | Release | a later `nestjs` |
 | Writer | a writer session on `task/T-156-nestjs-installed-migrations` |
 | Reviewer | an independent review session |
@@ -61,7 +61,7 @@ installed it.
 - One round on the farm exits 0 on the pushed tip, with the `nestjs` component.
 - No tag is pushed. The lead releases.
 
-## Design (2026-12-30, waits for the lead's yes)
+## Design (2026-12-30, approved by the lead)
 
 ### The option
 
@@ -103,14 +103,14 @@ rule's level.
 | `installed` | a listed file's bytes have another hash | `Installed migration <file> differs from what <release> installed` | `restore the file as <release> installed it, and make the change in a new migration` |
 | `installed` | a listed file is not tracked | `Installed migration <file> is missing; <release> installed it` | `restore the file as <release> installed it` |
 | `installed-import` | a listed file loads a module for more than types | `Installed migration <file> imports a value from "<specifier>", so a change outside the file can change it` | `write the value into the migration before you list it, or import only types` |
-| `installed-list` | `single-baseline` is off, `installed` is empty and `generated-folder` holds a migration | ``No migration is listed in `installed`, so an edit of one that production has run passes`` | ``list each migration a release has installed; before the first release, turn on `single-baseline` or record an exception`` |
+| `installed-list` | `single-baseline` is off, `generated-folder` holds a migration and none of its migrations is listed | ``No migration of <generated-folder> is listed in `installed`, so an edit of one that production has run passes`` | ``list each migration a release has installed; before the first release, turn on `single-baseline` or record an exception`` |
 | `installed-order` | a generated migration that is not listed has a timestamp below the last listed one | ``Migration <file> is not listed in `installed` and sorts before the installed <last file>`` | ``add it to `installed` if a release has installed it, else generate it again with a later timestamp`` |
 
 - Neither the message nor the help of a changed file shows the hash the file has now. The page says
   how to compute one.
 - Location: the file; for `installed-import` the line of the load; for `installed-list` the
   `generated-folder`, as the `baseline` finding for a missing baseline does.
-- Keys: `changed` and `missing`; the specifier; none; the class. So a baseline entry survives another
+- Keys: `changed` and `missing`; the specifier; `none`; the class. So a baseline entry survives another
   wording and another last file.
 - `installed-import` gives one finding for each module, at its first load, with the target
   `<file>:<specifier>`. The other three carry no target, like the rule's present findings.
@@ -154,9 +154,9 @@ today:
 
 - `single-baseline = true`, when it still changes one baseline in place.
 - Otherwise an exception for `nestjs/migrations#installed-list` with `generated-folder` as the target
-  and the reason. Gate reports an exception that matches nothing, so the first entry in `installed`
-  makes the exception due for removal. A second meaning of `installed = []` would have no such
-  reminder: nothing would tell the project after its launch.
+  and the reason. Gate reports an exception that matches nothing, so the first generated migration in
+  `installed` makes the exception due for removal. A second meaning of `installed = []` would have no
+  such reminder: nothing would tell the project after its launch.
 
 A project without a generated migration gets no `installed-list` finding.
 
@@ -201,7 +201,7 @@ reads when it runs, such as the environment, the clock or the data in the databa
 
 ### Size
 
-The code stays in `migrations.rs`, or in a module beside it if the file grows too long. The hash uses
+The code is `migrations.rs` and a module beside it, `migrations/installed.rs`. The hash uses
 `sha2`, which the workspace pins already and `plugins/repository` uses: one line in the plugin's
 `Cargo.toml` and one in `Cargo.lock`. No change of the core, the SDK or the interface.
 
@@ -211,6 +211,7 @@ The code stays in `migrations.rs`, or in a module beside it if the file grows to
 2. A changed file: message and help, neither of which holds the new hash.
 3. A missing file, also when no migration, barrel or registry is left.
 4. An empty list: reported with `single-baseline` off, silent with it on, silent without a migration.
+   A list with only an entry of the second history: reported once.
 5. Any entry with `single-baseline` on is a configuration error.
 6. A file listed twice, a hash too short, with an upper-case digit or with another character, an empty
    release, a path not in normal form, a file that is not a source file: each a configuration error.
@@ -221,24 +222,27 @@ The code stays in `migrations.rs`, or in a module beside it if the file grows to
 9. A migration not listed before a listed one is reported; after the last listed one it passes.
 10. The second history: a listed file outside `generated-folder` is checked for its hash, its presence
     and its imports, and gets no filename, class, barrel, registry or order finding.
-11. The present tests that run with `single-baseline` off list their migrations or expect the new
-    finding; no other expectation in them changes.
+11. The present tests leave the new `installed-list` finding out through one helper, or expect it; no
+    other expectation in them changes.
+12. A listed file of about 2 MB with 32,000 statements: unchanged it passes, with one digit changed it
+    is reported.
 
-### Questions to the lead
+### The lead's answers (2026-12-30)
 
-1. The empty list: is the exception the right answer for a project that has installed nothing, rather
-   than a new option or a second meaning of `installed = []`?
-2. A value import from a package is reported like any other. Agreed?
-3. `installed` with `single-baseline` on stops the run instead of giving a finding. Agreed?
-4. The second history gets no option and no reminder. Is the limit on the page enough for the
-   consumers?
-5. The comparison with the base commit is left out. Agreed?
+The design is approved with one change: `installed-list` is reported when none of the generated
+migrations is listed, not only when the whole list is empty. Otherwise one entry of the second history
+would silence it. The exception for a project that has installed nothing, the reported package imports,
+the configuration error with `single-baseline`, the second history without an option and no comparison
+with the base commit are agreed. A test holds a listed file of about 2 MB, and the lead measures the
+time and the fuel of the component on the farm before the merge. The release is a patch, `nestjs`
+0.3.7.
 
 ## Resume point
 
 2026-12-30: planned by the lead, from a consumer's wish. The gap was confirmed in the source: the rule
 compares no content. The same day the consumer accepted the shape without value imports.
 
-2026-12-30: the design is above, on `task/T-156-nestjs-installed-migrations`. No product code is
-written. Next: the lead's answers to the five questions, then the code, the tests, the page and the
-changelog.
+2026-12-30: the design is approved. The code, the tests, the page and the changelog are on
+`task/T-156-nestjs-installed-migrations`; nothing has been compiled yet. Next: a short run on the farm
+(clippy and the tests of `gate-plugin-nestjs`), then the review, the lead's measurement and the full
+round.
