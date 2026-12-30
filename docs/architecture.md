@@ -33,7 +33,7 @@ gate (CLI)
  └─ gate-host ── configuration, projects, snapshot, git, change selection
        │        ── plugin runtime ── plugin A.wasm ── links languages/typescript (oxc)
        │                         ── plugin B.wasm ── links languages/markdown
-       │                         ── plugin C.wasm ── (no language: git history)
+       │                         ── plugin C.wasm ── (no language: CI workflows)
        │        ── findings, exceptions, report, cache
        └─ sync (hooks, CI), run (steps, suites), doctor
 ```

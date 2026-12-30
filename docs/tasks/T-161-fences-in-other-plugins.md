@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: code |
+| Status | in progress: fix round |
 | Release | later releases of the three plugins |
 | Writer | a writer session on `task/T-161-fences-in-other-plugins` |
 | Reviewer | an independent review session |
@@ -82,6 +82,7 @@ No text, key, target, aspect or option changes. `R` is `required-sections`, `N` 
 | A closing marker indented by four outside of a list | does not close | closes | does not close: hidden to the next marker |
 | A fence in an item and an unindented closing marker | closes | closes | opens a fence of its own: the rest is hidden |
 | A fence right below an HTML tag such as `<details>` | hidden | hidden | read, as raw HTML, up to a blank line |
+| The same with a blank line in the example, for the text below it | read | read | hidden: the HTML ends at the blank line, and the closing marker opens a fence |
 | A comment that starts in a line of text and holds a fence | the comment hides it | a fence | a fence; one that `-->` stands in runs on |
 | A marker in the front matter | opens a fence | opens a fence | `R` and `N` as today; `A` reads the text below the front matter |
 
@@ -110,10 +111,12 @@ So no finding is expected to change in these trees.
 | `markdown` | 1,799,160 bytes | one parse of each page that an entry of `sections` matches and that holds a marker |
 | `agents` | 2,222,495 bytes | one more parse of each rule file that holds a marker; the headings take one already |
 | `nestjs` | 7,243,672 bytes | one parse of the registry page, if it holds a marker |
+| `git` | 2,543,699 bytes | one more parse of each rule file `git/main-history` reads that holds a marker; it links `gate-agents-format` |
+| `ledger` | 2,623,643 bytes, with T-160 | none: the same reader from another crate |
 
 A parse takes about 137 units of fuel a byte (measured for T-160), so a page of 100 KiB takes about 14
-million; the limit of a call is 1,000 billion. A text without a marker is not parsed. All three components
-link `pulldown-cmark` already, so they grow by the reader alone and lose a scanner. The short run gives the
+million; the limit of a call is 1,000 billion. A text without a marker is not parsed. All five components
+link `pulldown-cmark` already, so they grow by the reader alone, and three lose a scanner. The short run gives the
 sizes before and after, and they go here.
 
 ### What stays unseen
@@ -140,9 +143,10 @@ fences are read.
 
 ## Done when
 
-- One round on the farm exits 0 on the pushed tip, with the three components.
+- One round on the farm exits 0 on the pushed tip, with the components of `markdown`, `nestjs`, `agents`, `git` and
+  `ledger`.
 - No tag is pushed. The lead releases.
 
 ## Resume point
 
-2026-12-30: planned by the lead, from T-147. The design is approved. The commit `12eff1fc` holds the failing tests alone, the next one the code; the short run on the farm is next.
+2026-12-30: planned by the lead, from T-147. The design is approved. The commit `12eff1fc` holds the failing tests alone, `5fe57881` the code. The review found no fault in the code, and its points on the texts are in; the short run on the farm is next.

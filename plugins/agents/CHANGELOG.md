@@ -16,8 +16,11 @@ heading where it did not see the line before.
   open in a list item hid the rest of the file too, although it ends with the item.
 
 Put a reported line below its heading, or remove it. A line right below an HTML tag such as `<details>` is read too,
-since a fence there needs a blank line before it. A line below a fence that opens in a list item and closes with an
-unindented marker is no longer reported: that marker opens a fence of its own.
+since a fence there needs a blank line before it.
+
+Some lines are no longer reported, because they stand in a fence for Markdown: a line below a fence that opens in a
+list item and closes with an unindented marker, and a line below an example right below an HTML tag that has a blank
+line in it. The HTML ends at that blank line, and the marker that was to close the example opens a fence.
 
 ## [0.3.1](https://github.com/ElsiKora/Gate/compare/plugin-agents-v0.3.0...plugin-agents-v0.3.1) (2026-12-15)
 

@@ -122,4 +122,10 @@ fn a_fence_hides_a_section_wherever_it_opens() {
     // The unindented marker ends the item and opens a fence of its own.
     let text = "- a\n\n  ```\n  x\n```\n\n## Purpose\n\n```\n\n## Links\n";
     assert_eq!(missing(text), ["Purpose"]);
+
+    // The HTML ends at the blank line in the example, so the marker below it opens a fence.
+    let text = "<details>\n```\nx\n\ny\n```\n</details>\n\n## Purpose\n## Links\n";
+    assert_eq!(missing(text), ["Purpose", "Links"]);
+    let text = "<details>\n\n```\nx\n\ny\n```\n\n</details>\n\n## Purpose\n## Links\n";
+    assert_eq!(missing(text), Vec::<String>::new());
 }
