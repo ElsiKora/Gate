@@ -443,7 +443,7 @@ check to require in branch protection.
 | `ci` | GitHub Actions workflows on one standard: actions pinned by commit with a release comment, job permissions, concurrency, timeouts, versioned runners, checkout credentials, secrets in steps, environments, Node setup, names, `workflow_run` targets that exist | `ci/recommended`, `ci/adoption` |
 | `docker` | Image files and compose files: pinned images, stages, a user that is not root, no secret written in, loopback ports, health checks | `docker/recommended`, `docker/adoption` |
 | `docs` | One documentation layout per kind of project; generates the index pages a layout requires | `docs/recommended`, `docs/adoption` |
-| `frontend` | React apps and libraries on one standard: layout, names, imports, API calls, environment, text, assets; packs for Vite, TanStack Start, Next.js and libraries | `frontend/recommended`, `frontend/adoption` |
+| `frontend` | React apps and libraries on one standard: layout, names, imports, API calls, environment, text, assets, and the app's own UI kit; packs for Vite, TanStack Start, Next.js and libraries | `frontend/recommended`, `frontend/adoption` |
 | `git` | Commit messages, branch names, the history of main and CI-skip directives | `git/recommended`, `git/adoption` |
 | `ledger` | Decision ledger records, statuses, blockers and closers, roadmap rows, and the decisions and owners exceptions cite | `ledger/recommended`, `ledger/adoption` |
 | `markdown` | Documentation front matter, local links and required sections | `markdown/recommended`, `markdown/adoption` |

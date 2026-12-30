@@ -193,8 +193,8 @@ reference for every ported rule is the reference implementation, outside this re
 | T-165 | - | Gate checks itself with the released 0.3.9, and every push to its main has a run of its own | done (lock, sync and check exit 0) | T-164 |
 | T-166 | later core | A `gate` without a credential inside a step says why, and a job entry takes `<plugin>/*` | in progress, third batch | - |
 | T-167 | later frontend | `style-files` takes named theme files; `messages` can be required | merged 2026-12-30 | - |
-| T-168 | - | A word, such as the name of a brand, stands only in its own folder | in progress, third batch | - |
-| T-169 | - | Sibling folders hold the same files, CSS variables and keys, or a required list | in progress, third batch | T-168 |
+| T-168 | later repository | A word, such as the name of a brand, stands only in its own folder | in progress, third batch | - |
+| T-169 | later repository | Sibling folders hold the same files, CSS variables and keys, or a required list | in progress, third batch | T-168 |
 | T-170 | later typescript | `barrel-imports` reads `import()` and `import.meta.glob` | in progress, third batch | - |
 | T-171 | frontend 0.4.1 | The release of `frontend` with the named theme files and the required messages | released 2026-12-30 (the asset matches its published checksum) | T-158, T-167 |
 | T-172 | later nestjs | `import()` with options or a phase is read as the import it is by the four rules that skip it today; a finding names no `gate.toml` that is not there | planned | - |

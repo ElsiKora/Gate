@@ -7,9 +7,17 @@ a rule id, aspect, option or finding message that changes is a breaking change.
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
 
-An update can bring a new finding of one existing rule: `nestjs/module-registry` can miss a table that it found
-before, see the end of this section. No rule id,
-aspect, option or finding message changes, and no preset turns the new rule on.
+An update can bring new findings in two ways. `nestjs/module-registry` can miss a table that it found before, see
+the end of this section. And a project that turns on the whole family with `"nestjs/*"` gets the new rule
+`nestjs/typeorm-read-order`, which reports each `order` of several columns written as one object. To leave it out:
+
+```toml
+[rules]
+"nestjs/*" = "error"
+"nestjs/typeorm-read-order" = "off"
+```
+
+No preset turns the new rule on, and no existing rule id, aspect, option or finding message changes.
 
 ### Features
 

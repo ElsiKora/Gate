@@ -18,10 +18,15 @@ Seven plugins are released with it: `agents` at 0.3.2, `frontend` at 0.4.2, `led
 Every 0.3 plugin release still loads in core 0.3.10; `ledger` must be 0.3.3 or later, as with core 0.3.4.
 
 To upgrade, set `[gate] version = "0.3.10"`, move the pins of those of the seven plugins that you use, and run
-`gate lock` and `gate sync`: the checkout depth of a CI job can change. `ledger/closed-blocks` is a new rule in both
-`ledger` presets. If a `gate.toml` sets `"frontend/*"`, the family turns on four rules that need the option
-`kit`; the changelog of `frontend` gives the lines that turn them off. The first run after the upgrade compiles
-every plugin again.
+`gate lock` and `gate sync`: the checkout depth of a CI job can change.
+Read the changelogs of `agents`, `ledger`, `markdown` and `nestjs` first: each can report what it passed before.
+`ledger/closed-blocks` is a new rule in both `ledger` presets and in `"ledger/*"`. If a `gate.toml` sets
+`"nestjs/*"`, the family turns on `nestjs/typeorm-read-order`. If one sets `"frontend/*"`, it turns on four rules that
+need the option `kit`, and the check stops with exit code 2 until `kit` is set or they are off. The changelogs of
+both plugins give the lines that turn them off.
+
+The first run after the upgrade compiles every plugin again. It also computes the answers about generated
+files at past commits once more, so the first run of the history rules on a long history is slow.
 
 ### Features
 
@@ -42,8 +47,9 @@ every plugin again.
   fetch depth, `gate sync` read a step's command only when it started with `gate check`, and skipped a
   rule in quotes, so a step with `--rule layers/imports --rule 'git/*'` got a checkout in which a rule that
   reads history fails. These jobs change, unless they set `fetch-depth`: one whose step runs a rule that reads
-  history in quotes or after another command, one whose step holds a `gate run`, or a `gate check` with a
-  comment, a `$`, an escape or a redirection, gets the whole history; and one whose step names only other
+  history in quotes or after another command, or holds a `gate run` while the repository has such a rule on,
+  gets the whole history; so does one whose `gate check` or `gate run` stands in a command with a `#`, a `$`, a
+  backquote, a backslash or a redirection, whatever its rules are; and one whose step names only other
   rules, in quotes, gets the shallow checkout it needs. Run `gate sync` once after the update: until then
   `gate sync --check` reports the workflow of such a repository as out of date. ([4f074ba](https://github.com/ElsiKora/Gate/commit/4f074ba5ce2cffcde0fae171a982af92aea5a187))
 - **host:** a plugin that this machine has no memory for is no longer taken for broken. When a plugin that an

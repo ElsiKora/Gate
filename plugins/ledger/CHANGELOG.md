@@ -16,6 +16,9 @@ Built for the plugin interface `gate:plugin@0.3.0`; ledger 0.3.7 needs core 0.3.
 An update can bring a new finding: both presets, `ledger/recommended` at `error` and `ledger/adoption` at
 `warning`, and `"ledger/*"` turn on the new rule `ledger/closed-blocks`, which reports a ledger file with a code
 fence or a comment that is never closed.
+A project that has the rule on and no ledger file yet gets one more `input` finding, at its `implementation` path, as
+from the other ledger rules. `"ledger/closed-blocks" = { level = "error", levels = { input = "off" } }` turns that one
+off.
 
 ### Features
 
