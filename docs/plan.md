@@ -173,7 +173,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-145 | later frontend | The packs agree on `environment.ts`, `resolve.tsconfigPaths` and `?url` stylesheets | planned, after T-127 to T-135 | T-128, T-139 |
 | T-146 | later core | The core checks a generator's options against its schema, as it does a rule's; generator pages name the full finding id | planned, after T-127 to T-135 | T-133 |
 | T-147 | later ledger | The `ledger` rules read code fences as Markdown does: an indented fence, an inline span of three backticks | planned, after T-127 to T-135 | T-130 |
-| T-148 | later core | After a plugin's own fault the error does not advise running again | planned, after T-127 to T-135 | T-142 |
+| T-148 | later core | After a plugin's own fault the error does not advise running again | merged 2026-12-30 | T-142 |
 | T-149 | v0.3.8 | The release of the core and of `git`, `ledger`, `nestjs`, `node`, `typescript` and `frontend` | released 2026-12-30 (every asset matches its published checksum) | T-127 to T-135, T-141, T-142 |
 | T-150 | - | The test that runs an installed tool no longer meets "Text file busy" when other tests fork beside it | merged 2026-12-30 | none |
 | T-151 | - | Gate checks itself with the released 0.3.8: `[gate] version = "0.3.8"` and `git` at 0.3.2 | done (lock, sync and check exit 0; sync writes nothing) | T-149 |
