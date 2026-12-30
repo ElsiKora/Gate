@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | the budget part is written; the proposal waits for the lead's yes |
+| Status | written and reviewed; the fix round waits for its runs on the farm |
 | Release | a later core; a later `git` if the rule changes |
 | Writer | a writer session on `task/T-157-cold-history-rules` |
 | Reviewer | an independent review session |
@@ -166,7 +166,8 @@ owning it, which would also help a commit that changes a path nobody owns.
 ### What is left of the 4.4 s after the budget part?
 
 About 0.3 s: fetching and reading the components (307 ms) still counts. The compiling, about 4.1 s, does
-not. The `empty` run took 22.9 s, of which 3.4 s, the run's own compiling, were left out before; about
+not. The `empty` run took 22.9 s by its `total` phase (23.1 s of wall time), of which 3.4 s, the run's own
+compiling, were left out before; about
 15.4 s count now, against 19.5 s.
 
 **The guide and the rule's page** then say: the cost of a cold run grows with the direct commits since
@@ -199,20 +200,56 @@ generators. `over_budget` does not change.
 - Part 3 is accepted.
 - What is not proposed stays out, for the reasons given.
 
-As written, part 1 keeps an answer under one of three keys: the commit's; the commit's with the hash of
-the run's configuration; and, where a generator failed, with that hash and the paths the run's generators
-write. An entry under a shorter key says that the next one holds the answer. The two run-dependent keys
-have their own names, so no key of the earlier layout is read as one of them. Tests: a second run with a
-stored answer runs no generator, also after the run's outputs changed; a failed generator's answer still
-follows them; the earlier key is none of the new ones.
+As written, part 1 keeps an answer under one of three keys: the commit's; the commit's with a hash of what
+the answer takes from the run's configuration; and, where a generator failed, with that hash and the paths
+the run's generators write. An entry under a shorter key says that the next one holds the answer. The two
+run-dependent keys have their own names, so no key of the earlier layout is read as one of them.
+
+### What an answer under the run's configuration reads of the run
+
+Followed through `compute`, `state_in` and what they call:
+
+| Read | Where | Key that holds it |
+| --- | --- | --- |
+| the paths of the hooks and the workflow | `sync::core_outputs` | the configuration's hash |
+| the text of these files, and which CI jobs read history | the same | none: it decides drift only, and such an answer has no drift |
+| the `[generate]` entries, and the project of each | `sync::generator_entries` | the configuration's hash |
+| an entry's options, its plugin's options, the project's root and the plugin's `reads` | `PluginGenerators::generate` and `owns` | the configuration's hash, through the key of a stored generator output |
+| the bytes of the entry's plugin | the same | the same key: the sha256 pinned in `gate.lock`, or of the `--plugin` build |
+| the globs a generator owns | `owns` | the same: they follow from the plugin's bytes and the project's root |
+| the projects without an entry | nowhere | none |
+| the paths the run's generators write on the run's tree | `run_outputs`, only when a generator failed | the third key |
+| rule settings, exceptions, the baseline, pins of other plugins | nowhere in an answer | none |
+| the rule filter | `run_context`, for a check that can fail but changes no answer | none |
+| the core's version and the `--plugin` builds | every call | every key |
+
+The tree itself is the commit's, which its id names.
 
 The guide and the rule's page say what a cold run costs and give the rule a job of its own.
 `git/no-ci-skip` may stay in the job with the budget: on the synthetic repository a cold call of it took
 274 ms over 1,180 commits, with the released 0.3.8 on a loaded workstation (`gate check --rule
 git/no-ci-skip --timings`).
 
+### The review's findings and what became of them
+
+The independent review of `46f29560` found 1 M, 3 S and 6 N. This is the one fix round.
+
+- **M1, fixed.** The set of projects was in the old key through the outputs, and in none after part 1, so
+  an answer could be stale when a project without a `gate.toml` came or went. The new hash holds each
+  entry with its project's name and root. A test lets one go and another come.
+- **S1, fixed in the code rather than in the text.** The key no longer holds the configuration files, but
+  what an answer reads of them (the table above). So an exception, the baseline, a rule's level or
+  another plugin's pin keep the stored answers. The guide lists what does not. Tests for both sides.
+- **S2, fixed.** The guide's hook example leaves `git/main-history` out of `pre-push` too.
+- **S3, fixed.** `--timings` prints the line on modules whenever some were loaded for `sync-state`.
+- **N1, fixed.** The hash needs no plugin loaded, so a run with every answer stored loads none for it.
+- **N2, fixed.** Every load for a commit's configuration is counted, also a second one for the same pins.
+- **N3, fixed.** Tests for a changed configuration with a failed generator and for each missing entry,
+  which is also what an entry of the earlier layout looks like.
+- **N4 to N6, fixed:** the question about the parent, this file's status and times, the changelog of
+  `git`.
+
 ## Resume point
 
-2026-12-30: the budget part, part 1 and the texts are written; part 1 is not compiled yet. Next: its
-short run, the numbers of the second measurement and of a cold run after the change, then the review of
-the whole task.
+2026-12-30: the fix round is written and not compiled yet. Next: its short run, the measurement of a
+cold run after the change, the numbers that decide T-163, then the full round.

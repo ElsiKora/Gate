@@ -1643,6 +1643,63 @@ fn grant(
     Grant::new(root, &reads)
 }
 
+/// What a call of a generator depends on beside its plugin's bytes and the tree it reads.
+struct GeneratorCall {
+    /// The generator's options, JSON.
+    options: String,
+    /// The plugin's `[plugins.<name>] options`, JSON; empty when there are none.
+    plugin_options: String,
+    grant: Grant,
+}
+
+impl GeneratorCall {
+    /// The call of a generator of plugin `name` for the project named `project` (`None`: the
+    /// repository) in `workspace`, with the entry's `options`.
+    fn of(
+        workspace: &Workspace,
+        project: Option<&str>,
+        name: &PluginName,
+        options: Option<&Value>,
+    ) -> Self {
+        Self {
+            options: options.map_or_else(|| "{}".to_owned(), Value::to_string),
+            plugin_options: scope_settings(workspace, project)
+                .plugin_options(name)
+                .map(Value::to_string)
+                .unwrap_or_default(),
+            grant: generator_grant(workspace, project, name),
+        }
+    }
+
+    /// The key of the call's stored output, for the generator named `generator` of the plugin whose
+    /// bytes hash to `sha256`.
+    fn key(&self, sha256: &str, generator: &str) -> Sha256Sum {
+        results::generate_key(
+            sha256,
+            generator,
+            &self.options,
+            &self.plugin_options,
+            &self.grant,
+        )
+    }
+}
+
+/// The settings of the project named `project` (`None`: the repository).
+fn scope_settings<'w>(workspace: &'w Workspace, project: Option<&str>) -> &'w Settings {
+    project
+        .and_then(|project| workspace.settings(project))
+        .unwrap_or_else(|| workspace.repository())
+}
+
+/// The grant of a generator call of plugin `name` for the project named `project` (`None`: the
+/// repository).
+fn generator_grant(workspace: &Workspace, project: Option<&str>, name: &PluginName) -> Grant {
+    let root = project
+        .and_then(|project| workspace.projects().get(project))
+        .map(|project| project.root.as_str());
+    grant(root, scope_settings(workspace, project), name, &[])
+}
+
 /// The plugins' generators and rule declarations as `gate sync` asks for them: generators run over
 /// the workspace's snapshot with their project's grant.
 pub struct PluginGenerators<'w> {
@@ -1788,21 +1845,6 @@ impl<'w> PluginGenerators<'w> {
             })?;
         Ok((name, plugin, loaded))
     }
-
-    /// The grant of `name`'s calls for the project named `project` (`None`: the repository).
-    fn grant(&self, project: Option<&str>, name: &PluginName) -> Grant {
-        let root = project
-            .and_then(|project| self.workspace.projects().get(project))
-            .map(|project| project.root.as_str());
-        grant(root, self.settings(project), name, &[])
-    }
-
-    /// The settings of the project named `project` (`None`: the repository).
-    fn settings(&self, project: Option<&str>) -> &Settings {
-        project
-            .and_then(|project| self.workspace.settings(project))
-            .unwrap_or_else(|| self.workspace.repository())
-    }
 }
 
 impl Generators for PluginGenerators<'_> {
@@ -1819,13 +1861,7 @@ impl Generators for PluginGenerators<'_> {
             snapshot.paths().map(str::to_owned).collect(),
             None,
         ));
-        let options = options.map_or_else(|| "{}".to_owned(), Value::to_string);
-        let plugin_options = self
-            .settings(project)
-            .plugin_options(name)
-            .map(Value::to_string)
-            .unwrap_or_default();
-        let grant = self.grant(project, name);
+        let call = GeneratorCall::of(self.workspace, project, name, options);
         let blob = |path: &str| snapshot.blob_id(path).map(|id| id.as_str().to_owned());
         let size = |path: &str| snapshot.size(path);
         let inputs = results::Inputs {
@@ -1835,13 +1871,7 @@ impl Generators for PluginGenerators<'_> {
             changed: None,
         };
         let cache = Cache::from_env().ok();
-        let key = results::generate_key(
-            plugin.sha256(),
-            generator.name(),
-            &options,
-            &plugin_options,
-            &grant,
-        );
+        let key = call.key(plugin.sha256(), generator.name());
         let stored = cache
             .as_ref()
             .and_then(|cache| results::load(cache, plugin.sha256(), &key))
@@ -1855,10 +1885,10 @@ impl Generators for PluginGenerators<'_> {
                 .generate(
                     plugin,
                     Arc::clone(&tree) as Arc<dyn Tree>,
-                    &grant,
+                    &call.grant,
                     generator.name(),
-                    &options,
-                    &plugin_options,
+                    &call.options,
+                    &call.plugin_options,
                 )
                 .map_err(|error| self.failed(project, &error))?;
             self.generations.ran.fetch_add(1, Ordering::Relaxed);
@@ -1905,7 +1935,10 @@ impl Generators for PluginGenerators<'_> {
     fn owns(&self, project: Option<&str>, generator: &PluginItem) -> Result<Vec<String>> {
         let (name, plugin, _) = self.plugin(generator)?;
         plugin
-            .owned(generator.name(), &self.grant(project, name))
+            .owned(
+                generator.name(),
+                &generator_grant(self.workspace, project, name),
+            )
             .map_err(|error| self.failed(project, &error))?
             .ok_or_else(|| {
                 Error::config(format!(
@@ -3595,8 +3628,14 @@ struct GitHistory {
     run_workspace: Workspace,
     /// What `sync-state` needs of the run's configuration, computed once on first use.
     run: OnceLock<std::result::Result<RunContext, Error>>,
+    /// [`configuration_hash`] of the run, computed once on first use: a stored answer needs it, and
+    /// loads no plugin for it.
+    configuration: OnceLock<std::result::Result<Sha256Sum, Error>>,
     /// The plugins loaded for commits' own configurations, by what they were loaded from.
     commit_plugins: Mutex<BTreeMap<Sha256Sum, CommitPlugins>>,
+    /// Every load for a commit's own configuration, also one that another call made at the same time
+    /// for the same pins: what each compiled counts.
+    loaded_at_commits: Mutex<Vec<Arc<Loaded>>>,
     /// The `sync-state` answers of this run, by commit id, each computed once.
     states: Mutex<BTreeMap<String, Arc<StateSlot>>>,
     /// How many `sync-state` answers this run computed, and how many it read from the cache.
@@ -3667,14 +3706,12 @@ impl SyncStateCount {
 
 /// The run's configuration as `sync-state` uses it, computed once per run.
 struct RunContext {
-    /// The hash of the files the run's configuration was read from, `gate.lock` among them.
-    hash: Sha256Sum,
     /// The run's plugins, loaded and checked against its configuration.
     loaded: Option<Arc<Loaded>>,
     /// The paths each generator writes under the run's configuration, by project and generator,
     /// computed on first use.
     outputs: OnceLock<RunOutputs>,
-    /// The hash of the configuration and of `outputs`, computed on first use.
+    /// The hash of [`GitHistory::configuration_hash`] and of `outputs`, computed on first use.
     outputs_hash: OnceLock<Sha256Sum>,
 }
 
@@ -3969,7 +4006,7 @@ const ANSWER: u8 = b'p';
 /// paths the run's generators write too, which the last key adds.
 const RUN_DEPENDENT: u8 = b'r';
 
-/// What a key of a run-dependent answer adds: the hash of the run's configuration.
+/// What a key of a run-dependent answer adds: the [`configuration_hash`] of the run.
 const CONFIGURATION: &str = "configuration";
 /// What it adds for an answer that a failed generator took part in: the hash of the configuration
 /// and of the paths the run's generators write.
@@ -4032,7 +4069,9 @@ impl GitHistory {
             builds: OnceLock::new(),
             run_workspace: workspace.clone(),
             run: OnceLock::new(),
+            configuration: OnceLock::new(),
             commit_plugins: Mutex::new(BTreeMap::new()),
+            loaded_at_commits: Mutex::new(Vec::new()),
             states: Mutex::new(BTreeMap::new()),
             counted: SyncStateCount::default(),
             objects: Mutex::new(None),
@@ -4135,13 +4174,11 @@ impl GitHistory {
     /// The plugins `sync-state` loaded besides the run's own: those of the commits' own
     /// configurations, and the run's loaded again with its generators, when that was needed.
     fn loaded_for_sync_state(&self) -> Vec<Arc<Loaded>> {
-        let mut loaded: Vec<Arc<Loaded>> = self
-            .commit_plugins
+        let mut loaded = self
+            .loaded_at_commits
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .values()
-            .filter_map(|plugins| plugins.loaded.clone())
-            .collect();
+            .clone();
         if let Some(Ok(context)) = self.run.get() {
             loaded.extend(
                 context
@@ -4256,7 +4293,7 @@ impl GitHistory {
         };
         if computed.uses_run {
             further(&key);
-            let hash = &self.run_context()?.hash;
+            let hash = self.configuration_hash()?;
             key = self.state_key(commit, Some((CONFIGURATION, hash)));
         }
         if computed.uses_outputs {
@@ -4278,7 +4315,7 @@ impl GitHistory {
         if let ControlFlow::Break(state) = answered(stored(cache, &self.state_key(commit, None))?) {
             return Ok(state);
         }
-        let hash = &self.run_context()?.hash;
+        let hash = self.configuration_hash()?;
         let key = self.state_key(commit, Some((CONFIGURATION, hash)));
         if let ControlFlow::Break(state) = answered(stored(cache, &key)?) {
             return Ok(state);
@@ -4420,6 +4457,10 @@ impl GitHistory {
                 }
             }
         };
+        self.loaded_at_commits
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend(plugins.loaded.clone());
         self.commit_plugins
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -4427,9 +4468,9 @@ impl GitHistory {
         Ok(plugins)
     }
 
-    /// The run's configuration hash and plugins, computed once. The plugins are the run's own with
-    /// the generator plugins, and the configuration is checked as the run checked it, with the
-    /// run's filter: a rule's needs follow `--rule` on both paths.
+    /// The run's plugins, loaded once, when an answer has to be computed with them. They are the
+    /// run's own with the generator plugins, and the configuration is checked as the run checked it,
+    /// with the run's filter: a rule's needs follow `--rule` on both paths.
     fn run_context(&self) -> Result<&RunContext> {
         self.run
             .get_or_init(|| {
@@ -4437,7 +4478,6 @@ impl GitHistory {
                 let loaded = self.run_loaded.with_generators(workspace)?;
                 loaded.validate(workspace, &self.filter)?;
                 Ok(RunContext {
-                    hash: configuration_hash(workspace)?,
                     loaded: Some(loaded),
                     outputs: OnceLock::new(),
                     outputs_hash: OnceLock::new(),
@@ -4475,6 +4515,14 @@ impl GitHistory {
         }))
     }
 
+    /// [`configuration_hash`] of the run's configuration, computed once.
+    fn configuration_hash(&self) -> Result<&Sha256Sum> {
+        self.configuration
+            .get_or_init(|| configuration_hash(&self.run_workspace, &self.overrides))
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
     /// The hash of the run's configuration and of the paths each of its generators writes on the
     /// run's tree (they read the run's files, which the configuration's hash does not cover).
     fn outputs_hash(&self) -> Result<&Sha256Sum> {
@@ -4484,7 +4532,7 @@ impl GitHistory {
         }
         let outputs = self.run_outputs()?;
         let mut hasher = Sha256::new();
-        hasher.update(format!("{}\0", context.hash.as_str()));
+        hasher.update(format!("{}\0", self.configuration_hash()?.as_str()));
         for ((project, generator), paths) in &outputs.by_entry {
             hasher.update(format!(
                 "{}\0{generator}\0{}\0",
@@ -4647,26 +4695,36 @@ fn entry_key(entry: &sync::GeneratorEntry<'_>) -> EntryKey {
     )
 }
 
-/// The hash of the files a workspace's configuration was read from, by path, and `gate.lock`.
-fn configuration_hash(workspace: &Workspace) -> Result<Sha256Sum> {
-    let inputs = workspace.inputs();
-    let lock = crate::lock::LOCK_FILE.to_owned();
-    let paths: BTreeSet<&String> = inputs
-        .everywhere
-        .iter()
-        .chain(inputs.projects.values().flatten())
-        .chain(std::iter::once(&lock))
-        .collect();
+/// The hash of what an answer under the configuration of `workspace` takes from it: the paths of the
+/// core's own files, and each `[generate]` entry with its project, its plugin's sha256 (of its build
+/// in `overrides`, else pinned in `gate.lock`) and what its call depends on, as the key of a stored
+/// output holds it. Nothing else of the configuration changes which paths are produced at a commit:
+/// under it an answer has no drift, so the text of the core's files does not count, and rule
+/// settings, exceptions, the baseline and other plugins' pins do not either.
+///
+/// # Errors
+/// Fails when `gate.lock` does not match the configuration, or a file the core writes is wrong.
+fn configuration_hash(workspace: &Workspace, overrides: &Overrides) -> Result<Sha256Sum> {
+    let lock = crate::lock::verify_with(workspace, &overrides.keys().cloned().collect())?;
+    let plugins = declared(workspace, lock.as_ref(), overrides)?.unwrap_or_default();
     let mut hasher = Sha256::new();
-    for path in paths {
-        hasher.update(path.as_bytes());
-        hasher.update(b"\0");
-        match workspace.snapshot().read(path)? {
-            Some(bytes) => {
-                hasher.update(Sha256::digest(&bytes[..]));
-            }
-            None => hasher.update(b"absent"),
-        }
+    for path in sync::core_paths(workspace)? {
+        hasher.update(format!("core\0{path}\0"));
+    }
+    for entry in sync::generator_entries(workspace) {
+        let plugin = plugins
+            .iter()
+            .find(|plugin| plugin.name.as_str() == entry.generator.plugin());
+        let call = plugin.map(|plugin| {
+            GeneratorCall::of(workspace, entry.project, &plugin.name, entry.options)
+                .key(plugin.sha256.as_str(), entry.generator.name())
+        });
+        hasher.update(format!(
+            "generate\0{}\0{}\0{}\0",
+            entry.project.unwrap_or("/"),
+            entry.generator,
+            call.as_ref().map_or("undeclared", Sha256Sum::as_str)
+        ));
     }
     Ok(Sha256Sum::from_digest(&hasher.finalize()))
 }

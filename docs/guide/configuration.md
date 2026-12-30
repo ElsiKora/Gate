@@ -792,17 +792,17 @@ a `<plugin>/*` key.
 The history rules, `git/main-history` and `git/no-ci-skip`, run in every mode, `--staged`
 included when a path is staged. A cold run of `git/main-history` on a large tree can take from seconds
 to more than a minute (see [The Cost of the History Rules](#the-cost-of-the-history-rules)). There is no
-switch that turns history off. A `pre-commit` hook under a tight budget names them instead, and
-leaves them to the `pre-push` hook and CI:
+switch that turns history off. The `budget` of `[hooks]` covers every check of every hook, so under a
+tight one `pre-commit` leaves both rules to `pre-push`, and `pre-push` leaves `git/main-history` to CI:
 
 ```toml
 [hooks]
 pre-commit = ["check --staged --skip-rule git/main-history --skip-rule git/no-ci-skip"]
-pre-push = ["check --push"]
+pre-push = ["check --push --skip-rule git/main-history"]
 budget = { warn-after = 3, fail-after = 6 }
 ```
 
-`gate sync` writes the entry as `bin/gate check --staged --skip-rule git/main-history --skip-rule
+`gate sync` writes the first entry as `bin/gate check --staged --skip-rule git/main-history --skip-rule
 git/no-ci-skip --warn-after 3 --fail-after 6 --hook`, and a hand-written hook (Husky, for example)
 calls the same line. The run's summary names what it left out: `gate check (staged): 12 rules
 (skipped git/main-history, git/no-ci-skip), 0 errors, 0 warnings; ...`, and the JSON report lists
@@ -827,15 +827,26 @@ message, and its summary still says `(skipped git/main-history)`.
 ### The Cost of the History Rules
 
 `git/main-history` asks what `gate sync` produces at a commit, for each direct commit since `activation`
-that changes a path outside `documentation`. To answer, the host runs that commit's generators on that
-commit's tree. The answers are stored, so a run with the cache of the last one only asks about new
-commits. On an empty cache, as after a clone or in a CI job without a cache, every one of them is
-computed. That cold run grows with:
+that changes a path outside `documentation`, and at its parent when the commit removes such a path. To
+answer, the host runs that commit's generators on that commit's tree. The answers are stored. On an empty
+cache, as after a clone or in a CI job without a cache, every one of them is computed. That cold run grows
+with:
 
 - the number of such commits, until `activation` moves forward;
 - what the generators read there: one that parses all records of a large ledger takes most of the time;
 - the sets of plugins those commits pin: each is fetched and loaded once. Compiling them does not count
   toward a budget; the rest does.
+
+How long a stored answer holds depends on the commit:
+
+- A commit whose own `gate.toml` this core reads is computed once per core version.
+- For a commit whose `gate.toml` this core does not read, such as one from before the move to Gate, the
+  run's own generators run on its tree. It is computed again when one of these changes: a `[generate]`
+  entry or its options, the pin, options or `reads` of a plugin that such an entry names, the projects
+  the entries run for, or the paths of the hooks and the workflow. Other changes to the configuration,
+  such as an exception or the pin of another plugin, keep the answer.
+- Where a generator failed at the commit, the answer also follows the paths the run's generators write
+  now, so they run on the run's tree in each run that asks, unless the files they read are the same.
 
 `git/no-ci-skip` asks git only for the commits and their messages, which is cheap.
 
@@ -856,8 +867,8 @@ run = ["check --push --rule git/main-history"]
 ```
 
 `cache = true` in `[ci.github]` keeps the stored answers between runs (see
-[The Gate Cache in CI](#the-gate-cache-in-ci)), so only a job that finds no entry, or runs a new core,
-starts cold. Moving `activation` forward shortens the history, but the rule then no longer checks the
+[The Gate Cache in CI](#the-gate-cache-in-ci)). A job that finds no entry or runs a new core starts cold,
+and one that moves the pin of a generator's plugin computes the older commits again. Moving `activation` forward shortens the history, but the rule then no longer checks the
 commits up to it. To see what a run spends, add `--timings`: it names the time in `git.sync-state` and how
 many answers were computed.
 

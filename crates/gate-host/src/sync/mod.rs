@@ -210,6 +210,14 @@ pub fn core_outputs(workspace: &Workspace, generators: &dyn Generators) -> Resul
 /// # Errors
 /// The configuration error [`core_outputs`] gives.
 pub(crate) fn check_core_outputs(workspace: &Workspace) -> Result<()> {
+    core_paths(workspace).map(drop)
+}
+
+/// The paths [`core_outputs`] writes: the hooks and the workflow. No plugin changes them.
+///
+/// # Errors
+/// The configuration error [`core_outputs`] gives.
+pub(crate) fn core_paths(workspace: &Workspace) -> Result<Vec<String>> {
     /// No generator, and no rule that reads history.
     struct Nothing;
 
@@ -228,7 +236,8 @@ pub(crate) fn check_core_outputs(workspace: &Workspace) -> Result<()> {
         }
     }
 
-    core_outputs(workspace, &Nothing).map(drop)
+    let outputs = core_outputs(workspace, &Nothing)?;
+    Ok(outputs.into_iter().map(|output| output.path).collect())
 }
 
 /// One `[generate]` entry that runs.

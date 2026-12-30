@@ -19,8 +19,11 @@ Each shared plugin keeps its own changelog next to its code.
   too, and says how many were loaded for `sync-state`.
 - **host:** a `git.sync-state` answer that follows the run's configuration no longer runs the run's
   generators on the run's own tree, unless a generator failed at that commit. They ran only to look up
-  the stored answer, so even a run with every answer stored could wait for a slow generator. The answers
-  are the same; those stored by an earlier version are computed once more, as after any core upgrade.
+  the stored answer, so even a run with every answer stored could wait for a slow generator. Such an
+  answer is now computed again only when the `[generate]` entries, their plugins, the projects they run
+  for or the paths of the core's own files change. Before, any change of a `gate.toml`, an options file,
+  the exceptions, the baseline or `gate.lock` did that. The answers are the same.
+- **cli:** `--timings` prints the line on loaded modules also when only `sync-state` loaded some.
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 
