@@ -370,14 +370,22 @@ impl Reader<'_> {
             return Ok(Base::File(path));
         }
         let help = if self.paths.holds(&path) {
-            format!("track {}, or correct the path", self.paths.in_project(&path))
+            format!(
+                "track {}, or correct the path",
+                self.paths.in_project(&path)
+            )
         } else {
             format!(
                 "the plugin reads a file outside its project only when it is tracked and granted: \
                  track {path} and add it to the plugin's entry in gate.toml, reads = [\"{path}\"]"
             )
         };
-        Err(self.unread(config, extends, "which is no file the plugin can read", &help))
+        Err(self.unread(
+            config,
+            extends,
+            "which is no file the plugin can read",
+            &help,
+        ))
     }
 
     /// The fault that the entry `extends` of `config` cannot be followed.
@@ -464,7 +472,7 @@ impl Source<'_> {
     /// The entries of `extends`; none without the key.
     fn extends(&self) -> Result<Vec<String>, Fault> {
         let name = |base: &str| base.replace('\\', "/");
-        match given(&self.object, "extends") {
+        match self.object.get("extends") {
             None => Some(Vec::new()),
             Some(Value::String(base)) => Some(vec![name(base)]),
             Some(Value::Array(bases)) => bases.iter().map(|base| base.as_str().map(name)).collect(),
@@ -473,9 +481,10 @@ impl Source<'_> {
         .ok_or_else(|| self.mistyped("extends", "a string or a list of strings"))
     }
 
-    /// The entries of the list `name`; `None` without the key.
+    /// The entries of the list `name`; `None` without the key. `null` is a fault: TypeScript 6
+    /// inherits the list of the base for it, and TypeScript 7 does not.
     fn list(&self, name: &str) -> Result<Option<Vec<Entry>>, Fault> {
-        let Some(value) = given(&self.object, name) else {
+        let Some(value) = self.object.get(name) else {
             return Ok(None);
         };
         let entries: Option<Vec<Entry>> = value.as_array().and_then(|items| {

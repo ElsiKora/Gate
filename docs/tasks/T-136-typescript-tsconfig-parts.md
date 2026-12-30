@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: the design waits for the lead |
+| Status | in progress: the code waits for a short run |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-136-typescript-tsconfig-parts` |
 | Reviewer | an independent review session |
 | Depends on | T-134 merged (both touch `plugins/typescript`) |
-| Touches | `plugins/typescript` (a new rule, its page and tests, the README), `plugins/typescript/CHANGELOG.md`, `docs/plan.md`, this task file |
+| Touches | `plugins/typescript` (a new rule, its page and tests, the README), `plugins/typescript/CHANGELOG.md`, `crates/gate/tests/plugins.rs` (the page's example end to end), `docs/guide/plugins.md`, `Cargo.lock`, `docs/plan.md`, this task file |
 
 ## Goal
 
@@ -48,7 +48,7 @@ The consumer's shape, which the rule generalises:
 3. Write the rule page, add the rule to the README, and add an `## Unreleased` entry to the
    changelog. The rule goes in no preset.
 
-## Design (waiting for the lead)
+## Design (approved by the lead)
 
 ### Options
 
@@ -198,16 +198,38 @@ other plugin needs a file list; the language library does not change. New for th
    option error.
 3. **End to end**: the page's example in `crates/gate/tests/plugins.rs`, as for `forbidden-calls`.
 
-### Questions for the lead
+### The lead's answers
 
-1. **One finding per part** for `outside-project` and `shared-missing`. A baseline line for one hides later
-   files of the same part and folder. The other way is one finding per part and file, which for one wrong glob is
-   a finding for every shared file. Recommended: one per part. The files that no part checks are always
-   reported one by one.
-2. **An unsettled `allowJs` or `resolveJsonModule`** is reported only when it changes the list. Recommended: yes,
-   so that a package base does not make the rule unusable, and nothing is guessed.
-3. **`crates/gate/tests/plugins.rs`, `docs/guide/plugins.md` and `Cargo.lock`** are not in `Touches`. T-134 changed
-   the first two for its rule. Is that fine here?
+The design at `7da6a0b1` was approved on 2026-12-30.
+
+1. `outside-project` and `shared-missing` are one finding for a part, with the count and the first five files.
+   The page says that a baseline line for one accepts later files of the same part too.
+2. An unsettled `allowJs` or `resolveJsonModule` is reported only when it changes the list.
+3. `crates/gate/tests/plugins.rs`, `docs/guide/plugins.md` and `Cargo.lock` may change.
+
+Added by the lead: a comparison of the rule's lists with `tsc --listFilesOnly` on a real tree, before the
+review.
+
+Settled while writing:
+
+- `null` for `include`, `exclude` or `files` is a `config` finding. TypeScript 6.0.3 then takes the list of the
+  base, and 7.0.2 does not. `null` for `extends` is one too: both versions refuse it.
+- An absolute path in one of the three lists is a `config` finding, since it means nothing in another clone.
+- `part-extends` says that a part extends something, `not the project <project> alone`, which also fits a list.
+- The unit test of the table runs each case twice, with the project at the repository's root and in a folder
+  of it, because a base above the project names paths back into it.
+
+### The comparison with `tsc`
+
+The table: `node compare.mjs plugins/typescript/tests/tsconfig_parts/cases.json <typescript 6.0.3> <typescript
+7.0.2>`, a script outside this repository that writes each case to disk and runs
+`tsc --listFilesOnly --noLib --noEmit -p <tsconfig>`. On 2026-12-30 it printed `68 the same, 0 different` for each
+version and exited 0. The rule's side of the table is the unit test `the_list_is_the_one_tsc_gives`.
+
+A real tree, an export of a consumer whose test project is split into four parts:
+`tsc --listFilesOnly --noLib --noResolve -p <tsconfig>` gave 6,329 files for the project and 4,974, 4,715, 4,710 and
+4,875 for the parts, the same lists with 6.0.3 and 7.0.2 (`cmp`). The rule's lists are compared once the
+farm has built the component.
 
 ## Done when
 
@@ -218,5 +240,6 @@ other plugin needs a file list; the language library does not change. New for th
 
 ## Resume point
 
-2026-12-30: the design is written on `task/T-136-typescript-tsconfig-parts`, which is cut from the tip of
-T-154's branch, and waits for the lead's answers. No product code is written. The code starts after T-154.
+2026-12-30: the code, the tests, the page, the guide, the README and the changelog are written on
+`task/T-136-typescript-tsconfig-parts`, on top of T-154's fix round. Nothing is compiled yet. Next: a short
+run on the farm, the comparison of the rule's lists on the real tree, then the review.

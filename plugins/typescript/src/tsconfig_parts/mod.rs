@@ -321,9 +321,7 @@ fn cover(options: &Options, whole: &Files, parts: &[Part], found: &mut Vec<Found
             [] => (
                 "uncovered",
                 format!("{file} is in {project} and in no part of {folder}, so no part checks it"),
-                format!(
-                    "add the file to the include of one part, or take it out of {project}"
-                ),
+                format!("add the file to the include of one part, or take it out of {project}"),
             ),
             holders => (
                 "covered-twice",

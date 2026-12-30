@@ -4,8 +4,9 @@ The plugin is versioned on its own; its source is `ElsiKora/Gate:typescript@<ver
 
 ## Unreleased
 
-No rule id, aspect or option changes. `typescript/forbidden-calls` reports more, and a finding whose
-receiver is read through a constant key gets another name, so its message, target and key change.
+No rule id, aspect or option of an existing rule changes. `typescript/forbidden-calls` reports more, and
+a finding whose receiver is read through a constant key gets another name, so its message, target and
+key change.
 
 ### Features
 
@@ -14,9 +15,18 @@ receiver is read through a constant key gets another name, so its message, targe
   `dataSource.query`, and `const { [KEY]: run } = dataSource` is a `#reference`. An imported constant, a
   `let` and a computed value stay unseen; the
   [rule's page](rules/forbidden-calls.md#a-constant-key) lists them.
+- `typescript/tsconfig-parts`: a type check split into one tsconfig per part covers each file of the
+  project once. `#uncovered` reports a file in no part and `#covered-twice` one in two; `#outside-project`,
+  `#shared-missing`, `#part-keys` and `#part-extends` report a part that does not fit the project, and
+  `#config` a tsconfig whose files cannot be known. The rule computes the list of files as `tsc` does and
+  does not run it; the [rule's page](rules/tsconfig-parts.md) says what it does not see. It is in no
+  preset, because `parts` has no default.
 
 What to do on the upgrade:
 
+- A project that turns the plugin on with `"typescript/*"` turns `typescript/tsconfig-parts` on too, and
+  without `parts` the run stops with a configuration error. Set `"typescript/tsconfig-parts" = "off"`
+  there, or give it its options.
 - A use that a constant key hid is a new finding. The key of a finding counts the uses of one name in
   a file, so a new finding above an accepted one takes its number, and the baseline shows the later
   use as the new one.

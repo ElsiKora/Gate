@@ -78,7 +78,7 @@
     "name": "the output folders are excluded when the chain has no exclude",
     "files": ["src/a.ts", "dist/b.ts", "types/c.ts", "test/d.ts", "test/dist/e.ts"],
     "configs": {
-      "base.json": "{ \"compilerOptions\": { \"outDir\": \"dist\", \"declarationDir\": \"./types\" } }",
+      "base.json": "{ \"compilerOptions\": { \"declaration\": true, \"outDir\": \"dist\", \"declarationDir\": \"./types\" } }",
       "emptied.json": "{ \"extends\": \"./base.json\", \"exclude\": [] }",
       "test/child.json": "{ \"extends\": \"../base.json\", \"include\": [\"../**/*\"] }",
       "test/null.json": "{ \"extends\": \"../base.json\", \"include\": [\"../dist\", \"../types\"], \"compilerOptions\": { \"outDir\": null } }",
@@ -101,7 +101,6 @@
       "test/parts/unit.json": "{ \"extends\": \"../tsconfig\", \"include\": [\"../unit\"] }",
       "test/parts/rest.json": "{ \"extends\": \"../tsconfig.json\", \"exclude\": [\"../unit\"], \"files\": [] }",
       "test/parts/whole.json": "{ \"extends\": [\"../tsconfig.json\"] }",
-      "test/parts/null.json": "{ \"extends\": \"../tsconfig.json\", \"include\": null }",
       "one.json": "{ \"include\": [\"src\"], \"exclude\": [\"src/a.ts\"] }",
       "two.json": "{ \"include\": [\"test/unit\"] }",
       "both.json": "{ \"extends\": [\"./one.json\", \"./two.json\"], \"files\": [\"src/a.ts\"] }"
@@ -112,7 +111,6 @@
       "test/parts/unit.json": ["test/unit/d.ts", "types/f.d.ts"],
       "test/parts/rest.json": ["src/a.ts", "src/b.spec.ts", "test/c.ts", "test/e2e/e.ts"],
       "test/parts/whole.json": ["src/a.ts", "test/c.ts", "test/e2e/e.ts", "test/unit/d.ts", "types/f.d.ts"],
-      "test/parts/null.json": ["src/a.ts", "test/c.ts", "test/e2e/e.ts", "test/unit/d.ts", "types/f.d.ts"],
       "both.json": ["src/a.ts", "test/unit/d.ts"]
     }
   },
@@ -141,7 +139,7 @@
     "configs": {
       "allow.json": "{ \"include\": [\"src\"], \"compilerOptions\": { \"allowJs\": true } }",
       "check.json": "{ \"include\": [\"src\"], \"compilerOptions\": { \"checkJs\": true } }",
-      "neither.json": "{ \"include\": [\"src\"], \"compilerOptions\": { \"checkJs\": true, \"allowJs\": false } }",
+      "null.json": "{ \"include\": [\"src\"], \"compilerOptions\": null }",
       "minified.json": "{ \"include\": [\"src/*.min.js\", \"src/f*\"], \"compilerOptions\": { \"allowJs\": true } }",
       "back.json": "{ \"extends\": \"./allow.json\", \"compilerOptions\": { \"allowJs\": null } }",
       "jsconfig.json": "{ \"include\": [\"src/b.js\", \"src/a.ts\"] }"
@@ -149,7 +147,7 @@
     "expect": {
       "allow.json": ["src/a.ts", "src/b.js", "src/c.jsx", "src/d.cjs", "src/e.mjs", "src/g.min.jsx"],
       "check.json": ["src/a.ts", "src/b.js", "src/c.jsx", "src/d.cjs", "src/e.mjs", "src/g.min.jsx"],
-      "neither.json": ["src/a.ts"],
+      "null.json": ["src/a.ts"],
       "minified.json": ["src/f.min.js"],
       "back.json": ["src/a.ts"],
       "jsconfig.json": ["src/a.ts", "src/b.js"]
@@ -201,6 +199,7 @@
       "no-files-with-include.json": "{ \"files\": [], \"include\": [\"src\"] }",
       "typed.json": "{ \"include\": \"src\" }",
       "option.json": "{ \"compilerOptions\": { \"allowJs\": \"yes\" } }",
+      "null.json": "{ \"extends\": null, \"include\": [\"src\"] }",
       "missing.json": "{ \"extends\": \"./gone.json\" }",
       "circle.json": "{ \"extends\": \"./circle-two.json\" }",
       "circle-two.json": "{ \"extends\": \"./circle.json\" }",
@@ -216,6 +215,7 @@
       "no-files-with-include.json": "refused",
       "typed.json": "refused",
       "option.json": "refused",
+      "null.json": "refused",
       "missing.json": "refused",
       "circle.json": "refused",
       "circle-two.json": "refused",
