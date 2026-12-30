@@ -8,6 +8,9 @@ use std::thread::ThreadId;
 #[path = "support/component.rs"]
 mod built;
 
+#[path = "support/startup.rs"]
+mod startup;
+
 use gate_runtime::{
     Blob, Call, CallOutcome, Config, ErrorKind, GitQuery, Grant, History, HostError, Plugin,
     ReadSet, Runtime, Tree, with_room,
@@ -498,6 +501,20 @@ fn time_in_a_host_call_does_not_count_against_the_deadline() {
             .any(|message| message.starts_with("head: ")),
         "{:?}",
         messages(&outcome)
+    );
+}
+
+#[test]
+fn a_component_that_traps_as_it_starts_fails_to_load_with_its_trap() {
+    let error = runtime(Config::default())
+        .load("probe", &startup::trapping_at_start(probe()))
+        .expect_err("its start function traps");
+    assert_eq!(error.kind(), ErrorKind::Trap, "{error}");
+    assert!(
+        error
+            .to_string()
+            .starts_with("plugin probe: cannot instantiate: trapped: "),
+        "{error}"
     );
 }
 

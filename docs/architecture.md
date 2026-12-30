@@ -482,8 +482,8 @@ all = ["lint", "unit"]
   only when the error is lasting (the component does not load under this core, or the generator
   answers the same way on every run). A pinned plugin that cannot be fetched or does not match its
   pin, a failure of git, a passing failure (the machine, a time limit) and a plugin that traps while it
-  describes itself fail the call as an environment error rather than answer. Such a trap comes back
-  on every run, and its error says so, but the core cannot tell it from a machine without memory, so
+  starts or describes itself fail the call as an environment error rather than answer. Such a trap comes
+  back on every run, and its error says so, but the core cannot tell it from a machine without memory, so
   no answer is stored.
 - **Time limits count the plugin's own work.** A call's deadline and fuel bound the time and work
   spent in the plugin; time spent in host calls it makes (`git`, `sync-state`) does not count against
