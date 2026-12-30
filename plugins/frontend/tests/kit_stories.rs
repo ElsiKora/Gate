@@ -227,7 +227,7 @@ fn options_that_cannot_be_read_are_refused_with_what_to_write() {
                 &format!(r#"{{ "folder": "{folder}", "themes": ["a"] }}"#)
             ),
             format!(
-                "option folder is {folder:?}; write one folder relative to the project root and without a slash at the end, such as \"test/screens\""
+                "rule story-pictures: option folder is {folder:?}; write one folder relative to the project root and without a slash at the end, such as \"test/screens\""
             )
         );
     }
@@ -250,7 +250,7 @@ fn options_that_cannot_be_read_are_refused_with_what_to_write() {
                 "story-pictures",
                 &format!(r#"{{ "folder": "test/screens", "themes": {themes} }}"#)
             ),
-            message
+            format!("rule story-pictures: {message}")
         );
     }
 }
