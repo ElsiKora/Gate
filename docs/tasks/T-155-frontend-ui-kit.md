@@ -494,6 +494,23 @@ brackets (`[--columns:3]`), which norm 3 reports like any other property.
 **The family.** On the first tree, `"frontend/*" = "error"` without `kit` exits 2 and names the line to write. With the four
 rules off by name it runs the 21 other rules, and so does `frontend/recommended` without `kit`.
 
+## Step 2: the comparison
+
+Run on 2026-12-30 with the component of `eaf2a1f1`, in the same way. The first consumer's pictures lie in `test/`, which is a
+project of its own there, nested in the app's; so it is here.
+
+- **The consumer that has checks of its own**, with a catalog and the pictures of two themes: no finding on its tree as it
+  is, as its own checks have none. With six faults planted together, 10 findings, each the expected one: a part without
+  stories and without a row (2), a row without a part (1), a row that names a gone story in place of one that is there (2), a
+  new story without its name in the row and without its two pictures (3), a story with a picture in one theme only (1), a
+  picture without a story (1). The last lies in the nested project and is still reported, since the finding stands in the kit.
+- **The consumer that asked for norm 8**, `kit-stories` alone: 29 findings. 23 of its 27 parts have no stories file (`missing`),
+  which are all folders of the kit but the 4 that hold one, and 6 components stand directly in the kit (`loose`).
+
+The rules differ from the first consumer's own check in two places, neither of which its tree meets: its check also holds the
+order of the stories in a row to that of the file, and it writes a number in a story's name without a hyphen (`size2`), where
+Storybook writes `size-2`.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
@@ -512,5 +529,5 @@ tests one old one failed, which ran the new rules without a kit and has one now.
 review of `2992f91f` had one major finding, five minor ones and six nits, all taken in one fix round. Next: the full round.
 
 2026-12-30: step 2 (norms 8, 6 and 7) is written on `task/T-155-frontend-ui-kit-step-2`, cut from the tip of step 1, with the
-fix round of step 1 merged in, and waits for its first run on the farm. Main comes in once step 1 is merged; then the
-comparison of these three rules and the review. Step 3 (norm 4) gets `-step-3`.
+fix round of step 1 merged in, and ran on the farm at `eaf2a1f1`: every test passes, and clippy stopped at one path in
+an old test, which is mended. The comparison is above. Main comes in once step 1 is merged; then the review. Step 3 (norm 4) gets `-step-3`.
