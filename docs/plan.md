@@ -202,6 +202,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-174 | v0.3.10 | The release of the core and of `agents`, `frontend`, `ledger`, `markdown`, `nestjs`, `repository` and `typescript` | released 2026-12-30 (every asset matches its published checksum) | T-155 (step 1), T-159 to T-162, T-166, T-168 to T-170 |
 | T-175 | frontend 0.4.3 | The release of `frontend` with the other two steps of the UI-kit rules | released 2026-12-30 (the asset matches its published checksum) | T-155 |
 | T-176 | - | Gate checks itself with the released 0.3.10 | done (lock, sync and check exit 0) | T-174 |
+| T-177 | later frontend | The UI-kit rules can be stricter: every component judged by its class, a package for named files alone, made colors, a kit folder without a component | planned | T-155, T-173 |
 
 ## Open after rc.1
 
