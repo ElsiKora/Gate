@@ -8,11 +8,11 @@ A kit stands on packages: unstyled controls, icons, a helper for variants. A scr
 goes past the kit, and the kit can no longer change what it stands on. The project lists the packages, and the rule
 reports each import of one outside the kit.
 
-- `import`: a `.ts` or `.tsx` file outside the kit imports a listed package: a declaration, a re-export, a late
+- `import`: a `.ts` or `.tsx` file [outside the kit](README.md#the-ui-kit), the generated API client included, imports a listed package: a declaration, a re-export, a late
   `import()`, an `import("…")` type, `require`. A type-only import counts, since a package's type in the properties of a
   screen ties the screen to the package. Target `<path>#<specifier>`.
-- `input`: the options name something that is not there. Target: the folder, the glob, or `packages`, at the file the
-  options came from.
+- `input`: the options name something that is not there. Target: the folder, at the project's `gate.toml`; the
+  glob, or `packages`, at the rule's options file when it has one.
   - `kit` holds no file, or no part of a kit. Nothing else is reported then.
   - A glob of `importers` matches no source file outside the kit, so that a file that moved leaves no dead permission.
   - `package.json` has none of the `packages`. One that it does not have is no finding: a project may close a package to

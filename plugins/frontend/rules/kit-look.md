@@ -5,15 +5,16 @@ From outside, a part of the UI kit gets a place and no look.
 ## What it checks and why
 
 A screen decides where a part stands and how wide it is. How the part looks is the kit's to decide, or a
-button is green on one page and round on the next. The rule reads every `.ts` and `.tsx` file outside the kit, tests and
-stories included, but not the generated API client.
+button is green on one page and round on the next. The rule reads every `.ts` and `.tsx` file [outside the kit](README.md#the-ui-kit): in
+`src/`, and in `nextjs` also in the root `app/` and in the files Next.js looks up at the project root. Tests and stories
+are included; the generated API client is not read.
 
 - `class`: a part of the kit gets a class that is a look, one that is forced (`!mt-2`, `mt-2!`), or a property in brackets
   (`[color:inherit]`), also a custom one (`[--columns:3]`): what a part can vary is a property of its own. Target
   `<path>#<part>:<class>`. The same class twice on one element is one finding.
 - `style`: any element has the property `style`, a native one too. Target `<path>#<element>:style`.
 - `input`: `kit` names a folder that holds no file, or no part of a kit. Nothing else is reported then. Target:
-  the folder, at the file the options came from.
+  the folder, at the project's `gate.toml`.
 
 | Right | Wrong |
 | --- | --- |
@@ -33,11 +34,14 @@ it makes.
 - the arguments of any call, whatever the helper is called (`cn`, `clsx`, `cva`), the elements of a list and the list in
   `[…].join(" ")`;
 - the keys of an object, `{ "bg-card": active }`; a value there is a condition, or a choice such as
-  `variants({ tone: "outline" })`, and no class;
+  `variants({ tone: "outline" })`, and no class. A key of a variant that has the name of a look,
+  `variants({ outline: true })`, cannot be told from a class and is reported: write the variant as a property of the
+  part, or give the finding an exception;
 - what a function in the attribute returns, `(state) => cn(…)`.
 
 A class that a template cuts is judged by what stands before the cut: `` `bg-${tone}` `` is a look, and
-`` `text-${side}` `` is taken for one. What stands right after a cut is not judged.
+`` `text-${side}` `` is taken for one. What stands right after a cut is not judged, also
+when a call or a sum of texts makes the cut.
 
 **A look** is on this list. A class is compared without its variants (`hover:`), its minus and what follows a slash.
 What the list does not have is a place, also a class the project made itself, which `looks` adds.
@@ -63,10 +67,12 @@ These start like a look and are a place: `border-collapse`, `border-separate`, `
 - A class that stands as a value in an object inside the attribute: `className={{ root: "bg-card" }}`,
   `pick({ wide: "bg-card" })`. Only the keys are read there.
 - A class of a CSS module: `<Button className={styles.wide}>`.
-- A part that comes through a module outside the kit which exports it again, or through `lazy(() => import("…"))`.
+- A part that comes through a module outside the kit which exports it again, through a call such as `memo(Button)` or
+  `lazy(() => import("…"))`, or as one side of a choice (`createElement(open ? Button : Card)`).
+- A class in a tagged template, `` tw`bg-card` ``.
 - A kit that is a package of the workspace: `kit` is a folder of the app.
 - Height, padding and gaps, which change how a part looks and are no class of the list. A project that wants them
-  reported writes `looks = ["h-*", "p-*"]`.
+  reported writes `looks = ["h-*", "p-*", "px-*", "py-*", "gap-*"]`.
 
 Packs: all four.
 

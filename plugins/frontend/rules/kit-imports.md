@@ -4,7 +4,8 @@ A part of the UI kit gets its words, data and links as properties and asks nobod
 
 **Keep [`frontend/api-boundary`](api-boundary.md) on beside this rule.** It reports a part that imports the API client, an HTTP
 package, or calls the network itself. This rule leaves those out, so that one fault is one finding; with
-`frontend/api-boundary` off, nobody reports them.
+`frontend/api-boundary` off, nobody reports them. A kit below `src/app/` is not covered either way: that rule lets the app
+layer use the client.
 
 ## What it checks and why
 
@@ -23,7 +24,7 @@ kit, tests and stories included.
 
   - A file of the app's own messages module, `src/shared/i18n/` (a library's `src/i18n/`), by any path.
 - `input`: `kit` names a folder that holds no file, or no part of a kit. Nothing else is reported then. Target:
-  the folder, at the file the options came from.
+  the folder, at the project's `gate.toml`.
 
 | Right | Wrong |
 | --- | --- |

@@ -5,7 +5,7 @@
 mod support;
 
 use gate_sdk::{Finding, Location};
-use support::{Row, check, row, run_configured, run_raw};
+use support::{Row, check, row, run_configured, run_raw, run_skipping};
 
 const VITE: &str = "react-vite";
 const START: &str = "tanstack-start";
@@ -152,10 +152,10 @@ fn a_kit_that_holds_nothing_is_one_finding_of_each_rule() {
             assert_eq!(found[0].message, message, "{rule}");
             assert_eq!(found[0].target.as_deref(), Some(kit), "{rule}");
 
-            // The finding is where the options came from.
+            // The finding is where the plugin's options stand, never at the rule's options file.
             for (from, place) in [
                 ((None, "gate.toml"), "gate.toml"),
-                ((Some("kit.json"), "gate.toml"), "kit.json"),
+                ((Some("rule.json"), "gate.toml"), "gate.toml"),
             ] {
                 let found = run_configured(rule, required(rule), &plugin, &files, None, from)
                     .expect("the rule runs");
@@ -177,6 +177,11 @@ fn native_controls_reports_a_control_drawn_by_hand() {
             format!("export const a = React.createElement(\"{control}\", {{}}, \"x\");\n"),
             format!("export const a = document.createElement(`{control}`);\n"),
             format!("export const a = <motion.{control} />;\n"),
+            format!(
+                "import {{ createElement as h }} from \"react\";\nexport const a = h(\"{control}\");\n"
+            ),
+            format!("export const a = createElement(open ? \"{control}\" : \"div\", {{}});\n"),
+            format!("export const a = createElement(open ? \"div\" : \"{control}\", {{}});\n"),
         ] {
             assert_eq!(targets("native-controls", &code), [control], "{code}");
         }
@@ -203,6 +208,7 @@ fn native_controls_reports_a_control_s_role() {
         ("<div role={kind ?? `menu`} />", "menu"),
         ("<div role={open && \"listbox\"} />", "listbox"),
         ("<div role=\"none switch\" />", "switch"),
+        ("<div role={`tab ${rest}`} />", "tab"),
         ("<Card role=\"slider\" />", "slider"),
         ("createElement(\"div\", { role: \"button\" })", "button"),
     ] {
@@ -230,6 +236,11 @@ fn native_controls_lets_the_rest_pass() {
         "<section role=\"tabpanel\" />",
         "<div role={role} />",
         "<div role={read(\"button\")} />",
+        "<div role={`tab${rest}`} />",
+        "<div role={`${start}tab`} />",
+        "<div role={`${start}${open ? \"tab\" : \"menu\"}`} />",
+        "createElement(`button${rest}`)",
+        "h(\"button\")",
         "<div role={kind === \"button\" ? \"alert\" : \"status\"} />",
         "createElement(\"a\")",
         "createElement(Button)",
@@ -466,6 +477,12 @@ fn kit_look_reads_the_classes_an_expression_puts_together() {
         ("`${open ? \"bg-card\" : \"\"} mt-2`", vec!["bg-card"]),
         ("`mt-2 ${open ? \"bg-card\" : \"\"}`", vec!["bg-card"]),
         ("\"mt-2 \" + \"bg-card\"", vec!["bg-card"]),
+        ("\"mt-2 \" + \"w-full \" + \"bg-card\"", vec!["bg-card"]),
+        (
+            "\"mt-2 \" + (open ? \"flex \" : \"\") + \"bg-card\"",
+            vec!["bg-card"],
+        ),
+        ("`mt-2 ${size(\"border\")}`", vec!["border"]),
         (
             "(state) => cn(\"mt-2\", state.open && \"bg-card\")",
             vec!["bg-card"],
@@ -480,6 +497,9 @@ fn kit_look_reads_the_classes_an_expression_puts_together() {
         ("cn(size === \"border\" && \"mt-2\")", vec![]),
         ("`${side}border mt-2`", vec![]),
         ("`mt-${open ? \"border\" : \"2\"}`", vec![]),
+        ("`mt-${size(\"border\")}`", vec![]),
+        ("\"mt-2 \" + side + \"border\"", vec![]),
+        ("\"mt-\" + \"border\"", vec![]),
         ("styles[\"border\"]", vec![]),
         ("variants({ variant: \"outline\" })", vec![]),
         ("given", vec![]),
@@ -666,5 +686,159 @@ fn kit_imports_counts_a_type_and_a_story_and_leaves_the_client_to_its_rule() {
             )],
             "{pack}"
         );
+    }
+}
+
+#[test]
+fn kit_look_knows_a_part_when_the_root_tsconfig_only_names_the_app_s() {
+    // create-vite: the alias stands in tsconfig.app.json, which the root file references.
+    let code = placed("className=\"mt-2 bg-card\"");
+    let files = [
+        (
+            "tsconfig.json",
+            "{ \"files\": [], \"references\": [{ \"path\": \"./tsconfig.app.json\" }] }",
+        ),
+        (
+            "tsconfig.app.json",
+            "{ \"compilerOptions\": { \"paths\": { \"@/*\": [\"./src/*\"] } }, \"include\": [\"src\"] }",
+        ),
+        (SCREEN, code.as_str()),
+    ];
+    for pack in [VITE, START] {
+        assert_eq!(
+            rows(&findings("kit-look", pack, "{}", &files)),
+            [row("class", SCREEN, Some(2))],
+            "{pack}"
+        );
+    }
+}
+
+#[test]
+fn an_option_of_a_rule_is_reported_at_its_own_file() {
+    let plugin = r#"{ "pack": "react-vite", "kit": "src/shared/ui" }"#;
+    let files: Vec<(&str, &str)> = KIT.iter().chain([&MANIFEST]).copied().collect();
+    let options = r#"{ "packages": ["some-icons"], "importers": ["src/none/**"] }"#;
+    for (from, place) in [
+        ((None, "gate.toml"), "gate.toml"),
+        ((Some("rule.json"), "gate.toml"), "rule.json"),
+    ] {
+        let found = run_configured("kit-packages", options, plugin, &files, None, from)
+            .expect("the rule runs");
+        assert_eq!(
+            rows(&found),
+            [row("input", place, None), row("input", place, None)]
+        );
+    }
+}
+
+#[test]
+fn kit_packages_reads_the_generated_client() {
+    let client = "src/shared/api/generated/icons.ts";
+    let files = [MANIFEST, (client, "export { Star } from \"some-icons\";\n")];
+    let options = r#"{ "packages": ["some-icons", "@sample/*"] }"#;
+    assert_eq!(
+        rows(&findings("kit-packages", VITE, options, &files)),
+        [row("import", client, Some(1))]
+    );
+}
+
+#[test]
+fn kit_imports_knows_the_packages_and_the_messages_module_of_each_pack() {
+    let part = |folder: &str| format!("{folder}/field/field.tsx");
+    let asked = |pack: &str, kit: &str, words: &str, specifier: &str| {
+        let path = part(kit);
+        let code = format!("import {{ x }} from \"{specifier}\";\nexport const a = x;\n");
+        let files = [
+            (path.as_str(), code.as_str()),
+            (words, "export const x = 1;\n"),
+        ];
+        let plugin = format!(r#"{{ "pack": "{pack}", "kit": "{kit}" }}"#);
+        let found = run_raw("kit-imports", "{}", &plugin, &files).expect("the rule runs");
+        found.len() == 1
+    };
+
+    let app = ["src/shared/ui", "src/shared/i18n/index.ts"];
+    let library = ["src/ui", "src/i18n/index.ts"];
+    let client: &[&str] = &[
+        "@tanstack/react-query",
+        "@tanstack/react-router",
+        "@tanstack/react-start",
+        "@tanstack/router-core",
+        "i18next",
+        "react-i18next",
+        "../../i18n",
+        "@/shared/i18n",
+    ];
+    let next: &[&str] = &[
+        "@tanstack/react-query",
+        "next-intl",
+        "next/headers",
+        "next/link",
+        "next/navigation",
+        "next/router",
+        "../../i18n",
+        "@/shared/i18n",
+    ];
+    let shared: &[&str] = &[
+        "@tanstack/react-query",
+        "@tanstack/react-router",
+        "@tanstack/router-core",
+        "i18next",
+        "react-i18next",
+        "../../i18n",
+    ];
+    for (pack, [kit, words], specifiers) in [
+        (VITE, app, client),
+        (START, app, client),
+        (NEXT, app, next),
+        (LIBRARY, library, shared),
+    ] {
+        for specifier in specifiers {
+            assert!(asked(pack, kit, words, specifier), "{pack} {specifier}");
+        }
+        assert!(!asked(pack, kit, words, "react"), "{pack}");
+    }
+}
+
+#[test]
+fn a_skipped_folder_is_not_read() {
+    let code = "import { Star } from \"some-icons\";\nimport { Button } from \"@/shared/ui/button\";\nexport const a = [<input />, <Button className=\"bg-card\" />, Star];\n";
+    let part = "import \"i18next\";\nexport const a = 1;\n";
+    let files: Vec<(&str, &str)> = KIT
+        .iter()
+        .chain(&[
+            ("src/legacy/old.tsx", code),
+            ("src/shared/ui/legacy/old.tsx", part),
+        ])
+        .copied()
+        .collect();
+    let plugin = r#"{ "pack": "react-vite", "kit": "src/shared/ui" }"#;
+    for rule in RULES {
+        let all = run_raw(rule, required(rule), plugin, &files).expect("the rule runs");
+        assert_eq!(all.len(), 1, "{rule}");
+        let some =
+            run_skipping(rule, required(rule), plugin, &files, &["legacy"]).expect("the rule runs");
+        assert_eq!(some, vec![], "{rule}");
+    }
+}
+
+#[test]
+fn the_root_files_of_next_are_outside_the_kit() {
+    let code = "import { Star } from \"some-icons\";\nexport const a = createElement(\"button\", { style: Star });\n";
+    let files = [("middleware.ts", code), ("instrumentation.ts", code)];
+    for (rule, line) in [("native-controls", 2), ("kit-packages", 1), ("kit-look", 2)] {
+        let of = |pack: &str| rows(&findings(rule, pack, required(rule), &files));
+        assert_eq!(
+            of(NEXT)
+                .iter()
+                .map(|(_, path, at)| (path.as_str(), *at))
+                .collect::<Vec<_>>(),
+            [
+                ("instrumentation.ts", Some(line)),
+                ("middleware.ts", Some(line))
+            ],
+            "{rule}"
+        );
+        assert_eq!(of(VITE), vec![], "{rule}");
     }
 }
