@@ -34,7 +34,6 @@ pub(super) fn commands(text: &str) -> Option<Vec<Vec<String>>> {
     for character in text.chars() {
         match quote {
             Some(open) if character == open => quote = None,
-            Some(_) => word.push(character),
             None if matches!(character, '\'' | '"') => quote = Some(character),
             None if character.is_whitespace() || ";&|()".contains(character) => {
                 end_word(&mut commands, &mut word);
@@ -42,7 +41,7 @@ pub(super) fn commands(text: &str) -> Option<Vec<Vec<String>>> {
                     commands.push(Vec::new());
                 }
             }
-            None => word.push(character),
+            _ => word.push(character),
         }
     }
     end_word(&mut commands, &mut word);

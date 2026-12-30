@@ -60,26 +60,6 @@ name = "A suite that calls it"
 timeout-minutes = 10
 run = ["run policy"]
 
-[ci.github.jobs.family]
-name = "The family with the history rule"
-timeout-minutes = 10
-run = ["check --rule history/*"]
-
-[ci.github.jobs.other-family]
-name = "Another family"
-timeout-minutes = 10
-run = ["check --rule=layers/*"]
-
-[ci.github.jobs.skipped]
-name = "All but the family"
-timeout-minutes = 10
-run = ["check --skip-rule history/*"]
-
-[ci.github.jobs.parent]
-name = "The commit before"
-timeout-minutes = 10
-run = ["check --rev HEAD^"]
-
 [steps]
 policy = {{ run = "bin/gate check --rule=history/commits" }}
 "#
@@ -104,10 +84,6 @@ policy = {{ run = "bin/gate check --rule=history/commits" }}
         ("named", true),
         ("other", false),
         ("suite", true),
-        ("family", true),
-        ("other-family", false),
-        ("skipped", false),
-        ("parent", true),
     ] {
         let header = format!("  {id}:");
         let job = workflow
@@ -123,17 +99,6 @@ policy = {{ run = "bin/gate check --rule=history/commits" }}
         assert_eq!(job.contains(full), deep, "{id}: {job}");
     }
 
-    // A family is quoted, so that the shell keeps it from the file names; no other word is.
-    for line in [
-        "        run: bin/gate check --rule 'history/*' --no-overrides\n",
-        "        run: bin/gate check '--rule=layers/*' --no-overrides\n",
-        "        run: bin/gate check --skip-rule 'history/*' --no-overrides\n",
-        "        run: bin/gate check --rev HEAD^ --no-overrides\n",
-        "        run: bin/gate check --rule history/commits --no-overrides\n",
-    ] {
-        assert_eq!(workflow.matches(line).count(), 1, "{line}{workflow}");
-    }
-
     // A repository secret of that name reads private plugin releases, else the job's token; and
     // the branch under test, which a pull request's detached checkout does not name. Both only on
     // the bin/gate steps: not on the workflow, actions or other steps.
@@ -145,7 +110,7 @@ policy = {{ run = "bin/gate check --rule=history/commits" }}
         "no listing step and no projects output: {workflow}"
     );
     let gate_steps = workflow.matches("        run: bin/gate ").count();
-    assert_eq!(gate_steps, 9, "{workflow}");
+    assert_eq!(gate_steps, 5, "{workflow}");
     for line in [
         "          GATE_GITHUB_TOKEN: ${{ secrets.GATE_GITHUB_TOKEN || github.token }}\n",
         "          GATE_BRANCH: ${{ github.head_ref || github.ref_name }}\n",
@@ -160,6 +125,43 @@ policy = {{ run = "bin/gate check --rule=history/commits" }}
         !workflow.contains("\nenv:"),
         "no workflow-level env: {workflow}"
     );
+}
+
+#[test]
+fn a_family_in_an_entry_is_quoted_in_the_workflow_and_chooses_the_depth_as_a_rule_does() {
+    let entries = [
+        ("check --rule history/*", "check --rule 'history/*'", true),
+        ("check --rule=layers/*", "check '--rule=layers/*'", false),
+        (
+            "check --skip-rule history/*",
+            "check --skip-rule 'history/*'",
+            false,
+        ),
+        // No other word is quoted.
+        ("check --rev HEAD^", "check --rev HEAD^", true),
+        (
+            "check --rule history/commits",
+            "check --rule history/commits",
+            true,
+        ),
+    ];
+    let mut jobs = String::new();
+    for (index, (entry, _, _)) in entries.iter().enumerate() {
+        let _ = write!(
+            jobs,
+            "\n[ci.github.jobs.job-{index}]\nname = \"Job {index}\"\ntimeout-minutes = 10\nrun = [{entry:?}]\n"
+        );
+    }
+    let workflow = workflow(&jobs, &OneHistoryRule);
+
+    for (index, (entry, written, deep)) in entries.iter().enumerate() {
+        let job = job(&workflow, index);
+        assert!(
+            job.contains(&format!("        run: bin/gate {written} --no-overrides\n")),
+            "{entry}: {job}"
+        );
+        assert_eq!(job.contains("fetch-depth: 0\n"), *deep, "{entry}: {job}");
+    }
 }
 
 #[test]
@@ -296,42 +298,51 @@ fn a_run_in_a_step_that_names_commits_needs_the_history_whatever_rules_are_on() 
 
 /// Asserts for each step's command whether a job that runs the step checks out the whole history.
 fn chooses(steps: &[(&str, bool)], generators: &dyn Generators) {
-    let mut text = format!(
-        "{ROOT}\n[ci.github]\nworkflow = \".github/workflows/gate.yml\"\ncheckout = \"actions/checkout@0123456789abcdef0123456789abcdef01234567\"\n"
-    );
+    let mut jobs = String::new();
     for (index, (command, _)) in steps.iter().enumerate() {
         let _ = write!(
-            text,
+            jobs,
             "\n[ci.github.jobs.job-{index}]\nname = \"Job {index}\"\ntimeout-minutes = 10\nrun = [\"run step-{index}\"]\n\n[steps.step-{index}]\nrun = {command:?}\n"
         );
     }
+    let workflow = workflow(&jobs, generators);
+
+    for (index, (command, deep)) in steps.iter().enumerate() {
+        let job = job(&workflow, index);
+        assert_eq!(job.contains("fetch-depth: 0\n"), *deep, "{command}: {job}");
+    }
+}
+
+/// The workflow `gate sync` writes for a repository whose `[ci.github]` has the tables `jobs`.
+fn workflow(jobs: &str, generators: &dyn Generators) -> String {
     let repo = monorepo();
-    repo.write("gate.toml", &text);
+    repo.write(
+        "gate.toml",
+        &format!(
+            "{ROOT}\n[ci.github]\nworkflow = \".github/workflows/gate.yml\"\ncheckout = \"actions/checkout@0123456789abcdef0123456789abcdef01234567\"\n{jobs}"
+        ),
+    );
     repo.commit("ci");
     let workspace = Workspace::open(repo.path(), Source::WorkTree).expect("open");
     let outputs = plan(&workspace, generators).expect("plan");
-    let workflow = outputs
+    let written = outputs
         .iter()
         .find(|output| output.item == "ci")
         .expect("workflow");
-    let workflow = String::from_utf8(workflow.contents.clone()).expect("utf-8");
+    String::from_utf8(written.contents.clone()).expect("utf-8")
+}
 
-    for (index, (command, deep)) in steps.iter().enumerate() {
-        let (_, job) = workflow
-            .split_once(&format!("\n  job-{index}:\n"))
-            .expect("the job");
-        // Up to the next job, whose name is indented by two spaces.
-        let end = job
-            .match_indices("\n  ")
-            .find(|(at, _)| !job[at + 3..].starts_with(' '))
-            .map_or(job.len(), |(at, _)| at);
-        assert_eq!(
-            job[..end].contains("fetch-depth: 0\n"),
-            *deep,
-            "{command}: {}",
-            &job[..end]
-        );
-    }
+/// The text of the job `job-<index>` in `workflow`, up to the next job, whose id is indented by two
+/// spaces.
+fn job(workflow: &str, index: usize) -> &str {
+    let (_, job) = workflow
+        .split_once(&format!("\n  job-{index}:\n"))
+        .expect("the job");
+    let end = job
+        .match_indices("\n  ")
+        .find(|(at, _)| !job[at + 3..].starts_with(' '))
+        .map_or(job.len(), |(at, _)| at + 1);
+    &job[..end]
 }
 
 /// A runtime whose one generator returns the given paths.
