@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: the design waits for the lead |
+| Status | in progress: the code waits for a short run |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-154-forbidden-calls-constant-keys` |
 | Reviewer | an independent review session |
@@ -27,7 +27,7 @@ two calls that the old check saw and this one passes:
 3. Write the shape in this file and message the lead before any code. Then tests for each case, and for
    a shadowed name.
 
-## Design (waiting for the lead)
+## Design (approved by the lead)
 
 ### A key that is a constant
 
@@ -47,7 +47,7 @@ One helper answers this, and every place that reads a computed key asks it:
 | a member read | `const run = db[KEY]`, `execute(db[KEY])` | nothing | `#reference`, `db.query` |
 | a pattern's key | `const { [KEY]: run } = db`, `({ [KEY]: run } = db)` | nothing | `#reference`, `db.query` |
 | an adapter's key | `db.query[CALL](db)` with `const CALL = "call"` | nothing | `#call`, `db.query` |
-| the receiver's key | `source[MANAGER].query()` with `const MANAGER = "manager"` | `#call`, `query`; nothing with `receivers` | `#call`, `manager.query` (question 1) |
+| the receiver's key | `source[MANAGER].query()` with `const MANAGER = "manager"` | `#call`, `query`; nothing with `receivers` | `#call`, `manager.query` |
 
 A write and a `delete` through a constant key pass, as they do with a literal key.
 
@@ -98,7 +98,7 @@ reports a call of a safe stand-in that only has the member's type.
 - `<n>` in the key `<receiver>.<member>#<n>` counts uses in source order. A new finding above an old one with
   the same name takes the old one's number, so a baseline shows one new finding for each new use, but it
   may show it at the later line.
-- With a yes to question 1, a finding on `source[MANAGER].query()` moves from the target `<path>:query` to
+- A finding on `source[MANAGER].query()` moves from the target `<path>:query` to
   `<path>:manager.query`, and its key likewise. A baseline entry or an exception for it has to be written again.
 
 The changelog says all three.
@@ -122,20 +122,22 @@ not change.
 4. Each form of "What stays unseen" passes, with a reported control on the line below, as the present
    passing tests have.
 5. A write and a `delete` through a constant key pass; so does a constant with another value or a number.
-6. `receivers` with a constant receiver key, following the answer to question 1.
+6. `receivers` with a constant receiver key, in an entry with `receivers` and in one without.
 7. `DataSource["query"]` as a parameter's type, an alias, inside `Parameters<...>`, and the call of such a
    parameter pass.
 8. A literal use below a use by constant: the two keys are `#1` and `#2` in source order.
 
-### Questions for the lead
+### The lead's answers
 
-1. **The receiver's key.** The task names the member's key only. Resolving the receiver the same way closes
-   the same hole for an entry with `receivers`, where `source[MANAGER].query()` passes today. Its price is the
-   moved target and key above, only for an entry without `receivers`. Recommended: yes, so that a key means one
-   thing in the rule.
-2. **A constant that names a constant**, `const B = A`. The task says a literal value, so it stays unseen.
-   Recommended: keep it so.
-3. **The indexed access type.** Recommended: a limit on the page, no finding.
+The design at `31b83042` was approved on 2026-12-30.
+
+1. The receiver's key is read as the member's is, so that a key means one thing in the rule. The changelog
+   shows the old and the new target and key.
+2. A constant that names a constant stays unseen.
+3. The indexed access type is a limit on the page and no finding.
+
+Added by the lead: a test of the exact target and key of `source[MANAGER].query()` in an entry without
+`receivers`, and one that `db.query[KEY]` is no use of the member, for a constant and for an imported key.
 
 ## Done when
 
@@ -144,5 +146,6 @@ not change.
 
 ## Resume point
 
-2026-12-30: the design is written on `task/T-154-forbidden-calls-constant-keys` and waits for the lead's
-answers. No product code is written. Next: the code in `sites.rs`, the tests, the page and the changelog.
+2026-12-30: the code, the tests, the page and the changelog are written on
+`task/T-154-forbidden-calls-constant-keys`. Nothing is compiled yet. Next: a short run on the farm, then the
+review.
