@@ -482,24 +482,27 @@ const STRICT: &str = r#"{ "values": ["src/shared/theme/palette.css"], "meanings"
 
 /// The aspect of each finding with `options` in the file `path` with `text`, and what it is about.
 fn told_with(options: &str, path: &str, text: &str) -> Vec<(String, String)> {
-    run_raw(
-        "colors",
-        options,
-        r#"{ "pack": "react-vite" }"#,
-        &[PALETTE, (path, text)],
-    )
-    .expect("the rule runs")
-    .into_iter()
-    .filter(|finding| finding.aspect != "input")
-    .map(|finding| {
-        let target = finding.target.unwrap_or_default();
-        let name = target
-            .strip_prefix(&format!("{path}#"))
-            .unwrap_or(&target)
-            .to_owned();
-        (finding.aspect, name)
-    })
-    .collect()
+    let [vite, start] = ["react-vite", "tanstack-start"].map(|pack| {
+        run_raw(
+            "colors",
+            options,
+            &format!(r#"{{ "pack": "{pack}" }}"#),
+            &[PALETTE, (path, text)],
+        )
+        .expect("the rule runs")
+    });
+    assert_eq!(vite, start, "both packs: {text}");
+    vite.into_iter()
+        .filter(|finding| finding.aspect != "input")
+        .map(|finding| {
+            let target = finding.target.unwrap_or_default();
+            let name = target
+                .strip_prefix(&format!("{path}#"))
+                .unwrap_or(&target)
+                .to_owned();
+            (finding.aspect, name)
+        })
+        .collect()
 }
 
 #[test]
@@ -529,6 +532,7 @@ fn a_name_in_a_call_counts_when_the_project_wants_it() {
         "{ color: [\"red\"] }",
         "{ color: { on: \"red\" } }",
         "{ color: colors[\"red\"] }",
+        "{ color: pick(\"url(/img/red/a.png)\") }",
         "{ name: pick(\"red\") }",
         "pick(\"red\")",
     ] {
@@ -537,6 +541,16 @@ fn a_name_in_a_call_counts_when_the_project_wants_it() {
             vec![],
             "{code}"
         );
+    }
+}
+
+#[test]
+fn a_literal_color_in_a_call_is_reported_with_the_option_and_without() {
+    for given in ["#fff", "'#fff'", "1px solid #fff"] {
+        let text = format!("export const a = {{ color: pick(\"{given}\") }};\n");
+        let expected = [("literal".to_owned(), "#fff".to_owned())];
+        assert_eq!(told_with(OPTIONS, CODE, &text), expected, "{given}");
+        assert_eq!(told_with(STRICT, CODE, &text), expected, "{given}");
     }
 }
 
@@ -579,6 +593,16 @@ fn a_color_made_from_another_is_reported_when_the_project_wants_it() {
             "export const a = \"hsl(\" + hue + \" 50% 50%)\";\n",
             vec![made("hsl(…")],
         ),
+        (
+            CODE,
+            "export const a = width + \"px solid hsl(\" + hue + \" 50% 50%)\";\n",
+            vec![made("hsl(…")],
+        ),
+        (
+            CODE,
+            "export const a = (width + \"px solid hsl(\") + hue;\n",
+            vec![made("hsl(…")],
+        ),
         // The meanings hold no shade of their own.
         (
             MEANINGS.0,
@@ -617,6 +641,7 @@ fn a_made_color_stands_beside_the_literal_one_in_it_and_names_the_values() {
         ),
         ("src/app/a.scss", "a { color: color($main); }"),
         (CODE, "export const a = \"a color(s)\";\n"),
+        (CODE, "export const a = width + \" hsl(\";\n"),
         (PALETTE.0, ":root { --a: #111; --b: hsl(var(--a)); }"),
     ] {
         let found = run_raw(
@@ -650,5 +675,9 @@ fn a_made_color_stands_beside_the_literal_one_in_it_and_names_the_values() {
     assert_eq!(
         found[0].message,
         "src/shared/ui/card/card.module.css makes the color hsl(var(--a)) from another one; colors stand in src/shared/theme/palette.css"
+    );
+    assert_eq!(
+        found[0].help.as_deref(),
+        Some("give the shade a name in src/shared/theme/palette.css and use the name")
     );
 }

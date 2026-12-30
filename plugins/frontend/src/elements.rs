@@ -360,13 +360,17 @@ fn ends_apart(text: &str) -> bool {
     text.ends_with(char::is_whitespace)
 }
 
-/// Whether a tagged template holds CSS and no classes: a declaration ends in `;`, a block starts with
-/// `{`, and a class has neither.
+/// Whether a tagged template holds CSS and no classes: a declaration has a `:` before white space and
+/// ends in `;`, a block starts with `{`, and a class has none of them.
 fn holds_css(template: &TemplateLiteral<'_>) -> bool {
-    template
-        .quasis
-        .iter()
-        .any(|quasi| quasi.value.raw.as_str().contains([';', '{']))
+    template.quasis.iter().any(|quasi| {
+        let text = quasi.value.raw.as_str();
+        text.contains([';', '{'])
+            || text
+                .split(':')
+                .skip(1)
+                .any(|after| after.starts_with(char::is_whitespace))
+    })
 }
 
 /// Which texts of an expression count.
@@ -439,7 +443,7 @@ impl Reader {
             Expression::StringLiteral(literal) => {
                 self.push(literal.value.as_str(), literal.span, cut)
             }
-            Expression::TemplateLiteral(template) => self.template(template, cut),
+            Expression::TemplateLiteral(template) => self.template(template, cut, false),
             Expression::ConditionalExpression(choice) => {
                 let first = self.expression(&choice.consequent, cut);
                 self.expression(&choice.alternate, cut) || first
@@ -457,8 +461,9 @@ impl Reader {
         }
     }
 
-    /// The pieces of a template in their order, those of its substitutions between them.
-    fn template(&mut self, template: &TemplateLiteral<'_>, cut: bool) -> bool {
+    /// The pieces of a template in their order, those of its substitutions between them. A tag gets the
+    /// text as it is written, so that of a `tagged` one keeps its backslashes.
+    fn template(&mut self, template: &TemplateLiteral<'_>, cut: bool, tagged: bool) -> bool {
         let mut cut = cut;
         let mut piece = self.texts.len();
         for (index, quasi) in template.quasis.iter().enumerate() {
@@ -466,6 +471,7 @@ impl Reader {
                 .value
                 .cooked
                 .as_ref()
+                .filter(|_| !tagged)
                 .unwrap_or(&quasi.value.raw)
                 .as_str();
             if !text.is_empty() {
@@ -538,7 +544,7 @@ impl Reader {
                 }
             }
             Expression::TaggedTemplateExpression(tagged) if !holds_css(&tagged.quasi) => {
-                self.template(&tagged.quasi, cut);
+                self.template(&tagged.quasi, cut, true);
             }
             Expression::BinaryExpression(sum) if sum.operator == BinaryOperator::Addition => {
                 let left = self.texts.len();

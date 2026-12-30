@@ -287,25 +287,56 @@ pub fn made_colors(text: &str, continued: bool) -> Vec<Written<'_>> {
 }
 
 /// Whether `function` with these arguments makes a color from another one, or from what is computed.
-/// One that holds a value of its own is a literal color.
+/// One that holds a value of its own is a literal color. A color function that gets another one,
+/// `rgba(hsl($h, 50%, 50%), 0.5)`, is followed to what the inner is made of.
 fn is_made(function: &str, arguments: &str, continued: bool) -> bool {
-    let first = unspaced(arguments);
-    if function == "color-mix" {
-        return first.starts_with("in") || (first.is_empty() && continued);
+    let mut function = function.to_owned();
+    let mut arguments = arguments;
+    for _ in 0..DEPTH {
+        let first = unspaced(arguments);
+        let computed = first.is_empty() && continued;
+        if function == "color-mix" {
+            return computed
+                || first.starts_with(|next: char| {
+                    next.is_ascii_alphanumeric() || "$@#-".contains(next)
+                });
+        }
+        // `color($name)` is a function of the project's own in SCSS.
+        let wide = function == "color";
+        if !(wide || FUNCTIONS.contains(&function.as_str())) || holds_value(&function, arguments) {
+            return false;
+        }
+        let from = first
+            .strip_prefix("from")
+            .is_some_and(|rest| rest.starts_with(|next: char| next.is_whitespace() || next == '_'));
+        if computed || from {
+            return true;
+        }
+        if wide {
+            return false;
+        }
+        if variable(first) {
+            return true;
+        }
+        let end = word_end(first.as_bytes(), 0);
+        let Some(inner) = first[end..].strip_prefix('(') else {
+            return false;
+        };
+        function = first[..end].to_ascii_lowercase();
+        arguments = inner;
     }
-    // `color($name)` is a function of the project's own in SCSS.
-    let wide = function == "color";
-    if !(wide || FUNCTIONS.contains(&function)) || holds_value(function, arguments) {
-        return false;
-    }
-    let from = first
-        .strip_prefix("from")
-        .is_some_and(|rest| rest.starts_with(|next: char| next.is_whitespace() || next == '_'));
-    from || (first.is_empty() && continued)
-        || (!wide
-            && ["var(", "$", "@", "#{", "--", "theme("]
-                .iter()
-                .any(|start| first.starts_with(start)))
+    false
+}
+
+/// Whether `text` starts with a variable: of CSS, SCSS or Less, or that of a module of SCSS,
+/// `theme.$main`.
+fn variable(text: &str) -> bool {
+    ["var(", "$", "@", "#{", "--", "theme("]
+        .iter()
+        .any(|start| text.starts_with(start))
+        || text
+            .get(word_end(text.as_bytes(), 0)..)
+            .is_some_and(|rest| rest.starts_with(".$"))
 }
 
 /// The names in `text` that start with `prefix` (`--raw-`), in their order, each to its end.
@@ -593,6 +624,8 @@ mod tests {
         assert_eq!(found(&nested("red")).len(), 1);
         // A text no one closes, and longer than any stack.
         assert_eq!(found(&"rgb(from ".repeat(20_000)), Vec::<&str>::new());
+        let open = "hsl(".repeat(20_000);
+        assert_eq!(made_colors(&open, false), vec![]);
     }
 
     #[test]
@@ -615,6 +648,11 @@ mod tests {
             "rgb(--alpha(var(--main) / 50%))",
             "color-mix(in oklab, var(--main) 50%, transparent)",
             "color-mix(in srgb, #fff 10%, hsl(var(--main)))",
+            "color-mix(var(--a), var(--b))",
+            "rgba(theme.$main, 0.5)",
+            "rgba(hsl($h, 50%, 50%), 0.5)",
+            "rgba(rgba(rgba(var(--main), 1), 1), 1)",
+            "rgba(color-mix(in srgb, var(--a), var(--b)), 0.5)",
         ] {
             assert_eq!(of(text, false), [text], "{text}");
         }
@@ -635,6 +673,10 @@ mod tests {
             "rgb(from #f00 r g b)",
             "color(display-p3 1 0 0)",
             "color($main)",
+            "color-mix()",
+            "rgba(#fff, 0.5)",
+            "rgba(hsl(0 0% 0%), 0.5)",
+            "rgba(map.get($colors, main), 0.5)",
             "light-dark(var(--a), var(--b))",
             "var(--hsl)",
             "a color(s)",

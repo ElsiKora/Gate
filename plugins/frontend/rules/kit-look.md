@@ -74,7 +74,8 @@ These start like a look and are a place: `border-collapse`, `border-separate`, `
   judged as the component `<Part>`.
 - `createElement(open ? Button : Card, { style: {} })`, whose name is a choice itself: no finding at all, not even for the
   `style`.
-- A tagged template that holds CSS, `` css`border: 0;` ``: one with a `;` or a `{` is taken for CSS, whose words are no classes.
+- A tagged template that holds CSS, `` css`text-transform: uppercase` ``: one with a `;`, a `{` or a `:` before white space is taken for
+  CSS, whose words are no classes.
 - A place for something inside the part, `[&>svg]:mt-2`, unless [`reach-inside`](#options) is on.
 - A kit that is a package of the workspace: `kit` is a folder of the app.
 - Height, padding and gaps, which change how a part looks and are no class of the list. A project that wants them
@@ -118,7 +119,7 @@ part is the kit's to place:
 
 | Reported | Not reported, since the part itself is meant |
 | --- | --- |
-| `[&>svg]:mt-2`, `[&_path]:mt-2`, `[&:hover_svg]:mt-2`, `[&+p]:mt-2` | `[&:hover]:mt-2`, `[.dark_&]:mt-2`, `[@media(width>40rem)]:mt-2` |
+| `[&>svg]:mt-2`, `[&_path]:mt-2`, `[&:hover_svg]:mt-2`, `[&+p]:mt-2`, `[&::before]:mt-2` | `[&:hover]:mt-2`, `[.dark_&]:mt-2`, `[@media(width>40rem)]:mt-2` |
 | `*:mt-2`, `**:mt-2` | `hover:mt-2`, `group-hover:mt-2`, `has-[svg]:mt-2`, `data-[open]:mt-2` |
 | `before:`, `after:`, `first-letter:`, `first-line:`, `marker:`, `selection:`, `file:`, `placeholder:`, `backdrop:`, `details-content:` | `first:mt-2`, `placeholder-shown:mt-2` |
 

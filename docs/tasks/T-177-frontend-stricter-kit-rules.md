@@ -85,9 +85,9 @@ how an import resolves: an alias it cannot follow (T-173) hides no component any
 
 ### `kit-look`: tagged templates
 
-The text of a tagged template in a class attribute is read like any template, whatever the tag is called, unless it holds a
-`;` or a `{`. Then it is CSS (`` css`box-sizing: border-box;` ``), whose words are no classes: `border-box;` would read as a
-look. This is the one finding an update can bring without an option, on a part of the kit alone; the changelog names it first.
+The text of a tagged template in a class attribute is read as it is written, whatever the tag is called, unless it holds a
+`;`, a `{` or a `:` before white space. Then it is CSS (`` css`text-transform: uppercase` ``), whose words are no classes:
+`uppercase` would read as a look. This is the one finding an update can bring without an option, on a part of the kit alone; the changelog names it first.
 Neither of the two trees has such a template.
 
 ### `kit-look`: `reach-inside`
@@ -97,7 +97,7 @@ inside is the kit's. With `true` a class is reported when one of its variants se
 
 - `*:` and `**:`;
 - a variant in brackets where a selector follows the `&`: `[&>svg]:mt-2`, `[&_path]:mt-2`, `[&:hover_svg]:mt-2`, `[&+p]:mt-2`;
-- a part of the element that the browser draws: `before:`, `after:`, `first-letter:`, `first-line:`, `marker:`, `selection:`,
+- a part of the element that the browser draws, also written as `[&::before]:`: `before:`, `after:`, `first-letter:`, `first-line:`, `marker:`, `selection:`,
   `file:`, `placeholder:`, `backdrop:`, `details-content:`.
 
 A variant that only says when the part itself is meant is none: `hover:`, `tablet:`, `group-hover:`, `data-[open]:`, `has-[svg]:`,
@@ -144,7 +144,8 @@ files of `values`:
 
 - a color function whose first argument is another color or a variable: `hsl(var(--accent))`, `rgb(from var(--accent) r g b)`,
   `rgba($main, 0.5)`, `color(from var(--accent) srgb r g b)`. One that holds a value of its own, `rgb(from red r g b)`, is
-  `literal` today and stays that alone;
+  `literal` today and stays that alone. One that
+  gets a color made in this way is made too, `rgba(hsl($h, 50%, 50%), 0.5)`;
 - `color-mix(…)`;
 - in code also a function that a template cuts, `` `hsl(${hue} 50% 50%)` ``.
 
@@ -286,5 +287,6 @@ a glob that covers the same file; and an option that is off costs no second walk
 2026-12-30: planned by the lead, from a consumer's measured comparison.
 
 2026-12-30: the design is approved, and the code, its tests and its pages are written. The first run, at
-`5946a70f`, is green: clippy, every test, the component; the counts with it are above. Next: the review's points, then main with
-T-173 merged in.
+`5946a70f`, is green: clippy, every test, the component; the counts with it are above. The review of
+`5946a70f` had one major finding, six minor ones and two nits, all taken in one fix round. Next: its run and a second look at the
+change, then main with T-173 merged in.

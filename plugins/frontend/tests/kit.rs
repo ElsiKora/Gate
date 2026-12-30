@@ -942,6 +942,12 @@ fn a_part_and_a_component_differ_in_the_word_alone() {
         format!("{SCREEN} gives the component Button the class bg-card, a look (ground)")
     );
     assert_eq!(
+        component.help.as_deref(),
+        Some(
+            "give a component a place and a width from outside; for another look use a part of the kit, or give the component a property for it"
+        )
+    );
+    assert_eq!(
         (&part.aspect, &part.target, &part.key),
         (&component.aspect, &component.target, &component.key)
     );
@@ -960,6 +966,10 @@ fn kit_look_reads_a_tagged_template() {
         // CSS, whose words are no classes.
         ("css`box-sizing: border-box;`", vec![]),
         ("css`&:hover { border-box }`", vec![]),
+        ("css`text-transform: uppercase`", vec![]),
+        ("css`\n  box-sizing:\n    border-box`", vec![]),
+        // A variant has no space behind it.
+        ("tw`hover:border tablet:mt-2`", vec!["hover:border"]),
     ] {
         let expected: Vec<String> = classes
             .iter()
@@ -997,6 +1007,28 @@ fn kit_look_reports_a_class_that_reaches_inside_when_the_project_wants_it() {
                 "{SCREEN} gives the part Button the class [&_svg]:fill-current, a look (ground)"
             ),
         ]
+    );
+    assert_eq!(
+        found[0].help.as_deref(),
+        Some("let the part place what is inside it, by a property when the screen has to choose")
+    );
+    // A tag gets the text as it is written: here `\_` is an underscore, and `_` a space.
+    let strict = r#"{ "reach-inside": true }"#;
+    assert_eq!(
+        targets_with(
+            "kit-look",
+            strict,
+            &placed("className={String.raw`[&.is\\_open]:mt-2`}")
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        targets_with(
+            "kit-look",
+            strict,
+            &placed("className={String.raw`[&.is\\_open_svg]:mt-2`}")
+        ),
+        ["Button:[&.is\\_open_svg]:mt-2"]
     );
     // The two options are apart: this link is no part.
     let link = "export const a = <Link className=\"*:mt-1\" />;\n";
@@ -1053,6 +1085,35 @@ fn an_entry_of_importers_names_its_packages_and_allows_no_late_import() {
                     "{ROOT} imports @sample/parts/dialog late, and importers gives it no late import"
                 ),
             ]
+        );
+        assert_eq!(
+            found
+                .iter()
+                .take(2)
+                .map(|finding| finding.help.as_deref())
+                .collect::<Vec<_>>(),
+            [
+                Some("use a part of the kit, or add the package to the file's entry of importers"),
+                Some("import it at the top of the file, or inside a part of the kit"),
+            ]
+        );
+    }
+}
+
+#[test]
+fn an_entry_of_importers_may_be_wider_than_the_packages() {
+    let options = format!(
+        r#"{{ "packages": ["@sample/parts"], "importers": [{{ "files": ["{ROOT}"], "packages": ["@sample/*"] }}] }}"#
+    );
+    let root = (
+        ROOT,
+        "import { Provider } from \"@sample/parts/provider\";\nexport const a = Provider;\n",
+    );
+    for pack in [VITE, START] {
+        assert_eq!(
+            findings("kit-packages", pack, &options, &[root]),
+            vec![],
+            "{pack}"
         );
     }
 }

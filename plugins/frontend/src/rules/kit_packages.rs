@@ -65,6 +65,7 @@ pub struct Entry {
     /// The packages they may import, in the forms of the rule's `packages`; every one of those when
     /// it is not set.
     #[serde(default)]
+    #[schemars(length(min = 1), extend("uniqueItems" = true))]
     pub packages: Option<Vec<String>>,
     /// Whether they may import them late too, by `import()` or `require()`.
     #[serde(default = "allowed")]

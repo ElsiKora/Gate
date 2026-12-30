@@ -2,7 +2,6 @@
 //! code, and a raw value, a custom property with the configured prefix, is read by the files of
 //! meanings alone.
 
-use std::borrow::Cow;
 use std::collections::HashSet;
 
 use gate_sdk::schemars::JsonSchema;
@@ -15,6 +14,7 @@ use gate_typescript::oxc_ast::ast::{
     ObjectPropertyKind,
 };
 use gate_typescript::oxc_span::{GetSpan, Span};
+use gate_typescript::oxc_syntax::node::NodeId;
 use gate_typescript::oxc_syntax::operator::BinaryOperator;
 use gate_typescript::value::{string_like, unwrap};
 use gate_typescript::{LineIndex, SourceFile};
@@ -583,28 +583,45 @@ fn ends_joined(expression: &Expression<'_>) -> bool {
     }
 }
 
+/// Whether another piece of a sum stands right after the string at `span`, the node `id`: on the right of
+/// its own sum, or of one around it, `width + " hsl(" + hue`.
+fn goes_on(file: &SourceFile<'_>, id: NodeId, span: Span) -> bool {
+    let nodes = file.semantic().nodes();
+    let mut inner = span;
+    let mut id = id;
+    loop {
+        id = nodes.parent_id(id);
+        match nodes.kind(id) {
+            AstKind::ParenthesizedExpression(outer) => inner = outer.span,
+            AstKind::BinaryExpression(sum) if sum.operator == BinaryOperator::Addition => {
+                if sum.left.span() == inner {
+                    return true;
+                }
+                inner = sum.span;
+            }
+            _ => return false,
+        }
+    }
+}
+
 /// The strings and the pieces of the templates of `file`.
 fn pieces<'a>(file: &SourceFile<'a>) -> Vec<Piece<'a>> {
     let nodes = file.semantic().nodes();
     let mut found = Vec::new();
     for node in nodes.iter() {
         match node.kind() {
-            AstKind::StringLiteral(literal) => {
-                let sum = match nodes.parent_kind(node.id()) {
-                    AstKind::BinaryExpression(sum) if sum.operator == BinaryOperator::Addition => {
-                        Some(sum)
-                    }
-                    _ => None,
-                };
-                found.push(Piece {
-                    text: literal.value.as_str(),
-                    span: literal.span,
-                    cut: sum.is_some_and(|sum| {
-                        sum.right.span() == literal.span && ends_joined(&sum.left)
-                    }),
-                    continued: sum.is_some_and(|sum| sum.left.span() == literal.span),
-                });
-            }
+            AstKind::StringLiteral(literal) => found.push(Piece {
+                text: literal.value.as_str(),
+                span: literal.span,
+                cut: matches!(
+                    nodes.parent_kind(node.id()),
+                    AstKind::BinaryExpression(sum)
+                        if sum.operator == BinaryOperator::Addition
+                            && sum.right.span() == literal.span
+                            && ends_joined(&sum.left)
+                ),
+                continued: goes_on(file, node.id(), literal.span),
+            }),
             AstKind::TemplateLiteral(template) => {
                 found.extend(template.quasis.iter().enumerate().map(|(index, quasi)| {
                     let text = quasi.value.cooked.as_ref().unwrap_or(&quasi.value.raw);
@@ -638,24 +655,30 @@ fn in_code(file: &SourceFile<'_>, prefix: Option<&str>, options: &Options) -> Ve
     {
         let line = |at: usize| line_within(file, span, text, at);
         let colored = marks.colors.contains(&span.start);
-        // The value of a color is read as a stylesheet's: an address in it names a file.
-        let given = marks
-            .given
-            .as_ref()
-            .is_some_and(|given| given.contains(&span.start));
-        let (value, names) = if colored {
-            (Cow::Owned(blanked(text, false)), Names::All)
-        } else if given {
-            (Cow::Borrowed(text), Names::All)
-        } else {
-            (Cow::Borrowed(text), Names::None)
-        };
         let hash = if marks.addresses.contains(&span.start) {
             Hash::Place
         } else {
             Hash::Text { cut }
         };
-        for color in literal_colors(&value, names, hash) {
+        let given = marks
+            .given
+            .as_ref()
+            .is_some_and(|given| given.contains(&span.start));
+        // The value of a color is read as a stylesheet's: an address in it names a file.
+        let blank = (colored || given).then(|| blanked(text, false));
+        let mut colors = match &blank {
+            Some(blank) if colored => literal_colors(blank, Names::All, hash),
+            _ => literal_colors(text, Names::None, hash),
+        };
+        // What a call gets is read both ways, so that the option takes no finding away.
+        if let Some(blank) = blank.as_ref().filter(|_| !colored) {
+            for color in literal_colors(blank, Names::All, hash) {
+                if !colors.iter().any(|known| known.start == color.start) {
+                    colors.push(color);
+                }
+            }
+        }
+        for color in colors {
             found.push(Written {
                 kind: Kind::Literal,
                 text: shown(color.text),

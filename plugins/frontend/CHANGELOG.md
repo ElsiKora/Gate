@@ -23,7 +23,8 @@ changes no finding there is.
 
 ### Bug Fixes
 
-- `frontend/kit-look` reads the classes of a tagged template. One that holds CSS, with a `;` or a `{`, is left out.
+- `frontend/kit-look` reads the classes of a tagged template. One that holds CSS, with a `;`, a `{`
+  or a `:` before white space, is left out.
 
 ## [0.4.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.2...plugin-frontend-v0.4.3) (2026-12-30)
 

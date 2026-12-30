@@ -6794,6 +6794,55 @@ fn a_literal_color_outside_the_file_of_values_is_reported() {
     }
 }
 
+/// An entry of `importers` in `frontend/kit-packages` is a glob or a table; the core checks both against
+/// the plugin's schema, and a table with a value of the wrong type stops the run.
+#[test]
+fn an_entry_of_importers_as_a_table_passes_the_schema_and_is_applied() {
+    let (path, _) = frontend();
+    let repo = Repo::empty();
+    repo.write(
+        "tsconfig.json",
+        r#"{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }"#,
+    );
+    repo.write(
+        "src/shared/ui/button/button.tsx",
+        "export const Button = 1;\n",
+    );
+    repo.write(
+        "src/app/root.ts",
+        "import { Star } from \"some-icons\";\nexport const late = () => import(\"some-icons\");\nexport const star = Star;\n",
+    );
+    let plugin = format!("frontend={}", path.display());
+    let check = |late: &str| {
+        repo.write(
+            "gate.toml",
+            &format!(
+                "[gate]\nversion = \"{VERSION}\"\n\n[plugins.frontend]\nsource = \"acme/rules:frontend@0.3.0\"\noptions = {{ pack = \"react-vite\", kit = \"src/shared/ui\" }}\n\n[rules]\n\"frontend/kit-packages\" = {{ level = \"error\", options = {{ packages = [\"some-icons\"], importers = [{{ files = [\"src/app/root.ts\"], packages = [\"some-icons\"], late = {late} }}] }} }}\n"
+            ),
+        );
+        repo.commit("configure");
+        repo.gate(&["check", "--plugin", &plugin])
+    };
+
+    let output = check("false");
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output.stderr));
+    let said = text(&output.stdout);
+    assert!(
+        said.contains("src/app/root.ts:2:1: src/app/root.ts imports some-icons late, and importers gives it no late import")
+            && said.contains("1 error,"),
+        "{said}"
+    );
+    let output = check("true");
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stdout));
+    let output = check("\"no\"");
+    assert_eq!(output.status.code(), Some(2), "{}", text(&output.stdout));
+    let message = text(&output.stderr);
+    assert!(
+        message.starts_with("gate: configuration error:") && message.contains("importers"),
+        "{message}"
+    );
+}
+
 #[test]
 fn an_unknown_pack_names_the_four_packs_and_an_unknown_preset_names_the_presets() {
     let output = frontend_check(Some("next"), &[("src/main.tsx", "export {};\n")]);

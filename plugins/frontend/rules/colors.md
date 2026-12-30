@@ -114,14 +114,16 @@ when the theme hands out its own colors by such names: `fill={token("gold")}`.
 
 **`forbid-made-colors`** reports a new shade that stands in no file of values:
 
-- a color function whose first argument is a variable or `from` another color: `hsl(var(--accent))`, `rgb(from var(--accent) r g b)`,
-  `rgba($main, 0.5)`;
+- a color function whose first argument is a variable, `from` another color, or a color made in this way itself, of which the outermost
+  is reported: `hsl(var(--accent))`, `rgb(from var(--accent) r g b)`, `rgba($main, 0.5)`, `rgba(theme.$main, 0.5)`,
+  `rgba(hsl($h, 50%, 50%), 0.5)`;
 - `color-mix(…)`;
-- in code one that is computed: `` `hsl(${hue} 50% 50%)` ``.
+- in code one that is computed: `` `hsl(${hue} 50% 50%)` ``, `"hsl(" + hue`. A sentence that is written so, `` `Open lab(${id})` ``,
+  reads the same and needs an exception.
 
 It holds in the files of `meanings` too, as `literal` does. `light-dark(…)` only chooses and is none. A literal color inside
 keeps its own finding: `color-mix(in srgb, #fff 10%, var(--a))` is one `literal` and one `made`. Not seen are the functions of SCSS and
-Less that change a color, `darken($main, 10%)`, and the opacity of a class, `bg-accent/50`.
+Less that change or fetch a color, `darken($main, 10%)`, `rgba(map.get($colors, main), 0.5)`, and the opacity of a class, `bg-accent/50`.
 
 Leave it off when the variables of the theme hold bare numbers, `--main: 0 100% 50%`: `hsl(var(--main))` is then the color
 itself and no new shade.

@@ -443,13 +443,16 @@ fn reaches_inside(class: &str) -> bool {
     false
 }
 
-/// Whether the selector of a variant goes on from the element, `&`, to another one: `&>svg`,
-/// `&:hover_svg`, `&+p`. A space is written as `_`, and an underscore as `\_`.
+/// Whether the selector of a variant goes on from the element, `&`, to another one, `&>svg`,
+/// `&:hover_svg`, `&+p`, or to what the browser draws of it, `&::before`. A space is written as `_`,
+/// and an underscore as `\_`.
 fn selects_other(selector: &str) -> bool {
     let mut depth = 0_usize;
     let mut element = false;
     let mut escaped = false;
+    let mut previous = ' ';
     for character in selector.chars() {
+        let before = std::mem::replace(&mut previous, character);
         if escaped {
             escaped = false;
             continue;
@@ -461,6 +464,7 @@ fn selects_other(selector: &str) -> bool {
             '&' if depth == 0 => element = true,
             ',' if depth == 0 => element = false,
             '_' | ' ' | '>' | '+' | '~' if depth == 0 && element => return true,
+            ':' if depth == 0 && element && before == ':' => return true,
             _ => {}
         }
     }
@@ -619,6 +623,9 @@ mod tests {
             "[&:hover_svg]:mt-2",
             "[&:is(.a,.b)>svg]:mt-2",
             "[&+p]:mt-2",
+            "[&::before]:mt-2",
+            "[&:hover::after]:mt-2",
+            "[&::-webkit-scrollbar]:w-2",
             "[&~p]:mt-2",
             "[&:hover,&_svg]:mt-2",
             "hover:[&>svg]:mt-2",
@@ -643,6 +650,8 @@ mod tests {
             "[&:hover]:mt-2",
             "[&.is\\_open]:mt-2",
             "[&:not(.a_.b)]:mt-2",
+            "[&:focus-visible:hover]:mt-2",
+            "[&:is(::before)]:mt-2",
             "[.dark_&]:mt-2",
             "[.a_&,.b_&]:mt-2",
             "[@media(width>40rem)]:mt-2",
