@@ -1432,6 +1432,34 @@ fn a_commit_whose_plugin_options_fail_the_plugins_schema_falls_back_to_the_runs_
 }
 
 #[test]
+fn a_commit_whose_generator_options_fail_their_schema_falls_back_to_the_runs_configuration() {
+    let repo =
+        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/a.md" = "a\n" }, copies = 4"#),
+    );
+    repo.write("apps/one/gen/a.md", "a\n");
+    repo.commit("more copies than the schema allows");
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/b.md" = "b\n" }"#),
+    );
+    repo.git(&["rm", "-q", "apps/one/gen/a.md"]);
+    repo.write("apps/one/gen/b.md", "b\n");
+    repo.commit("the run's configuration writes gen/b.md");
+
+    let (code, messages) = probe_check(&repo, &[]);
+    assert_eq!(code, Some(1), "{messages:?}");
+    assert_eq!(
+        messages,
+        ["sync-state HEAD~1: produced gen/a.md,gen/b.md; drift none"],
+        "the run's configuration answers for the whole commit, without drift: the generator does \
+         not run with four copies, which would answer gen/a.md as drift"
+    );
+}
+
+#[test]
 fn the_ci_workflow_answers_as_drifting_when_a_component_of_the_commit_does_not_load() {
     let repo = Repo::empty();
     let source = "acme/rules:probe@0.1.0";
@@ -4358,6 +4386,229 @@ fn a_generate_key_naming_no_generator_of_its_plugin_fails_every_command_before_a
             text(&output.stderr)
         );
     }
+}
+
+#[test]
+fn generator_options_failing_the_generators_schema_fail_every_command_before_anything_runs() {
+    let repo = Repo::empty();
+    let plugin = format!("probe={}", probe().0.display());
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nprobe = {{ source = \"acme/rules:probe@0.1.0\" }}\n\n[generate]\n\"probe/write\" = {{ options = {{ files = {{ \"gen/a.md\" = \"a\\n\" }}, copies = 4 }} }}\n"
+        ),
+    );
+    repo.commit("more copies than the schema allows");
+    for command in [&["check"][..], &["sync"], &["sync", "--check"]] {
+        let arguments: Vec<&str> = command
+            .iter()
+            .copied()
+            .chain(["--plugin", &plugin])
+            .collect();
+        assert_config_error(
+            &repo,
+            &arguments,
+            "gate.toml:8 [generate]: \"probe/write\" options: /copies: 4 is greater than the maximum of 3",
+        );
+    }
+    assert!(!repo.path().join("gen/a.md").exists(), "sync wrote nothing");
+}
+
+#[test]
+fn a_generators_options_are_checked_wherever_configuration_sets_them() {
+    // From a file, which the error names; the file is relative to the gate.toml that names it.
+    let repo = probe_repo(r#""probe/read" = "error""#);
+    let plugin = format!("probe={}", probe().0.display());
+    repo.write(
+        "apps/one/gate.toml",
+        "[project]\nname = \"one\"\n\n[generate]\n\"probe/write\" = { options-file = \"write.json\" }\n",
+    );
+    repo.write("apps/one/write.json", r#"{ "copies": 0 }"#);
+    repo.commit("options from a file");
+    assert_config_error(
+        &repo,
+        &["check", "--plugin", &plugin],
+        "apps/one/gate.toml:5 [generate]: \"probe/write\" options (from apps/one/write.json): /copies: 0 is less than the minimum of 1",
+    );
+
+    // From a profile of the root.
+    let repo = probe_repo(
+        "\"probe/read\" = \"error\"\n\n[profiles.generate]\n\"probe/write\" = { options = { copies = \"two\" } }",
+    );
+    repo.commit("options from a profile");
+    assert_config_error(
+        &repo,
+        &["check", "--plugin", &plugin],
+        "[[profiles]] generate: \"probe/write\" options: /copies: ",
+    );
+
+    // Both ends of the range pass, and the generator gets the value.
+    for copies in [1, 3] {
+        let repo = probe_repo(r#""probe/read" = "error""#);
+        repo.write(
+            "apps/one/gate.toml",
+            &writing(&format!(
+                "files = {{ \"gen/a.md\" = \"a\\n\" }}, copies = {copies}"
+            )),
+        );
+        repo.commit("a number of copies the schema allows");
+        let output = repo.gate(&["sync", "--plugin", &plugin]);
+        assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+        assert_eq!(
+            std::fs::read_to_string(repo.path().join("apps/one/gen/a.md")).expect("gen/a.md"),
+            "a\n".repeat(copies)
+        );
+    }
+}
+
+#[test]
+fn a_generate_entry_with_an_unknown_option_or_without_a_required_one_is_refused() {
+    let repo = Repo::empty();
+    let plugin = format!("ledger={}", ledger().0.display());
+    for (entry, parts) in [
+        (
+            r#""ledger/review-progress" = {}"#,
+            [
+                "gate.toml:8 [generate]: \"ledger/review-progress\" options: ",
+                "path is required; set it",
+            ],
+        ),
+        (
+            r#""ledger/decision-counts" = { options = { decision = "x" } }"#,
+            [
+                "gate.toml:8 [generate]: \"ledger/decision-counts\" options: ",
+                "unknown key decision; the keys are decisions",
+            ],
+        ),
+    ] {
+        repo.write(
+            "gate.toml",
+            &format!(
+                "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nledger = {{ source = \"acme/rules:ledger@0.1.0\" }}\n\n[generate]\n{entry}\n"
+            ),
+        );
+        repo.commit(entry);
+        for command in ["check", "sync"] {
+            for part in parts {
+                assert_config_error(&repo, &[command, "--plugin", &plugin], part);
+            }
+        }
+    }
+}
+
+/// The Markdown files below `directory` of this repository, by path.
+fn pages(directory: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(directory).expect("a directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            found.extend(pages(&path));
+        } else if path.extension().is_some_and(|extension| extension == "md") {
+            found.push(path);
+        }
+    }
+    found.sort();
+    found
+}
+
+/// The entries of each `[generate]` table in the text of a page, without the page's indentation:
+/// the lines from the table's header to an empty line or the end of the block.
+fn generate_examples(page: &str) -> Vec<String> {
+    let mut examples = Vec::new();
+    let mut lines = page.lines().map(str::trim);
+    while lines.any(|line| line == "[generate]") {
+        let entries: Vec<&str> = lines
+            .by_ref()
+            .take_while(|line| !line.is_empty() && !line.starts_with("```"))
+            .collect();
+        examples.push(entries.join("\n"));
+    }
+    examples
+}
+
+#[test]
+fn every_generate_example_of_the_pages_and_guides_loads() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut examples = Vec::new();
+    for directory in ["docs/guide", "plugins"] {
+        for page in pages(&root.join(directory)) {
+            let text = std::fs::read_to_string(&page).expect("a page");
+            for example in generate_examples(&text) {
+                examples.push((page.display().to_string(), example));
+            }
+        }
+    }
+    let architecture = std::fs::read_to_string(root.join("docs/architecture.md")).expect("a page");
+    for example in generate_examples(&architecture) {
+        examples.push(("docs/architecture.md".to_owned(), example));
+    }
+    // Every generator has an example, so a reader of the pages that finds none does not pass.
+    for generator in [
+        "agents/adapters",
+        "agents/agents-block",
+        "docs/layout",
+        "ledger/decision-counts",
+        "ledger/layout",
+        "ledger/review-progress",
+        "nestjs/advisory-lock-registry",
+    ] {
+        assert!(
+            examples
+                .iter()
+                .any(|(_, example)| example.contains(&format!("\"{generator}\" = "))),
+            "{generator} has no example"
+        );
+    }
+
+    let builds = [
+        ("agents", agents()),
+        ("docs", component("gate-plugin-docs", "docs")),
+        ("ledger", ledger()),
+        ("nestjs", component("gate-plugin-nestjs", "nestjs")),
+    ]
+    .map(|(name, built)| format!("{name}={}", built.0.display()));
+    let mut arguments = vec!["check"];
+    for build in &builds {
+        arguments.extend(["--plugin", build.as_str()]);
+    }
+    let repo = Repo::empty();
+    for (page, example) in &examples {
+        repo.write(
+            "gate.toml",
+            &format!(
+                "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nagents = {{ source = \"acme/rules:agents@0.1.0\" }}\ndocs = {{ source = \"acme/rules:docs@0.1.0\", options = {{ kind = \"service\" }} }}\nledger = {{ source = \"acme/rules:ledger@0.1.0\" }}\nnestjs = {{ source = \"acme/rules:nestjs@0.1.0\" }}\n\n[generate]\n{example}\n"
+            ),
+        );
+        // Two pages may hold the same example, and a commit needs a change.
+        repo.write("page.txt", &format!("{page}\n{example}\n"));
+        repo.commit("an example");
+        let output = repo.gate(&arguments);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{page}:\n{example}\n{}",
+            text(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn generator_options_are_checked_in_a_run_that_does_not_run_the_plugin() {
+    let repo = Repo::pinned(r#"{ marker = "FIXME" }"#);
+    repo.write(
+        "apps/spare/gate.toml",
+        "[project]\nname = \"spare\"\n\n[plugins]\nprobe = { source = \"acme/rules:probe@0.1.0\" }\n\n[generate]\n\"probe/write\" = { options = { copies = 4 } }\n",
+    );
+    repo.commit("project spare, which alone declares the probe");
+    let plugin = format!("probe={}", probe().0.display());
+    let expected = "\"probe/write\" options: /copies: 4 is greater than the maximum of 3";
+    assert_config_error(
+        &repo,
+        &["check", "--rule", "hello/*", "--plugin", &plugin],
+        expected,
+    );
+    stage_greeter_edit(&repo);
+    assert_config_error(&repo, &["check", "--staged", "--plugin", &plugin], expected);
 }
 
 #[test]

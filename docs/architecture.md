@@ -206,7 +206,7 @@ world plugin {
   export check: func(request: types.check-request) -> result<types.check-result, types.plugin-error>;
   export generate: func(name: string, project: string, options: string, plugin-options: string)
       -> result<types.generate-result, types.plugin-error>;   // findings surface as
-                                                               // gate/sync#<generator>
+                                                               // gate/sync#<plugin>/<generator>
 }
 ```
 
@@ -339,7 +339,7 @@ tsconfig = "tsconfig.json"
 "ledger/record-status" = { options = { open = ["planned", "in progress"], closed = ["done", "dropped"] } }
 
 [generate]
-"agents/adapters" = { options = { rules = "docs/agents/rules", out = ".claude" } }
+"agents/adapters" = { options = { root = "docs/agents" } }
 
 [steps]
 lint = { run = "pnpm eslint ." }
@@ -388,10 +388,10 @@ all = ["lint", "unit"]
   There is no inline suppression comment: an exception is always an entry here, so every one has a
   reason, is listed by `gate list`, and is reported by `gate/exceptions` when unused or malformed.
 - Every section is validated: unknown keys, unknown rules, `[generate]` keys that name no generator of
-  their plugin, `extends` entries that name no preset of their plugin, options that fail the rule's
-  schema, `[plugins.<name>] options` that fail the schema the plugin declares (a missing required
-  option, an unknown one, a wrong type), and exceptions without a reason are configuration errors
-  that name the file and key, raised before anything runs, in every run, whatever `--rule`,
+  their plugin, `extends` entries that name no preset of their plugin, options that fail the
+  schema of their rule or generator, `[plugins.<name>] options` that fail the schema the plugin
+  declares (a missing required option, an unknown one, a wrong type), and exceptions without a reason
+  are configuration errors that name the file and key, raised before anything runs, in every run, whatever `--rule`,
   `--skip-rule` and the change selection leave to run.
 - A plugin option an enabled rule declares it reads (`NEEDS` in the SDK) missing from
   `[plugins.<name>] options` is a configuration error too, raised before anything runs, for the
@@ -468,9 +468,9 @@ all = ["lint", "unit"]
   `drift`, the produced paths that differ from it. A history rule tells a generated file from a
   hand-written one only through it; no rule keeps its own list of generated paths. It runs the generators on that commit's tree with that commit's
   configuration. When the commit's `gate.toml` is not a configuration of this core (every commit before
-  the repository adopted Gate, or one that fails validation, plugin options that break their plugin's
-  schema included), it uses the run's own configuration and generators for `produced` and
-  answers no `drift`: files another tool wrote cannot be judged by this core's generators, so on such
+  the repository adopted Gate, or one that fails validation, options of a plugin or a
+  generator that break its schema included), it uses the run's own configuration and generators for
+  `produced` and answers no `drift`: files another tool wrote cannot be judged by this core's generators, so on such
   a commit a history rule tells a generated file from a hand-written one by its path alone. That
   answer is cached under the commit id and the run configuration's hash. A generator's error at a
   commit never fails the call: it answers the paths it could not produce, and the answer is stored

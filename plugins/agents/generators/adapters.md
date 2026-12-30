@@ -13,13 +13,13 @@ the rule file's body after its front matter. Claude Code documents `@` imports o
 The stem is the file name without its one `.md` extension, in any case: `a.md.md` gives
 `.claude/rules/a.md.md`. A rule file without valid front matter gets no adapter, since its scope is
 unknown (`agents/rule-registry` reports the file). Two rule files whose adapter paths are equal
-ignoring case get none; each is a finding of `gate/sync#adapters` naming both.
+ignoring case get none; each is a finding of `gate/sync#agents/adapters` naming both.
 
 Every tracked file under `<root>/skills/` is copied byte for byte to the same place under
 `.claude/skills/`.
 
 The generator owns `.claude/rules/**` and `.claude/skills/**`: `gate sync` deletes a tracked file there
-that it does not write, and `gate sync --check` reports one as `gate/sync#adapters`.
+that it does not write, and `gate sync --check` reports one as `gate/sync#agents/adapters`.
 
 Paths are relative to the project. The adapter directory is always `.claude`, where Claude Code
 reads it; it is not an option.

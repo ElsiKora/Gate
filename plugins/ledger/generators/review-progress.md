@@ -28,7 +28,7 @@ order, `Features with completed product review`, `Features in progress`, `Unrevi
 (any other status), `Planned I/V pairs` (status `planned`), `Decision IDs` and `Superseded
 decisions`.
 
-What the roadmap does not say this way is a finding of `gate/sync#review-progress` at its line, and
+What the roadmap does not say this way is a finding of `gate/sync#ledger/review-progress` at its line, and
 the table is still written from what could be read: a `Counts:` line outside a journal entry, after
 other text, repeated, not in the form above, or with `0 answers` for a kind that answers (or
 another count for a zero-answer kind); an entry without a `Counts:` line or naming a feature not in
@@ -59,5 +59,5 @@ too.
 
 ```toml
 [generate]
-"ledger/review-progress" = { path = "docs/ledger/plans/roadmap.md", cross-cutting-kinds = ["RET"], zero-answer-kinds = ["PROCESS"] }
+"ledger/review-progress" = { options = { path = "docs/ledger/plans/roadmap.md", cross-cutting-kinds = ["RET"], zero-answer-kinds = ["PROCESS"] } }
 ```

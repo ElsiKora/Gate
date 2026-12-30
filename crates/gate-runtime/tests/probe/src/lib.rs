@@ -492,11 +492,11 @@ impl Rule for Ambient {
     }
 }
 
-/// Writes each `files` entry of its options (path to text), seeds each `seeds` entry, writes the
-/// plugin options it receives at `plugin-options.json` with `echo_plugin_options`, and each path the
-/// tracked file `list` names (one per line, text "listed"), reports `report` as a finding at
-/// `gate.toml`, or fails with `fail`, or recurses without end with `recurse`, and owns `gen/**` and
-/// `GENERATED.md`.
+/// Writes each `files` entry of its options (path to text), `copies` times over, seeds each `seeds`
+/// entry, writes the plugin options it receives at `plugin-options.json` with `echo_plugin_options`,
+/// and each path the tracked file `list` names (one per line, text "listed"), reports `report` as a
+/// finding at `gate.toml`, or fails with `fail`, or recurses without end with `recurse`, and owns
+/// `gen/**` and `GENERATED.md`.
 #[derive(Debug, Default)]
 pub struct Write;
 
@@ -519,6 +519,11 @@ pub struct WriteOptions {
     list_under: Option<String>,
     #[serde(default)]
     report: Option<String>,
+    /// How often each text is written, once when not set. Only the schema holds the range: the
+    /// generator writes whatever number reaches it.
+    #[serde(default)]
+    #[schemars(range(min = 1, max = 3))]
+    copies: Option<usize>,
 }
 
 impl Generator for Write {
@@ -535,8 +540,9 @@ impl Generator for Write {
             recurse();
         }
         let files = run.options().files.clone();
+        let copies = run.options().copies.unwrap_or(1);
         for (path, text) in files {
-            run.write(path, text);
+            run.write(path, text.repeat(copies));
         }
         let seeds = run.options().seeds.clone();
         for (path, text) in seeds {

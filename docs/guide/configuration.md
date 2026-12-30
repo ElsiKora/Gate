@@ -37,7 +37,7 @@ file, the key and what is expected, with exit code `2`:
 - a value of the wrong type;
 - a rule id that no configured plugin declares;
 - a project-scope rule in the root `[rules]` (the message points to `[[profiles]]`);
-- options that fail the rule's JSON Schema, including unknown option keys;
+- options that fail the JSON Schema of their rule, generator or plugin, including unknown option keys;
 - an exception without a `reason`, or without a `decision` when `[decision-policy]` requires one;
 - a rule entry that sets a level below its default without a `decision` when `[decision-policy]`
   requires one (checked when the plugins load, since presets come from plugins);
@@ -476,8 +476,9 @@ entry stale.
 "agents/adapters" = { options = { root = "docs/agents" } }
 ```
 
-Turns on a plugin's generator with its options (or `options-file`). A generator writes paths relative to
-the project, and owns a fixed set of globs that its page names: `agents/adapters` owns
+Turns on a plugin's generator with its options (or `options-file`), which are validated against the
+generator's schema in every run, `gate check` included. A generator writes paths relative to the
+project, and owns a fixed set of globs that its page names: `agents/adapters` owns
 `.claude/rules/**` and `.claude/skills/**` of the project. `gate sync` writes the generated files and
 deletes a tracked file in an owned glob that the generator no longer writes; `gate sync --check`
 reports a file that differs from what the generator returns as a finding of `gate/sync`.

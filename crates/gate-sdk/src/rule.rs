@@ -608,7 +608,7 @@ pub trait Generator: Default + 'static {
     const OWNS: &'static [&'static str] = &[];
 
     /// Writes the generator's files into `run`; findings it reports surface as
-    /// `gate/sync#<generator>`.
+    /// `gate/sync#<plugin>/<generator>`.
     ///
     /// # Errors
     /// An input the generator cannot work with.
