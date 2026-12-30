@@ -63,7 +63,7 @@ all it holds.
 | --- | --- | --- | --- |
 | `folders` | list of globs | `[]` | The folders. The name of each is a word that may stand in that folder alone; two folders of one name are two places of it. |
 | `except` | list of globs | `[]` | Folders that `folders` matches and that are not one of the kind. |
-| `places` | list of globs | `[]` | More places of a name, with `<name>` in each. A folder that an entry writes with `<name>` may have it in its name: `src/app/acme` for `src/app/<name>/theme.css`. |
+| `places` | list of globs | `[]` | More places of a name, with `<name>` in each. A folder above such a place that the entry writes with `<name>` may have it in its name: `src/app/acme` when `src/app/<name>/theme.css` matches `src/app/acme/theme.css`. |
 | `words` | table of lists | `{}` | The words of a name, which replace the name itself. A key that no folder has is a name of its own, and its place is the one `places` gives. |
 | `roots` | list of globs | `[]` | What is read. The part of a path that an entry writes out before its first glob character is not judged. |
 | `extensions` | list of strings | `[]` | The endings of the files whose text is read, without the dot; every text file when empty. The names of all files are read. |

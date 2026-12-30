@@ -194,7 +194,7 @@ fn splits(text: &str, at: usize) -> bool {
 fn starts(text: &str, at: usize) -> bool {
     let bytes = text.as_bytes();
     let escape_ends = |end: usize| match &bytes[..end] {
-        [.., b'%', high, low] => high.is_ascii_hexdigit() && low.is_ascii_hexdigit(),
+        [.., b'%', high, low] if high.is_ascii_hexdigit() && low.is_ascii_hexdigit() => true,
         [rest @ .., b'n' | b'r' | b't'] => {
             let backslashes = rest.iter().rev().take_while(|byte| **byte == b'\\').count();
             backslashes % 2 == 1
@@ -273,6 +273,9 @@ mod tests {
         assert!(stands("nova", "\"a\\\\nova\""));
         assert!(stands("nova", "\"a\\nnova\""));
         assert!(stands("acme", "100%acme and %ACME%"));
+        // A `%` before an escape of a string is a percent sign.
+        assert!(stands("acme", "up 50%\\nacme"));
+        assert!(!stands("nova", "50%\\nova"));
     }
 
     #[test]

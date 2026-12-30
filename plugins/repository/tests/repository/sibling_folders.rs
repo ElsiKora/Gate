@@ -458,15 +458,46 @@ fn a_named_file_is_required_once_unless_it_is_optional() {
 }
 
 #[test]
-fn an_optional_file_that_no_folder_has_is_a_dead_entry() {
+fn a_named_file_that_no_folder_has_is_a_dead_entry_also_when_it_is_optional() {
+    let files = [("themes/a/words.json", "{}"), ("themes/b/words.json", "{}")];
     let findings = check(
-        &[("themes/a/words.json", "{}"), ("themes/b/words.json", "{}")],
+        &files,
         r#""json": ["word.json"], "optional": ["word.json"]"#,
     );
     assert_eq!(
         messages(&findings),
-        ["optional names word.json, which nothing in the folders matches"]
+        [
+            "json names word.json, which no folder of the set has",
+            "optional names word.json, which nothing in the folders matches",
+        ]
     );
+    let findings = check(&files, r#""json": ["word.json"], "optional": ["*.json"]"#);
+    assert_eq!(rows(&findings), ["unmatched :0 json:word.json"]);
+    // Without `optional` each folder is told that it lacks the file, which is enough.
+    let findings = check(&files, r#""json": ["word.json"]"#);
+    assert_eq!(
+        rows(&findings),
+        [
+            "required themes/a:0 word.json",
+            "required themes/b:0 word.json"
+        ]
+    );
+}
+
+#[test]
+fn a_property_with_a_backslash_goes_into_optional_with_two() {
+    let files = [
+        ("themes/a/theme.css", r"a { --gap-1\.5: 1 }"),
+        ("themes/b/theme.css", "a {}"),
+    ];
+    let findings = check(&files, r#""css": ["theme.css"]"#);
+    assert_eq!(rows(&findings), [r"css themes/b/theme.css:0 --gap-1\.5"]);
+    // JSON writes each of the two backslashes twice.
+    let findings = check(
+        &files,
+        r#""css": ["theme.css"], "optional": ["theme.css#--gap-1\\\\.5"]"#,
+    );
+    assert_eq!(findings, Vec::<Finding>::new());
 }
 
 #[test]

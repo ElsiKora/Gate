@@ -104,7 +104,7 @@ selector or the media query they stand in.
 | `file` | `src/shared/themes/b lacks logo.svg, which src/shared/themes/a has` | the folder | `<folder>/<path>` |
 | `css` | `src/shared/themes/b/theme.css lacks --accent, which src/shared/themes/a/theme.css has` | the file | `<file>#<property>` |
 | `json` | `src/shared/themes/b/words.json lacks home.title, which src/shared/themes/a/words.json has` | the file | `<file>#<key>` |
-| `unmatched` | `folders names src/shared/theme/*, which matches no folder`; `except` the same; `files names *.svg, which matches no file of the folders`; `optional names theme.css#--old, which nothing in the folders matches` | none | `<option>:<entry>` |
+| `unmatched` | `folders names src/shared/theme/*, which matches no folder`; `except` the same; `files names *.svg, which matches no file of the folders`; `optional names theme.css#--old, which nothing in the folders matches`; `css` and `json`, when every folder may lack the file: `which no folder of the set has` | none | `<option>:<entry>` |
 
 The key of the first four is the entry, path, property or key; that of `unmatched` its target.
 

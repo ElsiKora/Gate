@@ -131,7 +131,8 @@ either: `folders names src/*, and except takes every folder it matches`, `roots 
 under it`.
 
 The name of a folder is judged by itself, whatever it holds: `apps/acme-web` above `apps/acme-web/themes/acme` is a
-finding with and without another file in it. A folder that `places` writes with `<name>` may have the name.
+finding with and without another file in it. A folder above a file or folder that `places`
+matches may have the name when the entry writes it there with `<name>`.
 
 A word is printed as the configuration or the folder writes it, in the output of the project that has it.
 

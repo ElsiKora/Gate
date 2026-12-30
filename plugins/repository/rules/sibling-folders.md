@@ -76,8 +76,12 @@ for the same files. `typescript/barrel-imports` reports nothing about a folder w
 stands for the name of that folder: `messages.<name>.json`. `*` does not cross `/` in a path and matches anything after
 the `#`; a glob that matches a folder takes all it holds, and a key after the `#` all the keys in it.
 
+A backslash escapes the character after it. A property that a finding prints as `--gap-1\.5` goes into `optional` with
+two, in single quotes: `'theme.css#--gap-1\\.5'`.
+
 A file of `css` or `json` is required, unless `optional` names it; a folder without it is then left out of the
-comparison. `required` works with a single folder too, where there is nothing to compare.
+comparison, and when no folder has it the entry is `unmatched`. `required` works with a single folder too, where there
+is nothing to compare.
 
 A set without `folders`, one that compares nothing, and a glob in `css` or `json` are configuration errors. A file of
 `json` that is not JSON stops the run with an error that names it.

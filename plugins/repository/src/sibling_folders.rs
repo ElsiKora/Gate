@@ -437,6 +437,8 @@ fn compare_names(
 ) -> Result<()> {
     let mut nodes = Vec::new();
     let mut subjects = Vec::new();
+    // Whether a folder has the file, or a finding says that one must have it.
+    let mut spoken_for = false;
     for folder in folders {
         let file = entry.replace(NAME, folder.name);
         if !folder.holds(&file) {
@@ -445,11 +447,14 @@ fn compare_names(
                 .required
                 .iter()
                 .any(|(_, glob)| takes(glob, &file) && !folder.meets(glob));
-            if !reported && !folder.may_lack(&file) {
+            let must_have = !reported && !folder.may_lack(&file);
+            if must_have {
                 found.push(folder.lacks(&file, set));
             }
+            spoken_for |= reported || must_have;
             continue;
         }
+        spoken_for = true;
         let path = format!("{}/{file}", folder.path);
         let Some(text) = tree.text(&path) else {
             continue;
@@ -461,6 +466,13 @@ fn compare_names(
         }
         nodes.push(node);
         subjects.push(path);
+    }
+    if !spoken_for {
+        found.push(Found::unmatched(
+            form.aspect(),
+            entry,
+            "which no folder of the set has",
+        ));
     }
 
     let sides: Vec<(usize, &Node)> = nodes.iter().enumerate().collect();

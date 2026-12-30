@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Error, Location, Result, Rule, Run, Scope, Tree};
-use globset::escape;
+use globset::{GlobMatcher, escape};
 
 use crate::found::{Found, kept_folders, report};
 use crate::paths::{NAME, Tracked, glob, held, last, steps};
@@ -283,8 +283,8 @@ fn search<'p>(
         for (place, used) in options.places.iter().zip(&mut place_used) {
             let matched = tracked.matching(&glob("places", &place.replace(NAME, &escape(&name)))?);
             *used |= !matched.is_empty();
+            above.extend(named_above(place, &name, &matched));
             places.extend(matched);
-            above.extend(named_above(place, &name, tracked));
         }
         let Some(home) = own.first().or_else(|| places.iter().min()).copied() else {
             found.push(Found::unmatched(
@@ -327,15 +327,20 @@ fn search<'p>(
     })
 }
 
-/// The folders above what `place` matches whose names it writes with `name`.
-fn named_above<'p>(place: &str, name: &str, tracked: &Tracked<'p>) -> Vec<&'p str> {
-    place
+/// The folders above `matched`, what `place` matches, whose names it writes with `name`.
+fn named_above<'p>(place: &str, name: &str, matched: &HashSet<&'p str>) -> HashSet<&'p str> {
+    let globs: Vec<GlobMatcher> = place
         .match_indices('/')
         .map(|(at, _)| &place[..at])
         .filter(|folder| last(folder).contains(NAME))
         // A `/` between braces cuts the glob in two, which then names no folder.
         .filter_map(|folder| glob("places", &folder.replace(NAME, &escape(name))).ok())
-        .flat_map(|glob| tracked.folders(&glob))
+        .collect();
+    matched
+        .iter()
+        .copied()
+        .flat_map(steps)
+        .filter(|step| globs.iter().any(|glob| glob.is_match(step)))
         .collect()
 }
 

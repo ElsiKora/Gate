@@ -165,6 +165,21 @@ fn the_name_of_a_folder_above_is_judged_by_itself_whatever_else_it_holds() {
         }"#,
     );
     assert_eq!(rows(&findings), ["text src/app/acme/other.css:1 acme"]);
+
+    // A folder that only looks like the front of a place is none.
+    let findings = check(
+        &[
+            ("src/shared/themes/acme/index.ts", ""),
+            ("src/app/acme/theme.css", ""),
+            ("src/shared/ui/acme/button.ts", ""),
+        ],
+        r#"{
+            "folders": ["src/shared/themes/*"],
+            "places": ["**/<name>/theme.css"],
+            "roots": ["src"]
+        }"#,
+    );
+    assert_eq!(rows(&findings), ["name src/shared/ui/acme:0 acme"]);
 }
 
 #[test]
