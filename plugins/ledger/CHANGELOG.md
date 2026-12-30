@@ -25,8 +25,10 @@ fence or a comment that is never closed.
 
   The rule reads the files `[plugins.ledger] options` names, `docs/ledger` and `docs/adr`. A project that keeps
   its ledger elsewhere names the place in the option `paths`. One that moved its ADRs or its decision files, with
-  the options of `ledger/decisions`, sets `adr-directory` and `decision-paths`: a rule cannot read the options of
-  another.
+  the options of `ledger/decisions`, sets `adr-directory`, `adr-template` and `decision-paths`: a rule cannot read
+  the options of another. With its own `ledger-root` it names `<ledger-root>/decisions` in `decision-paths`;
+  naming the root in `paths` is not enough. A written `decision-paths` replaces both defaults, so it has to keep the
+  coverage file.
 
   To turn it off, set its level (`decision` is needed only under `[decision-policy] require-decision`):
 

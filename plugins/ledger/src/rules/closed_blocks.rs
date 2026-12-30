@@ -31,10 +31,12 @@ pub struct Options {
     /// Files, and directories whose Markdown files are read at any depth, besides the files
     /// `[plugins.ledger] options` names; absent, it is `docs/ledger`.
     pub paths: Option<Vec<String>>,
-    /// The directory of the ADRs. Its numbered files but `0000-template.md` are read without their
+    /// The directory of the ADRs. Its numbered files but the template are read without their
     /// comments, as `ledger/decisions` reads them, and its other Markdown files with them; absent, it
     /// is `docs/adr`.
     pub adr_directory: Option<String>,
+    /// The file name of the ADR template, which is not an ADR; absent, it is `0000-template.md`.
+    pub adr_template: Option<String>,
     /// The other files that `ledger/decisions` reads without their comments, and directories of such
     /// files; absent, it is `docs/ledger/decisions` and `docs/adr/decision-coverage.md`. The decision
     /// index and the canonical files it names are always read so.
@@ -44,8 +46,7 @@ pub struct Options {
 const PATHS: [&str; 1] = ["docs/ledger"];
 const ADR_DIRECTORY: [&str; 1] = ["docs/adr"];
 const DECISION_PATHS: [&str; 2] = ["docs/ledger/decisions", "docs/adr/decision-coverage.md"];
-/// The ADR template, which `ledger/decisions` does not read.
-const TEMPLATE: &str = "/0000-template.md";
+const ADR_TEMPLATE: &str = "0000-template.md";
 
 impl Rule<crate::LedgerCall> for ClosedBlocks {
     type Options = Options;
@@ -120,9 +121,13 @@ impl Files {
         found.records(settings, catalog);
 
         // A file that one rule reads without its comments and another with them counts as the first.
+        let template = format!(
+            "/{}",
+            options.adr_template.as_deref().unwrap_or(ADR_TEMPLATE)
+        );
         let written = options.adr_directory.as_ref().map(std::slice::from_ref);
         for path in found.take(&tree, "adr-directory", written, &ADR_DIRECTORY)? {
-            let is_adr = adr.is_match(&path) && !path.ends_with(TEMPLATE);
+            let is_adr = adr.is_match(&path) && !path.ends_with(&template);
             found.files.insert(path, is_adr);
         }
         let written = options.decision_paths.as_deref();
