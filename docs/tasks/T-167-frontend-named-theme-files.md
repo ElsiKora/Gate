@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design ready, waits for the lead's yes |
+| Status | written, waits for the short run |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-167-frontend-named-theme-files` |
 | Reviewer | an independent review session |
@@ -48,11 +48,14 @@ theme file included: `import` outside the app layer, and `global` for a second g
 One choice changes when a theme is configured. Today the first global stylesheet imported, in path order,
 counts as the one global stylesheet, and the others are told to go into it. A theme must not take that part, so
 the first one that is no theme takes it, and only without such a one the first theme does. Without the option
-the choice is the one of today.
+the choice is the one of today. A stylesheet in the global styles' own folder is never a theme, however wide the
+glob.
 
 A glob is used when it matches a stylesheet that the rule would report by its place: under `src/` (in `nextjs`
 also the root `app/`), no CSS module, outside `src/app/styles/` (a library's `src/ui/`). Any other glob permits
-nothing and is reported, also when all it matches is a CSS module or a file in `src/app/styles/`.
+nothing and is reported, also when all it matches is a CSS module or a file in `src/app/styles/`. The rule always
+reads the project's whole list of tracked files, never the changed files alone, so a run on a change gives the
+same answer; a test holds that.
 
 | | |
 | --- | --- |
@@ -106,7 +109,8 @@ aspect `unused-theme`. The plugin takes `globset`, which six other plugins use.
 1. two themes that the glob matches, imported by nobody: no finding;
 2. `extra.css` beside a theme, and `src/shared/ui/button/button.css`: `global` each, the themes none;
 3. a theme imported from a component, by `@/`, by a relative path and with `?url`: `import`;
-4. a theme and the global stylesheet imported in the app layer, in both orders: `global` at the theme's import;
+4. a theme and the global stylesheet imported in the app layer, in both orders: `global` at the theme's import; only
+   themes imported: the first one passes; a wide glob: the global stylesheet stays the one;
 5. a glob without a match, one that matches a CSS module alone, one that matches a file in `src/app/styles/`
    alone: `unused-theme`, with its message, target and help; beside it a used glob is not reported;
 6. `*` does not cross `/`;
@@ -134,5 +138,6 @@ The exception per file was tried with the released 0.3.9 and `frontend` 0.4.0: i
 and is reported once the file is gone. The consumer confirmed the way in: the app layer's one global
 stylesheet takes each theme with `@import`, and no code imports a theme.
 
-2026-12-30: the writer wrote the design above on `task/T-167-frontend-named-theme-files`. No code yet: it waits for
-the lead's yes.
+2026-12-30: the lead agreed to the design. The code, the tests (`theme_files.rs` and two in `messages.rs`), both pages
+and the changelog are on `task/T-167-frontend-named-theme-files`, not compiled yet. Next: the short run on the farm,
+then the review.

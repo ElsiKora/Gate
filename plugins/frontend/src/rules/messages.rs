@@ -61,6 +61,9 @@ pub struct Options {
     /// The areas i18next searches after the call's own, its `fallbackNS`: none when it is not set.
     /// Only with `area-files`.
     pub fallback_areas: Option<Vec<String>>,
+    /// Whether the app must have messages: a base locale without a file or without a message is then
+    /// reported even when no code imports the translation library.
+    pub required: bool,
 }
 
 impl Default for Options {
@@ -70,6 +73,7 @@ impl Default for Options {
             layout: Layout::LocaleFiles,
             default_area: None,
             fallback_areas: None,
+            required: false,
         }
     }
 }
@@ -102,6 +106,8 @@ struct Shape<'o> {
     folder: &'static str,
     layout: Layout,
     base: &'o str,
+    /// The option `required`.
+    required: bool,
 }
 
 /// Where a file of the messages folder sits.
@@ -166,6 +172,14 @@ impl Shape<'_> {
         }
     }
 
+    /// Where the messages of the base locale are written, for a help text.
+    fn base_place(&self) -> String {
+        match self.layout {
+            Layout::LocaleFiles => format!("{}/{}.json", self.folder, self.base),
+            Layout::AreaFiles => format!("{}/{}/<area>.json", self.folder, self.base),
+        }
+    }
+
     /// The finding about `path`, which the layout does not read.
     fn unread(&self, path: &str, folder: bool) -> Found {
         let root = self.folder;
@@ -220,6 +234,7 @@ fn check(project: &Project<'_, '_>, options: &Options) -> gate_sdk::Result<Vec<F
         folder: project.pack.messages_folder(),
         layout: options.layout,
         base: &options.base_locale,
+        required: options.required,
     };
     let mut found = Vec::new();
     let mut files = Vec::new();
@@ -355,8 +370,9 @@ fn read<'p>(
 /// The finding about a base locale without messages: it has no file, or only files that hold none.
 /// Such a project may be an app without translations, so without a file of any locale a file the
 /// layout does not read or an import of the pack's translation library has to say that messages are
-/// expected, and beside empty files an import. A base locale that is there in the other layout is not
-/// missing: the finding about the unread file or folder names it.
+/// expected, and beside empty files an import; the option `required` says it for both. A base locale
+/// that is there in the other layout is not missing: the finding about the unread file or folder
+/// names it.
 fn missing_base(
     project: &Project<'_, '_>,
     shape: &Shape<'_>,
@@ -373,13 +389,16 @@ fn missing_base(
         return Ok(None);
     }
 
-    let importer = if empty || files.is_empty() {
+    // Beside the files of other locales the base locale is expected, whoever imports the library.
+    let alone = empty || files.is_empty();
+    let required = alone && shape.required;
+    let importer = if alone && !required {
         importer(project)?
     } else {
         None
     };
     let unexpected = empty || (files.is_empty() && unread.is_empty());
-    if unexpected && importer.is_none() {
+    if unexpected && !required && importer.is_none() {
         return Ok(None);
     }
     let message = if empty {
@@ -390,21 +409,19 @@ fn missing_base(
             shape.home_name(base)
         )
     };
-    let help = importer.map_or_else(
-        || {
-            "add the base locale's messages, or set base-locale to the locale the app is written in"
-                .to_owned()
-        },
-        |(path, specifier)| {
-            let place = match shape.layout {
-                Layout::LocaleFiles => format!("{folder}/{base}.json"),
-                Layout::AreaFiles => format!("{folder}/{base}/<area>.json"),
-            };
-            format!(
-                "{path} imports {specifier}: write the messages of {base} in {place}, or turn the rule off when the messages are not in this repository"
-            )
-        },
-    );
+    let place = shape.base_place();
+    let help = if required {
+        format!(
+            "option required is true: write the messages of {base} in {place}, set base-locale when the app is written in another language, or remove the option when the app needs no messages"
+        )
+    } else if let Some((path, specifier)) = importer {
+        format!(
+            "{path} imports {specifier}: write the messages of {base} in {place}, or turn the rule off when the messages are not in this repository"
+        )
+    } else {
+        "add the base locale's messages, or set base-locale to the locale the app is written in"
+            .to_owned()
+    };
 
     Ok(Some(Found::at("locale-keys", folder, message, help)))
 }
