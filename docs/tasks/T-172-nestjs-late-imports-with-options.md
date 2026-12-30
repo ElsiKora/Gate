@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned |
+| Status | design, waits for the lead |
 | Release | a later `nestjs` |
 | Writer | a writer session on `task/T-172-nestjs-late-imports-with-options` |
 | Reviewer | an independent review session |
@@ -24,6 +24,92 @@ The languages library has two readers of `import()`. `loads::file_loads` reads o
    file, as in a project that a profile of the root describes. No such file is there. One rule of `nestjs` and
    `node/peer-versions` do so; both report without a location instead, as `typescript/forbidden-calls` does.
 
+## Design (2026-12-30, waits for the lead)
+
+### What the two readers read then
+
+| Form | `module_loads` now | then | `ImportBindings` now | then |
+| --- | --- | --- | --- | --- |
+| `import("x")` | load | the same | followed | the same |
+| `import("x", { with: … })` | nothing | runtime load | not followed | followed |
+| `import.defer("x")` | nothing | runtime load | followed | the same |
+| `import.source("x")` | nothing | runtime load | followed, wrongly | not followed: it gives the module's source, not its exports |
+| `await (import("x"))` | load | the same | not followed | followed |
+| `import(name)`, and any of these without a fixed string | nothing | the same | not followed | the same |
+
+`module_loads` drops its two conditions. `ImportBindings` takes the awaited import from `loads::awaited_import`,
+which reads all of this already and opens to the crate; so the two cannot part again. `require` stays as it is, with
+exactly one argument.
+
+### What each of the four rules can newly report
+
+Messages, keys and places do not change. Each finding is one that the plain `import("x")` gives today. A specifier
+that the file also loads in another form was read before and gives nothing new.
+
+| Rule | Aspects | Key |
+| --- | --- | --- |
+| `nestjs/adapter-boundary` | `external-package`, `inward-infrastructure` | the specifier |
+| `nestjs/import-direction` | the contract's aspect, with `runtime-values-only` too | the specifier |
+| `nestjs/import-aliases` | `owner-alias`; `entity-enum-barrel` | the specifier; `<specifier>#enum-file`, `<specifier>#own-barrel` |
+| `nestjs/notification-egress` | `unclassified-package`; `unclassified-egress` | the specifier; `egress` |
+
+`nestjs/notification-egress` can also report less: an owner, a transport module or a platform client that only such an
+import uses is no `stale-owner` any more.
+
+### Who else reads the bindings
+
+`ImportBindings` serves more rules than the task names. Each can see a name it passed before, and none sees one less,
+except behind `import.source`:
+
+- `nestjs`: `entity-descriptions`, `module-registry`, `owner-boundaries`, `raw-config-access`, `runtime-factory`;
+- `cdk`: the rules that ask which construct a name is;
+- `frontend`: the rules on messages, server boundaries, state and the configuration files.
+
+The forms are rare there. The three services measured for T-162 have 2,174 late imports of a fixed string, none with
+options, a phase or parentheses (a parser script, sources and tests). `cdk` and `frontend` get the change with their
+next release, so each needs a line in its changelog.
+
+`nestjs/asset-storage` leaves out `import.defer` and `import.source` on purpose, with a comment that says so. It stays.
+
+### Point 3: a finding about an option
+
+What the host says (`own_config` in `gate-host`): a project's call names the project's own `gate.toml`, and nothing
+when profiles alone describe the project. The repository's call names nothing when the root is itself a project,
+although the root `gate.toml` is there and holds the options.
+
+- **`nestjs`.** `typeorm-lock-owner` is the rule the task means. Six more have the fault in a plainer form: with inline
+  options they write `gate.toml` without asking the host: `advisory-lock-boundary`, `automator-metadata`,
+  `controller-owners`, `field-inventory`, `notification-egress` and `process-clock`. One helper in `shared/report.rs`
+  answers for all seven: the options file, else the configuration file, else no location.
+- **`node/peer-versions` is right as it is.** It is a repository-scope rule, whose options can stand only in the root
+  `gate.toml` or an options file. Without a location, a repository whose root is a project would lose the right file
+  and line, and the target `gate.toml:<glob>` that its exceptions match. So the code stays, and gets a comment and a
+  test for a call without a configuration file. Nothing a user sees changes, so its changelog gets no entry.
+
+For an existing user of `nestjs`: a project with a `gate.toml` of its own sees no change. In a project that only
+profiles describe, such a finding loses the path of a file that is not there. A baseline entry matches on the path, so
+an entry for one of these findings goes stale there and the finding is reported again. The changelog says so. Keys and
+messages stay. The text `has no entry in gate.toml` of `field-inventory` stays too: it names where to write the entry.
+
+### Tests
+
+- `languages/typescript`: `module_loads` and `ImportBindings` over every row of the first table.
+- Each of the four rules: an import with options, one with `defer` and one with `source`, each wrong and right; for
+  `import-direction` with `runtime-values-only`; for `notification-egress` the owner that is no longer stale.
+- `runtime-factory` and `raw-config-access`: a name taken from an import with options, and none from `import.source`.
+- Each of the seven rules: the finding at `gate.toml` when the host names it, and without a location when not. The test
+  host names `gate.toml` by default then, as the real one does for a project with its own file.
+- `node/peer-versions`: the stale glob at its line in `gate.toml` when the host names no configuration file.
+
+Pages: the four rules and `raw-config-access` name the forms; the pages of the seven say when there is no location.
+
+### Questions for the lead
+
+1. All seven rules of `nestjs` in point 3, not only one: yes?
+2. `node/peer-versions` unchanged but for a comment and a test, without a changelog entry: yes?
+3. A line under `## Unreleased` in the changelogs of `cdk` and `frontend` from this branch, or from the writers of
+   `frontend`?
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `nestjs` component.
@@ -31,4 +117,5 @@ The languages library has two readers of `import()`. `loads::file_loads` reads o
 
 ## Resume point
 
-2026-12-30: planned by the lead, from T-170. The same day point 3 came from the review of T-167.
+2026-12-30: the design is written on `task/T-172-nestjs-late-imports-with-options`; no code yet. Next: the lead's answer
+to the three questions, then the code.
