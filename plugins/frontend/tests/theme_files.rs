@@ -3,7 +3,7 @@
 
 mod support;
 
-use support::{Row, check, check_with, row, run_on_change, run_raw};
+use support::{Row, check, check_with, row, run_configured, run_on_change, run_raw};
 
 const NEXT: &str = "nextjs";
 const VITE: &str = "react-vite";
@@ -139,6 +139,26 @@ fn a_theme_never_takes_the_part_of_the_one_global_stylesheet() {
         second(&format!("{acme}{globals}"), wide),
         [theme("acme", GLOBALS.0)]
     );
+    // A theme outside what the rule judges by its place is no theme: `unused-theme` says that the
+    // glob permits nothing, and the glob moves no other finding.
+    let outside = [
+        GLOBALS,
+        ("public/brand.css", ""),
+        (
+            "src/app/providers/theme.tsx",
+            "import \"../../../public/brand.css\";\nimport \"@/app/styles/globals.css\";\n",
+        ),
+    ];
+    let public = r#"{ "theme-files": ["public/brand.css"] }"#;
+    let moved = row("global", "src/app/providers/theme.tsx", Some(2));
+    assert_eq!(
+        check("style-files", VITE, &outside),
+        std::slice::from_ref(&moved)
+    );
+    assert_eq!(
+        check_with("style-files", VITE, public, &outside),
+        vec![moved, row("unused-theme", "", None)]
+    );
     // Without the option the first import in path order is the one, as before.
     assert_eq!(
         second(&format!("{acme}{globals}"), "{}"),
@@ -147,6 +167,70 @@ fn a_theme_never_takes_the_part_of_the_one_global_stylesheet() {
             ACME.0
         )]
     );
+}
+
+#[test]
+fn a_theme_gives_way_across_files_and_as_an_address() {
+    // The rule reads `providers/` before `routes/`.
+    let globals = "import globals from \"@/app/styles/globals.css?url\";\n";
+    let acme = "import acme from \"@/shared/themes/acme/theme.css?url\";\n";
+    for (first, second, line) in [(acme, globals, 0), (globals, acme, 1)] {
+        let importers = ["src/app/providers/theme.tsx", "src/app/routes/__root.tsx"];
+        let files = [GLOBALS, ACME, (importers[0], first), (importers[1], second)];
+        for pack in [VITE, START] {
+            assert_eq!(
+                check_with("style-files", pack, THEMES, &files),
+                vec![row("global", importers[line], Some(1))],
+                "{pack} {first}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_library_keeps_a_theme_outside_its_ui_segment() {
+    let options = r#"{ "theme-files": ["src/config/themes/*/theme.css"] }"#;
+    let files = [
+        ("src/ui/globals.css", ""),
+        ("src/config/themes/acme/theme.css", ""),
+        ("src/config/themes/acme/extra.css", ""),
+        ("src/index.ts", "import \"./ui/globals.css\";\n"),
+    ];
+    assert_eq!(
+        check_with("style-files", LIBRARY, options, &files),
+        vec![row("global", "src/config/themes/acme/extra.css", None)]
+    );
+}
+
+#[test]
+fn an_unused_glob_is_reported_where_the_options_are_written() {
+    let at = |options_file: Option<&str>, config_file: &str| {
+        let mut findings = run_configured(
+            "style-files",
+            THEMES,
+            r#"{ "pack": "react-vite" }"#,
+            &[],
+            None,
+            (options_file, config_file),
+        )
+        .expect("the rule runs");
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        let finding = findings.remove(0);
+        // The place moves neither the target nor the key, so an exception or a baseline entry stays.
+        let glob = Some("src/shared/themes/*/theme.css");
+        assert_eq!(finding.target.as_deref(), glob);
+        assert_eq!(finding.key.as_deref(), glob);
+        finding.location
+    };
+    assert_eq!(
+        at(Some("rules/styles.json"), "gate.toml"),
+        Some(gate_sdk::Location::file("rules/styles.json"))
+    );
+    assert_eq!(
+        at(None, "gate.toml"),
+        Some(gate_sdk::Location::file("gate.toml"))
+    );
+    assert_eq!(at(None, ""), None);
 }
 
 #[test]
@@ -173,7 +257,7 @@ fn a_glob_that_permits_nothing_is_reported() {
             told(VITE, &options, &files),
             [[
                 "unused-theme".to_owned(),
-                "gate.toml".to_owned(),
+                String::new(),
                 glob.to_owned(),
                 unused(glob),
             ]]
@@ -202,7 +286,7 @@ fn a_glob_that_permits_nothing_is_reported() {
     );
     assert_eq!(
         check_with("style-files", VITE, options, &route),
-        vec![row("unused-theme", "gate.toml", None)]
+        vec![row("unused-theme", "", None)]
     );
 }
 

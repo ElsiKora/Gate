@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
-use gate_sdk::{Error, Rule, Run};
+use gate_sdk::{Error, Location, Rule, Run};
 use gate_typescript::call::TypeScriptCall;
 use globset::{GlobBuilder, GlobMatcher};
 
@@ -50,16 +50,11 @@ impl Rule<TypeScriptCall> for StyleFiles {
     fn check(&self, run: &mut Run<'_, Options, TypeScriptCall>) -> gate_sdk::Result<()> {
         run.with_call(|run, shared| {
             let themes = Themes::new(&run.options().theme_files)?;
-            let options_file = run
-                .options_file()
-                .or_else(|| run.config_file())
-                .unwrap_or("gate.toml")
-                .to_owned();
             let project = Project::new(run, shared)?;
             let mut found = files(&project, &themes);
-            found.extend(themes.unused(&project, &options_file));
             found.extend(imported(&project, &themes)?);
             report(run, found);
+            report_unused(run, &project, &themes);
             Ok(())
         })
     }
@@ -103,38 +98,15 @@ impl Themes {
             .map(Self)
     }
 
+    /// Whether a glob matches `path`.
+    fn matches(&self, path: &str) -> bool {
+        self.0.iter().any(|glob| glob.is_match(path))
+    }
+
     /// Whether `path` is a theme file: a glob names it, and it stands where only a theme may. A wide
     /// glob makes no theme of a stylesheet in the folder of the global styles.
     fn permit(&self, project: &Project<'_, '_>, path: &str) -> bool {
-        misplaced(project, path) && self.0.iter().any(|glob| glob.is_match(path))
-    }
-
-    /// A finding for each glob that permits nothing, at `options_file`, where the options are
-    /// written. The project's whole tree answers, whatever change the run is on.
-    fn unused(&self, project: &Project<'_, '_>, options_file: &str) -> Vec<Found> {
-        let folder = project.pack.global_styles_folder();
-        let judged: Vec<&str> = stylesheets(project)
-            .filter(|path| misplaced(project, path))
-            .collect();
-        let mut found = Vec::new();
-
-        for glob in &self.0 {
-            if judged.iter().any(|path| glob.is_match(path)) {
-                continue;
-            }
-            let pattern = glob.glob().glob();
-            let message = format!(
-                "theme-files names {pattern}, which matches no global stylesheet outside {folder}/"
-            );
-            let help = "correct the glob to where the theme files are, relative to the project root, or remove it";
-            found.push(Found {
-                target: pattern.to_owned(),
-                key: pattern.to_owned(),
-                ..Found::at("unused-theme", options_file, message, help)
-            });
-        }
-
-        found
+        misplaced(project, path) && self.matches(path)
     }
 }
 
@@ -146,20 +118,53 @@ fn stylesheet(path: &str) -> Option<bool> {
         .then(|| name.module())
 }
 
-/// The paths the rule judges by their place: below the source root and Next.js's root `app/`.
-fn stylesheets<'o>(project: &Project<'_, 'o>) -> impl Iterator<Item = &'o str> {
-    let next = project.pack == Pack::Nextjs;
-    project
-        .paths
-        .iter()
-        .copied()
-        .filter(move |path| within(path, SOURCE_ROOT) || (next && within(path, NEXT_APP)))
-        .filter(|path| stylesheet(path).is_some())
+/// Whether the rule judges `path` by its place: below the source root and Next.js's root `app/`.
+fn judged(pack: Pack, path: &str) -> bool {
+    within(path, SOURCE_ROOT) || (pack == Pack::Nextjs && within(path, NEXT_APP))
 }
 
-/// Whether `path` is a global stylesheet outside the folder of the global styles.
+/// Whether `path` is a global stylesheet the rule judges, outside the folder of the global styles.
 fn misplaced(project: &Project<'_, '_>, path: &str) -> bool {
-    stylesheet(path) == Some(false) && !within(path, project.pack.global_styles_folder())
+    judged(project.pack, path)
+        && stylesheet(path) == Some(false)
+        && !within(path, project.pack.global_styles_folder())
+}
+
+/// Reports each glob of `themes` that permits nothing, at the file the options are written in;
+/// without a location when the host names none. The project's whole tree answers, whatever change
+/// the run is on.
+fn report_unused(
+    run: &mut Run<'_, Options, TypeScriptCall>,
+    project: &Project<'_, '_>,
+    themes: &Themes,
+) {
+    let folder = project.pack.global_styles_folder();
+    let location = run
+        .options_file()
+        .or_else(|| run.config_file())
+        .map(Location::file);
+
+    for glob in &themes.0 {
+        if project
+            .paths
+            .iter()
+            .any(|path| glob.is_match(path) && misplaced(project, path))
+        {
+            continue;
+        }
+        let pattern = glob.glob().glob();
+        run.report()
+            .finding(
+                "unused-theme",
+                location.clone(),
+                format!(
+                    "theme-files names {pattern}, which matches no global stylesheet outside {folder}/"
+                ),
+            )
+            .target(pattern)
+            .key(pattern)
+            .help("correct the glob to where the theme files are, relative to the project root, or remove it");
+    }
 }
 
 /// The stylesheets by where they sit.
@@ -167,7 +172,8 @@ fn files(project: &Project<'_, '_>, themes: &Themes) -> Vec<Found> {
     let global_folder = project.pack.global_styles_folder();
     let mut found = Vec::new();
 
-    for path in stylesheets(project) {
+    let paths = project.paths.iter().copied();
+    for path in paths.filter(|path| judged(project.pack, path)) {
         match stylesheet(path) {
             Some(true) => {
                 let stem = FileName::new(name_of(path)).stem;
@@ -181,7 +187,7 @@ fn files(project: &Project<'_, '_>, themes: &Themes) -> Vec<Found> {
                     ));
                 }
             }
-            Some(false) if misplaced(project, path) && !themes.permit(project, path) => {
+            Some(false) if misplaced(project, path) && !themes.matches(path) => {
                 found.push(Found::at(
                     "global",
                     path,

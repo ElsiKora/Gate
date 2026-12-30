@@ -11,7 +11,8 @@ Nothing changes for a project that sets neither option.
 
 - `frontend/style-files` takes the option `theme-files`, globs of global stylesheets that may stand outside
   `src/app/styles/` (a library's `src/ui/`), such as `src/shared/themes/*/theme.css` for an app with several brands.
-  It takes away the `global` finding about the place of these files alone. The new aspect `unused-theme` reports
+  It takes away the `global` finding about the place of these files alone. A theme counts as the one global
+  stylesheet only when the code imports no other. The new aspect `unused-theme` reports
   a glob that permits nothing.
 - `frontend/messages` takes the option `required`, `false` by default. With `true` a base locale that has no file
   or no message is reported even when no code imports the translation library. The finding keeps its message,

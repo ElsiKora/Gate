@@ -67,6 +67,19 @@ pub fn run_on_change(
     files: &[(&str, &str)],
     changed: Option<&[&str]>,
 ) -> gate_sdk::Result<Vec<Finding>> {
+    run_configured(name, options, plugin_options, files, changed, (None, ""))
+}
+
+/// [`run_on_change`] with the files the options came from: the options file, and the configuration
+/// file, empty for none.
+pub fn run_configured(
+    name: &str,
+    options: &str,
+    plugin_options: &str,
+    files: &[(&str, &str)],
+    changed: Option<&[&str]>,
+    (options_file, config_file): (Option<&str>, &str),
+) -> gate_sdk::Result<Vec<Finding>> {
     let fixture = Fixture {
         changed: changed.map(|paths| paths.iter().map(|path| (*path).to_owned()).collect()),
         files: files
@@ -83,14 +96,14 @@ pub fn run_on_change(
             rules: vec![RuleRun {
                 name: name.to_owned(),
                 options: options.to_owned(),
-                options_file: None,
+                options_file: options_file.map(str::to_owned),
                 exceptions: Vec::new(),
             }],
             plugin_options: plugin_options.to_owned(),
             languages: "{}".to_owned(),
             norms: Vec::new(),
             rule_decisions: Vec::new(),
-            config_file: String::new(),
+            config_file: config_file.to_owned(),
         },
     )
 }

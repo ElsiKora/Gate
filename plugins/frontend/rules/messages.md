@@ -106,7 +106,7 @@ wants its namespaces named like its files writes one top-level key per file, nam
 - next-intl's `t.has(…)` and `createTranslator`; `<Trans i18nKey>`, `i18n.t`, a `t` passed to another
   function, a list of keys and the selector form `t(($) => $.home.title)`.
 - An app that takes its translations from a package of its workspace, imports neither library and has no
-  messages folder. It gets no finding about a missing base locale either.
+  messages folder. It gets no finding about a missing base locale either, unless `required` is set.
 - The library's own settings: other separators, `nsMode`, how the loader joins the files. `default-area`
   and `fallback-areas` repeat two of them, and the rule does not compare them with the code.
 

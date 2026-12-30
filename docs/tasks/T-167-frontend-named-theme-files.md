@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waits for the short run |
+| Status | reviewed, waits for the full round |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-167-frontend-named-theme-files` |
 | Reviewer | an independent review session |
@@ -48,8 +48,8 @@ theme file included: `import` outside the app layer, and `global` for a second g
 One choice changes when a theme is configured. Today the first global stylesheet imported, in path order,
 counts as the one global stylesheet, and the others are told to go into it. A theme must not take that part, so
 the first one that is no theme takes it, and only without such a one the first theme does. Without the option
-the choice is the one of today. A stylesheet in the global styles' own folder is never a theme, however wide the
-glob.
+the choice is the one of today. A theme is a stylesheet that a glob matches and that the rule would report by its
+place: neither one in the global styles' own folder nor one outside `src/` is a theme, however wide the glob.
 
 A glob is used when it matches a stylesheet that the rule would report by its place: under `src/` (in `nextjs`
 also the root `app/`), no CSS module, outside `src/app/styles/` (a library's `src/ui/`). Any other glob permits
@@ -60,7 +60,7 @@ same answer; a test holds that.
 | | |
 | --- | --- |
 | Aspect | `unused-theme` (new) |
-| Place | the file that holds the options: the options file, else the configuration file |
+| Place | the file that holds the options: the options file, else the configuration file; no place when the host names neither |
 | Target and key | the glob, as written |
 | Message | `theme-files names <glob>, which matches no global stylesheet outside src/app/styles/` |
 | Help | `correct the glob to where the theme files are, relative to the project root, or remove it` |
@@ -115,7 +115,9 @@ aspect `unused-theme`. The plugin takes `globset`, which six other plugins use.
    alone: `unused-theme`, with its message, target and help; beside it a used glob is not reported;
 6. `*` does not cross `/`;
 7. an empty, a repeated and an invalid glob: the configuration errors;
-8. the trees of the tests that exist, without the option: the same findings.
+8. the place of `unused-theme`: the options file, the configuration file, neither;
+9. a theme outside `src/`, a theme in a library, a theme and the global stylesheet in two files and with `?url`;
+10. the trees of the tests that exist, without the option: the same findings.
 
 `required`, in both layouts, with next-intl and in a library:
 
@@ -139,5 +141,8 @@ and is reported once the file is gone. The consumer confirmed the way in: the ap
 stylesheet takes each theme with `@import`, and no code imports a theme.
 
 2026-12-30: the lead agreed to the design. The code, the tests (`theme_files.rs` and two in `messages.rs`), both pages
-and the changelog are on `task/T-167-frontend-named-theme-files`, not compiled yet. Next: the short run on the farm,
-then the review.
+and the changelog are on `task/T-167-frontend-named-theme-files`, not compiled yet.
+
+2026-12-30: the review found three minors and four nits, all fixed: the place of `unused-theme` in a project without a
+configuration file, one definition of what the rule judges by its place, the pages, and the missing tests. Next: the
+full round on the farm.

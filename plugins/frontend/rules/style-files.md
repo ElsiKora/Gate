@@ -10,12 +10,12 @@ the dotted part `module`.
 
 - `global`: a stylesheet that is not a CSS module, outside `src/app/styles/` (a library's `src/ui/`);
   and an import of a second global stylesheet from the code, beside the first one imported (files in
-  path order).
+  path order). A file of [`theme-files`](#options) counts as the first one only when the code imports no other.
 - `orphan`: a CSS module `<name>.module.<ext>` without `<name>.tsx` in its folder.
 - `import`: an import of a stylesheet that is not a CSS module from outside the app layer, the files
   directly in `src/` and Next.js's root `app/`. Target `<path>#<specifier>`.
 - `unused-theme`: a glob of [`theme-files`](#options) that permits nothing, reported at the file the options
-  are written in. Target: the glob.
+  are written in, and without a place in a project that has no such file. Target: the glob.
 
 An import that ends in exactly `?url`, Vite's form for the URL of a file, is read as one of the stylesheet: a TanStack Start
 app links its global stylesheet from the root route that way,
