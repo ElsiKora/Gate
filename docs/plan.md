@@ -183,7 +183,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue and with a story | in progress, third batch | T-139, T-145 |
 | T-156 | later nestjs | `nestjs/migrations` keeps installed migrations unchanged: a list of files with their hashes | merged 2026-12-30 | none |
 | T-157 | later core | The history rules cost less on a cold cache, and the guide keeps them out of a job with a tight budget | merged 2026-12-30 | none |
-| T-158 | - | Tests of `gate` that write a script and run it no longer risk "Text file busy" | in progress, third batch | T-146, T-148, T-153, T-157 |
+| T-158 | - | Tests of `gate` that write a script and run it no longer risk "Text file busy" | merged 2026-12-30 | T-146, T-148, T-153, T-157 |
 | T-159 | later core | A plugin that cannot be instantiated for lack of memory is not stored as broken | in progress, third batch | T-146, T-148, T-157 |
 | T-160 | later ledger | A code fence that is never closed in a ledger file is reported | in progress, third batch | T-147 |
 | T-161 | later markdown, nestjs, agents | The three plugins read code fences as Markdown does | in progress, third batch | T-147 |
@@ -192,10 +192,12 @@ reference for every ported rule is the reference implementation, outside this re
 | T-164 | v0.3.9 | The release of the core and of `frontend`, `git`, `ledger`, `nestjs` and `typescript` | released 2026-12-30 (every asset matches its published checksum) | T-136 to T-140, T-143 to T-148, T-150, T-152 to T-154, T-156, T-157 |
 | T-165 | - | Gate checks itself with the released 0.3.9, and every push to its main has a run of its own | done (lock, sync and check exit 0) | T-164 |
 | T-166 | later core | A `gate` without a credential inside a step says why, and a job entry takes `<plugin>/*` | in progress, third batch | - |
-| T-167 | later frontend | `style-files` takes named theme files; `messages` can be required | in progress, third batch | - |
+| T-167 | later frontend | `style-files` takes named theme files; `messages` can be required | merged 2026-12-30 | - |
 | T-168 | - | A word, such as the name of a brand, stands only in its own folder | in progress, third batch | - |
 | T-169 | - | Sibling folders hold the same files, CSS variables and keys, or a required list | in progress, third batch | T-168 |
 | T-170 | later typescript | `barrel-imports` reads `import()` and `import.meta.glob` | in progress, third batch | - |
+| T-171 | frontend 0.4.1 | The release of `frontend` with the named theme files and the required messages | in progress | T-158, T-167 |
+| T-172 | later nestjs | `import()` with options or a phase is read as the import it is by the four rules that skip it today | planned | - |
 
 ## Open after rc.1
 

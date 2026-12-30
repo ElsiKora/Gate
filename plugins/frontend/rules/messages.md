@@ -37,7 +37,9 @@ A file that is not JSON stops the run with an error that names it. Target `<path
 ### An app without messages
 
 An app that has no messages folder and does not import its pack's translation library gets no finding and
-needs no setting. A base locale without messages is reported in two cases:
+needs no setting. An app that must have messages says so with `required = true`: a base locale that has no file
+or no message is then reported whether or not code imports the library. Without it, such a base locale is
+reported in two cases:
 
 - it has no file, and the messages folder holds another file or code imports the library;
 - its files hold no message (`{}`), and code imports the library. With `area-files` one area that holds a
@@ -104,7 +106,7 @@ wants its namespaces named like its files writes one top-level key per file, nam
 - next-intl's `t.has(…)` and `createTranslator`; `<Trans i18nKey>`, `i18n.t`, a `t` passed to another
   function, a list of keys and the selector form `t(($) => $.home.title)`.
 - An app that takes its translations from a package of its workspace, imports neither library and has no
-  messages folder. It gets no finding about a missing base locale either.
+  messages folder. It gets no finding about a missing base locale either, unless `required` is set.
 - The library's own settings: other separators, `nsMode`, how the loader joins the files. `default-area`
   and `fallback-areas` repeat two of them, and the rule does not compare them with the code.
 
@@ -121,6 +123,7 @@ Scope: project. Language: `typescript`. Reads history: no. Aspects: `locale-keys
 | `layout` | `"locale-files"` or `"area-files"` | `"locale-files"` | How the messages folder is laid out. |
 | `default-area` | string | `"translation"` | i18next's `defaultNS`: the area of a call that names none. |
 | `fallback-areas` | list of strings | none | i18next's `fallbackNS`: the areas searched after the call's own. |
+| `required` | boolean | `false` | The app must have messages: a base locale without a file or a message is reported even when no code imports the library. |
 
 `default-area` and `fallback-areas` are read only with `area-files` in a pack that uses i18next; set anywhere
 else they are a configuration error, as is an empty name.

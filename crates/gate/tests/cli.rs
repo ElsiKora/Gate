@@ -4,6 +4,11 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::process::{Command, Output};
 
+#[path = "support/script.rs"]
+mod script;
+
+use script::write_script;
+
 /// The version of the core under test.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -31,6 +36,11 @@ impl Repo {
         std::fs::create_dir_all(full.parent().expect("parent")).expect("directories");
         std::fs::write(full, contents).expect("write");
         self
+    }
+
+    /// [`write_script`] at `path` of the repository.
+    fn script(&self, path: &str, contents: &str) {
+        write_script(&self.path().join(path), contents);
     }
 
     fn git(&self, arguments: &[&str]) {
@@ -598,21 +608,13 @@ fn with_root(extra: &str) -> Repo {
 
 /// `bin/gate`, the launcher the hooks call, running the binary under test.
 fn launcher(repo: &Repo) {
-    repo.write(
+    repo.script(
         "bin/gate",
         &format!(
             "#!/bin/sh\nexec '{}' \"$@\"\n",
             env!("CARGO_BIN_EXE_gate").replace('\'', "'\\''")
         ),
     );
-    executable(repo, "bin/gate");
-}
-
-fn executable(repo: &Repo, name: &str) {
-    let path = repo.path().join(name);
-    let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-    std::fs::set_permissions(&path, permissions).expect("chmod");
 }
 
 const HOOKS: &str = r#"
@@ -1127,14 +1129,10 @@ const WRAPPED: &str =
     "\n[steps]\nbuild = { run = \"echo built\", heavy = true }\nlight = { run = \"echo light\" }\n";
 
 fn wrapper(repo: &Repo, name: &str) {
-    repo.write(
+    repo.script(
         name,
         "#!/bin/sh\necho \"$0 $*\" >> wrapped.log\nexec \"$@\"\n",
     );
-    let path = repo.path().join(name);
-    let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-    std::fs::set_permissions(&path, permissions).expect("chmod");
 }
 
 #[test]
@@ -1777,11 +1775,10 @@ fn every_pushed_ref_is_checked_even_when_a_call_reads_its_input() {
     let output = repo.gate(&["sync"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     // A launcher that records its arguments and swallows its input, as a step reading stdin would.
-    repo.write(
+    repo.script(
         "bin/gate",
         "#!/bin/sh\nprintf '%s\\n' \"$*\" >> calls.log\ncat > /dev/null\n",
     );
-    executable(&repo, "bin/gate");
     let one = "a".repeat(40);
     let two = "b".repeat(40);
     let base = "c".repeat(40);
@@ -1929,8 +1926,7 @@ const LAUNCHER_TEXT: &str = include_str!("../src/launcher.sh");
 /// for both release targets, a writable cache.
 fn ready(extra: &str) -> (Repo, tempfile::TempDir) {
     let repo = with_root(&format!("\n# doctor\n{extra}"));
-    repo.write("bin/gate", LAUNCHER_TEXT);
-    executable(&repo, "bin/gate");
+    repo.script("bin/gate", LAUNCHER_TEXT);
     repo.write("gate.lock", &pinned(&[]));
     repo.commit("lock");
     (repo, tempfile::tempdir().expect("cache"))
@@ -2064,8 +2060,7 @@ fn doctor_names_each_failing_check_and_what_to_do() {
     assert!(text.contains("fix  cache: no cache directory"), "{text}");
 
     let repo = configured();
-    repo.write("bin/gate", LAUNCHER_TEXT);
-    executable(&repo, "bin/gate");
+    repo.script("bin/gate", LAUNCHER_TEXT);
     let cache = tempfile::tempdir().expect("cache");
     let (code, text) = doctor(&repo, &cache.path().to_string_lossy());
     assert_eq!(code, Some(1), "{text}");
@@ -2094,15 +2089,12 @@ fn doctor_asks_for_the_git_the_readme_names() {
         ),
         ("2.36.0", 0, "ok   git: git version 2.36.0\n"),
     ] {
-        std::fs::write(
+        write_script(
             &git,
-            format!(
+            &format!(
                 "#!/bin/sh\nPATH=${{PATH#*:}}\nif [ \"$*\" = --version ]; then echo 'git version {version}'; exit 0; fi\nexec git \"$@\"\n"
             ),
-        )
-        .expect("write the stand-in");
-        std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .expect("make the stand-in executable");
+        );
         let environment = [("GATE_CACHE_DIR", cache.as_str()), ("PATH", path.as_str())];
         let output = repo.gate_with(&["doctor"], &environment);
         let text = stdout(&output);
@@ -2137,8 +2129,7 @@ fn doctor_says_the_hooks_are_not_written_before_the_first_sync_and_do_not_run_on
 #[test]
 fn doctor_reports_a_changed_plugin_and_leaves_the_cache_as_it_is() {
     let repo = configured();
-    repo.write("bin/gate", LAUNCHER_TEXT);
-    executable(&repo, "bin/gate");
+    repo.script("bin/gate", LAUNCHER_TEXT);
     let cache = tempfile::tempdir().expect("cache");
     let blob = cache.path().join("blobs/sha256").join("b".repeat(64));
     std::fs::create_dir_all(blob.parent().expect("parent")).expect("blobs");
@@ -4224,7 +4215,11 @@ fn only_a_staged_path_that_differs_in_the_working_tree_is_partly_staged() {
     repo.write("docs/guide.md", "# Guide\r\nwindows\r\n");
     repo.git(&["add", "docs/guide.md"]);
     assert_eq!(refusals(&repo), none);
-    executable(&repo, "docs/guide.md");
+    std::fs::set_permissions(
+        repo.path().join("docs/guide.md"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .expect("chmod");
     assert_eq!(refusals(&repo), ["partly-staged docs/guide.md"]);
 }
 
@@ -4453,14 +4448,13 @@ fn pre_commit(repo: &Repo, arguments: &str) {
 /// Writes the git hook `name`, which runs `gate <arguments>` with the binary under test.
 fn git_hook(repo: &Repo, name: &str, arguments: &str) {
     let path = format!(".git/hooks/{name}");
-    repo.write(
+    repo.script(
         &path,
         &format!(
             "#!/bin/sh\nexec '{}' {arguments}\n",
             env!("CARGO_BIN_EXE_gate").replace('\'', "'\\''")
         ),
     );
-    executable(repo, &path);
 }
 
 /// `git commit <arguments>` in `directory`, its hook's output, and `y` for the hunks of `-p`.
@@ -4796,11 +4790,10 @@ fn a_check_before_a_tool_that_stages_files_refuses_when_git_does_not_mark_the_ho
     launcher(&repo);
     repo.commit("launcher");
     // The hook the guide advises.
-    repo.write(
+    repo.script(
         ".git/hooks/pre-commit",
         "#!/bin/sh\nset -e\nbin/gate check --staged --hook\nbin/gate run fix -- \"$@\"\nbin/gate check --staged --hook\n",
     );
-    executable(&repo, ".git/hooks/pre-commit");
     partly_stage_the_nested_file(&repo);
     let index = || git_in(repo.path(), &["ls-files", "--stage"]);
     let before = index();
