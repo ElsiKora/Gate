@@ -427,6 +427,13 @@ struct Declared {
     sha256: Sha256Sum,
 }
 
+/// The plugin, by its name in its source, that some scope of `workspace` declares as `name`.
+fn declared_as<'w>(workspace: &'w Workspace, name: &PluginName) -> Option<&'w str> {
+    scopes(workspace)
+        .find_map(|(_, settings)| settings.plugins.get(name))
+        .map(|declared| declared.value.source.plugin.as_str())
+}
+
 /// Every plugin the configuration declares, each checked before any is left out of a run: one
 /// source, and the bytes that load for it (its `--plugin` build, else a download `gate.lock`
 /// pins). `None` when no configuration declares a plugin.
@@ -490,76 +497,101 @@ fn fetch_components(
     overrides: &Overrides,
 ) -> Result<Vec<Fetched>> {
     let mut fetcher = None;
-    let mut components = Vec::new();
-    for Declared {
+    plugins
+        .into_iter()
+        .map(|plugin| fetch_component(plugin, lock, overrides, &mut fetcher))
+        .collect()
+}
+
+/// The component of `plugin`. `fetcher` is made for the first download and serves the next ones.
+///
+/// # Errors
+/// As [`fetch_components`].
+fn fetch_component(
+    plugin: Declared,
+    lock: Option<&Lock>,
+    overrides: &Overrides,
+    fetcher: &mut Option<Fetcher>,
+) -> Result<Fetched> {
+    let Declared {
         name,
         source,
         sha256,
-    } in plugins
-    {
-        let (from, bytes) = if let Some((path, bytes)) = overrides.get(&name) {
-            (format!("--plugin {name}={}", path.display()), bytes.clone())
-        } else {
-            let pin = lock
-                .and_then(|lock| lock.plugins.get(&source))
-                .ok_or_else(|| {
-                    Error::config(format!(
-                        "gate.lock pins no download of {source}; run gate lock and commit gate.lock"
-                    ))
-                })?;
-            if fetcher.is_none() {
-                fetcher = Some(Fetcher::new(FetchConfig::from_env()?, Cache::from_env()?));
-            }
-            let fetcher = fetcher
-                .as_ref()
-                .ok_or_else(|| Error::environment("the plugin fetcher is unavailable"))?;
-            let unpublished = format!(
-                "if the asset is not published yet, publish it, or admit the build on this machine with gate lock --set {name}={} --file <the built .wasm>",
-                pin.url
-            );
-            let path = fetcher
-                .fetch_advised(&source.asset(), pin, &unpublished)
-                .map_err(|error| {
-                    let message = format!("plugin {name} = {source}: {}", error.message());
-                    match error.kind() {
-                        crate::error::ErrorKind::Config => Error::config(message),
-                        crate::error::ErrorKind::Environment => Error::environment(message),
-                    }
-                })?;
-            let bytes = std::fs::read(&path).map_err(|error| {
-                Error::environment(format!("cannot read {}: {error}", path.display()))
+    } = plugin;
+    let (from, bytes) = if let Some((path, bytes)) = overrides.get(&name) {
+        (format!("--plugin {name}={}", path.display()), bytes.clone())
+    } else {
+        let pin = lock
+            .and_then(|lock| lock.plugins.get(&source))
+            .ok_or_else(|| {
+                Error::config(format!(
+                    "gate.lock pins no download of {source}; run gate lock and commit gate.lock"
+                ))
             })?;
-            let actual = Sha256Sum::from_digest(&Sha256::digest(&bytes));
-            if actual != pin.sha256 {
-                return Err(Error::environment(format!(
-                    "{} changed after it was verified: gate.lock pins sha256 {}, the file now has sha256 {actual}; run gate again, and check what else writes to the cache",
-                    path.display(),
-                    pin.sha256
-                )));
-            }
-            (source.to_string(), bytes)
-        };
-        components.push(Fetched {
-            name,
-            source,
-            sha256,
-            from,
-            bytes,
-        });
-    }
-    Ok(components)
+        if fetcher.is_none() {
+            *fetcher = Some(Fetcher::new(FetchConfig::from_env()?, Cache::from_env()?));
+        }
+        let fetcher = fetcher
+            .as_ref()
+            .ok_or_else(|| Error::environment("the plugin fetcher is unavailable"))?;
+        let unpublished = format!(
+            "if the asset is not published yet, publish it, or admit the build on this machine with gate lock --set {name}={} --file <the built .wasm>",
+            pin.url
+        );
+        let path = fetcher
+            .fetch_advised(&source.asset(), pin, &unpublished)
+            .map_err(|error| {
+                let message = format!("plugin {name} = {source}: {}", error.message());
+                match error.kind() {
+                    crate::error::ErrorKind::Config => Error::config(message),
+                    crate::error::ErrorKind::Environment => Error::environment(message),
+                }
+            })?;
+        let bytes = std::fs::read(&path).map_err(|error| {
+            Error::environment(format!("cannot read {}: {error}", path.display()))
+        })?;
+        let actual = Sha256Sum::from_digest(&Sha256::digest(&bytes));
+        if actual != pin.sha256 {
+            return Err(Error::environment(format!(
+                "{} changed after it was verified: gate.lock pins sha256 {}, the file now has sha256 {actual}; run gate again, and check what else writes to the cache",
+                path.display(),
+                pin.sha256
+            )));
+        }
+        (source.to_string(), bytes)
+    };
+    Ok(Fetched {
+        name,
+        source,
+        sha256,
+        from,
+        bytes,
+    })
 }
 
 /// Why a fetched component did not load.
 #[derive(Debug)]
 struct LoadFailure {
     error: Error,
-    /// Whether it fails the same way every time under this core: the component is not one this
-    /// core loads (the runtime's `Load` or `Plugin` error), uses up the core's fuel or memory while
-    /// it describes itself, is another plugin than its name says, or declares an options schema
-    /// that is not a JSON Schema. Otherwise (the runtime's setup, a trap or the deadline while it describes
-    /// itself) the failure may pass by the next run.
-    lasting: bool,
+    next_run: NextRun,
+}
+
+/// What the next run meets after a component did not load, which decides whether an answer without
+/// it may be stored and what its error advises.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum NextRun {
+    /// The same failure under this core, every time: the component is not one this core loads (the
+    /// runtime's `Load` or `Plugin` error), uses up the core's fuel or memory while it describes
+    /// itself, is another plugin than its name says, or declares an options schema that is not a
+    /// JSON Schema. The plugin is unloadable, and an answer without it is stored.
+    Same,
+    /// The same failure, as far as the core can tell: the plugin trapped while it described itself,
+    /// and `describe` has nothing that differs between two runs. A machine without memory makes a
+    /// plugin trap too, and the error does not tell them apart, so nothing is stored.
+    SameUnlessNoMemory,
+    /// Perhaps none: the runtime's setup, the deadline while the plugin described itself, or a
+    /// panic of the thread that loaded it.
+    MayPass,
 }
 
 /// Compiles and checks the fetched components, and stores what each declares. A component that
@@ -644,7 +676,7 @@ fn compile_all(
                         error: Error::environment(
                             "a thread loading a plugin panicked; run gate again, and report it if it recurs",
                         ),
-                        lasting: false,
+                        next_run: NextRun::MayPass,
                     })
                 })
             })
@@ -675,7 +707,7 @@ fn compile(runtime: &Runtime, component: &Fetched) -> std::result::Result<Compil
     let plugin = runtime
         .load(name.as_str(), bytes)
         .map_err(|error| LoadFailure {
-            lasting: lasting_load_failure(error.kind()),
+            next_run: after_load_failure(error.kind()),
             error: Error::environment(format!("{from}: {error}")),
         })?;
     if plugin.info().name != source.plugin {
@@ -686,7 +718,7 @@ fn compile(runtime: &Runtime, component: &Fetched) -> std::result::Result<Compil
                 source.plugin,
                 source.plugin
             )),
-            lasting: true,
+            next_run: NextRun::Same,
         });
     }
     let declaration = Declaration::of(name, plugin.info().clone())?;
@@ -702,7 +734,7 @@ fn schema(name: &PluginName, what: &str, text: &str) -> std::result::Result<Valu
         error: Error::environment(format!(
             "plugin {name}: {what} declares an options schema that {problem}; the plugin is broken, report it to its authors"
         )),
-        lasting: true,
+        next_run: NextRun::Same,
     };
     let schema: Value =
         serde_json::from_str(text).map_err(|error| broken(format!("is not JSON ({error})")))?;
@@ -711,20 +743,35 @@ fn schema(name: &PluginName, what: &str, text: &str) -> std::result::Result<Valu
     Ok(schema)
 }
 
-/// Whether a runtime error while loading a component recurs every time under this core: the
-/// component does not compile, link or declare itself validly (`Load`), breaks the interface
+/// What the next run meets after this runtime error while loading a component. It is the same when
+/// the component does not compile, link or declare itself validly (`Load`), breaks the interface
 /// (`Plugin`), or uses up the fuel or memory the core gives `describe` (the limits are the core's
-/// and `describe` has no input, so it does the same on every run). Anything else while loading (a
-/// trap or the deadline in `describe`, the machine) may pass by the next run. A `Load` from a
-/// later call is not lasting: see [`passing_call_failure`].
-fn lasting_load_failure(kind: gate_runtime::ErrorKind) -> bool {
-    matches!(
-        kind,
-        gate_runtime::ErrorKind::Load
-            | gate_runtime::ErrorKind::Plugin
-            | gate_runtime::ErrorKind::OutOfFuel
-            | gate_runtime::ErrorKind::OutOfMemory
-    )
+/// and `describe` has no input, so it does the same on every run). A trap is the plugin's own fault
+/// too, but one the core cannot tell from a machine without memory. Anything else while loading
+/// (the deadline in `describe`, the machine) may pass. A `Load` from a later call is not the same
+/// every time: see [`passing_call_failure`].
+fn after_load_failure(kind: gate_runtime::ErrorKind) -> NextRun {
+    use gate_runtime::ErrorKind as Kind;
+    match kind {
+        Kind::Load | Kind::Plugin | Kind::OutOfFuel | Kind::OutOfMemory => NextRun::Same,
+        Kind::Trap => NextRun::SameUnlessNoMemory,
+        Kind::Setup | Kind::Request | Kind::Deadline | Kind::Reported | Kind::Configuration => {
+            NextRun::MayPass
+        }
+    }
+}
+
+/// The failure that keeps a commit's plugins from answering, if any: a trap first, since running
+/// again does not get past it, then one that may pass. The plugins that never load under this core
+/// do not keep the others from answering.
+fn blocking(failures: &BTreeMap<PluginName, LoadFailure>) -> Option<(&PluginName, &LoadFailure)> {
+    [NextRun::SameUnlessNoMemory, NextRun::MayPass]
+        .into_iter()
+        .find_map(|next_run| {
+            failures
+                .iter()
+                .find(|(_, failure)| failure.next_run == next_run)
+        })
 }
 
 impl Loaded {
@@ -4314,9 +4361,10 @@ impl GitHistory {
     ///
     /// # Errors
     /// Fails when a pinned component cannot be fetched or does not match its pin, or fails to load
-    /// in a way that may pass by the next run (a trap or the deadline in `describe`, the machine):
-    /// an environment error, not an answer. A component that does not load under this core for
-    /// good does not fail: its generators cannot produce.
+    /// in a way that may pass by the next run (the deadline in `describe`, the machine) or that the
+    /// core cannot tell from one (a trap in `describe`): an environment error, not an answer. A
+    /// component that does not load under this core for good does not fail: its generators cannot
+    /// produce.
     fn commit_plugins(&self, workspace: &Workspace, lock: Option<&Lock>) -> Result<CommitPlugins> {
         let mut hasher = Sha256::new();
         for (source, declarations) in &Wanted::of(workspace).plugins {
@@ -4337,17 +4385,25 @@ impl GitHistory {
         {
             return Ok(plugins.clone());
         }
+        let unfetched = |error: &Error, own_build: &str| {
+            Error::environment(format!(
+                "a plugin this commit's gate.lock pins cannot be fetched or does not match its pin: {error}{own_build}"
+            ))
+        };
         let fetched = declared(workspace, lock, &self.overrides)
-            .and_then(|declared| {
-                declared
-                    .map(|declared| fetch_components(declared, lock, &self.overrides))
-                    .transpose()
+            .map_err(|error| unfetched(&error, ""))?
+            .map(|plugins| {
+                let mut fetcher = None;
+                plugins
+                    .into_iter()
+                    .map(|plugin| {
+                        let own_build = self.own_build(workspace, &plugin.name);
+                        fetch_component(plugin, lock, &self.overrides, &mut fetcher)
+                            .map_err(|error| unfetched(&error, &own_build))
+                    })
+                    .collect::<Result<Vec<_>>>()
             })
-            .map_err(|error| {
-                Error::environment(format!(
-                    "a plugin this commit's gate.lock pins cannot be fetched or does not match its pin: {error}; run again with network access, or pass --plugin <name>=<path.wasm> for it"
-                ))
-            })?;
+            .transpose()?;
         let plugins = match fetched {
             None => CommitPlugins {
                 loaded: None,
@@ -4355,12 +4411,8 @@ impl GitHistory {
             },
             Some(fetched) => {
                 let (loaded, failures) = instantiate(fetched, &self.overrides, false)?;
-                if let Some((name, failure)) = failures.iter().find(|(_, failure)| !failure.lasting)
-                {
-                    return Err(Error::environment(format!(
-                        "plugin {name}, which this commit's gate.lock pins, did not load in a way that may pass ({}); run again",
-                        failure.error
-                    )));
+                if let Some((name, failure)) = blocking(&failures) {
+                    return Err(self.not_loaded(workspace, name, failure));
                 }
                 CommitPlugins {
                     loaded: Some(Arc::new(loaded)),
@@ -4373,6 +4425,34 @@ impl GitHistory {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(key, plugins.clone());
         Ok(plugins)
+    }
+
+    /// The error of a plugin the commit of `workspace` pins whose load keeps the commit from being
+    /// answered.
+    fn not_loaded(&self, workspace: &Workspace, name: &PluginName, failure: &LoadFailure) -> Error {
+        let error = &failure.error;
+        Error::environment(if failure.next_run == NextRun::MayPass {
+            format!(
+                "plugin {name}, which this commit's gate.lock pins, did not load in a way that may pass ({error}); run again"
+            )
+        } else {
+            format!(
+                "plugin {name}, which this commit's gate.lock pins, fails while it describes itself ({error}); it is the plugin's own fault and comes back on every run, unless this machine was out of memory: report it to the plugin's authors{}",
+                self.own_build(workspace, name)
+            )
+        })
+    }
+
+    /// The sentence that offers a build of one's own for the plugin the commit of `workspace`
+    /// declares as `name`; empty when the run's configuration does not declare that plugin under that name:
+    /// `--plugin` refuses the name then, or takes only a build of the other plugin.
+    fn own_build(&self, workspace: &Workspace, name: &PluginName) -> String {
+        let run = declared_as(&self.run_workspace, name);
+        if run.is_some() && run == declared_as(workspace, name) {
+            format!(". To use a build of your own, pass --plugin {name}=<path.wasm>")
+        } else {
+            String::new()
+        }
     }
 
     /// The run's configuration hash and plugins, computed once. The plugins are the run's own with
@@ -4747,17 +4827,23 @@ mod tests {
         use gate_runtime::ErrorKind as Kind;
         // The core's limits on a describe without input: the same on every run.
         for kind in [Kind::Load, Kind::Plugin, Kind::OutOfFuel, Kind::OutOfMemory] {
-            assert!(lasting_load_failure(kind), "{kind:?}");
+            assert_eq!(after_load_failure(kind), NextRun::Same, "{kind:?}");
         }
+        assert_eq!(
+            after_load_failure(Kind::Trap),
+            NextRun::SameUnlessNoMemory,
+            "a trap comes back, but a machine without memory traps too: never stored"
+        );
         for kind in [
             Kind::Setup,
             Kind::Request,
-            Kind::Trap,
             Kind::Deadline,
             Kind::Reported,
+            Kind::Configuration,
         ] {
-            assert!(
-                !lasting_load_failure(kind),
+            assert_eq!(
+                after_load_failure(kind),
+                NextRun::MayPass,
                 "{kind:?} while loading answers for this run only"
             );
         }
@@ -4782,6 +4868,48 @@ mod tests {
         }
     }
 
+    /// Plugins that did not load, each with what the next run meets.
+    type Failed = [(&'static str, NextRun)];
+
+    #[test]
+    fn a_trap_is_reported_before_a_failure_that_may_pass_and_an_unloadable_plugin_blocks_nothing() {
+        let failures = |classes: &Failed| -> BTreeMap<PluginName, LoadFailure> {
+            classes
+                .iter()
+                .map(|(name, next_run)| {
+                    (
+                        PluginName::try_from((*name).to_owned()).expect("a plugin name"),
+                        LoadFailure {
+                            error: Error::environment("it does not load"),
+                            next_run: *next_run,
+                        },
+                    )
+                })
+                .collect()
+        };
+        let cases: [(&Failed, Option<&str>); 4] = [
+            (&[], None),
+            (&[("a", NextRun::Same)], None),
+            (&[("a", NextRun::Same), ("b", NextRun::MayPass)], Some("b")),
+            (
+                &[
+                    ("a", NextRun::MayPass),
+                    ("b", NextRun::SameUnlessNoMemory),
+                    ("c", NextRun::MayPass),
+                ],
+                Some("b"),
+            ),
+        ];
+        for (classes, expected) in cases {
+            let failures = failures(classes);
+            assert_eq!(
+                blocking(&failures).map(|(name, _)| name.as_str()),
+                expected,
+                "{classes:?}"
+            );
+        }
+    }
+
     #[test]
     fn an_options_schema_that_is_not_a_json_schema_breaks_the_plugin_for_good() {
         let name = PluginName::try_from("hello".to_owned()).expect("a plugin name");
@@ -4791,7 +4919,7 @@ mod tests {
             (r#"{"type": 5}"#, "is not a valid JSON Schema"),
         ] {
             let failure = schema(&name, "the plugin", text).expect_err(text);
-            assert!(failure.lasting, "{text}");
+            assert_eq!(failure.next_run, NextRun::Same, "{text}");
             let message = failure.error.to_string();
             assert!(
                 message.contains("plugin hello: the plugin declares an options schema that")
@@ -4824,7 +4952,7 @@ mod tests {
             presets: Vec::new(),
         };
         let failure = Declaration::of(&name, declaring(r#"{"type": 5}"#)).expect_err("no schema");
-        assert!(failure.lasting);
+        assert_eq!(failure.next_run, NextRun::Same);
         let message = failure.error.to_string();
         assert!(
             message.contains(

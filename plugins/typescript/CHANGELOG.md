@@ -2,6 +2,37 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:typescript@<version>`.
 
+## Unreleased
+
+No rule id, aspect or option changes. `typescript/forbidden-calls` reports more, and a finding whose
+receiver is read through a constant key gets another name, so its message, target and key change.
+
+### Features
+
+- `typescript/forbidden-calls` reads a computed key that is a `const` of the same file with a string
+  literal as its value. With `const KEY = "query"`, `dataSource[KEY]()` is a `#call` of
+  `dataSource.query`, and `const { [KEY]: run } = dataSource` is a `#reference`. An imported constant, a
+  `let` and a computed value stay unseen; the
+  [rule's page](rules/forbidden-calls.md#a-constant-key) lists them.
+
+What to do on the upgrade:
+
+- A use that a constant key hid is a new finding. The key of a finding counts the uses of one name in
+  a file, so a new finding above an accepted one takes its number, and the baseline shows the later
+  use as the new one.
+- The receiver's key is read the same way. With `const MANAGER = "manager"`, an entry without
+  `receivers` already reported `source[MANAGER].query()`, `source[MANAGER]().query()` and
+  `const { [MANAGER]: { query } } = source`, all under the name `query`. They are now under
+  `manager.query`:
+
+  | | Before | After |
+  | --- | --- | --- |
+  | target | `src/reports/store.ts:query` | `src/reports/store.ts:manager.query` |
+  | key | `query#1` | `manager.query#1` |
+
+  Write the exception for the new target, and the baseline again. An entry whose `receivers` list
+  `manager` did not report these forms and now does.
+
 ## [0.3.3](https://github.com/ElsiKora/Gate/compare/plugin-typescript-v0.3.2...plugin-typescript-v0.3.3) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.8.

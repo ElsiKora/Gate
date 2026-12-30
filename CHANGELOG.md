@@ -31,6 +31,15 @@ first run of the history rules on a long history is slow.
   generated file whose generator the configuration no longer names), and no longer reports a generated
   file that differed there; an exception for such a finding is then unused. A plugin whose generator
   declares a schema that is not a JSON Schema does not load.
+- **host:** when a plugin that another commit's `gate.lock` pins traps while it describes itself, the
+  error no longer advises to run again. It says that the fault is the plugin's own, comes back on every
+  run and belongs to the plugin's authors. A download of such a plugin that fails, or does not match its
+  pin, no longer adds "run again with network access" to the advice of the download itself. Both errors
+  offer `--plugin <name>=<path.wasm>` only when the run's configuration declares the plugin, since the
+  option cannot help otherwise. The exit code stays 2, and what is stored does not change.
+- **host:** a download that a server answers with HTTP 408, 429 or a server error (5xx) says "try again
+  later" instead of "check the URL in gate.lock, or run gate lock again". This holds for every download
+  from a pinned URL, a run's own plugins included.
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 

@@ -167,9 +167,9 @@ impl<'h> Git<'h> {
     /// `gate sync` would refuse, and a pinned plugin that does not load under this core, whose
     /// generators answer the paths they write under the run's configuration while the CI workflow
     /// answers as drifting). A pinned plugin that cannot be fetched or does not match its pin, a
-    /// failure of git, and a failure that may pass by the next run (the machine, a time limit, a
-    /// trap while a plugin loads) fail the call as an environment error rather than answer. Both
-    /// lists are empty when the commit has no `gate.toml`.
+    /// failure of git, a failure that may pass by the next run (the machine, a time limit), and a
+    /// trap while a plugin loads, which comes back on every run, fail the call as an environment
+    /// error rather than answer. Both lists are empty when the commit has no `gate.toml`.
     #[must_use]
     pub fn sync_state(&self, commit: &str) -> SyncState {
         self.host.sync_state(commit)

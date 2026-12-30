@@ -108,13 +108,11 @@ the key of the answer.
 
 2026-12-30: the lead said yes to the design, and the test failed on the old code as expected. The
 review of `fbd24a30` found nothing that must be fixed, three points that should be and eight small ones;
-all are taken in, except the comment below and a check for `2.0`. The change is not compiled or run yet.
-Next: the merge of T-148 through `main`, the short run, then the full round.
+all are taken in, except the comment below and a check for `2.0`. `main` with T-148 is merged in. The
+change is not compiled or run yet. Next: the full round on the farm, then the lead merges.
 
-- T-148 renames `LoadFailure.lasting` to `next_run`. Whichever branch merges second changes the one
-  assertion of the new unit test here, to `assert_eq!(failure.next_run, NextRun::Same)`.
-- `SYNC_STATE_VERSION` is 9 here; T-157 may raise it too, and the lead settles the number at the merge.
-- To be corrected here once T-156 is on `main`, else planned by the lead: a comment in
-  `plugins/nestjs/src/generators/advisory_lock_registry.rs` says that the core reads no generator's schema. The check it explains stays, for older cores.
+- `SYNC_STATE_VERSION` is 9 here; the lead settles the number if another branch raises it too.
+- The lead corrects one comment at the merge with T-156: `plugins/nestjs/src/generators/advisory_lock_registry.rs`
+  says that the core reads no generator's schema. The check it explains stays, for older cores.
 - `wit/gate.wit` still says `gate/sync#<generator>`; the file is left alone because its bytes may matter
   for released plugins.

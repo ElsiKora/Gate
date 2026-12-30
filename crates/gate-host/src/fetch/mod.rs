@@ -90,11 +90,16 @@ fn advised(message: String, unavailable: Option<&str>, missing: bool) -> String 
 }
 
 /// The error of a download from `url` that answered HTTP `status` and is not a GitHub release
-/// asset gate can ask the API for; a 404 carries the advice `unavailable`.
+/// asset gate can ask the API for. A status that may pass by itself (a server error, a timeout, too
+/// many requests) says to try again; any other says to look at the URL, and a 404 carries the
+/// advice `unavailable`.
 fn http_failure(asset: &str, url: &str, status: u16, unavailable: Option<&str>) -> Error {
-    let message = format!(
-        "cannot download {asset} from {url}: HTTP {status}; check the URL in gate.lock, or run gate lock again"
-    );
+    let advice = if matches!(status, 408 | 429 | 500..=599) {
+        "try again later"
+    } else {
+        "check the URL in gate.lock, or run gate lock again"
+    };
+    let message = format!("cannot download {asset} from {url}: HTTP {status}; {advice}");
     Error::environment(advised(message, unavailable, status == 404))
 }
 
