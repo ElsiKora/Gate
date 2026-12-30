@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waiting for the lead |
+| Status | in review |
 | Release | a later core |
 | Writer | a writer session on `task/T-153-whole-files-for-every-hook-run` |
 | Reviewer | an independent review session |
@@ -32,7 +32,7 @@ judged. No configuration should need that.
 
 ## Design
 
-Waiting for the lead's yes. The git answers below were read with git 2.54.0 and the released core 0.3.8 in
+Approved by the lead at `48b1bbc6`, with the additions under "The lead's answer". The git answers below were read with git 2.54.0 and the released core 0.3.8 in
 throwaway repositories: a hook of every kind that prints `GIT_INDEX_FILE`, and a root project with a
 nested project `web`.
 
@@ -66,6 +66,7 @@ Git says so. `git commit`, and the commit that a merge, a rebase or a cherry-pic
 | Set | Not set |
 | --- | --- |
 | `pre-commit`, `pre-merge-commit`, `prepare-commit-msg`, `commit-msg`, `post-commit` | `pre-push`, `pre-rebase`, `post-merge`, `post-checkout`, `post-rewrite`, the three hooks of `git am`; a shell |
+| the editor `git commit` opens for the message | the command of `git rebase --exec` (also `-i`), `git bisect run`, a shell alias (`alias.x = !...`, also with staged and unstaged edits); all three in a linked worktree too |
 
 The other way is `gate run --hook`, as `check` has it, which the generated hooks would pass. It is
 explicit, and it could be left out of `prepare-commit-msg` and `post-commit`. But a hook written by hand
@@ -151,16 +152,21 @@ nested project:
    gets a third hook, `run all`.
 3. `run fix --staged` on the same commit staged whole: 0 steps, as the guide says.
 4. By hand, `run fix` on a partly staged file runs. The existing tests hold this and stay.
-5. `commit-msg` and `pre-merge-commit`: a `run` there is judged.
+5. `commit-msg`: a `run` there is judged. `pre-merge-commit` has no test: git refuses to start a merge
+   over an intent-to-add entry, so the hook is not reached that way. The variable was seen there (above).
 6. With `GIT_INDEX_FILE` set, `run --push` is not judged and `run --changed --base` is.
-7. Without the key, `run fix` in the hook runs, and git is not asked (`GIT_TRACE`).
+7. Without the key, a `run` in the hook runs, and git is not asked (`GIT_TRACE`).
+8. A step with `files = "staged"` and an empty command in front of a suite, the consumer's workaround:
+   refused in the hook and by hand, and the suite runs when all is staged whole.
+9. A `gate run` inside a step that edited a staged file is refused, and passes with
+   `env -u GIT_INDEX_FILE`.
 
-### Open questions
+### The lead's answer
 
-1. The variable, or `run --hook`? The design takes the variable.
-2. `prepare-commit-msg` and `post-commit` are judged with it. Is a sentence in the guide enough? The
-   design says yes: the refusal can block a commit only after `--no-verify`, or where no earlier hook
-   judged the index.
+Yes to shape B and to the variable: a flag that someone forgets leaves the same gap. A sentence in the
+guide is enough for `prepare-commit-msg` and `post-commit`. Added: the check of `git rebase --exec`,
+`git bisect run` and a shell alias, none of which sets the variable; who is newly refused, in the
+changelog; and the test of the consumer's workaround.
 
 ## Done when
 
@@ -169,5 +175,5 @@ nested project:
 
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's trial of 0.3.8. The design is written and waits for
-the lead's yes; no product code yet.
+2026-12-30: the design is approved; code, tests, guide and changelog are written. Next: a short run on
+the farm, then the review.

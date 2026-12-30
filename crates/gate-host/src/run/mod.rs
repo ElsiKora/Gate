@@ -38,6 +38,10 @@ pub struct RunRequest {
     /// Given to every step on its standard input: what `gate run --stdin` read (the refs of
     /// `pre-push`). Without it, a step's standard input is empty.
     pub input: Option<Vec<u8>>,
+    /// Git started the run for a commit: it sets `GIT_INDEX_FILE` for every hook of a commit, to the
+    /// repository's own index too, and for no other hook. `[staged] whole-files` then judges the
+    /// index whatever the run takes.
+    pub commit_hook: bool,
 }
 
 /// Installs a set of the root's `[tools]` and gives the directory that holds one entry per tool,
@@ -213,8 +217,9 @@ struct Scope<'a> {
 /// runs, `install` receives its set (once per set; a step that is skipped or not run installs
 /// nothing), and the step's `PATH` starts with its own tools. `progress` receives a line before and after each step; the
 /// steps' own output goes to the inherited standard output and error. A run that works on the staged
-/// change ([`ChangeRequest::Staged`], or a step with `files = "staged"`) runs no step when
-/// `[staged] whole-files` refuses the index; [`RunReport::refused`] says why.
+/// change ([`ChangeRequest::Staged`], or a step with `files = "staged"`), or that a commit's hook
+/// started ([`RunRequest::commit_hook`]), runs no step when `[staged] whole-files` refuses the index;
+/// [`RunReport::refused`] says why.
 ///
 /// # Errors
 /// Fails when no scope defines the name, a scope defines it as both a step and a suite, the
@@ -332,14 +337,23 @@ fn takes_staged(planned: &[Planned<'_>]) -> bool {
         .any(|item| item.step.value.files == Some(StepFiles::Staged))
 }
 
-/// Why the run may not start: it works on the staged change, and `[staged] whole-files` refuses the
-/// index.
+/// Why the run may not start: it works on the staged change or a commit's hook started it, and
+/// `[staged] whole-files` refuses the index. A step that finds the staged files on its own says so
+/// nowhere, so in the hook of a commit the index is judged whatever the run takes. A pushed range is
+/// no commit being made: `git push` in a `post-commit` hook hands the variable on to `pre-push`.
 fn refusals(
     workspace: &Workspace,
     request: &RunRequest,
     planned: &[Planned<'_>],
 ) -> Result<Vec<Finding>> {
-    if request.changes != ChangeRequest::Staged && !takes_staged(planned) {
+    let judged = match request.changes {
+        ChangeRequest::Staged => true,
+        ChangeRequest::Push { .. } => takes_staged(planned),
+        ChangeRequest::All | ChangeRequest::Since(_) => {
+            request.commit_hook || takes_staged(planned)
+        }
+    };
+    if !judged {
         return Ok(Vec::new());
     }
     let mut refused = staging::refusals(workspace)?;

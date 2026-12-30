@@ -4370,6 +4370,17 @@ fn git_is_asked_about_whole_files_only_when_gate_toml_says_so() {
             assert!(calls.contains("--cached"), "{calls}");
             assert_eq!(calls.contains("--ita-"), asked, "{calls}");
         }
+
+        // A run without --staged, as the hook of a commit starts it.
+        let trace = repo.cache.path().join("hook");
+        let path = trace.to_str().expect("utf-8");
+        let output = repo.gate_with(
+            &["run", "all"],
+            &[("GIT_TRACE", path), ("GIT_INDEX_FILE", ".git/index")],
+        );
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let calls = std::fs::read_to_string(&trace).expect("trace");
+        assert_eq!(calls.contains("--ita-"), asked, "{calls}");
     }
 }
 
@@ -4399,14 +4410,20 @@ fn a_baseline_entry_does_not_accept_a_file_that_is_not_staged_whole() {
 
 /// Writes a `pre-commit` hook that runs `gate <arguments>` with the binary under test.
 fn pre_commit(repo: &Repo, arguments: &str) {
+    git_hook(repo, "pre-commit", arguments);
+}
+
+/// Writes the git hook `name`, which runs `gate <arguments>` with the binary under test.
+fn git_hook(repo: &Repo, name: &str, arguments: &str) {
+    let path = format!(".git/hooks/{name}");
     repo.write(
-        ".git/hooks/pre-commit",
+        &path,
         &format!(
             "#!/bin/sh\nexec '{}' {arguments}\n",
             env!("CARGO_BIN_EXE_gate").replace('\'', "'\\''")
         ),
     );
-    executable(repo, ".git/hooks/pre-commit");
+    executable(repo, &path);
 }
 
 /// `git commit <arguments>` in `directory`, its hook's output, and `y` for the hunks of `-p`.
@@ -4432,7 +4449,7 @@ fn git_commit(repo: &Repo, directory: &Path, arguments: &[&str]) -> (bool, Strin
 
 #[test]
 fn every_form_of_git_commit_that_brings_a_temporary_index_is_refused_in_the_hook() {
-    for hook in ["check --staged --hook", "run all --staged"] {
+    for hook in ["check --staged --hook", "run all --staged", "run all"] {
         let repo = with_root(WHOLE_FILES);
         pre_commit(&repo, hook);
         for (arguments, index) in [
@@ -4537,9 +4554,12 @@ fn an_index_that_is_not_whole_files_passes_unless_gate_toml_refuses_it() {
         assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
         assert!(repo.path().join("ran.txt").exists());
 
-        pre_commit(&repo, "check --staged --hook");
-        let (committed, text) = git_commit(&repo, repo.path(), &["-a"]);
-        assert!(committed, "{text}");
+        for hook in ["check --staged --hook", "run all"] {
+            pre_commit(&repo, hook);
+            repo.write("docs/guide.md", &format!("# Before {hook}\n"));
+            let (committed, text) = git_commit(&repo, repo.path(), &["-a"]);
+            assert!(committed, "{hook}: {text}");
+        }
     }
     assert_eq!(
         reports[0],
@@ -4575,6 +4595,158 @@ fn a_step_that_stages_files_itself_does_not_run_on_a_partly_staged_file() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_ne!(index(), before);
     assert_eq!(refusals(&repo), Vec::<String>::new());
+}
+
+/// `[staged] whole-files` in a repository whose root is a project, with the project `web` nested in
+/// it, and `steps` after the key.
+fn nested_in_a_root_project(steps: &str) -> Repo {
+    let repo = Repo::new();
+    repo.write(
+        "gate.toml",
+        &format!("[gate]\nversion = \"{VERSION}\"\n\n[staged]\nwhole-files = true\n\n{steps}"),
+    )
+    .write("apps/web/gate.toml", "[project]\nname = \"web\"\n")
+    .write("apps/web/index.ts", "export {};\n");
+    repo.commit("initial");
+    repo
+}
+
+/// The nested project's file, staged and then edited again.
+fn partly_stage_the_nested_file(repo: &Repo) {
+    repo.write("apps/web/index.ts", "export const staged = 1;\n");
+    repo.git(&["add", "apps/web/index.ts"]);
+    repo.write("apps/web/index.ts", "export const edited = 2;\n");
+}
+
+#[test]
+fn a_commit_hook_refuses_a_run_when_only_a_nested_project_is_partly_staged() {
+    let repo = nested_in_a_root_project("[steps]\nfix = { run = \"touch ran.txt; git add -A\" }\n");
+    pre_commit(&repo, "run fix");
+    partly_stage_the_nested_file(&repo);
+    let index = || git_in(repo.path(), &["ls-files", "--stage"]);
+    let before = index();
+
+    let (committed, text) = git_commit(&repo, repo.path(), &[]);
+    assert!(!committed, "{text}");
+    let refused = format!(
+        "{}gate run fix (tree): refused, no step ran\n",
+        not_whole("partly-staged", "apps/web/index.ts", PARTLY_STAGED)
+    );
+    assert!(text.contains(&refused), "{text}");
+    assert!(!repo.path().join("ran.txt").exists());
+    assert_eq!(index(), before);
+
+    // Staged whole, the root's step runs although the commit touches the nested project alone. With
+    // --staged it is left out.
+    repo.git(&["add", "apps/web/index.ts"]);
+    let output = repo.gate(&["run", "fix", "--staged"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("gate run fix (staged): 0 steps, 0 failed"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(!repo.path().join("ran.txt").exists());
+    let (committed, text) = git_commit(&repo, repo.path(), &[]);
+    assert!(committed, "{text}");
+    assert!(repo.path().join("ran.txt").exists());
+}
+
+#[test]
+fn a_step_that_takes_staged_files_ahead_of_a_suite_has_the_index_judged() {
+    let repo = nested_in_a_root_project(
+        r#"[steps]
+index = { run = ":", files = "staged" }
+fix = { run = "touch ran.txt; git add -A" }
+
+[suites]
+staged = ["index", "fix"]
+"#,
+    );
+    pre_commit(&repo, "run staged");
+    partly_stage_the_nested_file(&repo);
+
+    let refused = format!(
+        "{}gate run staged (tree): refused, no step ran\n",
+        not_whole("partly-staged", "apps/web/index.ts", PARTLY_STAGED)
+    );
+    let (committed, text) = git_commit(&repo, repo.path(), &[]);
+    assert!(!committed, "{text}");
+    assert!(text.contains(&refused), "{text}");
+    // By hand as well.
+    let output = repo.gate(&["run", "staged"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(stdout(&output), refused);
+    assert!(!repo.path().join("ran.txt").exists());
+
+    repo.git(&["add", "apps/web/index.ts"]);
+    let (committed, text) = git_commit(&repo, repo.path(), &[]);
+    assert!(committed, "{text}");
+    assert!(text.contains("index: skipped: no staged files"), "{text}");
+    assert!(repo.path().join("ran.txt").exists());
+}
+
+#[test]
+fn every_hook_of_a_commit_judges_a_run_and_a_pushed_range_is_not_judged() {
+    let repo = with_root(WHOLE_FILES);
+    git_hook(&repo, "commit-msg", "run all");
+    repo.write("docs/guide.md", "# Staged\n");
+    repo.git(&["add", "docs/guide.md"]);
+    repo.write("docs/guide.md", "# Edited again\n");
+    let (committed, text) = git_commit(&repo, repo.path(), &[]);
+    assert!(!committed, "{text}");
+    assert!(
+        text.contains("gate run all (tree): refused, no step ran"),
+        "{text}"
+    );
+
+    // The same index, by hand and with what git sets for the hooks of a commit.
+    let hook = [("GIT_INDEX_FILE", ".git/index")];
+    for (arguments, by_hand, in_a_hook) in [
+        (["run", "all"].as_slice(), 0, 1),
+        (
+            ["run", "all", "--changed", "--base", "HEAD"].as_slice(),
+            0,
+            1,
+        ),
+        (["run", "all", "--push", "HEAD~1..HEAD"].as_slice(), 0, 0),
+        (["run", "format", "--push", "HEAD~1..HEAD"].as_slice(), 1, 1),
+    ] {
+        let output = repo.gate(arguments);
+        assert_eq!(output.status.code(), Some(by_hand), "{arguments:?}");
+        let output = repo.gate_with(arguments, &hook);
+        assert_eq!(output.status.code(), Some(in_a_hook), "{arguments:?}");
+    }
+}
+
+#[test]
+fn a_run_inside_a_step_that_edited_a_staged_file_passes_without_the_hooks_index_variable() {
+    let repo = nested_in_a_root_project(
+        r#"[steps]
+inner = { run = "touch ran.txt" }
+judged = { run = "echo '// fixed' >> apps/web/index.ts; bin/gate run inner" }
+unset = { run = "echo '// fixed' >> apps/web/index.ts; env -u GIT_INDEX_FILE bin/gate run inner && git add -A" }
+"#,
+    );
+    launcher(&repo);
+    repo.commit("launcher");
+    repo.write("apps/web/index.ts", "export const staged = 1;\n");
+    repo.git(&["add", "apps/web/index.ts"]);
+
+    pre_commit(&repo, "run judged");
+    let (committed, text) = git_commit(&repo, repo.path(), &[]);
+    assert!(!committed, "{text}");
+    assert!(
+        text.contains("gate run inner (tree): refused, no step ran"),
+        "{text}"
+    );
+    assert!(!repo.path().join("ran.txt").exists());
+
+    repo.git(&["add", "apps/web/index.ts"]);
+    pre_commit(&repo, "run unset");
+    let (committed, text) = git_commit(&repo, repo.path(), &[]);
+    assert!(committed, "{text}");
+    assert!(repo.path().join("ran.txt").exists());
 }
 
 #[test]

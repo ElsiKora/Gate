@@ -623,8 +623,9 @@ pub struct RunSection {
 pub struct StagedSection {
     /// Refuse, as `gate/whole-files` errors, a commit whose index is not whole files: a staged path
     /// that also differs in the working tree, an intent-to-add entry, or a temporary index. It
-    /// holds in `gate check --staged`, in `gate run --staged`, and in a `gate run` with a step that
-    /// takes `files = "staged"`.
+    /// holds in `gate check --staged`, in `gate run --staged`, in a `gate run` with a step that
+    /// takes `files = "staged"`, and in every `gate run` that a hook of a commit starts, but one with
+    /// `--push`.
     #[serde(default)]
     pub whole_files: bool,
 }

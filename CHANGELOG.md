@@ -8,6 +8,24 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+### Bug Fixes
+
+- **host:** with `[staged] whole-files = true`, every `gate run` that a hook of a commit starts judges the
+  index before its first step, whatever its steps take and whatever the commit touches. A hook entry
+  `run <name>` without `--staged` judged nothing unless a step had `files = "staged"`, so a tool that
+  stages files itself could commit a partly staged file whole. With `--staged`, a step of a root project
+  was left out when the commit touched only a project nested in it; the guide now says to leave
+  `--staged` off such a step.
+
+  Newly refused, only where the key is set: a `gate run` without `--staged` in `pre-commit`,
+  `pre-merge-commit`, `prepare-commit-msg`, `commit-msg` or `post-commit`, when the index is not whole
+  files; and a `gate run` that a tool inside a step calls after it edited staged files and before it
+  staged them. Write that inner call as `env -u GIT_INDEX_FILE bin/gate run <name>`. A run with `--push`
+  and a run by hand are as before. A step with `files = "staged"` put in front of a suite only to have
+  the index judged still works, and can go.
+
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 
 The plugin interface stays `gate:plugin@0.3.0`. This release fixes two ways in which `gate check` could

@@ -876,6 +876,7 @@ fn run(arguments: &RunCommandArgs) -> Result<u8, Error> {
         heavy_wrapper_env: std::env::var("GATE_HEAVY_WRAPPER").ok(),
         arguments: arguments.arguments.clone(),
         input,
+        commit_hook: std::env::var_os("GIT_INDEX_FILE").is_some(),
     };
     let declared = &workspace.root_config().file().tools;
     let mut fetcher = None;

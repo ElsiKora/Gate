@@ -603,9 +603,20 @@ git commit -o src/main.ts
 git commit -i src/main.ts
 ```
 
-- It covers `gate check --staged`, `gate run <name> --staged`, and `gate run <name>` when a step it
-  would run has `files = "staged"`, in a hook and by hand. Other runs are as without it. By hand, only
-  the first two rows can apply, unless you set `GIT_INDEX_FILE` to another file yourself.
+- In a hook and by hand, it covers `gate check --staged`, `gate run <name> --staged`, and
+  `gate run <name>` when a step it would run has `files = "staged"`. By hand, only the first two rows
+  can apply, unless you set `GIT_INDEX_FILE` to another file yourself.
+- In a hook of a commit, it covers every `gate run` but one with `--push`, whatever its steps take and
+  whatever the commit touches. Gate knows such a hook because git sets `GIT_INDEX_FILE` for
+  `pre-commit`, `pre-merge-commit`, `prepare-commit-msg`, `commit-msg` and `post-commit`, and for no
+  other hook. `git rebase --exec`, `git bisect run` and a shell alias do not set it, so a run there is as
+  by hand; the editor that `git commit` opens does get it.
+- `git commit --no-verify` skips `pre-commit` and `commit-msg` but not `prepare-commit-msg` and
+  `post-commit`, so a `gate run` in one of those two still refuses.
+- A tool that edits staged files and calls `gate run` itself before it stages them is refused there:
+  the commit does not hold the edit yet. lint-staged with a `gate run` among its tasks does this. Write
+  that call as `env -u GIT_INDEX_FILE bin/gate run <name>`, and let a `gate run` of the hook start the
+  tool, so that the index is judged before it.
 - `gate check --staged` reads `[staged]` from the index, with the rest of the configuration. `gate run`
   reads it from the working tree, so an unstaged `whole-files = false` turns the refusal off there.
 - `gate check --staged` still runs its other rules and reports everything at once. `gate run` runs no
@@ -629,14 +640,14 @@ git commit -i src/main.ts
 
 Some tools run `git add` on what they changed; lint-staged is one. After such a tool a partly staged file
 looks whole, and nothing is left to refuse. So the hook's first gate command must run before the tool.
-Either make the tool a step and run it with `--staged`, which refuses before the step starts:
+Either make the tool a step, since a `gate run` in a hook of a commit refuses before its first step:
 
 ```toml
 [steps]
 fix-staged = { run = "pnpm lint-staged" }
 
 [hooks]
-pre-commit = ["run fix-staged --staged", "check --staged"]
+pre-commit = ["run fix-staged", "check --staged"]
 ```
 
 or, in a hook written by hand, put the check before the tool:
@@ -651,8 +662,12 @@ pnpm lint-staged
 In the second form the check does not see what the tool changes, so prefer the first when the tool
 edits files.
 
-A step like `fix-staged` finds the staged files on its own and has no `files = "staged"`, so
-`gate run fix-staged` alone does not refuse anything. It needs `--staged` on the command line.
+Leave `--staged` off a root step like `fix-staged`, which finds the staged files on its own. `--staged`
+limits the run to the projects the commit touches. When the root is a project and the commit touches only
+a project nested in it, `gate run fix-staged --staged` leaves the step out, and the tool never runs.
+
+By hand, `gate run fix-staged` refuses nothing, because no commit is being made and the step has no
+`files = "staged"`. Add `--staged` to have the index judged there.
 
 ## `[hooks]`
 
