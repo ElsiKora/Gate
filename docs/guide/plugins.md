@@ -479,7 +479,7 @@ extends = ["frontend/recommended"]
 
 [plugins]
 typescript = { source = "ElsiKora/Gate:typescript@0.3.4", reads = ["tsconfig.base.json"] }
-frontend = { source = "ElsiKora/Gate:frontend@0.4.0", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
+frontend = { source = "ElsiKora/Gate:frontend@0.4.1", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
 ```
 
 In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin is granted it with
@@ -507,7 +507,7 @@ a configuration error that names the four packs. The plugin's page is
 | `frontend/literal-text` | no literal user-visible text in JSX |
 | `frontend/messages` | every locale has the same messages, none empty; the code uses only existing keys; the messages folder holds nothing the rule does not read |
 | `frontend/asset-placement` | imported assets sit in the `ui` segment of what shows them |
-| `frontend/style-files` | global styles in one place; CSS modules beside their component |
+| `frontend/style-files` | global styles in one place, and named theme files; CSS modules beside their component |
 | `frontend/route-files` | the route folder holds route files with their required exports |
 | `frontend/client-boundary` | Next.js route files stay server components |
 | `frontend/server-boundary` | in a TanStack Start app, server functions sit in `api` segments and server-only code stays out of the browser build |
