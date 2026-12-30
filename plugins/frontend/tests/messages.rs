@@ -215,7 +215,7 @@ fn locale_files_reports_what_it_does_not_read() {
             "unread",
             "src/shared/i18n/messages/en",
             "src/shared/i18n/messages/en/ is not read: messages are src/shared/i18n/messages/<locale>.json",
-            "write its messages in src/shared/i18n/messages/en.json, or set layout = \"area-files\" for one file per locale and area, src/shared/i18n/messages/<locale>/<area>.json",
+            "write its messages in src/shared/i18n/messages/<locale>.json, or set layout = \"area-files\" for one file per locale and area, src/shared/i18n/messages/<locale>/<area>.json",
         ]
     );
 
@@ -279,6 +279,75 @@ fn a_missing_base_beside_other_locales_keeps_its_finding() {
     );
 }
 
+#[test]
+fn an_unread_file_below_the_base_locale_does_not_hide_that_it_is_missing() {
+    let missing = "src/shared/i18n/messages/ has no en/, the base locale";
+    let form = "is not read: messages are src/shared/i18n/messages/<locale>/<area>.json";
+    let de = (
+        "src/shared/i18n/messages/de/home.json",
+        r#"{ "title": "Start" }"#,
+    );
+    for (path, named) in [
+        ("src/shared/i18n/messages/en/README.md", "en/README.md"),
+        ("src/shared/i18n/messages/en/home.ts", "en/home.ts"),
+        ("src/shared/i18n/messages/en/user/form.json", "en/user/"),
+    ] {
+        assert_eq!(
+            texts(VITE, AREAS, &[de, (path, "")]),
+            [
+                missing.to_owned(),
+                format!("src/shared/i18n/messages/{named} {form}"),
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_base_locale_without_a_message_is_missing_when_the_code_translates() {
+    let code = home("  const { t } = useTranslation();\n  t(\"title\");");
+    let importer = (HOME, code.as_str());
+    let de = (
+        "src/shared/i18n/messages/de.json",
+        r#"{ "title": "Titel" }"#,
+    );
+    let help = "src/widgets/home/ui/home.tsx imports react-i18next: write the messages of en in src/shared/i18n/messages/en.json, or turn the rule off when the messages are not in this repository";
+    for empty in ["{}", r#"{ "home": {} }"#] {
+        let en = ("src/shared/i18n/messages/en.json", empty);
+        // One finding for the locale, none for each message it lacks.
+        assert_eq!(
+            only(VITE, "{}", &[importer, en, de]),
+            [
+                "locale-keys",
+                "src/shared/i18n/messages",
+                "src/shared/i18n/messages/en.json holds no message of the base locale",
+                help,
+            ]
+        );
+        assert_eq!(texts(VITE, "{}", &[en]), Vec::<String>::new());
+        assert_eq!(
+            texts(VITE, "{}", &[en, de]),
+            [
+                "src/shared/i18n/messages/de.json has the message title, which src/shared/i18n/messages/en.json lacks"
+            ]
+        );
+    }
+
+    let home_area = ("src/shared/i18n/messages/en/home.json", "{}");
+    let common = ("src/shared/i18n/messages/en/common.json", "{}");
+    let plain = home("");
+    let importer = (HOME, plain.as_str());
+    assert_eq!(
+        texts(VITE, AREAS, &[importer, home_area, common]),
+        ["src/shared/i18n/messages/en/ holds no message of the base locale"]
+    );
+    // One area with a message is enough.
+    let common = (common.0, r#"{ "save": "Save" }"#);
+    assert_eq!(
+        texts(VITE, AREAS, &[importer, home_area, common]),
+        Vec::<String>::new()
+    );
+}
+
 /// The messages of the i18next trees below, one file per area.
 const I18NEXT: [(&str, &str); 3] = [
     (
@@ -322,6 +391,16 @@ fn area_files_finds_the_area_an_i18next_call_names() {
         "  const { t } = useTranslation(\"home\", { keyPrefix: \"form\" });\n  t(\"name\");",
         "  const { t } = useTranslation();\n  t(\"app\");\n  t(\"Save it: now\");",
         "  const { t } = useTranslation(undefined);\n  t(\"app\");",
+        "  const { t } = useTranslation(null);\n  t(\"app\");",
+        "  const { t } = useTranslation([]);\n  t(\"app\");",
+        // A call's own prefix replaces the hook's, and an empty one takes it away.
+        "  const { t } = useTranslation(\"home\", { keyPrefix: \"form\" });\n  t(\"common:save\", { keyPrefix: \"\" });\n  t(\"title\", { keyPrefix: \"\" });",
+        "  const { t } = useTranslation(\"home\", { keyPrefix: \"other\" });\n  t(\"name\", { keyPrefix: \"form\" });",
+        "  const { t } = useTranslation(\"home\", { keyPrefix: \"form\" });\n  t(\"name\", { keyPrefix: undefined });",
+        // i18next searches each area of a list, and takes the options after a default text too.
+        "  const { t } = useTranslation();\n  t(\"title\", { ns: [\"common\", \"home\"] });",
+        "  const { t } = useTranslation(\"home\");\n  t(\"save\", \"Save\", { ns: \"common\" });\n  t(\"item\", `${name} items`, { count: 2 });",
+        "  const { t } = useTranslation(\"home\");\n  t(\"save\", ({ ns: \"common\" } as const));",
     ] {
         assert_eq!(unknown(AREAS, body), none, "{body}");
     }
@@ -342,6 +421,18 @@ fn area_files_finds_the_area_an_i18next_call_names() {
         (
             "  const { t } = useTranslation(\"home\");\n  t(\"title\", { ns: \"common\" });",
             "common:title",
+        ),
+        (
+            "  const { t } = useTranslation();\n  t(\"gone\", { ns: [\"home\", \"common\"] });",
+            "home:gone",
+        ),
+        (
+            "  const { t } = useTranslation(\"home\");\n  t(\"name\", { keyPrefix: \"other\" });",
+            "home:other.name",
+        ),
+        (
+            "  const { t } = useTranslation(\"home\");\n  t(\"gone\", \"Gone\");",
+            "home:gone",
         ),
         // react-i18next searches the first of a list alone.
         (
@@ -387,6 +478,11 @@ fn a_call_whose_namespace_or_prefix_is_no_literal_is_not_read() {
         "  const { t } = useTranslation(\"home\", { ...rest });\n  t(\"gone\");",
         "  const { t } = useTranslation(\"home\", rest);\n  t(\"gone\");",
         "  const { t } = useTranslation(\"home\");\n  t(\"gone\", { ns: name });",
+        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", { ns: [\"common\", name] });",
+        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", { keyPrefix: name });",
+        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", rest);",
+        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", { ...rest });",
+        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", \"Gone\", rest);",
     ] {
         assert_eq!(unknown(AREAS, body), none, "{body}");
     }
@@ -400,7 +496,10 @@ fn a_call_whose_namespace_or_prefix_is_no_literal_is_not_read() {
     let read =
         home("  const { t } = useTranslation(name, { keyPrefix: undefined });\n  t(\"lost\");");
     let files = [
-        ("src/shared/i18n/messages/en.json", "{}"),
+        (
+            "src/shared/i18n/messages/en.json",
+            r#"{ "title": "Title" }"#,
+        ),
         (HOME, code.as_str()),
         ("src/widgets/other/ui/other.tsx", read.as_str()),
     ];
@@ -411,15 +510,36 @@ fn a_call_whose_namespace_or_prefix_is_no_literal_is_not_read() {
         ]
     );
 
+    // A call's own prefix counts in one file per locale too.
+    let own = home(
+        "  const { t } = useTranslation(undefined, { keyPrefix: \"form\" });\n  t(\"title\", { keyPrefix: \"\" });\n  t(\"title\");\n  t(\"gone\", rest);",
+    );
+    let files = [
+        (
+            "src/shared/i18n/messages/en.json",
+            r#"{ "title": "Title" }"#,
+        ),
+        (HOME, own.as_str()),
+    ];
+    assert_eq!(
+        texts(VITE, "{}", &files),
+        [
+            "src/widgets/home/ui/home.tsx shows the message form.title, which src/shared/i18n/messages/en.json lacks"
+        ]
+    );
+
     let next = [
-        ("src/shared/i18n/messages/en.json", r#"{ "Home": {} }"#),
+        (
+            "src/shared/i18n/messages/en.json",
+            r#"{ "Home": { "title": "Title" } }"#,
+        ),
         (
             HOME,
-            "import { useTranslations } from \"next-intl\";\nexport function Home({ name }: Props) {\n  const t = useTranslations(name);\n  const all = useTranslations();\n  all(\"Home.lost\");\n  return t(\"gone\");\n}\n",
+            "import { useTranslations } from \"next-intl\";\nexport function Home({ name }: Props) {\n  const t = useTranslations(name);\n  const all = useTranslations();\n  all(\"Home.lost\", name);\n  return t(\"gone\");\n}\n",
         ),
         (
             "app/page.tsx",
-            "import { getTranslations } from \"next-intl/server\";\nexport default async function Page({ locale, namespace }: Props) {\n  const t = await getTranslations({ locale, namespace });\n  const plain = await getTranslations({ locale });\n  plain(\"lost\");\n  return t(\"gone\");\n}\n",
+            "import { getTranslations } from \"next-intl/server\";\nexport default async function Page({ locale, namespace }: Props) {\n  const t = await getTranslations({ locale, namespace });\n  const plain = await getTranslations({ locale });\n  plain(\"lost\");\n  const whole = await getTranslations(namespace);\n  whole(\"gone\");\n  return t(\"gone\");\n}\n",
         ),
     ];
     assert_eq!(
@@ -537,6 +657,48 @@ fn area_files_spreads_next_intl_s_files_into_one_object() {
             "src/shared/i18n/messages/en/start.json has the key Shared, which src/shared/i18n/messages/en/login.json has too",
         ]
     );
+    let mut thrice = twice.to_vec();
+    thrice.push((
+        "src/shared/i18n/messages/en/user.json",
+        r#"{ "Shared": { "open": "Open" } }"#,
+    ));
+    assert_eq!(
+        texts(NEXT, AREAS, &thrice),
+        [
+            "src/shared/i18n/messages/en/start.json has the key Shared, which src/shared/i18n/messages/en/login.json has too",
+            "src/shared/i18n/messages/en/user.json has the key Shared, which src/shared/i18n/messages/en/login.json has too",
+        ]
+    );
+    // Each locale is an object of its own.
+    let other = [
+        (
+            "src/shared/i18n/messages/de/a.json",
+            r#"{ "One": { "x": "x" } }"#,
+        ),
+        (
+            "src/shared/i18n/messages/de/b.json",
+            r#"{ "One": { "y": "y" } }"#,
+        ),
+        (
+            "src/shared/i18n/messages/en/a.json",
+            r#"{ "One": { "x": "x" } }"#,
+        ),
+        (
+            "src/shared/i18n/messages/en/b.json",
+            r#"{ "Two": { "y": "y" } }"#,
+        ),
+    ];
+    let duplicates: Vec<String> = found(NEXT, AREAS, &other)
+        .into_iter()
+        .filter(|finding| finding.aspect == "duplicate")
+        .map(|finding| finding.message)
+        .collect();
+    assert_eq!(
+        duplicates,
+        [
+            "src/shared/i18n/messages/de/b.json has the key One, which src/shared/i18n/messages/de/a.json has too"
+        ]
+    );
     // An i18next area is a namespace of its own.
     assert_eq!(texts(VITE, AREAS, &twice), Vec::<String>::new());
 }
@@ -593,6 +755,29 @@ fn a_messages_file_that_is_no_object_is_reported() {
             "src/shared/i18n/messages/en.json holds no messages: its JSON is not an object",
         ]
     );
+    // The file is the fault, not each message the code asks of it.
+    let code = home("  const { t } = useTranslation();\n  t(\"title\");\n  t(\"lead\");");
+    assert_eq!(
+        texts(VITE, "{}", &[flat[0], (HOME, code.as_str())]),
+        ["src/shared/i18n/messages/en.json holds no messages: its JSON is not an object"]
+    );
+    let code =
+        home("  const { t } = useTranslation(\"home\");\n  t(\"title\");\n  t(\"common:gone\");");
+    let broken = [
+        (
+            "src/shared/i18n/messages/en/common.json",
+            r#"{ "save": "Save" }"#,
+        ),
+        ("src/shared/i18n/messages/en/home.json", "[]"),
+        (HOME, code.as_str()),
+    ];
+    assert_eq!(
+        texts(VITE, AREAS, &broken),
+        [
+            "src/shared/i18n/messages/en/home.json holds no messages: its JSON is not an object",
+            "src/widgets/home/ui/home.tsx shows the message common:gone, which src/shared/i18n/messages/en/ lacks",
+        ]
+    );
     let areas = [
         ("src/shared/i18n/messages/en/home.json", r#"{ "a": "a" }"#),
         ("src/shared/i18n/messages/de/home.json", r#""a""#),
@@ -632,7 +817,20 @@ fn the_options_about_areas_need_a_layout_and_a_pack_that_read_them() {
             error.message()
         );
     }
+    for options in [
+        r#"{ "layout": "area-files", "default-area": "" }"#,
+        r#"{ "layout": "area-files", "fallback-areas": ["common", ""] }"#,
+    ] {
+        let error = error(VITE, options);
+        assert!(error.is_config(), "{}", error.message());
+        assert!(
+            error.message().contains("has an empty name"),
+            "{}",
+            error.message()
+        );
+    }
     let layout = error(VITE, r#"{ "layout": "areas" }"#);
+    assert!(layout.is_config(), "{}", layout.message());
     assert!(
         layout.message().contains("area-files"),
         "{}",

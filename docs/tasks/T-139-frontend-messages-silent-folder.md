@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waits for its first run on the farm |
+| Status | reviewed, fix round pushed, waits for the round on the farm |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-139-frontend-messages-silent-folder` |
 | Reviewer | an independent review session |
@@ -153,9 +153,16 @@ folder is reported.
 
 ### 4. A namespace or prefix that is not a literal
 
-Today `useTranslations(name)` and `keyPrefix: name` with a variable count as "none", and each key is
-then looked up at the wrong place and reported as unknown. Such calls become unread, in both layouts.
-`undefined` and `null` still mean none. This ends false findings and brings none.
+Before, `useTranslations(name)` and `keyPrefix: name` with a variable counted as "none", and each key was then
+looked up at the wrong place and reported as unknown. A call is now unread when what decides the place is not
+written out:
+
+- in both layouts: next-intl's namespace, i18next's `keyPrefix`, and the options of an i18next call or hook in a
+  variable or with a spread;
+- with `area-files` alone: i18next's namespace and `ns`. Under `locale-files` one file is one namespace, so the
+  key is still checked.
+
+`undefined` and `null` still mean none.
 
 ### What changes for an existing user
 
@@ -163,9 +170,11 @@ With the default options:
 
 - **New.** `locale-keys`, the missing base locale, in a project whose folder holds no locale file while
   the code imports the library; `unread`, for whatever else lies in the messages folder.
-- **Ended.** `unknown-key` for a call whose namespace or prefix is a variable.
-- **Unchanged.** A project whose folder holds only `<locale>.json` files, the base among them. Every
-  existing text, target and key. Under `locale-files` the namespace of an i18next call is still not
+- **New.** The same finding for a base file without a message, while the code imports the library.
+- **Ended.** `unknown-key` for the calls of item 4, `t("title", values)` among them, and for each message a
+  base file without messages lacks.
+- **Unchanged.** A project whose folder holds only `<locale>.json` files, each an object and the base with a
+  message. Every existing text, target and key. Under `locale-files` the namespace of an i18next call is still not
   read: one file is one namespace.
 
 The changelog names the new findings and the way out of each.
@@ -206,7 +215,8 @@ In `plugins/frontend/tests/messages.rs`, synthetic trees:
 11. `area-files` with `en.json` in the folder, a nested folder, a `.ts` file: `unread`.
 12. `area-files` without the base locale: the missing base.
 13. A JSON array as a messages file: `unread`, in both layouts.
-14. A namespace and a `keyPrefix` in a variable: no finding, in both layouts; `undefined`: read.
+14. A next-intl namespace, a `keyPrefix` and call options in a variable: no finding, in both layouts; an
+    i18next namespace in a variable: no finding with `area-files`, checked with `locale-files`; `undefined`: read.
 15. `default-area` under `locale-files`, and in `nextjs`: a configuration error; an unknown `layout` too.
 
 ### Agreed
@@ -217,7 +227,23 @@ change that touches neither the messages nor an importer gives the result of a r
 the page: what a next-intl project does that names its namespaces like its files, and that a call with a
 variable namespace is passed without a check.
 
-The questions were:
+### After the review
+
+The review of `d52d2c4f` found six points to fix and nine small ones. By the lead's decision a base locale whose
+files are objects without a message counts as missing when the code imports the library:
+`<folder>/en.json holds no message of the base locale`, with the target and key of the missing base. The rule
+stops there, so the locale gives one finding and not one per message. With `area-files` one area that holds a
+message is enough.
+
+Also changed: a call's own `keyPrefix`, a list in its `ns` and options after a default text are read, each
+confirmed in i18next's `getFixedT`, `resolve` and `overloadTranslationOptionHandler`; an unread file below the
+base locale's folder no longer hides that the locale is missing; a base file that is no object gives its own
+finding alone; an empty area name is a configuration error. The page names more of what stays unseen.
+
+Left as it is: the test of a run on a change guards the rule alone, since which projects a change selects is
+the host's work and is tested there.
+
+The questions to the lead were:
 
 1. The sign that an app translates is the import of the pack's library, and there is no "required"
    option. Agreed?
@@ -237,5 +263,5 @@ The questions were:
 
 ## Resume point
 
-2026-12-30: the rule, its tests, page and changelog entry are written and pushed. Nothing has been compiled
-yet. Next: a short run on the farm (clippy and the tests of `gate-plugin-frontend`), then the review.
+2026-12-30: the fix round after the review is written and pushed. Nothing of it has been compiled yet. Next: the
+full round on the farm on this tip.

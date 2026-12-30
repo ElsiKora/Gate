@@ -174,7 +174,7 @@ impl Shape<'_> {
         let locale = json_stem(name).filter(|_| folder_of(path) == root);
         let help = match (self.layout, locale) {
             (Layout::LocaleFiles, _) if folder => format!(
-                "write its messages in {root}/{name}.json, or set layout = \"area-files\" for one file per locale and area, {root}/<locale>/<area>.json"
+                "write its messages in {form}, or set layout = \"area-files\" for one file per locale and area, {root}/<locale>/<area>.json"
             ),
             (Layout::AreaFiles, Some(locale)) => format!(
                 "split its messages into {root}/{locale}/<area>.json, or set layout = \"locale-files\" for one file per locale"
@@ -242,10 +242,13 @@ fn check(project: &Project<'_, '_>, options: &Options) -> gate_sdk::Result<Vec<F
             .map(|(path, folder)| shape.unread(path, *folder)),
     );
 
-    if !files.iter().any(|file| file.locale == shape.base) {
-        let unread: Vec<&str> = unread.keys().map(String::as_str).collect();
-        found.extend(missing_base(project, &shape, files.is_empty(), &unread)?);
-        return Ok(found);
+    let mut base = files.iter().filter(|file| file.locale == shape.base);
+    if base.all(|file| file.keys.as_ref().is_some_and(BTreeSet::is_empty)) {
+        let missing = missing_base(project, &shape, &files, &unread)?;
+        if missing.is_some() || !files.iter().any(|file| file.locale == shape.base) {
+            found.extend(missing);
+            return Ok(found);
+        }
     }
 
     compare(&shape, project.pack, &files, &mut found);
@@ -261,6 +264,15 @@ fn check(project: &Project<'_, '_>, options: &Options) -> gate_sdk::Result<Vec<F
 /// names them; `None` otherwise, where the two options about them have no meaning.
 fn areas(pack: Pack, options: &Options) -> gate_sdk::Result<Option<Areas<'_>>> {
     if options.layout == Layout::AreaFiles && pack != Pack::Nextjs {
+        let mut names = options
+            .default_area
+            .iter()
+            .chain(options.fallback_areas.iter().flatten());
+        if names.any(String::is_empty) {
+            return Err(gate_sdk::Error::config(
+                "option default-area or fallback-areas has an empty name; write the name of an area, home for home.json",
+            ));
+        }
         return Ok(Some(Areas {
             default: options.default_area.as_deref().unwrap_or(DEFAULT_AREA),
             fallback: options.fallback_areas.as_deref().unwrap_or_default(),
@@ -340,34 +352,44 @@ fn read<'p>(
     }))
 }
 
-/// The finding about a base locale without messages. When the layout read no file at all, the
-/// project may be an app without translations: then only a file of the folder, or code that imports
-/// the pack's translation library, says that messages are missing. A base locale that is there in
-/// the other layout is not missing: the finding about an unread file names it.
+/// The finding about a base locale without messages: it has no file, or only files that hold none.
+/// Such a project may be an app without translations, so without a file of any locale a file the
+/// layout does not read or an import of the pack's translation library has to say that messages are
+/// expected, and beside empty files an import. A base locale that is there in the other layout is not
+/// missing: the finding about the unread file or folder names it.
 fn missing_base(
     project: &Project<'_, '_>,
     shape: &Shape<'_>,
-    nothing_read: bool,
-    unread: &[&str],
+    files: &[File<'_>],
+    unread: &BTreeMap<String, bool>,
 ) -> gate_sdk::Result<Option<Found>> {
     let (folder, base) = (shape.folder, shape.base);
-    let locale_folder = format!("{folder}/{base}");
-    let locale_file = format!("{folder}/{base}.json");
-    if unread
-        .iter()
-        .any(|path| within(path, &locale_folder) || *path == locale_file)
-    {
+    let empty = files.iter().any(|file| file.locale == base);
+    let other_layout = match shape.layout {
+        Layout::LocaleFiles => format!("{folder}/{base}"),
+        Layout::AreaFiles => format!("{folder}/{base}.json"),
+    };
+    if !empty && unread.contains_key(&other_layout) {
         return Ok(None);
     }
 
-    let importer = if nothing_read {
+    let importer = if empty || files.is_empty() {
         importer(project)?
     } else {
         None
     };
-    if nothing_read && unread.is_empty() && importer.is_none() {
+    let unexpected = empty || (files.is_empty() && unread.is_empty());
+    if unexpected && importer.is_none() {
         return Ok(None);
     }
+    let message = if empty {
+        format!("{} holds no message of the base locale", shape.home(base))
+    } else {
+        format!(
+            "{folder}/ has no {}, the base locale",
+            shape.home_name(base)
+        )
+    };
     let help = importer.map_or_else(
         || {
             "add the base locale's messages, or set base-locale to the locale the app is written in"
@@ -375,8 +397,8 @@ fn missing_base(
         },
         |(path, specifier)| {
             let place = match shape.layout {
-                Layout::LocaleFiles => locale_file,
-                Layout::AreaFiles => format!("{locale_folder}/<area>.json"),
+                Layout::LocaleFiles => format!("{folder}/{base}.json"),
+                Layout::AreaFiles => format!("{folder}/{base}/<area>.json"),
             };
             format!(
                 "{path} imports {specifier}: write the messages of {base} in {place}, or turn the rule off when the messages are not in this repository"
@@ -384,15 +406,7 @@ fn missing_base(
         },
     );
 
-    Ok(Some(Found::at(
-        "locale-keys",
-        folder,
-        format!(
-            "{folder}/ has no {}, the base locale",
-            shape.home_name(base)
-        ),
-        help,
-    )))
+    Ok(Some(Found::at("locale-keys", folder, message, help)))
 }
 
 /// The packages the pack translates with. The import of one says that the app has messages.
@@ -546,32 +560,48 @@ struct Base<'o> {
     home: String,
     /// The message keys by area; every key is in the empty area when a call names none.
     keys: BTreeMap<&'o str, BTreeSet<&'o str>>,
+    /// The areas with a file that holds no object. That file is reported, not each key it may have.
+    broken: BTreeSet<&'o str>,
     areas: Option<Areas<'o>>,
 }
 
 impl<'o> Base<'o> {
     fn new(shape: &Shape<'_>, pack: Pack, files: &'o [File<'_>], areas: Option<Areas<'o>>) -> Self {
         let mut keys: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        let mut broken = BTreeSet::new();
         for file in files.iter().filter(|file| file.locale == shape.base) {
             let area = if pack == Pack::Nextjs { "" } else { file.area };
             keys.entry(area)
                 .or_default()
                 .extend(file.keys.iter().flatten().map(String::as_str));
+            if file.keys.is_none() {
+                broken.insert(area);
+            }
         }
         Self {
             home: shape.home(shape.base),
             keys,
+            broken,
             areas,
         }
     }
 
-    /// Whether the base locale has the message `used` asks for, in its area or a fallback one.
+    /// Whether the base locale has the message `used` asks for, in one of its areas or a fallback one,
+    /// or one of these areas is broken.
     fn has(&self, used: &Used) -> bool {
         let fallback = self.areas.iter().flat_map(|areas| areas.fallback);
-        std::iter::once(used.area.as_deref().unwrap_or_default())
-            .chain(fallback.map(String::as_str))
-            .filter_map(|area| self.keys.get(area))
-            .any(|keys| used.form.satisfied(&used.key, keys))
+        used.areas
+            .iter()
+            .chain(fallback)
+            .map(String::as_str)
+            .chain(used.areas.is_empty().then_some(""))
+            .any(|area| {
+                self.broken.contains(area)
+                    || self
+                        .keys
+                        .get(area)
+                        .is_some_and(|keys| used.form.satisfied(&used.key, keys))
+            })
     }
 }
 
@@ -589,7 +619,7 @@ fn unknown_keys(
             if base.has(&used) {
                 continue;
             }
-            let key = match &used.area {
+            let key = match used.areas.first() {
                 Some(area) => format!("{area}:{}", used.key),
                 None => used.key,
             };
@@ -670,8 +700,9 @@ fn leaves(value: &Value, prefix: &str, leaf: &mut dyn FnMut(&str, &Value)) {
 
 /// One message the code asks for.
 struct Used {
-    /// The area, where the layout has areas a call names.
-    area: Option<String>,
+    /// The areas the call searches, the first being its own; none where the layout has no areas a
+    /// call names.
+    areas: Vec<String>,
     /// The key, with the namespace or key prefix of its function.
     key: String,
     line: u32,
@@ -699,7 +730,7 @@ struct Bound {
 }
 
 /// The literal keys `file` passes to its translation functions, as the pack binds them. A call whose
-/// area is not a literal is left out.
+/// area or options are not written out is left out.
 fn used_keys(pack: Pack, areas: Option<&Areas<'_>>, file: &SourceFile<'_>) -> Vec<Used> {
     let bound = bound_functions(pack, file);
     let semantic = file.semantic();
@@ -725,28 +756,31 @@ fn used_keys(pack: Pack, areas: Option<&Areas<'_>>, file: &SourceFile<'_>) -> Ve
             let Some(key) = first_text(call) else {
                 continue;
             };
-            let full = if function.prefix.is_empty() {
+            let asked = if pack == Pack::Nextjs {
+                Asked::default()
+            } else if let Some(asked) = asked(call) {
+                asked
+            } else {
+                continue;
+            };
+            let prefix = asked.prefix.as_deref().unwrap_or(&function.prefix);
+            let full = if prefix.is_empty() {
                 key
             } else {
-                format!("{}.{key}", function.prefix)
+                format!("{prefix}.{key}")
             };
-            let (area, key) = match areas {
-                None => (None, full),
-                Some(areas) => match addressed(&full, call, &function.area, areas.default) {
-                    Some((area, key)) => (Some(area), key),
+            let (areas, key) = match areas {
+                None => (Vec::new(), full),
+                Some(areas) => match addressed(full, asked.areas, &function.area, areas.default) {
+                    Some(address) => address,
                     None => continue,
                 },
             };
-            let form = if pack == Pack::Nextjs {
-                Form::default()
-            } else {
-                form(call)
-            };
             keys.push(Used {
-                area,
+                areas,
                 key,
                 line: file.line(call.span.start),
-                form,
+                form: asked.form,
             });
         }
     }
@@ -754,31 +788,114 @@ fn used_keys(pack: Pack, areas: Option<&Areas<'_>>, file: &SourceFile<'_>) -> Ve
     keys
 }
 
-/// The area and the key an i18next call asks for, in i18next's order: the area `full` names before a
-/// colon, the call's own `ns`, its hook's, then `default`. `None` when the one that decides is not a
-/// literal.
+/// The areas and the key an i18next call asks for, in i18next's order: the area `full` names before a
+/// colon, the call's `own` areas, its hook's, then `default`. `None` when the one that decides is not
+/// a literal.
 fn addressed(
-    full: &str,
-    call: &CallExpression<'_>,
+    full: String,
+    own: Option<Vec<String>>,
     hook: &Text,
     default: &str,
-) -> Option<(String, String)> {
+) -> Option<(Vec<String>, String)> {
     if let Some((area, key)) = full.split_once(':')
-        && !natural(full)
+        && !natural(&full)
     {
-        return Some((area.to_owned(), key.replace(':', ".")));
+        return Some((vec![area.to_owned()], key.replace(':', ".")));
     }
-    let own = match call.arguments.get(1).and_then(Argument::as_expression) {
-        Some(Expression::ObjectExpression(options)) => property_value(options, "ns"),
+    let own = own?;
+    if !own.is_empty() {
+        return Some((own, full));
+    }
+    match hook {
+        Text::Absent => Some((vec![default.to_owned()], full)),
+        Text::Known(area) => Some((vec![area.clone()], full)),
+        Text::Unread => None,
+    }
+}
+
+/// What the options of an i18next call say of its message.
+struct Asked {
+    /// `ns`, the areas in place of the hook's: empty when the call names none, `None` when they are
+    /// not literals.
+    areas: Option<Vec<String>>,
+    /// `keyPrefix`, the prefix in place of the hook's; an empty one takes the hook's away.
+    prefix: Option<String>,
+    /// `count` and `context`.
+    form: Form,
+}
+
+impl Default for Asked {
+    fn default() -> Self {
+        Self {
+            areas: Some(Vec::new()),
+            prefix: None,
+            form: Form::default(),
+        }
+    }
+}
+
+/// What the options of the i18next call `call` say: the object after the key, or after the texts that
+/// follow the key, which i18next takes for the default value and a description. `None` when the
+/// options, or their `keyPrefix`, are not written out, such as a variable or a spread.
+fn asked(call: &CallExpression<'_>) -> Option<Asked> {
+    for argument in call.arguments.iter().skip(1) {
+        let value = unwrap(argument.as_expression()?);
+        if let Expression::ObjectExpression(options) = value {
+            return asked_in(options);
+        }
+        // A text with values in it is a text all the same.
+        if !matches!(value, Expression::TemplateLiteral(_)) && known(value) == Text::Unread {
+            return None;
+        }
+    }
+    Some(Asked::default())
+}
+
+/// [`asked`] of the options object.
+fn asked_in(options: &ObjectExpression<'_>) -> Option<Asked> {
+    if spread(options) {
+        return None;
+    }
+    let prefix = match written(options, "keyPrefix") {
+        None => None,
+        Some(value) => match (string_like(unwrap(value)), known(value)) {
+            (Some(prefix), _) => Some(prefix),
+            // `undefined` and `null` leave the hook's.
+            (None, Text::Absent) => None,
+            (None, _) => return None,
+        },
+    };
+    let context = match written(options, "context").map(known) {
+        Some(Text::Known(context)) => Some(context),
         _ => None,
     };
-    let area = own
-        .as_ref()
-        .filter(|own| **own != Text::Absent)
-        .unwrap_or(hook);
-    match area {
-        Text::Absent => Some((default.to_owned(), full.to_owned())),
-        Text::Known(area) => Some((area.clone(), full.to_owned())),
+
+    Some(Asked {
+        areas: written(options, "ns").map_or_else(|| Some(Vec::new()), area_names),
+        prefix,
+        form: Form {
+            plural: written(options, "count").is_some(),
+            context,
+        },
+    })
+}
+
+/// The areas `value`, the `ns` of a call, names: one, or a list, of which i18next searches each.
+/// `None` when one is not a literal.
+fn area_names(value: &Expression<'_>) -> Option<Vec<String>> {
+    if let Expression::ArrayExpression(list) = unwrap(value) {
+        return list
+            .elements
+            .iter()
+            .map(|element| match known(element.as_expression()?) {
+                Text::Known(area) => Some(area),
+                Text::Absent | Text::Unread => None,
+            })
+            .collect();
+    }
+    match known(value) {
+        Text::Absent => Some(Vec::new()),
+        Text::Known(area) => Some(vec![area]),
         Text::Unread => None,
     }
 }
@@ -880,24 +997,6 @@ fn first_text(call: &CallExpression<'_>) -> Option<String> {
         .and_then(string_like)
 }
 
-/// The form an i18next `t` call asks for: its options, the second argument, with `count` and a
-/// literal `context`.
-fn form(call: &CallExpression<'_>) -> Form {
-    let Some(Expression::ObjectExpression(options)) =
-        call.arguments.get(1).and_then(Argument::as_expression)
-    else {
-        return Form::default();
-    };
-    let context = match property_value(options, "context") {
-        Some(Text::Known(context)) => Some(context),
-        _ => None,
-    };
-    Form {
-        plural: property_value(options, "count").is_some(),
-        context,
-    }
-}
-
 /// next-intl's namespace: the first argument, or its `namespace` property.
 fn namespace(call: &CallExpression<'_>) -> Text {
     argument(call, 0, |value| match value {
@@ -956,17 +1055,23 @@ fn known(expression: &Expression<'_>) -> Text {
 
 /// The text of the property `name` of a hook's options; unread when a spread may hold it.
 fn hook_property(options: &ObjectExpression<'_>, name: &str) -> Text {
-    property_value(options, name).unwrap_or_else(|| {
-        let spread = options
-            .properties
-            .iter()
-            .any(|property| matches!(property, ObjectPropertyKind::SpreadProperty(_)));
-        if spread { Text::Unread } else { Text::Absent }
-    })
+    match written(options, name) {
+        Some(value) => known(value),
+        None if spread(options) => Text::Unread,
+        None => Text::Absent,
+    }
 }
 
-/// The text of the property `name` of `object`; `None` when the object writes no such property.
-fn property_value(object: &ObjectExpression<'_>, name: &str) -> Option<Text> {
+/// Whether `object` has a spread, which may hold any property.
+fn spread(object: &ObjectExpression<'_>) -> bool {
+    object
+        .properties
+        .iter()
+        .any(|property| matches!(property, ObjectPropertyKind::SpreadProperty(_)))
+}
+
+/// The value of the property `name` that `object` writes.
+fn written<'o, 'a>(object: &'o ObjectExpression<'a>, name: &str) -> Option<&'o Expression<'a>> {
     object
         .properties
         .iter()
@@ -974,7 +1079,7 @@ fn property_value(object: &ObjectExpression<'_>, name: &str) -> Option<Text> {
             ObjectPropertyKind::ObjectProperty(property)
                 if property.key.static_name().as_deref() == Some(name) =>
             {
-                Some(known(&property.value))
+                Some(&property.value)
             }
             _ => None,
         })

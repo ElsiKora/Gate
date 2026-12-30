@@ -6,16 +6,18 @@ versioning; a rule id, aspect, option or finding message that changes is a break
 ## Unreleased
 
 **`frontend/messages` can report a project that changes nothing.** It passed without a word when it found
-no messages file, and when the messages folder held files it does not read. Now it reports both:
+no messages file, an empty one, or files in the messages folder that it does not read. Now it reports them:
 
 | New finding | When | What to do |
 | --- | --- | --- |
 | `locale-keys`, `<folder>/ has no en.json, the base locale` | the folder holds no locale file, and it holds another file or code imports `react-i18next`, `i18next` or, in `nextjs`, `next-intl` | write the messages there; set `base-locale` when the app is written in another language; turn the rule off when the messages are not in the repository |
+| `locale-keys`, `<folder>/en.json holds no message of the base locale` | the base locale's file is an object without a message, such as `{}`, and code imports the library | the same; this one finding replaces those about each message the file lacks |
 | `unread` | the messages folder holds a folder, a file that is not `.json`, or a `.json` that is not an object | set `layout = "area-files"` for one file per locale and area; move anything else, a `README.md` or an `index.ts` too, out of the folder |
 
 They have the level of the rule: an error with `frontend/recommended`, a warning with `frontend/adoption`. A
-project whose folder holds only `<locale>.json` files, the base locale among them, gets neither, and so does an
-app without translations. No existing rule id, aspect, option, message, target or key changes.
+project whose folder holds only `<locale>.json` files, each an object and the base locale's with a message, gets
+none of them, nor does an app without translations. When the base locale is there in the other layout,
+`<folder>/en/`, only `unread` is reported. No existing rule id, aspect, option, message, target or key changes.
 
 ### Features
 
@@ -27,10 +29,16 @@ app without translations. No existing rule id, aspect, option, message, target o
 
 ### Bug Fixes
 
-- `frontend/messages` no longer passes when it reads no message: the two findings above.
-- `frontend/messages` no longer reports the keys of a call whose namespace or `keyPrefix` is a variable
-  (`useTranslations(name)`). It looked them up without the namespace, so they were false findings. Such calls
-  are now passed without a check.
+- `frontend/messages` no longer passes when it reads no message: the findings above.
+- `frontend/messages` no longer reports false `unknown-key` findings in these cases:
+  - a next-intl namespace or an i18next `keyPrefix` in a variable (`useTranslations(name)`), which it read as
+    none; such a call is now passed without a check;
+  - options of an i18next call in a variable or with a spread (`t("title", values)`), which may hold `count`,
+    `context` or `keyPrefix`; such a call is now passed without a check too, so a wrong key in it is no longer
+    found;
+  - the call's own `keyPrefix`, and options after a default text (`t("title", "Title", { count })`), which it did
+    not read;
+  - the keys asked of a base file whose JSON is not an object: the file alone is reported.
 
 ## [0.3.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.3.2...plugin-frontend-v0.3.3) (2026-12-30)
 
