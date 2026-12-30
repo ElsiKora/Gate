@@ -306,14 +306,14 @@ impl<'a> Walk<'_, 'a> {
 }
 
 /// Whether an object property is a plain `name: value` (or shorthand) property named `name`.
-fn named(property: &ObjectProperty<'_>, name: &str) -> bool {
+pub(crate) fn named(property: &ObjectProperty<'_>, name: &str) -> bool {
     !property.method
         && property.kind == PropertyKind::Init
         && key_name(&property.key, property.computed).as_deref() == Some(name)
 }
 
 /// The start of the property name of a member callee: the line of `.setLock` in a chain.
-fn member_start(callee: &Expression<'_>) -> u32 {
+pub(crate) fn member_start(callee: &Expression<'_>) -> u32 {
     match unwrap(callee) {
         Expression::StaticMemberExpression(member) => member.property.span.start,
         expression => expression.span().start,
@@ -558,7 +558,7 @@ fn row_list(
 
 /// The key label of a site: the innermost named function, method or class property around it, as
 /// `Class.member` or `function`; `module` at the top level.
-fn label(nodes: &AstNodes<'_>, node: NodeId) -> String {
+pub(crate) fn label(nodes: &AstNodes<'_>, node: NodeId) -> String {
     let class_name = |id: NodeId| {
         nodes.ancestor_kinds(id).find_map(|kind| match kind {
             AstKind::Class(class) => Some(

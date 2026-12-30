@@ -1,13 +1,14 @@
 //! `markdown/required-sections`: a documentation page whose path matches an entry of `sections`
 //! has each level-two heading the entry names.
 
+use gate_markdown::blank_fenced;
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Location, Rule, Run};
 use regex::Regex;
 
 use crate::pages::{default_roots, pages};
-use crate::text::{blank_fences_and_comments, has_line_terminator};
+use crate::text::has_line_terminator;
 
 /// The rule.
 #[derive(Debug, Default)]
@@ -129,7 +130,7 @@ fn compiled(entries: &[Sections]) -> gate_sdk::Result<Vec<(Regex, &[String])>> {
 /// The texts of the `##` headings outside code fences and HTML comments, each line read as
 /// `^ {0,3}##[\t ]+(.+?)(?:[\t ]+#+)?[\t ]*$`.
 fn level_two_headings(text: &str) -> Vec<String> {
-    blank_fences_and_comments(text)
+    blank_fenced(text, true)
         .split('\n')
         .filter_map(heading)
         .collect()

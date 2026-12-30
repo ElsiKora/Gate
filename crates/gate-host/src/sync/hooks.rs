@@ -58,7 +58,7 @@ pub fn scripts(hooks: &HooksSection) -> Result<Vec<(String, String)>> {
         }
 
         for command in commands {
-            let mut words: Vec<String> = command.split_whitespace().map(str::to_owned).collect();
+            let mut words = super::entry_words(command);
             let is_check = words.first().is_some_and(|word| word == "check");
 
             if is_check {

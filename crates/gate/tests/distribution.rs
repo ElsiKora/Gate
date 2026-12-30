@@ -119,6 +119,7 @@ impl Repo {
             "GIT_WORK_TREE",
             "GATE_GITHUB_TOKEN",
             "GITHUB_TOKEN",
+            "GATE_STEP",
             "GH_TOKEN",
             "GH_ENTERPRISE_TOKEN",
             "GATE_GITHUB_API_URL",
@@ -1946,6 +1947,90 @@ fn a_refused_download_or_a_missing_credential_gets_no_admit_advice() {
         "{stderr}"
     );
     server.stop();
+}
+
+#[test]
+fn a_gate_in_a_step_says_why_it_has_no_credential_and_the_same_check_as_an_entry_has_one() {
+    let token = "invented-token-that-must-not-show";
+    let server = Server::start();
+    let bytes = b"\0asm no plugin";
+    let url = server.url("/acme/rules/releases/download/plugin-git-v9.9.9/git.wasm");
+    let bearer = format!("Bearer {token}");
+    server.route(
+        "/repos/acme/rules/releases/tags/plugin-git-v9.9.9",
+        Route::ok(release_json(&[(
+            "git.wasm",
+            &server.url("/repos/acme/rules/releases/assets/7"),
+            &url,
+            None,
+        )]))
+        .authorized(&bearer),
+    );
+    server.route(
+        "/repos/acme/rules/releases/assets/7",
+        Route::redirect(&server.url("/storage/git")).authorized(&bearer),
+    );
+    server.serve("/storage/git", bytes.to_vec());
+    let repo = git_pinned(&url, &sha256(bytes));
+    let configured = repo.read("gate.toml");
+    repo.write(
+        "gate.toml",
+        &format!(
+            "{configured}\n[steps]\nhistory = {{ run = \"'{}' check\" }}\n",
+            env!("CARGO_BIN_EXE_gate")
+        ),
+    );
+    repo.commit();
+    let fetched = || {
+        server
+            .requests()
+            .iter()
+            .any(|request| request.path == "/storage/git")
+    };
+
+    let environment = [("GATE_GITHUB_TOKEN", token)];
+    let output = repo.gate(&["run", "history"], Some(&server), &environment);
+    let said = format!("{}{}", text(&output.stdout), text(&output.stderr));
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains(&format!(
+            "at {url} was refused without a credential (HTTP 404): step history of gate run started this gate, and a step gets neither GATE_GITHUB_TOKEN nor GITHUB_TOKEN. If acme/rules is private, call gate outside gate run, from an entry of the CI job's run or of the hook"
+        )),
+        "{said}"
+    );
+    assert!(!said.contains(token), "the token shows: {said}");
+    assert!(!fetched(), "the step had no credential");
+
+    // The variable alone names the step, and a value that is no step's name counts as none.
+    for (step, named) in [("history", true), ("No Step", false), ("", false)] {
+        let output = repo.gate(&["check"], Some(&server), &[("GATE_STEP", step)]);
+        let said = text(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{step:?}: {said}");
+        assert!(
+            said.contains("was refused without a credential (HTTP 404)"),
+            "{step:?}: {said}"
+        );
+        assert_eq!(
+            said.contains("of gate run started this gate"),
+            named,
+            "{step:?}: {said}"
+        );
+        assert_eq!(
+            said.contains("; if acme/rules is private, set GATE_GITHUB_TOKEN"),
+            !named,
+            "{step:?}: {said}"
+        );
+    }
+
+    // What the job runs for a `check` entry: the download succeeds, and only then is the file found
+    // to be no plugin.
+    let output = repo.gate(&["check"], Some(&server), &environment);
+    let said = format!("{}{}", text(&output.stdout), text(&output.stderr));
+    assert_eq!(output.status.code(), Some(2), "{said}");
+    assert!(
+        fetched() && !said.contains("without a credential") && !said.contains(token),
+        "{said}"
+    );
 }
 
 #[test]

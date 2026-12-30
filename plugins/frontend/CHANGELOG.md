@@ -5,12 +5,46 @@ versioning; a rule id, aspect, option or finding message that changes is a break
 
 ## Unreleased
 
+The new rules are in no preset, so a project that extends one gets nothing new. Of the rules that exist, `frontend/kit-look`
+can report a class it passed over before (Fixed, below).
+
+**A project that turns on the whole family** with `"frontend/*"` gets the new rules with the update, and the check
+stops with exit code 2 until it gives them their options: `frontend/kit-stories`, `frontend/kit-catalog` and `frontend/story-pictures` need
+the option `kit`, the last two also options of their own. A
+project that does not want them turns them off by name, beside the rules of 0.4.2 it has off already:
+
+```toml
+[rules]
+"frontend/*" = "error"
+"frontend/kit-stories" = "off"
+"frontend/kit-catalog" = "off"
+"frontend/story-pictures" = "off"
+```
+
+### Added
+
+- `frontend/kit-stories`: every part of the kit has `<Part>/<Part>.stories.tsx` with at least one story, no second stories
+  file, and no component stands directly in the kit.
+- `frontend/kit-catalog`: the kit's catalog, a Markdown table, has one row for each part, and the row names the part's
+  stories.
+- `frontend/story-pictures`: every story has a picture in each theme, `<folder>/<theme>/<part>/<story>.png`, and every
+  picture there belongs to a story.
+
+### Fixed
+
+- `frontend/kit-look`: after a computed piece of a template, only the first argument of a call is passed over, not all of
+  them. `` `mt-2 ${size}${cn(" flex", "bg-card")}` `` on a part reports `bg-card`.
+
+## [0.4.2](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.1...plugin-frontend-v0.4.2) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
+
 No finding or message of an existing rule changes. The new rules are in no preset, so a project that extends one gets
 nothing new.
 
 **A project that turns on the whole family** with `"frontend/*"` gets the new rules with the update, and the check
-stops with exit code 2: they need the option `kit`, and `frontend/kit-packages`, `frontend/kit-catalog` and
-`frontend/story-pictures` options of their own. A project without a UI kit turns them off by name:
+stops with exit code 2: they need the option `kit`, and `frontend/kit-packages` its option `packages`. A project without a UI
+kit turns them off by name:
 
 ```toml
 [rules]
@@ -19,31 +53,22 @@ stops with exit code 2: they need the option `kit`, and `frontend/kit-packages`,
 "frontend/kit-packages" = "off"
 "frontend/kit-look" = "off"
 "frontend/kit-imports" = "off"
-"frontend/kit-stories" = "off"
-"frontend/kit-catalog" = "off"
-"frontend/story-pictures" = "off"
 ```
 
 One with a kit names its folder, `options = { pack = "react-vite", kit = "src/shared/ui" }` under `[plugins.frontend]`,
-and gives the three rules their options.
+and gives `frontend/kit-packages` its `packages`.
 
-### Added
+### Features
 
 - The option `kit`: the folder of the app's own UI kit. Only the rules below read it. A folder that holds no file, or no
-  part, is a finding of each of them.
+  part, is a finding of each of them. ([49e25cf](https://github.com/ElsiKora/Gate/commit/49e25cf86d1089cd2de77c69b8e2ad0ba592bf1b))
 - `frontend/native-controls`: outside the kit no native control (`button`, `input`, `table` and nine more), neither as an
-  element nor through `createElement`, and no control's `role` on another element.
-- `frontend/kit-packages`: only the kit, and the files the project names, import the packages the kit is built on.
+  element nor through `createElement`, and no control's `role` on another element. ([49e25cf](https://github.com/ElsiKora/Gate/commit/49e25cf86d1089cd2de77c69b8e2ad0ba592bf1b))
+- `frontend/kit-packages`: only the kit, and the files the project names, import the packages the kit is built on. ([49e25cf](https://github.com/ElsiKora/Gate/commit/49e25cf86d1089cd2de77c69b8e2ad0ba592bf1b))
 - `frontend/kit-look`: from outside, a part of the kit gets a place and a width, not a class of ground, text, line, corner,
-  shadow, ring, type or filter, no forced class and no property in brackets; and no element gets a `style`.
+  shadow, ring, type or filter, no forced class and no property in brackets; and no element gets a `style`. ([49e25cf](https://github.com/ElsiKora/Gate/commit/49e25cf86d1089cd2de77c69b8e2ad0ba592bf1b))
 - `frontend/kit-imports`: a part of the kit imports no query library, no router and no messages. The API client stays
-  `frontend/api-boundary`'s to report.
-- `frontend/kit-stories`: every part of the kit has `<Part>/<Part>.stories.tsx` with at least one story, no second stories
-  file, and no component stands directly in the kit.
-- `frontend/kit-catalog`: the kit's catalog, a Markdown table, has one row for each part, and the row names the part's
-  stories.
-- `frontend/story-pictures`: every story has a picture in each theme, `<folder>/<theme>/<part>/<story>.png`, and every
-  picture there belongs to a story.
+  `frontend/api-boundary`'s to report. ([49e25cf](https://github.com/ElsiKora/Gate/commit/49e25cf86d1089cd2de77c69b8e2ad0ba592bf1b))
 
 ## [0.4.1](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.0...plugin-frontend-v0.4.1) (2026-12-30)
 

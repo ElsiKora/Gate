@@ -180,24 +180,26 @@ reference for every ported rule is the reference implementation, outside this re
 | T-152 | later ledger | `ledger/records` requires named fields of every implementation record, by its status, not only of paired ones | merged 2026-12-30 | none |
 | T-153 | later core | The staged index is judged in every hook run, also when a commit touches a nested project alone | merged 2026-12-30 | none |
 | T-154 | later typescript | `typescript/forbidden-calls` sees a call through a constant key of the same file | merged 2026-12-30 | none |
-| T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue and with a story | in progress, third batch | T-139, T-145 |
+| T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue and with a story | step 1 of three merged 2026-12-30, the others in progress | T-139, T-145 |
 | T-156 | later nestjs | `nestjs/migrations` keeps installed migrations unchanged: a list of files with their hashes | merged 2026-12-30 | none |
 | T-157 | later core | The history rules cost less on a cold cache, and the guide keeps them out of a job with a tight budget | merged 2026-12-30 | none |
 | T-158 | - | Tests of `gate` that write a script and run it no longer risk "Text file busy" | merged 2026-12-30 | T-146, T-148, T-153, T-157 |
-| T-159 | later core | A plugin that cannot be instantiated for lack of memory is not stored as broken | in progress, third batch | T-146, T-148, T-157 |
-| T-160 | later ledger | A code fence that is never closed in a ledger file is reported | in progress, third batch | T-147 |
-| T-161 | later markdown, nestjs, agents | The three plugins read code fences as Markdown does | in progress, third batch | T-147 |
-| T-162 | later nestjs | An `order` of several keys in a database read is written as a list, so that sorting an object's keys cannot change it | in progress, third batch | T-156 |
+| T-159 | later core | A plugin that cannot be instantiated for lack of memory is not stored as broken | merged 2026-12-30 | T-146, T-148, T-157 |
+| T-160 | later ledger | A code fence that is never closed in a ledger file is reported | merged 2026-12-30 | T-147 |
+| T-161 | later markdown, nestjs, agents | The three plugins read code fences as Markdown does | merged 2026-12-30 | T-147 |
+| T-162 | later nestjs | An `order` of several keys in a database read is written as a list, so that sorting an object's keys cannot change it | merged 2026-12-30 | T-156 |
 | T-163 | later ledger | `ledger/review-progress` reads only the statuses its table needs, for a faster cold run of the history rules | merged 2026-12-30 | T-138, T-157 |
 | T-164 | v0.3.9 | The release of the core and of `frontend`, `git`, `ledger`, `nestjs` and `typescript` | released 2026-12-30 (every asset matches its published checksum) | T-136 to T-140, T-143 to T-148, T-150, T-152 to T-154, T-156, T-157 |
 | T-165 | - | Gate checks itself with the released 0.3.9, and every push to its main has a run of its own | done (lock, sync and check exit 0) | T-164 |
-| T-166 | later core | A `gate` without a credential inside a step says why, and a job entry takes `<plugin>/*` | in progress, third batch | - |
+| T-166 | later core | A `gate` without a credential inside a step says why, and a job entry takes `<plugin>/*` | merged 2026-12-30 | - |
 | T-167 | later frontend | `style-files` takes named theme files; `messages` can be required | merged 2026-12-30 | - |
-| T-168 | - | A word, such as the name of a brand, stands only in its own folder | in progress, third batch | - |
-| T-169 | - | Sibling folders hold the same files, CSS variables and keys, or a required list | in progress, third batch | T-168 |
-| T-170 | later typescript | `barrel-imports` reads `import()` and `import.meta.glob` | in progress, third batch | - |
-| T-171 | frontend 0.4.1 | The release of `frontend` with the named theme files and the required messages | in progress | T-158, T-167 |
-| T-172 | later nestjs | `import()` with options or a phase is read as the import it is by the four rules that skip it today | planned | - |
+| T-168 | later repository | A word, such as the name of a brand, stands only in its own folder | merged 2026-12-30 | - |
+| T-169 | later repository | Sibling folders hold the same files, CSS variables and keys, or a required list | merged 2026-12-30 | T-168 |
+| T-170 | later typescript | `barrel-imports` reads `import()` and `import.meta.glob` | merged 2026-12-30 | - |
+| T-171 | frontend 0.4.1 | The release of `frontend` with the named theme files and the required messages | released 2026-12-30 (the asset matches its published checksum) | T-158, T-167 |
+| T-172 | later nestjs | `import()` with options or a phase is read as the import it is by the four rules that skip it today; a finding names no `gate.toml` that is not there | planned | - |
+| T-173 | later frontend | `import-direction` and `api-boundary` follow an alias that stands in a referenced tsconfig, as in a stock Vite app | planned | T-155 |
+| T-174 | v0.3.10 | The release of the core and of `agents`, `frontend`, `ledger`, `markdown`, `nestjs`, `repository` and `typescript` | in progress | T-155 (step 1), T-159 to T-162, T-166, T-168 to T-170 |
 
 ## Open after rc.1
 

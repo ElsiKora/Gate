@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use gate_markdown::blank_fenced;
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Error, Rule, Run};
@@ -15,7 +16,7 @@ use crate::index::{Line, Table};
 use crate::input::{self, INPUT, Input};
 use crate::records::compile;
 use crate::settings::{Settings, check_path};
-use crate::text::{blank_fenced, join};
+use crate::text::join;
 
 /// The rule.
 #[derive(Debug, Default)]

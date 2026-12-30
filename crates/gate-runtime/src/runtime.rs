@@ -13,7 +13,9 @@ use gate_sdk::{
 };
 use sha2::{Digest, Sha256};
 use wasmtime::component::Component;
-use wasmtime::{Cache, CacheConfig, Engine, Store, Trap, UpdateDeadline};
+use wasmtime::{
+    Cache, CacheConfig, Engine, OutOfMemory, Store, Trap, UpdateDeadline, WasmBacktrace,
+};
 
 use crate::Result;
 use crate::error::{Error, ErrorKind};
@@ -411,19 +413,16 @@ impl Runtime {
     ///
     /// # Errors
     /// The bytes are not a component, or one built for another version of the `gate:plugin`
-    /// interface, or `describe` fails or declares a rule or generator twice.
+    /// interface, or `describe` fails or declares a rule or generator twice. A machine without
+    /// memory for the component's code or its instance is [`ErrorKind::Setup`].
     pub fn load(&self, name: &str, wasm: &[u8]) -> Result<Plugin> {
-        let load = |error: wasmtime::Error| {
-            Error::new(
-                name,
-                ErrorKind::Load,
-                format!("cannot load the component: {error:#}"),
-            )
-        };
         // A component whose imports or exports do not match this core's `gate:plugin` world, such
         // as a record with another set of fields, was built against another version of the
         // interface.
         let interface = |error: wasmtime::Error| {
+            if error.is::<OutOfMemory>() {
+                return refused_by_machine(name, "cannot link the component", &error);
+            }
             Error::new(
                 name,
                 ErrorKind::Load,
@@ -435,7 +434,12 @@ impl Runtime {
             )
         };
         let started = Instant::now();
-        let component = Component::new(&self.engine, wasm).map_err(load)?;
+        let component = Component::new(&self.engine, wasm).map_err(|error| {
+            // Compiled once more into plain memory, which maps no code: whether that works too says
+            // which side failed.
+            let again = self.engine.precompile_component(wasm).map(drop);
+            not_compiled(name, &error, &again)
+        })?;
         let module = started.elapsed();
         let pre = PluginPre::new(self.linker.instantiate_pre(&component).map_err(interface)?)
             .map_err(interface)?;
@@ -759,16 +763,7 @@ impl Runtime {
         let answer = plugin
             .pre
             .instantiate(&mut store)
-            .map_err(|error| {
-                if error.downcast_ref::<Trap>() == Some(&Trap::Interrupt) {
-                    return trap(&plugin.name, &error);
-                }
-                Error::new(
-                    &plugin.name,
-                    ErrorKind::Load,
-                    format!("cannot instantiate: {error:#}"),
-                )
-            })
+            .map_err(|error| not_instantiated(&plugin.name, &error, store.data().limit_hit()))
             .and_then(|bindings| {
                 call(&bindings, &mut store).map_err(|error| trap(&plugin.name, &error))
             });
@@ -836,6 +831,59 @@ fn answered(plugin: &str, error: wit::PluginError) -> Error {
         }
         wit::PluginError::Environment(message) => Error::new(plugin, ErrorKind::Reported, message),
     }
+}
+
+/// The error of a component that failed to compile with `error`, where `again` is the outcome of
+/// compiling it into plain memory. It fails there too when the component is at fault. Otherwise this
+/// machine did not map its code, or wasmtime says that it has no memory.
+fn not_compiled(
+    plugin: &str,
+    error: &wasmtime::Error,
+    again: &std::result::Result<(), wasmtime::Error>,
+) -> Error {
+    const WHAT: &str = "cannot load the component";
+    let at_fault = again
+        .as_ref()
+        .is_err_and(|second| !second.is::<OutOfMemory>());
+    if at_fault && !error.is::<OutOfMemory>() {
+        Error::new(plugin, ErrorKind::Load, format!("{WHAT}: {error:#}"))
+    } else {
+        refused_by_machine(plugin, WHAT, error)
+    }
+}
+
+/// The error of a component that failed to instantiate with `error`; `limit` says which of the
+/// core's limits it hit, if any. A limit, the fuel among them, is the same on every run. An error
+/// that ended a start function is the plugin's own, though a machine without memory can cause it
+/// too: a trap, or what a host function that the plugin called answered, which wasmtime returns as it
+/// is, with the backtrace of the code that ran. Whatever is left happened outside the plugin's code
+/// and after the linker checked every import, so it counts as the machine's: memory, a table or the
+/// instance could not be allocated.
+fn not_instantiated(plugin: &str, error: &wasmtime::Error, limit: Option<String>) -> Error {
+    const WHAT: &str = "cannot instantiate";
+    if let Some(limit) = limit {
+        return Error::new(plugin, ErrorKind::OutOfMemory, limit);
+    }
+    let ran = error.is::<Trap>() || error.is::<WasmBacktrace>();
+    if error.is::<OutOfMemory>() || !ran {
+        return refused_by_machine(plugin, WHAT, error);
+    }
+    let mut trapped = trap(plugin, error);
+    if trapped.kind == ErrorKind::Trap {
+        trapped.message = format!("{WHAT}: {}", trapped.message);
+    }
+    trapped
+}
+
+/// The error of a component that this machine did not give what it needs: `what` it could not do.
+fn refused_by_machine(plugin: &str, what: &str, error: &wasmtime::Error) -> Error {
+    Error::new(
+        plugin,
+        ErrorKind::Setup,
+        format!(
+            "{what}: {error:#}; a machine without free memory can cause this, so run again, and if it recurs report it to the plugin's authors"
+        ),
+    )
 }
 
 fn trap(plugin: &str, error: &wasmtime::Error) -> Error {
@@ -1116,4 +1164,168 @@ fn finding_from(plugin: &str, grant: &Grant, finding: wit::Finding) -> Result<Fi
         help: finding.help,
         key: finding.key,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use wasmtime::component::Linker;
+
+    use super::*;
+
+    /// A component that instantiates one core module of `sections`, which imports nothing.
+    fn component(sections: &[u8]) -> Vec<u8> {
+        let module = [b"\0asm\x01\0\0\0".as_slice(), sections].concat();
+        let size = u8::try_from(module.len())
+            .ok()
+            .filter(|size| *size < 128)
+            .expect("a size of one byte");
+        [
+            b"\0asm\x0d\0\x01\0".as_slice(),
+            &[1, size],
+            module.as_slice(),
+            // One core instance: module 0, no arguments.
+            &[2, 4, 1, 0, 0, 0],
+        ]
+        .concat()
+    }
+
+    /// [`instantiated`], for a [`component`] of `sections`.
+    fn instantiation(sections: &[u8], memory_bytes: usize) -> Error {
+        instantiated(&component(sections), memory_bytes)
+    }
+
+    /// Instantiates `component` as a call does, under a limit of `memory_bytes`, on an engine of the
+    /// test's own that takes 64-bit memories; the error it fails with. The host gives it one
+    /// function, `f`, which fails.
+    fn instantiated(component: &[u8], memory_bytes: usize) -> Error {
+        let mut config = wasmtime::Config::new();
+        config.consume_fuel(true).wasm_memory64(true);
+        let engine = Engine::new(&config).expect("engine");
+        let component = Component::new(&engine, component).expect("a component");
+        let access = Access {
+            tree: Arc::new(Empty),
+            history: None,
+            reads_history: false,
+            reads_message: false,
+            grant: Grant::repository(),
+        };
+        let mut store = Store::new(&engine, State::new(access, memory_bytes));
+        store.limiter(|state| &mut state.limits);
+        store.set_fuel(100_000).expect("fuel");
+        let mut linker = Linker::<State>::new(&engine);
+        linker
+            .root()
+            .func_wrap("f", |_, (): ()| -> wasmtime::Result<()> {
+                Err(wasmtime::format_err!("the host does not answer"))
+            })
+            .expect("a host function");
+        let error = linker
+            .instantiate(&mut store, &component)
+            .expect_err("it does not instantiate");
+        not_instantiated("other", &error, store.data().limit_hit())
+    }
+
+    /// One function type without parameters or results, one function of it, and that function as
+    /// the start function; the code section follows.
+    const START: &[u8] = &[1, 4, 1, 0x60, 0, 0, 3, 2, 1, 0, 8, 1, 0];
+
+    #[test]
+    fn a_start_function_that_traps_is_the_plugins_trap() {
+        // unreachable
+        let error = instantiation(&[START, &[10, 5, 1, 3, 0, 0x00, 0x0b]].concat(), 4 << 30);
+        assert_eq!(error.kind(), ErrorKind::Trap, "{error}");
+        assert!(
+            error
+                .to_string()
+                .starts_with("plugin other: cannot instantiate: trapped: ")
+                && error.to_string().contains("unreachable"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_host_function_that_fails_a_start_function_is_the_plugins_trap() {
+        // (module (import "" "f" (func)) (func call 0) (start 1))
+        let module: &[u8] = &[
+            0, b'a', b's', b'm', 1, 0, 0, 0, // a core module
+            1, 4, 1, 0x60, 0, 0, // the type () -> ()
+            2, 6, 1, 0, 1, b'f', 0, 0, // the import, of that type
+            3, 2, 1, 0, // one function of it
+            8, 1, 1, // which is the start function
+            10, 6, 1, 4, 0, 0x10, 0, 0x0b, // call 0, end
+        ];
+        let size = u8::try_from(module.len()).expect("a size of one byte");
+        let component = [
+            b"\0asm\x0d\0\x01\0".as_slice(),
+            &[7, 5, 1, 0x40, 0, 1, 0], // the type of a function without parameters or result
+            &[10, 6, 1, 0, 1, b'f', 1, 0], // the import "f" of that type
+            &[8, 5, 1, 1, 0, 0, 0],    // lowered to a core function
+            &[1, size],
+            module,
+            // Two core instances: the exports "f" = that function, and the module given them as "".
+            &[2, 13, 2, 1, 1, 1, b'f', 0, 0, 0, 0, 1, 0, 0x12, 0],
+        ]
+        .concat();
+        let error = instantiated(&component, 4 << 30);
+        assert_eq!(error.kind(), ErrorKind::Trap, "{error}");
+        assert!(
+            error
+                .to_string()
+                .starts_with("plugin other: cannot instantiate: trapped: ")
+                && error.to_string().contains("the host does not answer")
+                && !error.to_string().contains("free memory"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_start_function_that_never_ends_uses_up_the_fuel() {
+        // loop, br 0, end
+        let endless = [10, 9, 1, 7, 0, 0x03, 0x40, 0x0c, 0, 0x0b, 0x0b];
+        let error = instantiation(&[START, &endless].concat(), 4 << 30);
+        assert_eq!(error.kind(), ErrorKind::OutOfFuel, "{error}");
+    }
+
+    #[test]
+    fn a_first_memory_over_the_cores_limit_hits_the_limit() {
+        // A memory of two pages, 128 KiB, where the limit is one.
+        let error = instantiation(&[5, 3, 1, 0, 2], 64 << 10);
+        assert_eq!(error.kind(), ErrorKind::OutOfMemory, "{error}");
+        assert!(
+            error
+                .to_string()
+                .contains("hit the memory limit of 65536 bytes"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_memory_the_machine_does_not_give_is_no_fault_of_the_component() {
+        // A 64-bit memory of 2^32 pages, 2^48 bytes: more than a process can address. The core's
+        // limit allows it here, so the machine is what refuses.
+        let error = instantiation(&[5, 7, 1, 4, 0x80, 0x80, 0x80, 0x80, 0x10], usize::MAX);
+        assert_eq!(error.kind(), ErrorKind::Setup, "{error}");
+        assert!(
+            error
+                .to_string()
+                .starts_with("plugin other: cannot instantiate: ")
+                && error.to_string().ends_with(
+                    "; a machine without free memory can cause this, so run again, and if it recurs report it to the plugin's authors"
+                ),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_component_is_at_fault_only_when_it_compiles_nowhere() {
+        let refused = || wasmtime::format_err!("mmap failed to allocate 0x1000 bytes");
+        let no_memory = || wasmtime::Error::from(OutOfMemory::new(4096)).context("while compiling");
+        let kind = |error: &wasmtime::Error, again: std::result::Result<(), wasmtime::Error>| {
+            not_compiled("other", error, &again).kind()
+        };
+        assert_eq!(kind(&refused(), Err(refused())), ErrorKind::Load);
+        assert_eq!(kind(&refused(), Ok(())), ErrorKind::Setup);
+        assert_eq!(kind(&no_memory(), Err(refused())), ErrorKind::Setup);
+        assert_eq!(kind(&refused(), Err(no_memory())), ErrorKind::Setup);
+    }
 }

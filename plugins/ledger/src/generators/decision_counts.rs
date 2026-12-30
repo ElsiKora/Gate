@@ -3,13 +3,13 @@
 
 use std::collections::HashMap;
 
+use gate_markdown::blank_fenced;
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Generate, Generator, Result};
 
 use super::write_block;
 use crate::settings::check_path;
-use crate::text::blank_fenced;
 
 /// The name of the managed block.
 pub const BLOCK: &str = "decision-counts";

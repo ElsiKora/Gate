@@ -58,7 +58,7 @@ language library, which other plugins link; see [writing-a-rule.md](writing-a-ru
 
 ```toml
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5" }
 
 [rules]
 "typescript/parse" = "error"
@@ -119,7 +119,7 @@ that.
 
 ```toml
 [plugins]
-markdown = { source = "ElsiKora/Gate:markdown@0.3.1" }
+markdown = { source = "ElsiKora/Gate:markdown@0.3.2" }
 
 [rules]
 "markdown/local-links" = { level = "error", options = { roots = ["docs"], extra-files = ["README.md"] } }
@@ -188,7 +188,7 @@ when it is not tracked; with nothing tracked under `root`, it also seeds the rea
 ```toml
 # apps/server/gate.toml
 [plugins]
-agents = { source = "ElsiKora/Gate:agents@0.3.1" }
+agents = { source = "ElsiKora/Gate:agents@0.3.2" }
 
 [rules]
 "agents/rule-registry" = { level = "error", options = { root = "docs/agents" } }
@@ -253,7 +253,7 @@ root `off` turns owner checks off for the whole workspace.
 projects = ["docs"]
 
 [plugins]
-ledger = { source = "ElsiKora/Gate:ledger@0.3.6", options = { decisions = "docs/ledger/decision-index.md", implementation = "docs/ledger/implementation-slices.md" } }
+ledger = { source = "ElsiKora/Gate:ledger@0.3.7", options = { decisions = "docs/ledger/decision-index.md", implementation = "docs/ledger/implementation-slices.md" } }
 
 [rules]
 "ledger/config-decisions" = "error"
@@ -266,7 +266,7 @@ ledger = { source = "ElsiKora/Gate:ledger@0.3.6", options = { decisions = "docs/
 name = "docs"
 
 [plugins]
-ledger = { source = "ElsiKora/Gate:ledger@0.3.6", options = { decisions = "ledger/decision-index.md", implementation = "ledger/implementation-slices.md" } }
+ledger = { source = "ElsiKora/Gate:ledger@0.3.7", options = { decisions = "ledger/decision-index.md", implementation = "ledger/implementation-slices.md" } }
 
 [rules]
 "ledger/decisions" = "error"
@@ -284,6 +284,7 @@ by repository path: its project-scope rules (`ledger/records` here) read the rec
 | `ledger/records` | records keep their fields, counterparts, commits, dependencies and closure evidence |
 | `ledger/record-status` | a paired plan record, its implementation and its verification share one status, from `allowed` when set |
 | `ledger/blockers` | a planned record names no closed blocker, and a started record no blocker |
+| `ledger/closed-blocks` | every code fence and comment in a ledger file is closed, so none hides the records below it |
 | `ledger/closing-notes` | a temporary difference whose closer is closed carries a dated closing note |
 | `ledger/reuses` | every open implementation record names the shared mechanisms it reuses |
 | `ledger/roadmap-rows` | every roadmap row names its implementation record or is marked as not built, and leaves the state to the record |
@@ -291,7 +292,7 @@ by repository path: its project-scope rules (`ledger/records` here) read the rec
 | `ledger/config-decisions` | the decision a rule entry or an exception names, in any `gate.toml` or `gate.exceptions.toml` of the workspace, is an accepted decision of the index; repository scope; whether every one needs a decision is `[decision-policy] require-decision` |
 
 Presets: `ledger/recommended` turns on `decisions`, `manifest`, `records`, `blockers`,
-`exception-owners` and `config-decisions` at `error`, and
+`closed-blocks`, `exception-owners` and `config-decisions` at `error`, and
 `ledger/adoption` the same at `warning`. Both leave out `closing-notes`, `reuses`, `roadmap-rows` and
 `record-status`, which need the project's `field`, `catalog` and `path` and the plugin option `parity`. A
 root that is not a project takes only the two repository-scope rules, `config-decisions` and
@@ -309,8 +310,8 @@ TypeScript language library.
 name = "server"
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4", reads = ["tsconfig.base.json"] }
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.7", options = { layout = { source-root = "src" } }, reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5", reads = ["tsconfig.base.json"] }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.8", options = { layout = { source-root = "src" } }, reads = ["tsconfig.base.json"] }
 
 [rules]
 "nestjs/barrel-exports" = "error"
@@ -335,9 +336,9 @@ The generator [`nestjs/advisory-lock-registry`](../../plugins/nestjs/generators/
 writes the TypeScript family enum and registry of a service's advisory locks from the manifest that
 `nestjs/advisory-lock-manifest` checks, as Prettier formats them. Turn it on in `[generate]`.
 
-Presets: `nestjs/recommended` turns on every rule but the fifteen below at `error`, and
+Presets: `nestjs/recommended` turns on every rule but the sixteen below at `error`, and
 `nestjs/adoption` the same at `warning`. Each of these takes something only the project can give;
-turn it on in `[rules]` with its options:
+turn it on in `[rules]`, with its options if it has any to set:
 
 | Rule | Why no preset turns it on |
 | --- | --- |
@@ -355,6 +356,7 @@ turn it on in `[rules]` with its options:
 | `nestjs/asset-storage` | only a service that stores assets has the storage adapter |
 | `nestjs/kind-imports` | a service takes on the kind-barrel import form by choice, and with it the `kinds` of its own layout; see its page for `typescript/barrel-imports` |
 | `nestjs/typeorm-lock-owner` | `owner` has no default |
+| `nestjs/typeorm-read-order` | its finding asks for a function the project writes itself, and existing services have such orders |
 
 ### `node`
 
@@ -448,7 +450,7 @@ name = "infrastructure"
 extends = ["cdk/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4", reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5", reads = ["tsconfig.base.json"] }
 cdk = { source = "ElsiKora/Gate:cdk@0.3.2", options = { regions = ["eu-central-1", "us-east-1"] }, reads = ["tsconfig.base.json"] }
 ```
 
@@ -477,8 +479,8 @@ name = "web"
 extends = ["frontend/recommended"]
 
 [plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.4", reads = ["tsconfig.base.json"] }
-frontend = { source = "ElsiKora/Gate:frontend@0.4.1", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.5", reads = ["tsconfig.base.json"] }
+frontend = { source = "ElsiKora/Gate:frontend@0.4.2", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
 ```
 
 In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin is granted it with
@@ -599,22 +601,24 @@ Both docker rules are project-scope: in a monorepo, put `extends = ["docker/reco
 
 ### `repository`
 
-What no repository should track, whatever its languages.
+What no repository should track, whatever its languages, the words that belong to one folder, and folders
+side by side that hold the same set.
 
 ```toml
 # the root gate.toml of a single project
 [plugins]
-repository = { source = "ElsiKora/Gate:repository@0.3.1" }
+repository = { source = "ElsiKora/Gate:repository@0.3.2" }
 
 [project]
 extends = ["repository/recommended"]
 ```
 
-`repository/recommended` sets both rules to `error` and `large-files#large` to `warning`: a file over
-1 MiB is a warning, one over 5 MiB (`huge`) an error. Both rules are repository-scope: they run once
-over the whole repository and are configured in the root file only; a profile or a project file
-cannot turn them on. A monorepo root, which is not a project, extends the preset in `[workspace]`
-([configuration.md](configuration.md#workspace)):
+`repository/recommended` sets `tracked-secrets` and `large-files` to `error` and `large-files#large` to
+`warning`: a file over 1 MiB is a warning, one over 5 MiB (`huge`) an error. No preset has `folder-words` or
+`sibling-folders`, which have no meaning without the project's own folders; the root `[rules]` turns them on
+with their options. Every rule is repository-scope: it runs once over the whole repository and is configured
+in the root file only; a profile or a project file cannot turn it on. A monorepo root, which is not a project,
+extends the preset in `[workspace]` ([configuration.md](configuration.md#workspace)):
 
 ```toml
 # the root gate.toml of a monorepo
@@ -623,13 +627,15 @@ projects = ["apps/*"]
 extends = ["repository/recommended"]
 
 [plugins]
-repository = { source = "ElsiKora/Gate:repository@0.3.1" }
+repository = { source = "ElsiKora/Gate:repository@0.3.2" }
 ```
 
 | Rule | Checks |
 | --- | --- |
 | [`repository/tracked-secrets`](../../plugins/repository/rules/tracked-secrets.md) | no environment file, key file, private key, token of a published shape or literal `.npmrc` credential is tracked; findings never hold the value |
 | [`repository/large-files`](../../plugins/repository/rules/large-files.md) | no file over 1 MiB is tracked unless `extra` declares it with its job; over 5 MiB is `huge` |
+| [`repository/folder-words`](../../plugins/repository/rules/folder-words.md) | the name of a brand, a tenant or a customer, taken from its folder's name, stands in no other file's text or name |
+| [`repository/sibling-folders`](../../plugins/repository/rules/sibling-folders.md) | folders side by side hold the same files, CSS custom properties and JSON keys, and each holds the files a list requires |
 
 ## 🎛 Presets
 

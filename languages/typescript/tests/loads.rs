@@ -1,6 +1,6 @@
 //! The loads of one file: the forms that are easy to miss beside the plain ones.
 
-use gate_typescript::loads::{Form, Load, Names, file_loads, static_loads};
+use gate_typescript::loads::{Form, Load, Names, file_loads, late_loads, static_loads};
 use gate_typescript::{Allocator, parse_source};
 
 const SOURCE: &str = r#"export import shared = require("./shared");
@@ -63,8 +63,56 @@ fn an_exported_import_equals_and_a_late_import_with_options_or_a_phase_are_loads
     ];
 
     assert_eq!(rows(&static_loads(&file)), declared);
+    assert_eq!(rows(&late_loads(&file)), late);
     assert_eq!(
         rows(&file_loads(&file, &[])),
         declared.into_iter().chain(late).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn the_late_loads_are_the_import_expressions_alone() {
+    let source = r#"import { a } from "./static";
+type T = import("./type").T;
+const b = require("./require");
+const c = load("./call");
+const d = () => import ("./space");
+const e = import /* why */ ("./comment");
+const f = import
+  ("./line");
+const g = import(`./template`);
+const h = import(`./${a}`);
+const i = import(a);
+const j = import("./outer").then(() => import("./inner"));
+"#;
+    let allocator = Allocator::default();
+    let file = parse_source(&allocator, "src/use.ts", source).expect("a TypeScript file");
+    assert!(!file.fatal());
+    let found = late_loads(&file);
+
+    assert_eq!(
+        found
+            .iter()
+            .map(|load| (load.specifier.as_str(), load.line))
+            .collect::<Vec<_>>(),
+        [
+            ("./space", 5),
+            ("./comment", 6),
+            ("./line", 7),
+            ("./template", 9),
+            ("./outer", 12),
+            ("./inner", 12),
+        ]
+    );
+    assert_eq!(
+        found,
+        file_loads(&file, &[])
+            .into_iter()
+            .filter(|load| load.form == Form::Dynamic)
+            .collect::<Vec<_>>()
+    );
+
+    let plain = "import { a } from \"./static\";\nexport const important = a;\n";
+    let plain = parse_source(&allocator, "src/plain.ts", plain).expect("a TypeScript file");
+    assert_eq!(late_loads(&plain), []);
 }

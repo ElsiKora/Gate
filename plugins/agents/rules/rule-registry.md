@@ -35,7 +35,8 @@ Enforcement: gate · Status: stable
   `eslint`, `typecheck`, `test`, `review` and `advisory`; the statuses are `preview`,
   `stable`, `deprecated` and `removed`. A redirect is allowed only on a `removed` or `deprecated`
   rule.
-- An `Enforcement:` line outside code fences that follows no rule heading is reported.
+- An `Enforcement:` line outside code fences that follows no rule heading is reported. Fences are read as
+  CommonMark and GitHub read them, so one that is never closed hides the rest of its list item or of the file.
 
 A file without valid front matter is reported once and not read further. Rule files are the tracked
 `*.md` files directly in `<root>/rules`; a file in a subdirectory is not one.

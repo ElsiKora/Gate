@@ -15,7 +15,8 @@ each heading it names that the page does not have is one finding, in the entry's
 - A heading is a line of up to three spaces, `##`, at least one space or tab, and the text; closing
   `#` characters after white space and trailing white space are not part of the text. The text must
   equal the section exactly.
-- Headings inside fenced code blocks and HTML comments do not count. Setext (underlined) headings
+- Headings inside fenced code blocks and HTML comments do not count. Fences are read as
+  CommonMark and GitHub read them, so one that is never closed hides the rest of its list item or of the page. Setext (underlined) headings
   are not read.
 - No entry, or an entry with no sections, reports nothing.
 

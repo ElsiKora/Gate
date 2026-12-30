@@ -4,11 +4,12 @@
 
 use std::collections::BTreeMap;
 
+use gate_markdown::blank_fenced;
 use gate_sdk::Tree;
 use regex::Regex;
 
 use crate::records::compile;
-use crate::text::{blank_fenced, trim};
+use crate::text::trim;
 
 /// One well-formed row of a decision table.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -139,6 +140,11 @@ impl DecisionIndex {
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Row> {
         self.decisions.get(id)
+    }
+
+    /// The well-formed rows, by identifier.
+    pub fn rows(&self) -> impl Iterator<Item = &Row> {
+        self.decisions.values()
     }
 
     /// Whether the index lists `id` with the status `accepted`.

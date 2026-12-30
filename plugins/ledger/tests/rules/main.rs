@@ -3,6 +3,7 @@
 
 mod blockers;
 mod call;
+mod closed_blocks;
 mod closing_notes;
 mod config_decisions;
 mod decisions;

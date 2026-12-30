@@ -9,8 +9,8 @@
 
 mod owner;
 mod reads;
-mod sites;
-mod values;
+pub(crate) mod sites;
+pub(crate) mod values;
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};

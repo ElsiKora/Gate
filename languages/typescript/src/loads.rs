@@ -82,6 +82,7 @@ pub fn file_loads(file: &SourceFile<'_>, calls: &[&str]) -> Vec<Load> {
     let mut finder = Finder {
         file,
         calls,
+        late_only: false,
         loads: Vec::new(),
         destructured: Vec::new(),
     };
@@ -102,6 +103,7 @@ pub fn static_loads(file: &SourceFile<'_>) -> Vec<Load> {
     let mut finder = Finder {
         file,
         calls: &[],
+        late_only: false,
         loads: Vec::new(),
         destructured: Vec::new(),
     };
@@ -112,9 +114,42 @@ pub fn static_loads(file: &SourceFile<'_>) -> Vec<Load> {
     finder.loads
 }
 
+/// The dynamic `import(...)` loads of `file`, in source order: the loads of [`file_loads`] in the
+/// form [`Form::Dynamic`], read without building the semantic model. A file whose text has none is
+/// not walked.
+#[must_use]
+pub fn late_loads(file: &SourceFile<'_>) -> Vec<Load> {
+    if !may_import_late(file.source()) {
+        return Vec::new();
+    }
+    let mut finder = Finder {
+        file,
+        calls: &[],
+        late_only: true,
+        loads: Vec::new(),
+        destructured: Vec::new(),
+    };
+    finder.visit_program(file.program());
+    finder.loads.sort_by_key(|load| load.start);
+    finder.loads
+}
+
+/// Whether `text` holds the word `import` with what may follow it in an expression: a parenthesis,
+/// a dot (`import.defer`, `import.meta`) or a comment before either.
+fn may_import_late(text: &str) -> bool {
+    const BYTE_ORDER_MARK: char = '\u{feff}';
+    text.match_indices("import").any(|(index, word)| {
+        text[index + word.len()..]
+            .trim_start_matches(|next: char| next.is_whitespace() || next == BYTE_ORDER_MARK)
+            .starts_with(['(', '.', '/'])
+    })
+}
+
 struct Finder<'f, 'a> {
     file: &'f SourceFile<'a>,
     calls: &'f [&'f str],
+    /// Whether only `import()` expressions are read.
+    late_only: bool,
     loads: Vec<Load>,
     /// The starts of the `import()` expressions already read as destructured.
     destructured: Vec<u32>,
@@ -260,6 +295,10 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
     }
 
     fn visit_ts_import_type(&mut self, import: &TSImportType<'a>) {
+        if self.late_only {
+            walk::walk_ts_import_type(self, import);
+            return;
+        }
         let names = import.qualifier.as_ref().map_or(Names::All, |qualifier| {
             Names::Listed(vec![first_segment(qualifier)])
         });
@@ -290,6 +329,10 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
     }
 
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if self.late_only {
+            walk::walk_call_expression(self, call);
+            return;
+        }
         if let Some(index) = self.call_index(&call.callee) {
             if let Some(specifier) = call.arguments.first().and_then(argument_text) {
                 self.push(

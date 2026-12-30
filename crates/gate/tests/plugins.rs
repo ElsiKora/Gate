@@ -14,6 +14,9 @@ use sha2::{Digest as _, Sha256};
 #[path = "../../gate-runtime/tests/support/component.rs"]
 mod built;
 
+#[path = "../../gate-runtime/tests/support/startup.rs"]
+mod startup;
+
 #[path = "support/script.rs"]
 mod script;
 
@@ -217,6 +220,7 @@ fn isolated(command: &mut Command) -> &mut Command {
         .env_remove("GATE_GITHUB_API_URL")
         .env_remove("GATE_GITHUB_TOKEN")
         .env_remove("GITHUB_TOKEN")
+        .env_remove("GATE_STEP")
         .env_remove("HTTP_PROXY")
         .env_remove("HTTPS_PROXY")
         .env_remove("ALL_PROXY")
@@ -1526,9 +1530,13 @@ fn a_pinned_component_that_does_not_load_under_this_core_answers_without_failing
 }
 
 #[test]
-fn a_pinned_plugin_that_traps_in_describe_fails_the_call_as_its_own_fault() {
-    for feature in ["describe-traps", "describe-recurses"] {
-        let (_, traps) = other(feature);
+fn a_pinned_plugin_that_traps_as_it_starts_or_in_describe_fails_the_call_as_its_own_fault() {
+    let start = startup::trapping_at_start(&other("describe-recurses-deep").1);
+    for (feature, traps) in [
+        ("describe-traps", &other("describe-traps").1),
+        ("describe-recurses", &other("describe-recurses").1),
+        ("a start function", &start),
+    ] {
         for declared in [false, true] {
             let repo = asking_where_other_is_pinned(
                 "https://example.invalid/other.wasm",
@@ -1539,7 +1547,7 @@ fn a_pinned_plugin_that_traps_in_describe_fails_the_call_as_its_own_fault() {
             let message = unanswered(&repo);
             assert!(
                 message.contains(
-                    "plugin other, which this commit's gate.lock pins, fails while it describes itself ("
+                    "plugin other, which this commit's gate.lock pins, fails while it starts or describes itself ("
                 ),
                 "{feature}: {message}"
             );
@@ -4023,6 +4031,7 @@ fn ledger_rules_on_a_project_without_a_ledger_fail_naming_every_file_they_read()
             "\"ledger/decisions\" = \"error\"\n",
             "\"ledger/records\" = \"error\"\n",
             "\"ledger/blockers\" = \"error\"\n",
+            "\"ledger/closed-blocks\" = \"error\"\n",
             "\"ledger/closing-notes\" = { level = \"error\", options = { field = \"`TEMPORARY_DELTA` records\" } }\n",
             "\"ledger/reuses\" = { level = \"error\", options = { catalog = \"docs/reference/mechanisms.md\" } }\n",
             "\"ledger/exception-owners\" = \"error\"\n",
@@ -4038,6 +4047,7 @@ fn ledger_rules_on_a_project_without_a_ledger_fail_naming_every_file_they_read()
         ("docs/adr/decision-coverage.md", "decisions"),
         ("docs/ledger/implementation-slices.md", "records"),
         ("docs/ledger/implementation-slices.md", "blockers"),
+        ("docs/ledger/implementation-slices.md", "closed-blocks"),
         ("docs/ledger/implementation-slices.md", "closing-notes"),
         ("docs/ledger/implementation-slices.md", "reuses"),
         ("docs/reference/mechanisms.md", "reuses"),
@@ -4050,7 +4060,7 @@ fn ledger_rules_on_a_project_without_a_ledger_fail_naming_every_file_they_read()
             "{path} for ledger/{rule}: {said}"
         );
     }
-    assert_eq!(said.matches("#input]").count(), 9, "{said}");
+    assert_eq!(said.matches("#input]").count(), 10, "{said}");
     assert!(!said.contains("ledger/exception-"), "{said}");
     assert!(!said.contains("ledger/config-decisions"), "{said}");
 }
@@ -4132,6 +4142,31 @@ fn an_exception_for_one_unlisted_decision_covers_that_decision_alone() {
         "{said}"
     );
     assert!(!said.contains("D-ONE-001 has an entry"), "{said}");
+}
+
+#[test]
+fn a_fence_left_open_in_a_ledger_file_is_one_finding_an_exception_covers() {
+    let repo = doc_repo("ledger", "\"ledger/closed-blocks\" = \"error\"\n", "");
+    repo.write(
+        "docs/ledger/follow-ups.md",
+        "# Follow-ups\n\n```text\nan example\n\n- `F-ONE`: Status `done`; it landed\n",
+    );
+    repo.commit("a follow-up below a fence that is never closed");
+    let (code, said) = doc_run(&repo, "ledger", &ledger().0, &["check"]);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.contains("error[ledger/closed-blocks#fence] docs/ledger/follow-ups.md:3"),
+        "{said}"
+    );
+    assert_eq!(said.matches("error[").count(), 1, "{said}");
+
+    repo.write(
+        "gate.exceptions.toml",
+        "[[exception]]\nrule = \"ledger/closed-blocks#fence\"\ntarget = \"docs/ledger/follow-ups.md\"\nreason = \"the example is rewritten next\"\n",
+    );
+    repo.commit("except the file");
+    let (code, said) = doc_run(&repo, "ledger", &ledger().0, &["check"]);
+    assert_eq!(code, Some(0), "{said}");
 }
 
 #[test]
@@ -10025,6 +10060,126 @@ fn a_file_a_filter_stores_as_a_pointer_has_the_pointers_size_in_every_mode() {
     assert_eq!(code, Some(1));
 }
 
+#[test]
+fn the_example_of_the_folder_words_page_loads_and_finds_a_word_outside_its_folder() {
+    let page = include_str!("../../../plugins/repository/rules/folder-words.md");
+    let example = page
+        .split("```toml\n")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .expect("the page's example");
+    let repo = Repo::empty();
+    let docker = "acme/rules:docker@0.3.0";
+    let repository = "acme/rules:repository@0.3.0";
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\ndocker = {{ source = \"{docker}\" }}\nrepository = {{ source = \"{repository}\" }}\n\n{example}"
+        ),
+    );
+    repo.write(
+        "gate.lock",
+        &(lock(
+            docker,
+            "https://example.invalid/docker.wasm",
+            &"b".repeat(64),
+        ) + &lock_entry(repository, "https://example.invalid/repository.wasm")),
+    );
+    for (path, contents) in [
+        (
+            "src/shared/themes/acme/index.ts",
+            "export const name = \"Acme\";\n",
+        ),
+        (
+            "src/shared/themes/one/index.ts",
+            "export const name = \"One Shop\";\n",
+        ),
+        (
+            "src/shared/themes/tools/index.ts",
+            "export const tools = 1;\n",
+        ),
+        ("src/app/themes/acme.css", ".acme {}\n"),
+        ("src/generated/all.ts", "export const all = [\"acme\"];\n"),
+        ("src/shared/ui/footer.tsx", "// one line\n\n<p>Acme</p>;\n"),
+        ("src/shared/ui/header.tsx", "<p>one of the tools</p>;\n"),
+    ] {
+        repo.write(path, contents);
+    }
+    repo.commit("the example of the page");
+
+    // A run over one other changed file judges the whole tree, so every entry still matches.
+    let only_the_footer = ["repository/folder-words#text src/shared/ui/footer.tsx:3"];
+    let (code, findings) = hygiene_check(&repo);
+    assert_eq!(findings, only_the_footer);
+    assert_eq!(code, Some(1));
+    repo.write("src/shared/ui/header.tsx", "<p>one of the new tools</p>;\n");
+    repo.git(&["add", "src/shared/ui/header.tsx"]);
+    let (code, findings) = hygiene_check_with(&repo, &["--staged"]);
+    assert_eq!(findings, only_the_footer);
+    assert_eq!(code, Some(1));
+}
+
+#[test]
+fn the_example_of_the_sibling_folders_page_loads_and_finds_what_one_folder_lacks() {
+    let page = include_str!("../../../plugins/repository/rules/sibling-folders.md");
+    let example = page
+        .split("```toml\n")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .expect("the page's example");
+    let repo = Repo::empty();
+    let docker = "acme/rules:docker@0.3.0";
+    let repository = "acme/rules:repository@0.3.0";
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\ndocker = {{ source = \"{docker}\" }}\nrepository = {{ source = \"{repository}\" }}\n\n{example}"
+        ),
+    );
+    repo.write(
+        "gate.lock",
+        &(lock(
+            docker,
+            "https://example.invalid/docker.wasm",
+            &"b".repeat(64),
+        ) + &lock_entry(repository, "https://example.invalid/repository.wasm")),
+    );
+    let themes = "src/shared/themes";
+    for (path, contents) in [
+        ("a/index.ts", "export {};\n"),
+        ("a/logo.svg", "<svg/>\n"),
+        ("a/images/winter.png", "winter\n"),
+        ("a/images/summer.png", "summer\n"),
+        (
+            "a/theme.css",
+            ":root { --accent: red; --banner-top: 1px }\n",
+        ),
+        (
+            "a/words.json",
+            "{ \"home\": { \"title\": \"A\" }, \"notice\": { \"text\": \"A\" } }\n",
+        ),
+        ("b/logo.png", "logo\n"),
+        ("b/theme.css", ":root { color: var(--accent) }\n"),
+        ("b/words.json", "{ \"home\": {} }\n"),
+        ("tools/size.ts", "export {};\n"),
+    ] {
+        repo.write(&format!("{themes}/{path}"), contents);
+    }
+    repo.commit("the example of the page");
+
+    let (code, findings) = hygiene_check(&repo);
+    assert_eq!(
+        findings,
+        [
+            "repository/sibling-folders#css src/shared/themes/b/theme.css:0",
+            "repository/sibling-folders#file src/shared/themes/b:0",
+            "repository/sibling-folders#json src/shared/themes/b/words.json:0",
+            "repository/sibling-folders#required src/shared/themes/b:0",
+        ]
+    );
+    assert_eq!(code, Some(1));
+}
+
 /// The ci plugin built from this tree.
 fn ci_component() -> &'static (PathBuf, Vec<u8>) {
     component("gate-plugin-ci", "ci")
@@ -10985,6 +11140,7 @@ fn standard_config(preset: &str, level: &str) -> String {
         "decisions",
         "records",
         "blockers",
+        "closed-blocks",
         "exception-owners",
         "config-decisions",
     ]

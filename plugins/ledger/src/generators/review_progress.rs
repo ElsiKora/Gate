@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use gate_markdown::blank_fenced;
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
 use gate_sdk::{Error, Generate, Generator, Result};
@@ -16,7 +17,6 @@ use crate::block;
 use crate::catalog::Catalog;
 use crate::records::{compile, implementation_statuses};
 use crate::settings::{Settings, check_path};
-use crate::text::blank_fenced;
 
 /// The name of the managed block.
 pub const BLOCK: &str = "review-progress";
