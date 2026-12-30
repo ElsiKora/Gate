@@ -4,7 +4,7 @@
 mod support;
 
 use gate_sdk::{Finding, Location};
-use support::{Row, row, run_configured, run_raw, without};
+use support::{Row, check, row, run_configured, run_raw, run_skipping, without};
 
 const PACKS: [&str; 4] = ["react-vite", "tanstack-start", "nextjs", "react-library"];
 
@@ -12,9 +12,9 @@ const CATALOG: &str = "src/shared/ui/catalog.md";
 const BUTTON: &str = "src/shared/ui/button/button.stories.tsx";
 const PANEL: &str = "src/shared/ui/SidePanel/SidePanel.stories.tsx";
 
-/// A kit of two parts, one of them in capitals and with a component a folder further down, a folder
-/// that is no part, its catalog and its pictures.
-const KIT: [(&str, &str); 14] = [
+/// A kit of two parts, one of them in capitals and with a component a folder further down, two folders
+/// that are no part, its catalog and its pictures.
+const KIT: [(&str, &str); 15] = [
     (
         "src/shared/ui/button/button.tsx",
         "export const Button = 1;\n",
@@ -28,8 +28,12 @@ const KIT: [(&str, &str); 14] = [
         "import { Button } from \"./button\";\ntype Story = object;\nexport type Look = string;\nexport default { component: Button };\nexport const Rest: Story = {};\nexport const FoundByName: Story = {};\n",
     ),
     (
-        "src/shared/ui/SidePanel/ui/SidePanel.tsx",
+        "src/shared/ui/SidePanel/SidePanel.tsx",
         "export const SidePanel = 1;\n",
+    ),
+    (
+        "src/shared/ui/SidePanel/parts/Fold.tsx",
+        "export const Fold = 1;\n",
     ),
     (
         PANEL,
@@ -139,7 +143,7 @@ fn a_rule_without_its_input_says_so() {
             "{rule}"
         );
         // A kit without a part.
-        let found = findings(rule, &KIT[5..]);
+        let found = findings(rule, &KIT[6..]);
         assert_eq!(rows(&found), [row("input", "", None)], "{rule}");
         assert_eq!(found[0].target.as_deref(), Some("src/shared/ui"), "{rule}");
     }
@@ -158,7 +162,7 @@ fn a_rule_without_its_input_says_so() {
     );
     assert_eq!(rows(&found), [row("input", "", None)]);
 
-    let found = findings("story-pictures", &KIT[..8]);
+    let found = findings("story-pictures", &KIT[..9]);
     assert_eq!(
         told(&found),
         [(
@@ -171,46 +175,82 @@ fn a_rule_without_its_input_says_so() {
         "story-pictures",
         options,
         &plugin("react-vite"),
-        &KIT[..8],
+        &KIT[..9],
         None,
         (None, "gate.toml"),
     )
     .expect("the rule runs");
     assert_eq!(rows(&found), [row("input", "gate.toml", None)]);
+    // What a rule's own options name is reported at its options file, when it has one.
+    for (rule, options) in [
+        ("story-pictures", options),
+        ("kit-catalog", r#"{ "catalog": "docs/none.md" }"#),
+    ] {
+        let found = run_configured(
+            rule,
+            options,
+            &plugin("react-vite"),
+            &KIT[..9],
+            None,
+            (Some("rule.json"), "gate.toml"),
+        )
+        .expect("the rule runs");
+        assert_eq!(rows(&found), [row("input", "rule.json", None)], "{rule}");
+    }
 }
 
 #[test]
-fn options_that_cannot_be_read_are_refused() {
-    for (rule, options) in [
-        ("kit-catalog", "{}"),
-        ("kit-catalog", r#"{ "catalogue": "a.md" }"#),
-        ("story-pictures", "{}"),
-        ("story-pictures", r#"{ "folder": "test/screens" }"#),
+fn options_that_cannot_be_read_are_refused_with_what_to_write() {
+    let refused = |rule: &str, options: &str| {
+        run_raw(rule, options, &plugin("react-vite"), &KIT)
+            .expect_err("the rule does not run")
+            .message()
+            .to_owned()
+    };
+    for (rule, options, key) in [
+        ("kit-catalog", "{}", "catalog"),
+        ("kit-catalog", r#"{ "catalogue": "a.md" }"#, "catalogue"),
+        ("story-pictures", r#"{ "themes": ["a"] }"#, "folder"),
         (
             "story-pictures",
-            r#"{ "folder": "test/screens", "themes": [] }"#,
+            r#"{ "folder": "test/screens" }"#,
+            "themes",
         ),
-        (
-            "story-pictures",
-            r#"{ "folder": "test/screens", "themes": ["a", "a"] }"#,
-        ),
-        (
-            "story-pictures",
-            r#"{ "folder": "test/screens", "themes": ["a/b"] }"#,
-        ),
-        (
-            "story-pictures",
-            r#"{ "folder": "test/screens/", "themes": ["a"] }"#,
-        ),
-        (
-            "story-pictures",
-            r#"{ "folder": "../pictures", "themes": ["a"] }"#,
-        ),
-        ("story-pictures", r#"{ "folder": "", "themes": ["a"] }"#),
     ] {
-        assert!(
-            run_raw(rule, options, &plugin("react-vite"), &KIT).is_err(),
-            "{rule} {options}"
+        let message = refused(rule, options);
+        assert!(message.contains(key), "{options}: {message}");
+    }
+    for folder in ["test/screens/", "../pictures", "", "./test", "test/*"] {
+        assert_eq!(
+            refused(
+                "story-pictures",
+                &format!(r#"{{ "folder": "{folder}", "themes": ["a"] }}"#)
+            ),
+            format!(
+                "option folder is {folder:?}; write one folder relative to the project root and without a slash at the end, such as \"test/screens\""
+            )
+        );
+    }
+    for (themes, message) in [
+        (
+            "[]",
+            "option themes lists nothing; name each theme the stories have pictures in, such as \"light\"",
+        ),
+        (
+            r#"["a", "a"]"#,
+            "option themes holds \"a\" twice; write it once",
+        ),
+        (
+            r#"["a/b"]"#,
+            "option themes holds \"a/b\"; write the name of one folder, such as \"light\"",
+        ),
+    ] {
+        assert_eq!(
+            refused(
+                "story-pictures",
+                &format!(r#"{{ "folder": "test/screens", "themes": {themes} }}"#)
+            ),
+            message
         );
     }
 }
@@ -231,6 +271,14 @@ fn a_part_needs_its_stories_file_with_a_story() {
         "export default {};\n",
         "export default {};\nexport type Look = string;\n",
         "const Rest = {};\n",
+        "export class Rest {}\n",
+        "export enum Rest { One }\n",
+        "export const { Rest } = made;\n",
+        "export const [Rest] = made;\n",
+        "export * from \"./other\";\n",
+        "export * as Rest from \"./other\";\n",
+        "type Rest = 1;\nexport { Rest };\n",
+        "type Rest = 1;\nexport type { Rest };\n",
         "",
     ] {
         let found = findings("kit-stories", &changed(BUTTON, none));
@@ -246,7 +294,7 @@ fn a_part_needs_its_stories_file_with_a_story() {
 
 #[test]
 fn a_part_keeps_its_stories_in_one_file() {
-    let inner = "src/shared/ui/SidePanel/ui/Fold.stories.tsx";
+    let inner = "src/shared/ui/SidePanel/parts/Fold.stories.tsx";
     let found = findings(
         "kit-stories",
         &with(&[(inner, "export const Rest = {};\n")]),
@@ -264,7 +312,7 @@ fn a_part_keeps_its_stories_in_one_file() {
     assert_eq!(
         found[0].help.as_deref(),
         Some(
-            "move the stories of src/shared/ui/SidePanel/ui/Fold.stories.tsx to src/shared/ui/SidePanel/SidePanel.stories.tsx"
+            "move the stories of src/shared/ui/SidePanel/parts/Fold.stories.tsx to src/shared/ui/SidePanel/SidePanel.stories.tsx"
         )
     );
 
@@ -316,28 +364,29 @@ fn the_catalog_has_a_row_for_each_part() {
             "| Part | Stories |\n| --- | --- |\n| `button` | `Rest`, `FoundByName` |\n| `carousel` | `Rest` |\n| `button` | `Rest` |\n",
         ),
     );
+    // Each stands in the kit: a finding at a catalog of another project would be dropped.
     assert_eq!(
         rows(&found),
         [
+            row("part", "src/shared/ui", None),
             row("part", "src/shared/ui/SidePanel", None),
-            row("part", CATALOG, Some(4)),
-            row("part", CATALOG, Some(5)),
+            row("part", "src/shared/ui/button", None),
         ]
     );
     assert_eq!(
         told(&found),
         [
             (
+                "src/shared/ui/catalog.md#carousel",
+                "src/shared/ui/catalog.md:4 is a row for carousel, which is no part of src/shared/ui/"
+            ),
+            (
                 "src/shared/ui/SidePanel",
                 "src/shared/ui/SidePanel has no row in src/shared/ui/catalog.md"
             ),
             (
-                "src/shared/ui/catalog.md#carousel",
-                "src/shared/ui/catalog.md has a row for carousel, which is no part of src/shared/ui/"
-            ),
-            (
                 "src/shared/ui/catalog.md#button",
-                "src/shared/ui/catalog.md has a second row for button"
+                "src/shared/ui/catalog.md:5 is a second row for button"
             ),
         ]
     );
@@ -363,12 +412,12 @@ fn a_row_names_the_stories_of_its_part() {
         told(&found),
         [
             (
-                "src/shared/ui/button/button.stories.tsx#FoundByName",
-                "src/shared/ui/button/button.stories.tsx exports the story FoundByName, which the row of button in src/shared/ui/catalog.md does not name"
+                "src/shared/ui/catalog.md#button:Old",
+                "src/shared/ui/catalog.md:3 names the story Old of button, which src/shared/ui/button/button.stories.tsx does not export"
             ),
             (
-                "src/shared/ui/catalog.md#button:Old",
-                "src/shared/ui/catalog.md names the story Old of button, which src/shared/ui/button/button.stories.tsx does not export"
+                "src/shared/ui/button/button.stories.tsx#FoundByName",
+                "src/shared/ui/button/button.stories.tsx exports the story FoundByName, which the row of button in src/shared/ui/catalog.md does not name"
             ),
         ]
     );
@@ -432,5 +481,116 @@ fn a_picture_belongs_to_a_story() {
                 "test/screens/dark/button/old.png shows no story: button has no story old"
             ),
         ]
+    );
+}
+
+#[test]
+fn a_story_is_a_variable_a_function_or_a_name_of_an_export() {
+    for (text, line) in [
+        ("export const Rest = {};\n", 1),
+        ("export let Rest = {}, FoundByName = {};\n", 1),
+        ("export function Rest() {}\n", 1),
+        ("const a = {};\n\nexport { a as Rest };\n", 3),
+        ("export { Rest } from \"./other\";\n", 1),
+    ] {
+        let both = format!("{text}export const FoundByName = {{}};\n");
+        let text = if text.contains("FoundByName") {
+            text
+        } else {
+            both.as_str()
+        };
+        let files = changed(BUTTON, text);
+        for (rule, _) in RULES {
+            assert_eq!(findings(rule, &files), vec![], "{rule}: {text}");
+        }
+        // The line of a missing picture is that of the export.
+        let picture = "test/screens/dark/button/rest.png";
+        assert_eq!(
+            rows(&findings("story-pictures", &without(&files, picture))),
+            [row("missing", BUTTON, Some(line))],
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn following_the_help_of_a_missing_file_satisfies_colocated_files_too() {
+    // The part's one component has a folder of its own, further down.
+    let deep = "src/shared/ui/fold/parts/fold.tsx";
+    let mut files = with(&[(deep, "export const Fold = 1;\n")]);
+    let found = findings("kit-stories", &files);
+    assert_eq!(rows(&found), [row("missing", "src/shared/ui/fold", None)]);
+    assert_eq!(
+        found[0].help.as_deref(),
+        Some(
+            "add src/shared/ui/fold/fold.stories.tsx with one exported story for each state of the part, beside a src/shared/ui/fold/fold.tsx, the component it is about"
+        )
+    );
+
+    let stories = (
+        "src/shared/ui/fold/fold.stories.tsx",
+        "export const Rest = {};\n",
+    );
+    files.push(stories);
+    assert_eq!(findings("kit-stories", &files), vec![]);
+    assert_eq!(
+        check("colocated-files", "react-vite", &files),
+        [row("", stories.0, None)]
+    );
+    files.push(("src/shared/ui/fold/fold.tsx", "export const Fold = 1;\n"));
+    assert_eq!(findings("kit-stories", &files), vec![]);
+    assert_eq!(check("colocated-files", "react-vite", &files), vec![]);
+}
+
+#[test]
+fn a_test_of_the_stories_is_no_stories_file() {
+    let files = with(&[(
+        "src/shared/ui/button/button.stories.test.tsx",
+        "export const Rest = {};\n",
+    )]);
+    assert_eq!(findings("kit-stories", &files), vec![]);
+}
+
+#[test]
+fn a_part_without_its_stories_file_is_one_finding_of_each_rule() {
+    let files = without(&KIT, BUTTON);
+    let found = findings("kit-catalog", &files);
+    assert_eq!(
+        told(&found),
+        [(
+            "src/shared/ui/catalog.md#button",
+            "src/shared/ui/catalog.md:5 names stories of button, which has no button.stories.tsx"
+        )]
+    );
+    assert_eq!(rows(&found), [row("story", "src/shared/ui/button", None)]);
+
+    let one = [
+        "test/screens/dark/button/found-by-name.png",
+        "test/screens/light/button/rest.png",
+        "test/screens/light/button/found-by-name.png",
+    ]
+    .iter()
+    .fold(files, |files, picture| without(&files, picture));
+    assert_eq!(
+        told(&findings("story-pictures", &one)),
+        [(
+            "test/screens/dark/button/rest.png",
+            "test/screens/dark/button/rest.png shows no story: button has no stories"
+        )]
+    );
+}
+
+#[test]
+fn the_pictures_may_lie_in_a_skipped_folder() {
+    let (rule, options) = RULES[2];
+    let run = |files: &[(&str, &str)]| {
+        run_skipping(rule, options, &plugin("react-vite"), files, &["/test"])
+            .expect("the rule runs")
+    };
+    assert_eq!(run(&KIT), vec![]);
+    let picture = "test/screens/dark/button/rest.png";
+    assert_eq!(
+        rows(&run(&without(&KIT, picture))),
+        [row("missing", BUTTON, Some(5))]
     );
 }

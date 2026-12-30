@@ -151,8 +151,9 @@ a control or a color is. What differs by pack:
   which reads imports.
 - **A part**: a folder directly in the kit that holds, at any depth, a `.tsx` file that is neither a test nor a
   story. So a folder of fonts or of helpers is no part, and needs no option to say so.
-- **The stories of a part**: the value exports of `<Part>/<Part>.stories.tsx` beside `default`, also
-  `export { Rest }`. Types and `__namedExportsOrder` are none. `export *` adds none, as in Storybook.
+- **The stories of a part**: what Storybook's index finds in `<Part>/<Part>.stories.tsx`: exported variables with a plain
+  name, exported functions and the names of `export { … }`, without `default` and `__namedExportsOrder`. A type, a class,
+  an enum, a destructured name and `export *` are none.
 - `[languages.typescript] skip-folders` holds for all of it but the pictures, which often lie in a skipped `test/`.
 
 ### Norm 1: `frontend/native-controls`
@@ -305,8 +306,9 @@ Every other file of the folder (a script, a list of settings, a `README.md`) is 
 **The folder in another project.** `test/` is often a project of its own, nested in the app's. The host drops a finding
 at a file that a nested project owns, so an unknown picture reported at itself would vanish without a word. Both
 aspects are therefore reported in the kit, at the part's stories file or the kit's folder, with the picture as target. The page
-also tells such an app to grant the folder, `reads = ["test/screens"]`: then a change of a picture alone selects the
-app's project.
+also tells such an app to grant the folder, `reads = ["apps/web/test/screens"]`, written from the repository root: then a
+change of a picture alone selects the app's project. The catalog, which may lie in a `docs/` with a project of its own, is
+treated the same way.
 
 ### Norm 8: `frontend/kit-stories`
 
@@ -348,15 +350,16 @@ Every target is `<path>#<name>` unless the table says otherwise. `<kit>` is the 
 | `colors#raw` | `<path> names the raw value --raw-red-500, which only <meanings> reads` | `<path>#--raw-red-500` |
 | `kit-imports#import` | `<path> imports react-i18next, and a part of the kit asks nobody` | `<path>#<specifier>` |
 | `kit-catalog#part` | `<kit>/button has no row in <catalog>` | the folder |
-| | `<catalog> has a row for carousel, which is no part of <kit>/`; `<catalog> has a second row for button` | `<catalog>#carousel` |
+| | `<catalog>:4 is a row for carousel, which is no part of <kit>/`; `<catalog>:5 is a second row for button` | `<catalog>#carousel` |
 | `kit-catalog#story` | `<stories file> exports the story Rest, which the row of button in <catalog> does not name` | `<stories file>#Rest` |
-| | `<catalog> names the story Old of button, which <stories file> does not export` | `<catalog>#button:Old` |
+| | `<catalog>:3 names the story Old of button, which <stories file> does not export` | `<catalog>#button:Old` |
+| | `<catalog>:3 names stories of button, which has no button.stories.tsx` | `<catalog>#button` |
 | `story-pictures#missing` | `the story Rest of button has no picture <picture>` | the picture |
 | `story-pictures#unknown` | `<picture> shows no story: button has no story old`; `… <kit>/ has no part carousel`; `… sepia is no theme of the option themes`; `… a picture is <folder>/<theme>/<part>/<story>.png` | the picture |
 | `kit-stories#missing` | `<kit>/button has no button.stories.tsx` | the folder |
 | `kit-stories#empty` | `<path> exports no story` | the file |
-| `kit-stories#place` | `<path> is a second stories file of the part button`; `<path> is a stories file outside a part` | the file |
-| `kit-stories#loose` | `<path> is a component directly in the kit, so it has no story, row or picture` | the file |
+| `kit-stories#place` | `<path> is a second stories file of the part button`; `<path> is a stories file outside a part of the kit` | the file |
+| `kit-stories#loose` | `<path> is a component directly in the kit, so no rule asks for its stories` | the file |
 | `#input` | `kit names <kit>, which holds no file`; `kit names <kit>, which holds no part: a folder with a .tsx component`; `values names <glob>, which matches no file`; the others alike | the folder, the glob, or the option's name |
 
 Help lines, which the project reads as what to do:
@@ -379,7 +382,7 @@ Help lines, which the project reads as what to do:
 | a part imports the messages module by a wrong path form | `import-paths` reports the form | `kit-imports` reports the import: two faults |
 | two router or translation packages in `package.json` | `packages` | reads no import, no overlap |
 | a stylesheet in a wrong place | `style-files` | `colors` reads what a sheet holds, not where it is |
-| a story without its component | `colocated-files` | `kit-stories` holds the reverse |
+| a stories file without the file it is about | `colocated-files` | `kit-stories` holds the reverse. A part with stories needs both, `<Part>.tsx` and `<Part>.stories.tsx`, and the help of `missing` names the first when it is not there |
 | `<Button className="bg-[#fff]">` outside the kit | `kit-look#class` and `colors#literal` | both: another look, and a color without a name. In the kit only the second is a fault |
 
 ### What the rules cannot see
@@ -530,7 +533,8 @@ review of `2992f91f` had one major finding, five minor ones and six nits, all ta
 
 2026-12-30: step 2 (norms 8, 6 and 7) is written on `task/T-155-frontend-ui-kit-step-2`, cut from the tip of step 1, with the
 fix round of step 1 merged in, and ran on the farm at `eaf2a1f1`: every test passes, and clippy stopped at one path in
-an old test, which is mended. The comparison is above. Main comes in once step 1 is merged; then the review.
+an old test, which is mended. The comparison is above. The review of `eaf2a1f1` had two major findings, five minor ones and
+three nits, all taken in one fix round. Next: a short run and a second look at the change, then main with step 1.
 
-2026-12-30: step 3 (norm 4) is written on `task/T-155-frontend-ui-kit-step-3`, cut from the tip of step 2, and waits for its
-first run on the farm. Then its comparison and its review.
+2026-12-30: step 3 (norm 4) is written on `task/T-155-frontend-ui-kit-step-3`, cut from the tip of step 2 and with its fix
+round merged in, and waits for its first run on the farm. Then its comparison and its review.

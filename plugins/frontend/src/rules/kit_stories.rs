@@ -3,6 +3,7 @@
 //! too.
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 
 use gate_sdk::{NoOptions, Rule, Run};
 use gate_typescript::call::TypeScriptCall;
@@ -50,7 +51,7 @@ fn check(project: &Project<'_, '_>, kit: &Kit) -> gate_sdk::Result<Vec<Found>> {
 
     for part in &parts {
         match &part.stories {
-            Stories::Missing => found.push(missing(part, &files)),
+            Stories::Missing => found.push(missing(project, part, &files)),
             Stories::Read(stories) if stories.is_empty() => found.push(Found::at(
                 "empty",
                 &part.file,
@@ -94,10 +95,11 @@ fn check(project: &Project<'_, '_>, kit: &Kit) -> gate_sdk::Result<Vec<Found>> {
 }
 
 /// The finding about a part without its stories file. One that has its stories in another file is
-/// told to move them.
-fn missing(part: &Part, files: &[&str]) -> Found {
+/// told to move them, and one without a file of its own name to add that too, which
+/// `frontend/colocated-files` wants beside the stories.
+fn missing(project: &Project<'_, '_>, part: &Part, files: &[&str]) -> Found {
     let own = name_of(&part.file);
-    let help = files
+    let mut help = files
         .iter()
         .find(|path| within(path, &part.folder))
         .map_or_else(
@@ -109,12 +111,27 @@ fn missing(part: &Part, files: &[&str]) -> Found {
             },
             |other| format!("move the stories of {other} to {}", part.file),
         );
+    if !has_subject(project, part) {
+        let _ = write!(
+            help,
+            ", beside a {}/{}.tsx, the component it is about",
+            part.folder, part.name
+        );
+    }
     Found::at(
         "missing",
         &part.folder,
         format!("{} has no {own}", part.folder),
         help,
     )
+}
+
+/// Whether the folder of `part` holds a file of the part's name that is neither a test nor a story.
+fn has_subject(project: &Project<'_, '_>, part: &Part) -> bool {
+    project.sources().any(|path| {
+        let name = FileName::new(name_of(path));
+        folder_of(path) == part.folder && name.stem == part.name && !name.test_or_story()
+    })
 }
 
 /// The finding about a stories file that is not the one of its part; `None` for that one, for a part

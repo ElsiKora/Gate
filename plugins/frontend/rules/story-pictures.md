@@ -42,11 +42,12 @@ rules about code skip.
 **The findings stand in the kit**, at the part's stories file or at the kit's folder, and name the picture as their target. A
 `test/` folder is often a project of its own, and a finding at a file of another project is not reported
 ([which project owns a path](../../../docs/guide/monorepo.md#-which-project-owns-a-path)). Such an app grants the
-folder to the plugin, so that a change of a picture alone selects the app as well:
+folder to the plugin, so that a change of a picture alone selects the app as well. The path is written from the
+repository root, while `folder` is written from the app's:
 
 ```toml
 [plugins.frontend]
-reads = ["test/screens"]
+reads = ["apps/web/test/screens"]
 ```
 
 ### What it does not see
