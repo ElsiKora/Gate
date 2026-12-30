@@ -196,6 +196,8 @@ reference for every ported rule is the reference implementation, outside this re
 | T-168 | - | A word, such as the name of a brand, stands only in its own folder | in progress, third batch | - |
 | T-169 | - | Sibling folders hold the same files, CSS variables and keys, or a required list | in progress, third batch | T-168 |
 | T-170 | later typescript | `barrel-imports` reads `import()` and `import.meta.glob` | in progress, third batch | - |
+| T-171 | frontend 0.4.1 | The release of `frontend` with the named theme files and the required messages | in progress | T-158, T-167 |
+| T-172 | later nestjs | `import()` with options or a phase is read as the import it is by the four rules that skip it today | planned | - |
 
 ## Open after rc.1
 

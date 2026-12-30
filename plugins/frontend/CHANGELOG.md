@@ -3,9 +3,10 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.4.1](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.0...plugin-frontend-v0.4.1) (2026-12-30)
 
-Nothing changes for a project that sets neither option.
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.9. Nothing changes
+for a project that sets neither option.
 
 ### Features
 
@@ -13,10 +14,10 @@ Nothing changes for a project that sets neither option.
   `src/app/styles/` (a library's `src/ui/`), such as `src/shared/themes/*/theme.css` for an app with several brands.
   It takes away the `global` finding about the place of these files alone. A theme counts as the one global
   stylesheet only when the code imports no other. The new aspect `unused-theme` reports
-  a glob that permits nothing.
+  a glob that permits nothing. ([b470cd6](https://github.com/ElsiKora/Gate/commit/b470cd6ba32a349305585d61cf4da8cfb54714e2))
 - `frontend/messages` takes the option `required`, `false` by default. With `true` a base locale that has no file
   or no message is reported even when no code imports the translation library. The finding keeps its message,
-  target and key; its help names the option.
+  target and key; its help names the option. ([b470cd6](https://github.com/ElsiKora/Gate/commit/b470cd6ba32a349305585d61cf4da8cfb54714e2))
 
 # [0.4.0](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.3.3...plugin-frontend-v0.4.0) (2026-12-30)
 
