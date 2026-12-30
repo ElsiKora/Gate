@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed; fix round done, waiting for the full round |
+| Status | reviewed; waiting for the full round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-152-ledger-required-record-fields` |
 | Reviewer | an independent review session |
@@ -167,6 +167,12 @@ are fixed.
 - Tests for the cases the design lists and the first version left out, for a record between two others, for
   fenced fields and for a ledger without `parity`.
 
+### Results of the short run
+
+The run on `fb474af2` is in the task file of T-147. Without the option the seven trees have the findings of 0.3.5.
+With the example of the page the component gives 160 `required-field` findings on 157 records of the largest
+ledger, as the port said.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `ledger` component.
@@ -184,3 +190,6 @@ yet. Next: a short run on the farm, then the review.
 
 2026-12-30, later: reviewed; the fix round is written, on top of T-140's. Next: the full round on the final
 tip.
+
+2026-12-30, last: the short run and the comparison are done, see the results above. Next: the full round on the top
+of the stack, together with other finished tasks; then the lead merges.
