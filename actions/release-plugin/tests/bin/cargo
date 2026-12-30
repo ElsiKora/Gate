@@ -1,0 +1,39 @@
+#!/bin/sh
+# Stands in for cargo: `metadata` describes the crate in the current directory, `build` writes a module
+# that holds the version and the crate's source. Files in ../state change what it does; the
+# environment it got is kept there, since the command must hand it over clean.
+set -eu
+state=$(cd "$(dirname "$0")/../state" && pwd -P)
+here=$(pwd -P)
+case $1 in
+  metadata)
+    root=$here
+    [ ! -f "$state/workspace-root" ] || root=$(cat "$state/workspace-root")
+    outside=null
+    [ ! -f "$state/outside" ] || outside=$(jq -R '{ name: "other", source: null, manifest_path: ., targets: [] }' "$state/outside")
+    jq -n --arg here "$here" --arg root "$root" --arg target "${CARGO_TARGET_DIR:-$here/target}" --argjson outside "$outside" '{
+      workspace_root: $root,
+      target_directory: $target,
+      packages: ([
+        { name: "gate-plugin-sample", source: null, manifest_path: ($here + "/Cargo.toml"),
+          targets: [{ name: "gate_plugin_sample", kind: ["cdylib"] }] },
+        { name: "gate-sdk", source: "git+https://example.invalid/sdk", manifest_path: "/elsewhere/Cargo.toml",
+          targets: [{ name: "gate_sdk", kind: ["lib"] }] }
+      ] + [$outside | select(. != null)])
+    }'
+    ;;
+  build)
+    echo "cargo $*" >> "$state/calls"
+    env > "$state/build-env"
+    out=$CARGO_TARGET_DIR/wasm32-wasip2/release
+    mkdir -p "$out"
+    {
+      [ -f "$state/version-ignored" ] || echo "version $GATE_PLUGIN_VERSION"
+      cat src/lib.rs
+    } > "$out/gate_plugin_sample.wasm"
+    ;;
+  *)
+    echo "the stand-in for cargo does not know: $*" >&2
+    exit 1
+    ;;
+esac

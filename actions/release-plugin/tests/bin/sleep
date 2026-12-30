@@ -1,0 +1,2 @@
+#!/bin/sh
+# Stands in for sleep: the tests do not wait.

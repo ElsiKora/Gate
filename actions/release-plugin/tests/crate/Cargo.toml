@@ -1,0 +1,22 @@
+[package]
+name = "gate-plugin-sample"
+description = "The synthetic product plugin that the tests of gate-release-plugin build and pin"
+edition = "2024"
+license = "MIT"
+publish = false
+rust-version = "1.99.1"
+version = "0.0.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+gate-sdk = { git = "https://github.com/ElsiKora/Gate", tag = "v0.3.8" }
+
+# A workspace of its own, as a product's plugin crate must be.
+[workspace]
+resolver = "3"
+
+[profile.release]
+debug = false
+strip = true

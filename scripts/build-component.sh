@@ -1,5 +1,6 @@
 #!/bin/sh
-# build-component.sh <package> <target>: builds one released component, the core or a plugin, so that
+# build-component.sh <package> <target> [<directory>]: builds one released component, the core or a
+# plugin, of the Cargo workspace at <directory> (the checkout this script stands in when not given), so that
 # its sha256 depends only on the source, Cargo.lock, the toolchain of rust-toolchain.toml and the
 # runner image (the C compiler and linker of a build are part of its bytes).
 #
@@ -20,8 +21,8 @@
 # The output is <target directory>/<target>/release/<name>. Development builds use cargo directly.
 set -eu
 
-if [ "$#" -ne 2 ]; then
-  echo "usage: scripts/build-component.sh <package> <target>" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
+  echo "usage: scripts/build-component.sh <package> <target> [<directory>]" >&2
   exit 2
 fi
 package=$1
@@ -39,7 +40,7 @@ physical() {
   (cd "$1" && pwd -P)
 }
 
-root=$(cd "$(dirname "$0")/.." && pwd -P)
+root=$(cd "${3:-$(dirname "$0")/..}" && pwd -P)
 CARGO_HOME=$(physical "${CARGO_HOME:-$HOME/.cargo}")
 export CARGO_HOME
 if [ -n "${CARGO_TARGET_DIR:-}" ]; then

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waits for the lead's yes |
+| Status | the command and its scenario tests are written and wait for review; the workflow and the page follow |
 | Release | the Gate repository's release, with no core or plugin version |
 | Writer | a writer session on `task/T-137-product-plugin-release` |
 | Reviewer | an independent review session |
@@ -85,10 +85,10 @@ products with Node.
 ### Files
 
 ```
-actions/release-plugin/action.yml                 the composite action: checks the tools, sets the PATH
+actions/release-plugin/action.yml                 the composite action: sets the PATH
 actions/release-plugin/bin/gate-release-plugin    the command, POSIX sh
 actions/release-plugin/tests/run.sh               the scenario tests
-actions/release-plugin/tests/bin/                 stand-ins for gh, cargo, rustup and bin/gate
+actions/release-plugin/tests/bin/                 stand-ins for gh, cargo, rustup, sleep and bin/gate
 actions/release-plugin/tests/crate/               the synthetic plugin crate
 .github/workflows/release-plugin-dry-run.yml      the tests and the dry run
 ```
@@ -130,17 +130,24 @@ call.
 
 ### Order of work
 
-1. **Refuse a wrong start**, before any build: a tool, the token or the crate is missing; the clone is
-   shallow; the crate has uncommitted changes; the root `gate.toml` does not have exactly one source
-   of the plugin; that source names another repository; the crate is not its own Cargo workspace, or
-   has a path dependency outside its directory. The last two would make point 1 wrong, since the
-   crate's tree would not hold all that is built.
+1. **Refuse a wrong start**: a tool, the token or the crate is missing, or its `Cargo.lock` or
+   `rust-toolchain.toml`; the clone is shallow; the crate has uncommitted changes; the root
+   `gate.toml` does not have exactly one source of the plugin; that source names another repository.
 2. **Unchanged crate.** The tree of the crate at HEAD is compared with its tree at the tag of the
    pinned version. If they are equal and the pin is no pre-release, the command ends with
    `released=false`.
-3. **Build** with `rustup toolchain install` in the crate, then `build-component.sh`. The package and
-   the file come from `cargo metadata`. The build's environment holds no token. The version must
-   stand in the built file as text; otherwise the crate does not read `GATE_PLUGIN_VERSION`.
+3. **Build** with `rustup toolchain install` in the crate, then `build-component.sh`, into a temporary
+   target directory. The package and the file come from `cargo metadata`. The version must stand in
+   the built file as text; otherwise the crate does not read `GATE_PLUGIN_VERSION`.
+   - The crate must be its own Cargo workspace, without a path dependency outside its directory:
+     point 1 compares the crate's tree, which must hold all that is built. This is refused before the
+     build and not in step 1, so that a release with an unchanged crate, the common one, needs no
+     toolchain. A crate this command released has passed it. Only a release made in another way, by a
+     crate with such a dependency, can still be taken for unchanged.
+   - The toolchain, `cargo metadata` and the build run under `env -i` with `PATH`, `HOME`, `TMPDIR`,
+     `CARGO_HOME` and `RUSTUP_HOME`, as far as they are set, and the build with `CARGO_TARGET_DIR` and
+     `GATE_PLUGIN_VERSION` too. So no secret of the job reaches them, whatever its name, and none of
+     the runner's files that change later steps.
 4. **Compare with what is published** under the tag, for `<name>.wasm` and `<name>.wasm.sha256` alike:
    - a published file that differs stops the command;
    - a draft release of the tag stops it;
@@ -151,14 +158,18 @@ call.
 6. **Check**: `bin/gate check` with the `--skip-rule` options. It runs the new build from the cache.
 7. **Publish**: create the release on HEAD with `latest=false`, or add only the missing files. A
    version with a pre-release part becomes a GitHub pre-release. `--clobber` is never used.
+8. **Read back**: the release must be no draft, and both files there must have the sha256 of the
+   build. A file that differs ends the run. A release that is not there yet is asked for five times,
+   three seconds apart.
 
-A failure in steps 5 to 7 puts `gate.toml` and `gate.lock` back, so a caller that commits after a
+A failure in steps 5 to 8 puts `gate.toml` and `gate.lock` back, so a caller that commits after a
 failed command still pins nothing that is not published. A dry run does steps 1 to 6 with the real
 build and the real read of the release, prints what step 7 would do and the difference of both
 files, and puts them back.
 
-What changes against the scripts of today: the checks of step 1, the comparison of the checksum
-file, the drafts, the tag of another source, and putting the files back. The rest is the same
+What changes against the scripts of today: the refusals of steps 1 and 3, the clean environment, the
+comparison of the checksum file, the drafts, the tag of another source, the read back, and putting
+the files back. The rest is the same
 behaviour.
 
 ### Texts
@@ -176,6 +187,8 @@ Each starts with `gate-release-plugin: ` and goes to the standard error, except 
 | Version not read | `the build does not hold the version <version>; report option_env!("GATE_PLUGIN_VERSION") as the plugin's version` |
 | Different file | `the release <tag> already holds another <file>; a published file is never replaced, so the pin stays` |
 | Draft | `the release <tag> is a draft; publish or delete it by hand, then run again` |
+| Damaged file | `the release <tag> holds <file> with another sha256 than the build; the pin stays, release under another version` |
+| Not complete | `the release <tag> is published but <problem>; the pin stays, look at the release and run again` |
 | Tag of another source | `the tag <tag> exists without <file> and stands on another state of <crate>; release under another version` |
 
 ### How a product calls it
@@ -233,10 +246,13 @@ No test can publish: the workflow has `contents: read` and no environment or sec
    - different module, and different checksum file: exit 1 before the pin moves, no write;
    - module missing, checksum missing, both missing: only the missing files are uploaded;
    - module missing on a tag of another crate state; draft release: exit 1, no write;
-   - failed check, and failed upload: exit 1, both files put back;
+   - failed lock, check and publication: exit 1, both files put back;
+   - a module or a checksum file that arrives damaged, a release that stays a draft: exit 1, both
+     files put back; a release that GitHub shows late is waited for;
    - no source line, two, one in a comment; the inline form `{ source = "..." }`; other repository;
    - shallow clone, uncommitted crate, workspace outside the crate, path dependency outside it;
-   - the build's environment holds no token;
+   - the toolchain and the build get none of the planted secrets, one of them under an unknown name,
+     and no name beyond the list;
    - dry run: no write, both files put back, `released=false`.
 2. **Whole run with a real build.** The same synthetic product, with the real cargo and the pinned
    released core. Only `gh` is the stand-in. The run publishes into its directory, commits, tags, and
@@ -253,8 +269,8 @@ workflow itself. `shellcheck` checks the scripts in it; the runner image has it.
 
 ### What stays unseen
 
-- The build runs in the job that can write. The token is taken out of the build's environment, but
-  a build script runs as the same user and is not isolated from the job. Gate's own releases build in
+- The build runs in the job that can write. Its environment is clean, but a build script runs as the
+  same user and is not isolated from the job. Gate's own releases build in
   a separate read-only job; here the version is known too late for that. The guide says to check
   out with `persist-credentials: false` where the product's release allows it.
 - `gate check` judges the tree before the release commit. The history rules see that commit only at the
@@ -270,21 +286,34 @@ semantic-release, the options, the texts above and the recovery. The section "A 
 Repository It Checks" of `writing-a-plugin.md` gives way to a link to it, so one way is described.
 `architecture.md` describes the procedure in its paragraph on releasing a product's plugin.
 
-### Open questions for the lead
+### Decisions of the lead, 2026-12-30
 
-1. **Build script.** The command uses the build script of its own commit and not the copy in the
-   crate. Recommended: yes. A product keeps its copy only as long as other jobs call it.
-2. **One variable for the version.** Each product renames its own variable to `GATE_PLUGIN_VERSION` in
-   its crate when it adopts. Recommended: yes, instead of an option that names it.
-3. **Pre-releases.** The consumers also have a second workflow that publishes a pre-release of the
-   plugin from a tag. Recommended: not in this task. It pins nothing, so point 6 does not touch it.
-4. **`@semantic-release/exec`.** A product adds this official plugin as a development dependency.
-   Recommended: yes. The alternative is a file of a few lines in each product.
-5. **Changelog.** The core's `CHANGELOG.md` gets an `## Unreleased` entry, since products pin the
-   action by a core release's commit. Recommended: yes.
+1. The command uses the build script of its own commit. Without the third argument the script's output
+   stays the same byte for byte; the lead checks that on the farm.
+2. Every product reports `GATE_PLUGIN_VERSION`.
+3. The products' second workflow, which publishes a pre-release from a tag, stays out of this task.
+   The guide page says so.
+4. A product adds `@semantic-release/exec`. The page says to read the first run after adoption for the
+   `PATH` and the token.
+5. The core's `CHANGELOG.md` gets an `## Unreleased` entry.
+6. Added to the design: the build's clean environment and the read back after publishing.
+7. The workflow may run on `task/**`, with `contents: read` and nothing else.
+
+## Checks
+
+2026-12-30, on the writer's machine:
+
+- `actions/release-plugin/tests/run.sh`: exit 0, 40 passed, 0 failed; the same with
+  `TEST_SHELL=dash`.
+- Twelve copies of the command with one guard each taken out: the scenario for that guard failed in
+  every one.
+- `shellcheck` on the command, the tests, the stand-ins and `scripts/build-component.sh`: exit 0.
+
+Not run yet: a real build, the released core and the real `gh`. They come with the workflow.
 
 ## Resume point
 
-2026-12-30: the design is written on `task/T-137-product-plugin-release`; no code yet. Next: the lead's
-answers to the open questions, then the command with its scenario tests, the synthetic product, the
-workflow, and the guide page.
+2026-12-30: the build script's third argument, the action, the command, the synthetic crate and the
+scenario tests are on `task/T-137-product-plugin-release` and wait for the review and for the farm's
+comparison of the build script. Next: the workflow with the whole run and the dry run, the guide
+page, `architecture.md`, `writing-a-plugin.md` and the changelog.

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for rustup: keeps the call and the environment it got.
+set -eu
+state=$(cd "$(dirname "$0")/../state" && pwd -P)
+echo "rustup $*" >> "$state/calls"
+env > "$state/rustup-env"
