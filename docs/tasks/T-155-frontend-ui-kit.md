@@ -454,6 +454,42 @@ consumer's wider check of capital letters, as counts. Each step is a branch and 
 5. **`hsl(var(--main))` is not literal.** Recommended. One consumer's own check reports it, and the other one uses it.
 6. **Three steps**, each with its own round and review. If rounds are scarce, steps 1 and 2 can be one.
 
+## Step 1: the comparison
+
+Run on 2026-12-30 with the released core 0.3.9 and the component of `2992f91f`, `bin/gate check --plugin frontend=<path>
+--format json`, on exports of the two consumers' trees outside this repository.
+
+**The consumer that has checks of its own.**
+
+- Its tree as it is: no finding, as its own checks have none.
+- With each fault of norms 1, 2, 3 and 5 that it plants in its own tests, one to a file: 19 planted, 17 found, each by the rule
+  of its norm. The two that are not found are an element with a capital letter that the file does not import; the
+  same two with the import are found. The place it lets pass passes.
+
+**The consumer without checks for these norms.** 96 findings:
+
+| Rule | Findings |
+| --- | --- |
+| `native-controls#element` | 3 |
+| `kit-packages#import` | 27 |
+| `kit-look#class` | 52 |
+| `kit-look#style` | 2 |
+| `kit-imports#import` | 12 |
+
+The first consumer's patterns were applied to the same tree by a small separate reader. For controls, roles, `style` and
+packages both give the same places, 3, 0, 2 and 27. For classes the pattern matches 77 texts, and the rule reports a class in 32
+of them. The other 45 are the differences the design expects:
+
+- 39 stand on a component that is not of the kit, which the wider check takes by its capital letter: the router's links,
+  icons from files, parts of a package;
+- 6 stand on a part of the kit and only align or wrap its text (`text-center`, `text-left`, `text-nowrap`).
+
+The rule reports no class that the pattern does not match. 10 of the 52 classes set a custom property of the part in
+brackets (`[--columns:3]`), which norm 3 reports like any other property.
+
+**The family.** On the first tree, `"frontend/*" = "error"` without `kit` exits 2 and names the line to write. With the four
+rules off by name it runs the 21 other rules, and so does `frontend/recommended` without `kit`.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
@@ -466,6 +502,8 @@ consumer's wider check of capital letters, as counts. Each step is a branch and 
 2026-12-30: planned by the lead, from a consumer's written norms and their working checks. The
 same day the consumer extended its checks, and norms 4 and 7 were brought up to them. Norm 8 came from the second consumer, also that day.
 
-2026-12-30: the design is approved. Step 1 (norms 1, 2, 3 and 5) is written on this branch with its tests and pages, and
-waits for its first run on the farm. Main is merged in with
-T-167 (`frontend` 0.4.1). Then: the comparison on the consumers' exports, and the review. Steps 2 and 3 get branches of their own from main, `-step-2` and `-step-3`.
+2026-12-30: the design is approved. Step 1 (norms 1, 2, 3 and 5) is written on this branch with its tests and pages, on
+main with T-167 (`frontend` 0.4.1). The run of `2992f91f`: clippy and the `frontend` tests of `gate` exit 0; of the plugin's
+tests one old one failed, which ran the new rules without a kit and has one now. The comparison is above. Next: the
+fix round after the review, then the full round. Steps 2 and 3 get branches of their own from main, `-step-2` and
+`-step-3`.

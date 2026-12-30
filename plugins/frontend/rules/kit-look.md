@@ -9,7 +9,8 @@ button is green on one page and round on the next. The rule reads every `.ts` an
 stories included, but not the generated API client.
 
 - `class`: a part of the kit gets a class that is a look, one that is forced (`!mt-2`, `mt-2!`), or a property in brackets
-  (`[color:inherit]`). Target `<path>#<part>:<class>`. The same class twice on one element is one finding.
+  (`[color:inherit]`), also a custom one (`[--columns:3]`): what a part can vary is a property of its own. Target
+  `<path>#<part>:<class>`. The same class twice on one element is one finding.
 - `style`: any element has the property `style`, a native one too. Target `<path>#<element>:style`.
 - `input`: `kit` names a folder that holds no file, or no part of a kit. Nothing else is reported then. Target:
   the folder, at the file the options came from.
