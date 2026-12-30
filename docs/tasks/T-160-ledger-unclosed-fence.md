@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: fix round |
+| Status | in progress: full round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-160-ledger-unclosed-fence` |
 | Reviewer | an independent review session |
@@ -170,7 +170,7 @@ Seven consumer trees, read-only, by `git archive`, each fence read by a CommonMa
   byte, by `gate check --timings` on a synthetic file of 1,010,052 bytes with and without a fence. The files
   with a marker in the largest ledger have 9.6 million characters, so about 1.3 billion units more, if no other
   rule reads any of them, on a call of 31.39 billion (T-147) with a limit of 1,000 billion. Measured with the
-  component below: 0.62 billion.
+  component below: 0.44 billion.
 
 ### What stays unseen
 
@@ -211,18 +211,20 @@ open comment hides where. The second look asked for the option `adr-template` an
 
 ### Results of the component
 
-The component of `9c51ebc9`, which has the rule but not the changes above, against the released 0.3.6 (core 0.3.9),
+The component of `ae690ed2`, the tip of T-161, which holds this task whole, against the released 0.3.6 (core 0.3.9),
 on exports of the seven trees that hold their Markdown files and the ledger manifest:
 
 | | |
 | --- | --- |
-| Size | 2,623,643 bytes, 2,596,254 with 0.3.6 |
+| Size | 2,655,651 bytes, 2,596,254 with 0.3.6 |
 | `gate check --format json` without the new rule | the same findings in each tree, 201 in all |
 | `gate sync --check` | the same result in each tree |
-| The same with the new rule | no finding added or gone |
-| Fuel of a call on the largest ledger | 31.39 billion with 0.3.6, 31.69 without the rule, 32.31 with it |
+| The same with the new rule, at its defaults | no finding added or gone |
+| Fuel of a call on the largest ledger | 31.39 billion with 0.3.6, 31.69 without the rule, 32.13 with it |
 
-The limit of a call is 1,000 billion.
+The limit of a call is 1,000 billion. The component of `9c51ebc9`, from before the review, gave the same findings.
+
+On the farm, `ae690ed2` passes clippy and every test of the run: 866 passed, 0 failed (2026-12-30).
 
 ## Done when
 
@@ -231,4 +233,5 @@ The limit of a call is 1,000 billion.
 
 ## Resume point
 
-2026-12-30: planned by the lead, from T-147. The short run of `9c51ebc9` passed but for the text of one test, and the points of both reviews are fixed; the run of the fix is next.
+2026-12-30: planned by the lead, from T-147. The code, two reviews and the comparison on real trees are done. The
+full round is on `ae690ed2`, the tip of T-161, which holds this branch; then the lead merges.

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: fix round |
+| Status | in progress: full round |
 | Release | later releases of the three plugins |
 | Writer | a writer session on `task/T-161-fences-in-other-plugins` |
 | Reviewer | an independent review session |
@@ -36,8 +36,8 @@ What the rules look for stands below that line in both.
 | `nestjs/module-registry` | 0 findings | 2, wrong: `registry-shape` and `registry-coverage` |
 | `agents/rule-registry` | 1, right: a stray `Enforcement:` line | 0: the line is not seen |
 
-The same page becomes a test in each plugin. The first commit of the code holds only these tests, so that a run
-can show them failing.
+The same page is a test in each plugin. The commit `12eff1fc` holds only the new tests, and on the farm exactly the
+five that were to fail did: two in `agents`, two in `markdown` and one in `nestjs`. They pass on `ae690ed2`.
 
 ### Where the shared reader lives
 
@@ -106,18 +106,39 @@ So no finding is expected to change in these trees.
 
 ### What it costs
 
-| Component | Size now | Fuel |
-| --- | --- | --- |
-| `markdown` | 1,799,160 bytes | one parse of each page that an entry of `sections` matches and that holds a marker |
-| `agents` | 2,222,495 bytes | one more parse of each rule file that holds a marker; the headings take one already |
-| `nestjs` | 7,243,672 bytes | one parse of the registry page, if it holds a marker |
-| `git` | 2,543,699 bytes | one more parse of each rule file `git/main-history` reads that holds a marker; it links `gate-agents-format` |
-| `ledger` | 2,623,643 bytes, with T-160 | none: the same reader from another crate |
+| Component | Released | Bytes before | Bytes on `ae690ed2` | What is parsed more |
+| --- | --- | --- | --- | --- |
+| `markdown` | 0.3.1 | 1,799,160 | 1,836,975 | each page that an entry of `sections` matches and that holds a marker |
+| `agents` | 0.3.1 | 2,222,495 | 2,259,723 | each rule file that holds a marker; the headings take one parse already |
+| `nestjs` | 0.3.7 | 7,243,672 | 7,234,036 | the registry page, if it holds a marker |
+| `git` | 0.3.3 | 2,543,699 | 2,581,542 | each rule file `git/main-history` reads that holds a marker; it links `gate-agents-format` |
+| `ledger` | 0.3.6 | 2,596,254 | 2,655,651 | nothing: the same reader from another crate; the bytes include the new rule of T-160 |
 
-A parse takes about 137 units of fuel a byte (measured for T-160), so a page of 100 KiB takes about 14
-million; the limit of a call is 1,000 billion. A text without a marker is not parsed. All five components
-link `pulldown-cmark` already, so they grow by the reader alone, and three lose a scanner. The short run gives the
-sizes before and after, and they go here.
+The bytes hold every change since the release, not only this task's. All five components linked `pulldown-cmark`
+before. A parse takes about 137 units of fuel a byte (measured for T-160), and a text without a marker is not
+parsed.
+
+Fuel of a call on the largest of the trees below, all rules of the plugin that the tree turns on, in billions:
+
+| Plugin | Released | `ae690ed2` |
+| --- | --- | --- |
+| `agents` | 7.495 | 7.525 |
+| `markdown` | 6.372 | 6.472 |
+| `nestjs`, `module-registry` alone | 3.331 | 3.335 |
+
+The limit of a call is 1,000 billion. The fuel of `git` was not measured.
+
+### The built components on real trees
+
+The components of `ae690ed2` against the released ones (core 0.3.9), on exports of six trees with their own options
+for these rules, without `norm` and `decision`:
+
+| | Trees | Result |
+| --- | --- | --- |
+| Every rule of `markdown` and `agents` that the tree configures | 6 | the same findings |
+| `nestjs/module-registry` | 4 of the 6 | the same findings |
+| All findings together | 6 | 263 before and after, none of them from the three rules this task changes |
+| `ledger`, on the seven trees of T-147 | 7 | the same 201 findings and the same `gate sync --check` |
 
 ### What stays unseen
 
@@ -149,4 +170,5 @@ fences are read.
 
 ## Resume point
 
-2026-12-30: planned by the lead, from T-147. The design is approved. The commit `12eff1fc` holds the failing tests alone, `5fe57881` the code. The review found no fault in the code, and its points on the texts are in; the short run on the farm is next.
+2026-12-30: planned by the lead, from T-147. The code, two reviews, the failing tests and the comparison on real trees
+are done. The full round is on `ae690ed2`; then the lead merges.
