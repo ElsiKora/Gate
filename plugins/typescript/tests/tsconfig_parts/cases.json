@@ -1,0 +1,226 @@
+[
+  {
+    "name": "without include and files, every TypeScript file below the tsconfig that no dot or package folder hides",
+    "files": ["a.ts", "b.tsx", "c.d.ts", "d.cts", "e.mts", "f.js", "g.json", "h.md", ".i.ts", ".j/k.ts", "l/m/n.ts", "l/.o/p.ts", "node_modules/q/r.ts", "l/node_modules/s.ts", "bower_components/t.ts", "jspm_packages/u.ts", "node_modules_v/w.ts"],
+    "configs": { "tsconfig.json": "{}", "l/tsconfig.json": "" },
+    "expect": {
+      "tsconfig.json": ["a.ts", "b.tsx", "c.d.ts", "d.cts", "e.mts", "l/m/n.ts", "node_modules_v/w.ts"],
+      "l/tsconfig.json": ["l/m/n.ts"]
+    }
+  },
+  {
+    "name": "a last component without a dot and a wildcard is a folder",
+    "files": ["src/a.ts", "src/deep/b.ts", "src/.hidden/c.ts", "src.x/d.ts", "one/e.ts", "f.ts"],
+    "configs": {
+      "folder.json": "{ \"include\": [\"src\"] }",
+      "slash.json": "{ \"include\": [\"./src/\"] }",
+      "dotted.json": "{ \"include\": [\"src.x\"] }",
+      "dotted-glob.json": "{ \"include\": [\"src.x/*\"] }",
+      "file.json": "{ \"include\": [\"f.ts\", \"one\"] }",
+      "up.json": "{ \"include\": [\"one/../src/deep\"] }",
+      "sub/here.json": "{ \"include\": [\"../src/deep\", \"../one/*\"] }"
+    },
+    "expect": {
+      "folder.json": ["src/a.ts", "src/deep/b.ts"],
+      "slash.json": ["src/a.ts", "src/deep/b.ts"],
+      "dotted.json": "refused",
+      "dotted-glob.json": ["src.x/d.ts"],
+      "file.json": ["f.ts", "one/e.ts"],
+      "up.json": ["src/deep/b.ts"],
+      "sub/here.json": ["one/e.ts", "src/deep/b.ts"]
+    }
+  },
+  {
+    "name": "a wildcard stays in its component and skips a leading dot and the package folders",
+    "files": ["src/a.ts", "src/ab.ts", "src/.c.ts", "src/deep/d.ts", "src/deep/more/e.ts", ".storybook/f.ts", "node_modules/g/h.ts", "test/unit/i.spec.ts", "test/unit/i.ts", "test/e2e/j.spec.ts"],
+    "configs": {
+      "star.json": "{ \"include\": [\"src/*\"] }",
+      "question.json": "{ \"include\": [\"src/?.ts\"] }",
+      "question-dot.json": "{ \"include\": [\"src/?c.ts\", \"src/a.ts\"] }",
+      "inner.json": "{ \"include\": [\"src/a*.ts\", \"src/d??p/*.ts\"] }",
+      "written.json": "{ \"include\": [\".storybook/*\", \"node_modules/g\", \"src/.c.ts\"] }",
+      "guessed.json": "{ \"include\": [\"*/f.ts\", \"node_module?/g/*\", \"*/a.ts\"] }",
+      "between.json": "{ \"include\": [\"test/**/*.spec.ts\", \"**/more/*\"] }"
+    },
+    "expect": {
+      "star.json": ["src/a.ts", "src/ab.ts"],
+      "question.json": ["src/a.ts"],
+      "question-dot.json": ["src/a.ts"],
+      "inner.json": ["src/a.ts", "src/ab.ts", "src/deep/d.ts"],
+      "written.json": [".storybook/f.ts", "node_modules/g/h.ts", "src/.c.ts"],
+      "guessed.json": ["src/a.ts"],
+      "between.json": ["src/deep/more/e.ts", "test/e2e/j.spec.ts", "test/unit/i.spec.ts"]
+    }
+  },
+  {
+    "name": "exclude takes files and whole folders out of include, by every name, and nothing out of files",
+    "files": ["src/a.ts", "src/a.spec.ts", "src/gen/b.ts", "src/deep/gen/c.ts", "src/v1.0/d.ts", "src/genuine/e.ts"],
+    "configs": {
+      "folder.json": "{ \"include\": [\"src\"], \"exclude\": [\"src/gen\"] }",
+      "any.json": "{ \"include\": [\"src\"], \"exclude\": [\"**/gen\"] }",
+      "below.json": "{ \"include\": [\"src\"], \"exclude\": [\"src/gen/**\", \"src/deep/*\"] }",
+      "dotted.json": "{ \"include\": [\"src\"], \"exclude\": [\"src/v1.0\", \"src/gen*\"] }",
+      "file.json": "{ \"include\": [\"src\"], \"exclude\": [\"**/*.spec.ts\", \"src/?.ts\"] }",
+      "relative.json": "{ \"include\": [\"src\"], \"exclude\": [\"gen\"] }",
+      "files.json": "{ \"files\": [\"src/gen/b.ts\"], \"include\": [\"src/*\"], \"exclude\": [\"src/gen\", \"src/*.spec.ts\"] }"
+    },
+    "expect": {
+      "folder.json": ["src/a.spec.ts", "src/a.ts", "src/deep/gen/c.ts", "src/genuine/e.ts", "src/v1.0/d.ts"],
+      "any.json": ["src/a.spec.ts", "src/a.ts", "src/genuine/e.ts", "src/v1.0/d.ts"],
+      "below.json": ["src/a.spec.ts", "src/a.ts", "src/genuine/e.ts", "src/v1.0/d.ts"],
+      "dotted.json": ["src/a.spec.ts", "src/a.ts", "src/deep/gen/c.ts"],
+      "file.json": ["src/deep/gen/c.ts", "src/gen/b.ts", "src/genuine/e.ts", "src/v1.0/d.ts"],
+      "relative.json": ["src/a.spec.ts", "src/a.ts", "src/deep/gen/c.ts", "src/gen/b.ts", "src/genuine/e.ts", "src/v1.0/d.ts"],
+      "files.json": ["src/a.ts", "src/gen/b.ts"]
+    }
+  },
+  {
+    "name": "the output folders are excluded when the chain has no exclude",
+    "files": ["src/a.ts", "dist/b.ts", "types/c.ts", "test/d.ts", "test/dist/e.ts"],
+    "configs": {
+      "base.json": "{ \"compilerOptions\": { \"outDir\": \"dist\", \"declarationDir\": \"./types\" } }",
+      "emptied.json": "{ \"extends\": \"./base.json\", \"exclude\": [] }",
+      "test/child.json": "{ \"extends\": \"../base.json\", \"include\": [\"../**/*\"] }",
+      "test/null.json": "{ \"extends\": \"../base.json\", \"include\": [\"../dist\", \"../types\"], \"compilerOptions\": { \"outDir\": null } }",
+      "own.json": "{ \"compilerOptions\": { \"outDir\": \".\" } }"
+    },
+    "expect": {
+      "base.json": ["src/a.ts", "test/d.ts", "test/dist/e.ts"],
+      "emptied.json": ["dist/b.ts", "src/a.ts", "test/d.ts", "test/dist/e.ts", "types/c.ts"],
+      "test/child.json": ["src/a.ts", "test/d.ts", "test/dist/e.ts"],
+      "test/null.json": ["dist/b.ts"],
+      "own.json": "refused"
+    }
+  },
+  {
+    "name": "extends gives what the tsconfig does not say, read from the folder of the base",
+    "files": ["src/a.ts", "src/b.spec.ts", "test/c.ts", "test/unit/d.ts", "test/e2e/e.ts", "types/f.d.ts"],
+    "configs": {
+      "tsconfig.json": "{ \"include\": [\"src\"], \"exclude\": [\"**/*.spec.ts\"], \"files\": [\"types/f.d.ts\"] }",
+      "test/tsconfig.json": "{ \"extends\": \"../tsconfig.json\", \"include\": [\"../src\", \".\"] }",
+      "test/parts/unit.json": "{ \"extends\": \"../tsconfig\", \"include\": [\"../unit\"] }",
+      "test/parts/rest.json": "{ \"extends\": \"../tsconfig.json\", \"exclude\": [\"../unit\"], \"files\": [] }",
+      "test/parts/whole.json": "{ \"extends\": [\"../tsconfig.json\"] }",
+      "test/parts/null.json": "{ \"extends\": \"../tsconfig.json\", \"include\": null }",
+      "one.json": "{ \"include\": [\"src\"], \"exclude\": [\"src/a.ts\"] }",
+      "two.json": "{ \"include\": [\"test/unit\"] }",
+      "both.json": "{ \"extends\": [\"./one.json\", \"./two.json\"], \"files\": [\"src/a.ts\"] }"
+    },
+    "expect": {
+      "tsconfig.json": ["src/a.ts", "types/f.d.ts"],
+      "test/tsconfig.json": ["src/a.ts", "test/c.ts", "test/e2e/e.ts", "test/unit/d.ts", "types/f.d.ts"],
+      "test/parts/unit.json": ["test/unit/d.ts", "types/f.d.ts"],
+      "test/parts/rest.json": ["src/a.ts", "src/b.spec.ts", "test/c.ts", "test/e2e/e.ts"],
+      "test/parts/whole.json": ["src/a.ts", "test/c.ts", "test/e2e/e.ts", "test/unit/d.ts", "types/f.d.ts"],
+      "test/parts/null.json": ["src/a.ts", "test/c.ts", "test/e2e/e.ts", "test/unit/d.ts", "types/f.d.ts"],
+      "both.json": ["src/a.ts", "test/unit/d.ts"]
+    }
+  },
+  {
+    "name": "${configDir} is the folder of the tsconfig that is run",
+    "files": ["src/a.ts", "app/src/b.ts", "app/src/c.spec.ts"],
+    "configs": {
+      "base.json": "{ \"include\": [\"${configDir}/src\"], \"exclude\": [\"${configDir}/src/*.spec.ts\"] }",
+      "app/tsconfig.json": "{ \"extends\": \"../base.json\" }"
+    },
+    "expect": { "base.json": ["src/a.ts"], "app/tsconfig.json": ["app/src/b.ts"] }
+  },
+  {
+    "name": "comments, trailing commas, a byte order mark and a backslash",
+    "files": ["src/a.ts", "src/b.ts"],
+    "configs": {
+      "comments.json": "// the whole\n{\n  /* one */ \"include\": [\"src/a.ts\", /* two */],\n}\n",
+      "mark.json": "\ufeff{ \"include\": [\"src/b.ts\"] }",
+      "backslash.json": "{ \"include\": [\"src\\\\a.ts\"] }"
+    },
+    "expect": { "comments.json": ["src/a.ts"], "mark.json": ["src/b.ts"], "backslash.json": ["src/a.ts"] }
+  },
+  {
+    "name": "JavaScript is in the list with allowJs, or with checkJs while allowJs is not set",
+    "files": ["src/a.ts", "src/b.js", "src/c.jsx", "src/d.cjs", "src/e.mjs", "src/f.min.js", "src/g.min.jsx"],
+    "configs": {
+      "allow.json": "{ \"include\": [\"src\"], \"compilerOptions\": { \"allowJs\": true } }",
+      "check.json": "{ \"include\": [\"src\"], \"compilerOptions\": { \"checkJs\": true } }",
+      "neither.json": "{ \"include\": [\"src\"], \"compilerOptions\": { \"checkJs\": true, \"allowJs\": false } }",
+      "minified.json": "{ \"include\": [\"src/*.min.js\", \"src/f*\"], \"compilerOptions\": { \"allowJs\": true } }",
+      "back.json": "{ \"extends\": \"./allow.json\", \"compilerOptions\": { \"allowJs\": null } }",
+      "jsconfig.json": "{ \"include\": [\"src/b.js\", \"src/a.ts\"] }"
+    },
+    "expect": {
+      "allow.json": ["src/a.ts", "src/b.js", "src/c.jsx", "src/d.cjs", "src/e.mjs", "src/g.min.jsx"],
+      "check.json": ["src/a.ts", "src/b.js", "src/c.jsx", "src/d.cjs", "src/e.mjs", "src/g.min.jsx"],
+      "neither.json": ["src/a.ts"],
+      "minified.json": ["src/f.min.js"],
+      "back.json": ["src/a.ts"],
+      "jsconfig.json": ["src/a.ts", "src/b.js"]
+    }
+  },
+  {
+    "name": "JSON is in the list by an include that ends in .json, with resolveJsonModule, or by files",
+    "files": ["src/a.ts", "src/b.json", "src/deep/c.json"],
+    "configs": {
+      "ends.json": "{ \"include\": [\"src\", \"src/*.json\"], \"compilerOptions\": { \"resolveJsonModule\": true } }",
+      "folder.json": "{ \"include\": [\"src\"], \"compilerOptions\": { \"resolveJsonModule\": true } }",
+      "off.json": "{ \"include\": [\"src\", \"src/*.json\"], \"compilerOptions\": { \"resolveJsonModule\": false } }",
+      "files.json": "{ \"files\": [\"src/deep/c.json\"], \"compilerOptions\": { \"resolveJsonModule\": true } }",
+      "excluded.json": "{ \"include\": [\"src/**/*.json\"], \"exclude\": [\"src/deep\"], \"compilerOptions\": { \"resolveJsonModule\": true } }"
+    },
+    "expect": {
+      "ends.json": ["src/a.ts", "src/b.json"],
+      "folder.json": ["src/a.ts"],
+      "off.json": ["src/a.ts"],
+      "files.json": ["src/deep/c.json"],
+      "excluded.json": ["src/b.json"]
+    }
+  },
+  {
+    "name": "of two files with one name the first of its group stays",
+    "files": ["a.d.ts", "a.js", "a.jsx", "a.ts", "a.tsx", "b.d.ts", "b.js", "c.cjs", "c.cts", "d.d.mts", "d.mts", "e.cts", "e.d.cts", "f.js", "f.tsx", "g.d.ts", "g.tsx", "h.js", "h.jsx"],
+    "configs": {
+      "all.json": "{ \"compilerOptions\": { \"allowJs\": true } }",
+      "typescript.json": "{}",
+      "order.json": "{ \"include\": [\"b.js\", \"b.d.ts\"], \"compilerOptions\": { \"allowJs\": true } }",
+      "literal.json": "{ \"files\": [\"a.d.ts\", \"f.js\"], \"include\": [\"a.*\", \"f.*\"], \"compilerOptions\": { \"allowJs\": true } }"
+    },
+    "expect": {
+      "all.json": ["a.ts", "b.d.ts", "b.js", "c.cts", "d.mts", "e.cts", "e.d.cts", "f.tsx", "g.tsx", "h.js"],
+      "typescript.json": ["a.ts", "b.d.ts", "c.cts", "d.mts", "e.cts", "e.d.cts", "f.tsx", "g.tsx"],
+      "order.json": ["b.d.ts"],
+      "literal.json": ["a.d.ts", "a.ts", "f.js", "f.tsx"]
+    }
+  },
+  {
+    "name": "what tsc refuses",
+    "files": ["src/a.ts"],
+    "configs": {
+      "recursive.json": "{ \"include\": [\"src/**\"] }",
+      "parent.json": "{ \"include\": [\"**/../src/*\"] }",
+      "excluded-parent.json": "{ \"include\": [\"src\"], \"exclude\": [\"src/**/../b\"] }",
+      "nothing.json": "{ \"include\": [\"lib\"] }",
+      "no-files.json": "{ \"files\": [] }",
+      "no-files-with-include.json": "{ \"files\": [], \"include\": [\"src\"] }",
+      "typed.json": "{ \"include\": \"src\" }",
+      "option.json": "{ \"compilerOptions\": { \"allowJs\": \"yes\" } }",
+      "missing.json": "{ \"extends\": \"./gone.json\" }",
+      "circle.json": "{ \"extends\": \"./circle-two.json\" }",
+      "circle-two.json": "{ \"extends\": \"./circle.json\" }",
+      "text.json": "include src",
+      "missing-file.json": "{ \"files\": [\"src/gone.ts\"] }"
+    },
+    "expect": {
+      "recursive.json": "refused",
+      "parent.json": "refused",
+      "excluded-parent.json": "refused",
+      "nothing.json": "refused",
+      "no-files.json": "refused",
+      "no-files-with-include.json": "refused",
+      "typed.json": "refused",
+      "option.json": "refused",
+      "missing.json": "refused",
+      "circle.json": "refused",
+      "circle-two.json": "refused",
+      "text.json": "refused",
+      "missing-file.json": "refused"
+    }
+  }
+]

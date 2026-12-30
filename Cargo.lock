@@ -984,6 +984,7 @@ dependencies = [
  "gate-sdk",
  "gate-typescript",
  "globset",
+ "json-strip-comments",
 ]
 
 [[package]]

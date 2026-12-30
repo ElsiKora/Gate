@@ -1,8 +1,9 @@
 //! The `typescript` plugin: the TypeScript language (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`,
 //! `.mjs`, `.cjs`) and its rules: `typescript/parse`; `typescript/barrel-imports`, which keeps
 //! imports from outside a folder with a barrel to that barrel and the names it exports;
-//! `typescript/forbidden-calls`, which forbids calls of named members below a path; and
-//! `typescript/string-enums`, which wants an enum wherever string literals name variants.
+//! `typescript/forbidden-calls`, which forbids calls of named members below a path;
+//! `typescript/string-enums`, which wants an enum wherever string literals name variants; and
+//! `typescript/tsconfig-parts`, which holds a type check split into parts to its project's files.
 //!
 //! Built for `wasm32-wasip2` it is the component `typescript.wasm`; natively it is a library the
 //! tests call through [`PLUGIN`].
@@ -12,6 +13,7 @@ mod findings;
 mod forbidden_calls;
 mod parse;
 mod string_enums;
+mod tsconfig_parts;
 
 pub use self::barrel_imports::{BarrelImports, Options as BarrelImportsOptions};
 pub use self::forbidden_calls::{
@@ -19,9 +21,11 @@ pub use self::forbidden_calls::{
 };
 pub use self::parse::{Options, Parse};
 pub use self::string_enums::{Options as StringEnumsOptions, StringEnums};
+pub use self::tsconfig_parts::{Options as TsconfigPartsOptions, TsconfigParts};
 
-/// `typescript/recommended`: every rule but `typescript/forbidden-calls`, whose `calls` only the
-/// project can give, at error, for a repository that follows the standard.
+/// `typescript/recommended`: every rule but `typescript/forbidden-calls` and
+/// `typescript/tsconfig-parts`, whose `calls` and `parts` only the project can give, at error, for a
+/// repository that follows the standard.
 const RECOMMENDED: &str = r#"{
     "parse": { "level": "error" },
     "barrel-imports": { "level": "error" },
@@ -41,7 +45,7 @@ gate_sdk::plugin! {
     version: env!("CARGO_PKG_VERSION"),
     options: gate_sdk::NoOptions,
     call: gate_typescript::call::TypeScriptCall,
-    rules: [Parse, BarrelImports, ForbiddenCalls, StringEnums],
+    rules: [Parse, BarrelImports, ForbiddenCalls, StringEnums, TsconfigParts],
     generators: [],
     presets: [
         gate_sdk::Preset { name: "recommended", rules: RECOMMENDED },
