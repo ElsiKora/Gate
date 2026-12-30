@@ -3,7 +3,10 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+# [0.4.0](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.3.3...plugin-frontend-v0.4.0) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.9. The minor
+version moves because a `react-vite` or `nextjs` app has to rename files; a `tanstack-start` app does not.
 
 ### Breaking
 
@@ -59,23 +62,23 @@ none of them, nor does an app without translations. When the base locale is ther
 ### Features
 
 - `frontend/import-alias` passes Vite's own `resolve.tsconfigPaths: true` in every app pack, no longer in
-  `tanstack-start` alone. Its help names that option first.
-- `frontend/style-files` reads a stylesheet imported with `?url` in every pack.
+  `tanstack-start` alone. Its help names that option first. ([8480784](https://github.com/ElsiKora/Gate/commit/84807848c95d74e081f0192d21ef54f7f1afda56))
+- `frontend/style-files` reads a stylesheet imported with `?url` in every pack. ([8480784](https://github.com/ElsiKora/Gate/commit/84807848c95d74e081f0192d21ef54f7f1afda56))
 - `frontend/env-access`: in a `nextjs` app the help of `outside` named the browser's module for every key. It
   now goes by the key, in brackets or destructured too: one without `NEXT_PUBLIC_` belongs in
   `server-environment.ts`, or takes the prefix, but only if its value may be public. For a read whose key it does
-  not see the help names both modules.
-- `frontend/env-access`: in every pack the help of `prefix` offers the public prefix only if the value may be public.
+  not see the help names both modules. ([8480784](https://github.com/ElsiKora/Gate/commit/84807848c95d74e081f0192d21ef54f7f1afda56))
+- `frontend/env-access`: in every pack the help of `prefix` offers the public prefix only if the value may be public. ([8480784](https://github.com/ElsiKora/Gate/commit/84807848c95d74e081f0192d21ef54f7f1afda56))
 - `frontend/messages` reads one file per locale and area, `<locale>/<area>.json`, with the new option
   `layout = "area-files"`. With i18next an area is a namespace: the rule reads `t("home:title")`, the option
   `ns`, the hook's namespace and the new options `default-area` and `fallback-areas`, i18next's `defaultNS` and
   `fallbackNS`. With next-intl the files of a locale are one object, and the new aspect `duplicate` reports a
-  top-level key that two of them have. The [rule's page](rules/messages.md) says what stays unseen.
+  top-level key that two of them have. The [rule's page](rules/messages.md) says what stays unseen. ([25a66b6](https://github.com/ElsiKora/Gate/commit/25a66b65e2be84005c2df05c2049905d7a396a21))
 
 ### Bug Fixes
 
-- `frontend/messages` no longer passes when it reads no message: the findings above.
-- `frontend/messages` no longer reports false `unknown-key` findings in these cases:
+- `frontend/messages` no longer passes when it reads no message: the findings above. ([25a66b6](https://github.com/ElsiKora/Gate/commit/25a66b65e2be84005c2df05c2049905d7a396a21))
+- `frontend/messages` no longer reports false `unknown-key` findings in these cases: ([25a66b6](https://github.com/ElsiKora/Gate/commit/25a66b65e2be84005c2df05c2049905d7a396a21))
   - a next-intl namespace or an i18next `keyPrefix` in a variable (`useTranslations(name)`), which it read as
     none; such a call is now passed without a check;
   - options of an i18next call in a variable or with a spread (`t("title", values)`), which may hold `count`,

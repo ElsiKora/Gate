@@ -8,7 +8,10 @@ none, because the public history starts at a fresh root at 0.1.0.
 The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<version>`.
 -->
 
-## Unreleased
+## [0.3.6](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.5...plugin-ledger-v0.3.6) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; ledger 0.3.6 needs core 0.3.4 or later, as
+0.3.3 does.
 
 ### Features
 
@@ -16,13 +19,13 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
   new aspect `decision-unlisted`. It reads the Markdown files below the new option `decision-directory`
   (when absent, `decisions` in `ledger-root`) and every canonical file the index names. Only an entry with a
   status line counts, so a mention of a decision is not reported. The target of a finding is
-  `<path>:<identifier>`.
+  `<path>:<identifier>`. ([a5d06b2](https://github.com/ElsiKora/Gate/commit/a5d06b263b297cb00b51dc86e4bede8312c6deae))
 - `ledger/records` requires fields of every implementation record, paired or not, by its status: the new
   option `required-fields`, reported by the new aspect `required-field` with the target
-  `<path>:<identifier>`. Without the option nothing changes.
+  `<path>:<identifier>`. Without the option nothing changes. ([a5d06b2](https://github.com/ElsiKora/Gate/commit/a5d06b263b297cb00b51dc86e4bede8312c6deae))
 - The new rule `ledger/roadmap-rows` reads the feature table of a roadmap. Each row names an implementation
   record that exists or is marked as not built, by a heading or by the value of a cell, and a row that
-  names a record has no state of its own. Its option `path` is required, and no preset turns the rule on.
+  names a record has no state of its own. Its option `path` is required, and no preset turns the rule on. ([a5d06b2](https://github.com/ElsiKora/Gate/commit/a5d06b263b297cb00b51dc86e4bede8312c6deae))
 
 A project that turns on every rule of the plugin with `"ledger/*"` sets `path` for `ledger/roadmap-rows` or
 turns that rule `off`; without either the run stops with exit 2.
@@ -42,12 +45,12 @@ the index does not list. To turn it off, set its level
 - Every rule now finds fenced code as CommonMark does. The reader before did not know list items: it missed
   a fence indented by four or more, and it took a line that starts with an inline span of three
   backticks, or the closing line of a fence that opens on a list marker's line, for the start of a
-  fence that hid the rest of the file.
+  fence that hid the rest of the file. ([a5d06b2](https://github.com/ElsiKora/Gate/commit/a5d06b263b297cb00b51dc86e4bede8312c6deae))
 - `ledger/review-progress` had a reader of its own and now uses the same one. A line that starts with an
   inline span of three backticks, or a marker indented by four outside a list, no longer hides the rest of
-  the roadmap.
+  the roadmap. ([a5d06b2](https://github.com/ElsiKora/Gate/commit/a5d06b263b297cb00b51dc86e4bede8312c6deae))
 - `ledger/decision-counts` read rows in fenced code and in HTML comments, which `ledger/decisions` ignores.
-  It leaves them out now, and so do the decision rows of `ledger/review-progress`.
+  It leaves them out now, and so do the decision rows of `ledger/review-progress`. ([a5d06b2](https://github.com/ElsiKora/Gate/commit/a5d06b263b297cb00b51dc86e4bede8312c6deae))
 
 No finding text, key, target or option changes, but these files can get new findings:
 
@@ -72,7 +75,7 @@ another table from the next `gate sync`; until then `gate/sync` reports the bloc
 - the pages of `ledger/decision-counts` and `ledger/review-progress` name their findings in
   full, `gate/sync#ledger/decision-counts` and `gate/sync#ledger/review-progress`, as Gate prints them.
   The example of `ledger/review-progress` has its options in `options = { ... }`; as it stood, Gate
-  refused it.
+  refused it. ([685d787](https://github.com/ElsiKora/Gate/commit/685d787f927e4c9a94448d989a9beb6f6d3a3651))
 
 ## [0.3.5](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.4...plugin-ledger-v0.3.5) (2026-12-30)
 

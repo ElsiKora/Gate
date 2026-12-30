@@ -2,7 +2,9 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:typescript@<version>`.
 
-## Unreleased
+## [0.3.4](https://github.com/ElsiKora/Gate/compare/plugin-typescript-v0.3.3...plugin-typescript-v0.3.4) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.9.
 
 No rule id, aspect or option of an existing rule changes. `typescript/forbidden-calls` reports more, and
 a finding whose receiver is read through a constant key gets another name, so its message, target and
@@ -14,15 +16,15 @@ key change. `typescript/barrel-imports` reports one more form of import.
   literal as its value. With `const KEY = "query"`, `dataSource[KEY]()` is a `#call` of
   `dataSource.query`, and `const { [KEY]: run } = dataSource` is a `#reference`. An imported constant, a
   `let` and a computed value stay unseen; the
-  [rule's page](rules/forbidden-calls.md#a-constant-key) lists them.
+  [rule's page](rules/forbidden-calls.md#a-constant-key) lists them. ([d74e492](https://github.com/ElsiKora/Gate/commit/d74e49234e7c48879cff87e1ce1d8956cdd86fa6))
 - `typescript/tsconfig-parts`: a type check split into one tsconfig per part covers each file of the
   project once. `#uncovered` reports a file in no part and `#covered-twice` one in two; `#outside-project`,
   `#shared-missing`, `#part-keys` and `#part-extends` report a part that does not fit the project, and
   `#config` a tsconfig whose files cannot be known. The rule computes the list of files as `tsc` does and
   does not run it; the [rule's page](rules/tsconfig-parts.md) says what it does not see. It is in no
-  preset, because `parts` has no default.
+  preset, because `parts` has no default. ([7617c83](https://github.com/ElsiKora/Gate/commit/7617c836264c6689850252758b2d69953dda8a19))
 - `typescript/barrel-imports` reads `export import name = require("x")` as it reads the same line without
-  `export`, so it can report such an import that it did not see before.
+  `export`, so it can report such an import that it did not see before. ([2107410](https://github.com/ElsiKora/Gate/commit/21074107c1fe9579636932d5db476944cef98025))
 
 What to do on the upgrade:
 

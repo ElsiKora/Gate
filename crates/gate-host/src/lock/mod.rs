@@ -5,14 +5,14 @@
 //!
 //! ```toml
 //! [core]
-//! version = "0.3.8"
+//! version = "0.3.9"
 //!
 //! [core.targets.aarch64-apple-darwin]
-//! url = "https://github.com/ElsiKora/Gate/releases/download/v0.3.8/gate-aarch64-apple-darwin.tar.gz"
+//! url = "https://github.com/ElsiKora/Gate/releases/download/v0.3.9/gate-aarch64-apple-darwin.tar.gz"
 //! sha256 = "<64 hexadecimal digits>"
 //!
-//! [plugins."ElsiKora/Gate:git@0.3.2"]
-//! url = "https://github.com/ElsiKora/Gate/releases/download/plugin-git-v0.3.2/git.wasm"
+//! [plugins."ElsiKora/Gate:git@0.3.3"]
+//! url = "https://github.com/ElsiKora/Gate/releases/download/plugin-git-v0.3.3/git.wasm"
 //! sha256 = "<64 hexadecimal digits>"
 //! ```
 //!

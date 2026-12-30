@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "gate"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "clap",
  "gate-host",
@@ -820,7 +820,7 @@ dependencies = [
 
 [[package]]
 name = "gate-agents-format"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "pulldown-cmark",
  "regex",
@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "gate-host"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "clap",
  "gate-runtime",
@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-frontend"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "gate-sdk",
  "gate-typescript",
@@ -906,7 +906,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-git"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "gate-agents-format",
  "gate-sdk",
@@ -919,7 +919,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-hello"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "gate-sdk",
  "gate-test",
@@ -928,7 +928,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-ledger"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "gate-sdk",
  "pulldown-cmark",
@@ -948,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-nestjs"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "gate-sdk",
  "gate-typescript",
@@ -981,7 +981,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-typescript"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "gate-sdk",
  "gate-typescript",
@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "gate-runtime"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "bytes",
  "gate-sdk",
@@ -1005,7 +1005,7 @@ dependencies = [
 
 [[package]]
 name = "gate-runtime-probe"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "gate-sdk",
  "serde",
@@ -1013,7 +1013,7 @@ dependencies = [
 
 [[package]]
 name = "gate-sdk"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "schemars",
  "serde",
@@ -1024,7 +1024,7 @@ dependencies = [
 
 [[package]]
 name = "gate-test"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "gate-sdk",
  "serde",
@@ -1033,7 +1033,7 @@ dependencies = [
 
 [[package]]
 name = "gate-typescript"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "gate-sdk",
  "json-strip-comments",

@@ -2,7 +2,9 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:git@<version>`.
 
-## Unreleased
+## [0.3.3](https://github.com/ElsiKora/Gate/compare/plugin-git-v0.3.2...plugin-git-v0.3.3) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.9.
 
 No rule id, aspect, option or finding text changes. `git/commit-message` can report pushed commits it
 passed before; the message being written is judged as before.
@@ -11,7 +13,7 @@ passed before; the message being written is judged as before.
 
 - `git/commit-message` reads the message of a pushed commit as git stored it. It took a line that
   starts with `#` for a comment there too, and stopped at a scissors line. So a commit whose whole
-  message is `#12 Fix it` was not checked. Now such lines are text, as in `commitlint --from`.
+  message is `#12 Fix it` was not checked. Now such lines are text, as in `commitlint --from`. ([50857b1](https://github.com/ElsiKora/Gate/commit/50857b11eab3ca75cbefd2775feb1bc73391082e))
 
   For a consumer, a push that passed can now fail when one of its commits has a `#` line:
 
@@ -37,7 +39,7 @@ passed before; the message being written is judged as before.
 ### Documentation
 
 - The page of `git/main-history` says what a cold run costs, and to give the rule a CI job of its own
-  rather than a job or hook with a tight `fail-after`.
+  rather than a job or hook with a tight `fail-after`. ([93f3ba8](https://github.com/ElsiKora/Gate/commit/93f3ba84d6a94a7d44faa1cf678620e9c6904714))
 
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-git-v0.3.1...plugin-git-v0.3.2) (2026-12-30)
 

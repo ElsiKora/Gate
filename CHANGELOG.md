@@ -8,7 +8,21 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
-## Unreleased
+## [0.3.9](https://github.com/ElsiKora/Gate/compare/v0.3.8...v0.3.9) (2026-12-30)
+
+The plugin interface stays `gate:plugin@0.3.0`. With `[staged] whole-files = true`, every
+`gate run` that a commit's hook starts judges the index; generator options are checked before anything
+runs; a warm run of `git/main-history` runs no generator; and a repository can release its own plugin with
+an action of this one.
+Five plugins are released with it: `frontend` at 0.4.0, `git` at 0.3.3, `ledger` at 0.3.6, `nestjs` at
+0.3.7 and `typescript` at 0.3.4. The other eight have not changed and keep their versions.
+Every 0.3 plugin release still loads in core 0.3.9; `ledger` must be 0.3.3 or later, as with core 0.3.4.
+
+To upgrade, set `[gate] version = "0.3.9"`, move the pins of those of the five plugins that you use, and
+run `gate lock`. Read their changelogs first: each can report what it passed before, and `frontend`
+0.4.0 asks a `react-vite` or `nextjs` app to rename files. If a `gate.toml` sets `"ledger/*"` or
+`"typescript/*"`, the family turns their new rules on, and each needs an option or the level `off`.
+The first run after the upgrade compiles every plugin again.
 
 `gate check` can newly exit 2 on a repository it passed before: when a `[generate]` entry has an
 unknown option, one of the wrong type, one outside the range its generator declares, or lacks a required
@@ -27,13 +41,13 @@ first run of the history rules on a long history is slow.
   workflow as before, letter for letter: `gate sync` rewrites nothing after the update. After setting
   the key, run `gate sync`: it rewrites the workflow's `group` line. With `"every-push"`, each push takes
   the minutes of a full run, runs overlap, and so can a job that deploys; the configuration guide says
-  what to do with one.
+  what to do with one. ([6b58a3f](https://github.com/ElsiKora/Gate/commit/6b58a3f49d2542b88f424c05da36cb06cfda3de5))
 - **release-plugin:** the action `ElsiKora/Gate/actions/release-plugin` puts the command
   `gate-release-plugin` on the `PATH` of a repository's release job. It releases the plugin a repository
   keeps for itself: it builds the crate, runs `gate check` with the build, publishes it without ever
   replacing a file, reads it back and moves the pin, which then goes into the repository's own release
   commit. The guide has a page for it, "Releasing a product's plugin". `scripts/build-component.sh`
-  takes the directory of another Cargo workspace as an optional third argument.
+  takes the directory of another Cargo workspace as an optional third argument. ([d45c874](https://github.com/ElsiKora/Gate/commit/d45c8748ae53675d27bf150ff26675b1a4e2ca27))
 
 ### Bug Fixes
 
@@ -41,14 +55,14 @@ first run of the history rules on a long history is slow.
   `git.sync-state` loads: those an older commit pins, and generators the run itself left out. The guide
   already said that compiling does not count, but only the run's own plugins were left out, so the
   first `git/main-history` run after a clone could fail on its budget. `--timings` counts these modules
-  too, and says how many were loaded for `sync-state`.
+  too, and says how many were loaded for `sync-state`. ([93f3ba8](https://github.com/ElsiKora/Gate/commit/93f3ba84d6a94a7d44faa1cf678620e9c6904714))
 - **host:** a `git.sync-state` answer that follows the run's configuration no longer runs the run's
   generators on the run's own tree, unless a generator failed at that commit. They ran only to look up
   the stored answer, so even a run with every answer stored could wait for a slow generator. Such an
   answer is now computed again only when the `[generate]` entries, their plugins, the projects they run
   for or the paths of the core's own files change. Before, any change of a `gate.toml`, an options file,
-  the exceptions, the baseline or `gate.lock` did that. The answers are the same.
-- **cli:** `--timings` prints the line on loaded modules also when only `sync-state` loaded some.
+  the exceptions, the baseline or `gate.lock` did that. The answers are the same. ([93f3ba8](https://github.com/ElsiKora/Gate/commit/93f3ba84d6a94a7d44faa1cf678620e9c6904714))
+- **cli:** `--timings` prints the line on loaded modules also when only `sync-state` loaded some. ([93f3ba8](https://github.com/ElsiKora/Gate/commit/93f3ba84d6a94a7d44faa1cf678620e9c6904714))
 - **host:** the options of a `[generate]` entry are checked against the schema its generator declares, as
   a rule's options are, before anything runs. The error is a configuration error that names the file,
   the line and the option, for example
@@ -58,23 +72,23 @@ first run of the history rules on a long history is slow.
   `git/main-history` can therefore report a file at such a commit that it did not report before (a
   generated file whose generator the configuration no longer names), and no longer reports a generated
   file that differed there; an exception for such a finding is then unused. A plugin whose generator
-  declares a schema that is not a JSON Schema does not load.
+  declares a schema that is not a JSON Schema does not load. ([685d787](https://github.com/ElsiKora/Gate/commit/685d787f927e4c9a94448d989a9beb6f6d3a3651))
 - **host:** when a plugin that another commit's `gate.lock` pins traps while it describes itself, the
   error no longer advises to run again. It says that the fault is the plugin's own, comes back on every
   run and belongs to the plugin's authors. A download of such a plugin that fails, or does not match its
   pin, no longer adds "run again with network access" to the advice of the download itself. Both errors
   offer `--plugin <name>=<path.wasm>` only when the run's configuration declares the plugin, since the
-  option cannot help otherwise. The exit code stays 2, and what is stored does not change.
+  option cannot help otherwise. The exit code stays 2, and what is stored does not change. ([341389c](https://github.com/ElsiKora/Gate/commit/341389cdab933a37cf206ffb07a3da32ee38d1db))
 - **host:** a download that a server answers with HTTP 408, 429 or a server error (5xx) says "try again
   later" instead of "check the URL in gate.lock, or run gate lock again". This holds for every download
-  from a pinned URL, a run's own plugins included.
+  from a pinned URL, a run's own plugins included. ([341389c](https://github.com/ElsiKora/Gate/commit/341389cdab933a37cf206ffb07a3da32ee38d1db))
 - **host:** with `[staged] whole-files = true`, every `gate run` that a hook of a commit starts judges the
   index before its first step, whatever its steps take and whatever the commit touches. A hook entry
   `run <name>` without `--staged` judged nothing unless a step had `files = "staged"`, so a tool that
   stages files itself could commit a partly staged file whole. With `--staged`, a step of a root project
   was left out when the commit touched only a project nested in it. For a tool that stages files itself,
   the guide now advises `pre-commit = ["check --staged", "run fix-staged", "check --staged"]`, with no
-  `--staged` on the step.
+  `--staged` on the step. ([19ae944](https://github.com/ElsiKora/Gate/commit/19ae944ad002192df28e8830b46f730d02cce7e9))
 
   Newly refused, only where the key is set:
   - a `gate run` without `--staged` in `pre-commit`, `pre-merge-commit`, `prepare-commit-msg` or
@@ -89,6 +103,11 @@ first run of the history rules on a long history is slow.
   Git marks such a hook by setting `GIT_INDEX_FILE`. `git hook run`, which git gui uses, does not, so a
   `gate run` there judges the index only as by hand. `check --staged` first in the hook, or a step with
   `files = "staged"` in front of the suite, judges it there too: keep it.
+
+### Documentation
+
+- The page of `agents/adapters` names its finding in full, `gate/sync#agents/adapters`, as Gate prints it.
+  The plugin itself has not changed. ([685d787](https://github.com/ElsiKora/Gate/commit/685d787f927e4c9a94448d989a9beb6f6d3a3651))
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 
