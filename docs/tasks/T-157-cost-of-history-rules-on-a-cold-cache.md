@@ -206,7 +206,13 @@ have their own names, so no key of the earlier layout is read as one of them. Te
 stored answer runs no generator, also after the run's outputs changed; a failed generator's answer still
 follows them; the earlier key is none of the new ones.
 
+The guide and the rule's page say what a cold run costs and give the rule a job of its own.
+`git/no-ci-skip` may stay in the job with the budget: on the synthetic repository a cold call of it took
+274 ms over 1,180 commits, with the released 0.3.8 on a loaded workstation (`gate check --rule
+git/no-ci-skip --timings`).
+
 ## Resume point
 
-2026-12-30: the budget part and part 1 are written; part 1 is not compiled yet. Next: the texts of the
-guide and the rule's page, the numbers of the second measurement, then the review of the whole task.
+2026-12-30: the budget part, part 1 and the texts are written; part 1 is not compiled yet. Next: its
+short run, the numbers of the second measurement and of a cold run after the change, then the review of
+the whole task.

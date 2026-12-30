@@ -92,6 +92,13 @@ does not cross `/`. The rule reads history only through the host's git
 interface and needs the full history: in a shallow clone the activation commit is missing and the
 run fails with an error that says so.
 
+A cold run is slow on a large repository: on an empty cache the host computes what `gate sync` produces
+at each direct commit since `activation` that changes a path outside `documentation`, by running that
+commit's generators on its tree. The answers are stored, and a later run asks only about new commits. Do
+not put the rule in a hook or a CI job with a tight `fail-after`; give it a job of its own:
+`check --push --rule git/main-history` there, and `--skip-rule git/main-history` in the other. See
+[The Cost of the History Rules](../../../docs/guide/configuration.md#the-cost-of-the-history-rules).
+
 Scope: repository. Reads history: yes. Aspects: `direct`, `merge`, `release`.
 
 ## Options

@@ -790,7 +790,8 @@ included, since it is written into the hook and the workflow unquoted. A hand-wr
 a `<plugin>/*` key.
 
 The history rules, `git/main-history` and `git/no-ci-skip`, run in every mode, `--staged`
-included when a path is staged, and a cold run of them on a large tree takes seconds. There is no
+included when a path is staged. A cold run of `git/main-history` on a large tree can take from seconds
+to more than a minute (see [The Cost of the History Rules](#the-cost-of-the-history-rules)). There is no
 switch that turns history off. A `pre-commit` hook under a tight budget names them instead, and
 leaves them to the `pre-push` hook and CI:
 
@@ -822,6 +823,43 @@ message, and its summary still says `(skipped git/main-history)`.
   or a core upgrade, the first run still fetches and loads it to read its declaration, which
   `gate sync` also stores. `gate.toml` and `gate.lock` are still checked against each other, and
   the configuration against what every declared plugin declares: a skip is no way around a pin.
+
+### The Cost of the History Rules
+
+`git/main-history` asks what `gate sync` produces at a commit, for each direct commit since `activation`
+that changes a path outside `documentation`. To answer, the host runs that commit's generators on that
+commit's tree. The answers are stored, so a run with the cache of the last one only asks about new
+commits. On an empty cache, as after a clone or in a CI job without a cache, every one of them is
+computed. That cold run grows with:
+
+- the number of such commits, until `activation` moves forward;
+- what the generators read there: one that parses all records of a large ledger takes most of the time;
+- the sets of plugins those commits pin: each is fetched and loaded once. Compiling them does not count
+  toward a budget; the rest does.
+
+`git/no-ci-skip` asks git only for the commits and their messages, which is cheap.
+
+So keep `git/main-history` out of a job with a tight `fail-after`, or a cold cache makes that job fail
+without a finding of any rule. Give it a job of its own, with a budget that fits a cold run or none:
+
+```toml
+[ci.github.jobs.checks]
+name = "Checks"
+timeout-minutes = 10
+budget = { warn-after = 10, fail-after = 30 }
+run = ["check --push --skip-rule git/main-history"]
+
+[ci.github.jobs.history]
+name = "History"
+timeout-minutes = 10
+run = ["check --push --rule git/main-history"]
+```
+
+`cache = true` in `[ci.github]` keeps the stored answers between runs (see
+[The Gate Cache in CI](#the-gate-cache-in-ci)), so only a job that finds no entry, or runs a new core,
+starts cold. Moving `activation` forward shortens the history, but the rule then no longer checks the
+commits up to it. To see what a run spends, add `--timings`: it names the time in `git.sync-state` and how
+many answers were computed.
 
 ## `[ci.github]`
 
