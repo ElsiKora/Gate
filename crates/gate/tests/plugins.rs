@@ -6117,6 +6117,61 @@ fn each_example_of_the_forbidden_calls_page_loads_and_one_turns_reference_off() 
     assert_eq!(check(off), (Some(1), vec![call.to_owned()]));
 }
 
+#[test]
+fn the_example_of_the_tsconfig_parts_page_loads_and_reports_a_file_in_no_part() {
+    let page = include_str!("../../../plugins/typescript/rules/tsconfig-parts.md");
+    let example = page
+        .split("```toml\n")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .expect("the page's example");
+    let repo = Repo::empty();
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[project]\nname = \"app\"\n\n[plugins]\ntypescript = {{ source = \"acme/rules:typescript@0.1.0\" }}\n\n{example}"
+        ),
+    );
+    repo.write(
+        "test/tsconfig.json",
+        "{ \"include\": [\"../src\", \".\"] }\n",
+    );
+    for (part, folder) in [("unit", "../unit"), ("e2e", "../e2e")] {
+        repo.write(
+            &format!("test/tsconfig/{part}.json"),
+            &format!(
+                "{{ \"extends\": \"../tsconfig.json\", \"include\": [\"../../src\", \"{folder}\"] }}\n"
+            ),
+        );
+    }
+    for path in [
+        "src/app.ts",
+        "test/e2e/b.ts",
+        "test/smoke/start.ts",
+        "test/unit/a.ts",
+    ] {
+        repo.write(path, "export {};\n");
+    }
+    repo.commit("the example of the page");
+    let output = repo.gate(&["check", "--plugin", &typescript_plugin()]);
+    let said = text(&output.stdout);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{said}{}",
+        text(&output.stderr)
+    );
+    assert_eq!(
+        said.matches("typescript/tsconfig-parts#").count(),
+        1,
+        "{said}"
+    );
+    assert!(
+        said.contains("[typescript/tsconfig-parts#uncovered] test/smoke/start.ts: "),
+        "{said}"
+    );
+}
+
 /// `gate check` in a repository with one tracked TypeScript file and `[plugins.<name>]` declared,
 /// the built component of `package` (library `library`) given as `--plugin <name>=<path>`, and
 /// `[rules]` `rules`.
