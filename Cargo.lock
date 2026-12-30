@@ -931,6 +931,7 @@ name = "gate-plugin-ledger"
 version = "0.3.5"
 dependencies = [
  "gate-sdk",
+ "pulldown-cmark",
  "regex",
  "toml",
 ]

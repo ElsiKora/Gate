@@ -160,6 +160,35 @@ fn decision_counts_count_every_row_and_the_superseded_decisions_at_their_first_r
 }
 
 #[test]
+fn decision_counts_leave_out_rows_in_fenced_code_and_comments() {
+    let example = "\n```text\n| `D-FOUR-001` | `superseded` | Four | `decisions/four.md` |\n```\n\n<!--\n| `D-FIVE-001` | `superseded` | Five | `decisions/five.md` |\n-->\n";
+    let files = ledger().with(INDEX, &format!("{INDEX_TEXT}{example}"));
+    let plain = written(&generate("decision-counts", "{}", &ledger()).expect("runs"));
+    let output = generate("decision-counts", "{}", &files).expect("runs");
+    assert_eq!(
+        written(&output),
+        [(INDEX.to_owned(), format!("{}{example}", plain[0].1))]
+    );
+}
+
+#[test]
+fn an_inline_span_of_three_backticks_hides_nothing_of_a_roadmap() {
+    let options = format!(r#"{{"path": "{ROADMAP}", {KINDS}}}"#);
+    let (heading, span) = (
+        "## Decision Journal\n",
+        "```F<nnn>``` is the form of a feature.\n\n## Decision Journal\n",
+    );
+    let plain = written(&generate("review-progress", &options, &ledger()).expect("runs"));
+    let files = ledger().edit(ROADMAP, heading, span);
+    let output = generate("review-progress", &options, &files).expect("runs");
+    assert_eq!(
+        written(&output),
+        [(ROADMAP.to_owned(), plain[0].1.replace(heading, span))]
+    );
+    assert_eq!(problems(&output), []);
+}
+
+#[test]
 fn decision_counts_write_nothing_for_an_untracked_index_and_report_a_missing_block() {
     let untracked = generate("decision-counts", "{}", &ledger().without(INDEX)).expect("runs");
     assert_eq!(written(&untracked), []);

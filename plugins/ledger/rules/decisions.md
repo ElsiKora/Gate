@@ -53,7 +53,7 @@ level that starts with the identifier, with or without backticks:
 - Status: superseded by `D-API-001`
 ```
 
-- Fenced code and HTML comments are ignored. A fence is indented by at most three spaces.
+- Fenced code and HTML comments are ignored. What a fence is stands on the [plugin page](README.md#fenced-code).
 - A file may start several entries with one identifier, such as a list of its decisions above their
   headings. An entry without a status line is only a mention when another one has a status line.
   The first status that is not the one in the index is reported, even when another entry agrees.

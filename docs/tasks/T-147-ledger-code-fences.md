@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waiting for the lead's yes |
+| Status | code written, waiting for the first run |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-147-ledger-code-fences` |
 | Reviewer | an independent review session |
@@ -26,7 +26,7 @@ function differs from Markdown in two cases, found in the review of T-130:
    record counts only.
 3. Say in the changelog which files can get new findings.
 
-## Design (waiting for the lead)
+## Design (approved by the lead, 2026-12-30)
 
 ### What differs from CommonMark today
 
@@ -133,8 +133,29 @@ the record rules.
    task: yes? The counts of the seven trees stay as they are.
 4. An unclosed fence that hides the rest of a ledger file: leave it, or a task of its own?
 
-Seen on the way, not part of this task: `markdown`, `nestjs` and `agents` each have a fence scanner of
-their own with the inline-span defect.
+### The lead's answers
+
+1. Yes, at the version the workspace pins.
+2. Yes; the README of the rules names the departure from CommonMark and its reason.
+3. Yes, in this task; the changelog names both generators.
+4. A task of its own, T-160.
+
+The fence scanners of `markdown`, `nestjs` and `agents` have the inline-span defect too: T-161. So
+`blank_fenced` and its helpers hold nothing about ledgers.
+
+### How often a file is parsed
+
+`Document` made its blanked text when it was read, even for a rule that wants only the original. It is now
+made at the first use and kept, so in one call:
+
+| Reader | Parses of one file |
+| --- | --- |
+| Records, manifest families and the other rules over the shared catalog | one, whichever rule asks first |
+| `ledger/decisions` | one each for the index, the coverage, an ADR and a canonical file |
+| `ledger/config-decisions` and `ledger/reuses` | the index once more each; `reuses` also its catalog once |
+| A generator | its own file once; `review-progress` also the index |
+
+A decisions file that a manifest family also names is parsed twice, with comments blanked and without.
 
 ## Done when
 
@@ -147,3 +168,6 @@ their own with the inline-span defect.
 
 2026-12-30: the design above is written on `task/T-147-ledger-code-fences`. No product code before the
 lead's yes. Next: the answers to the questions, then `text.rs`.
+
+2026-12-30: approved, and the code, tests, pages and changelog are written. Nothing is compiled yet. Next:
+a short run on the farm, then the seven trees with the built component, then the review.

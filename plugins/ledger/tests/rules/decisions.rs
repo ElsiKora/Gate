@@ -166,6 +166,15 @@ fn adr_sections_and_linked_ids() {
 }
 
 #[test]
+fn a_status_inside_a_fence_of_the_entry_does_not_count() {
+    let files = tree().with(
+        BODY,
+        "- `D-ONE-001`: one\n\n    ```text\n    - Status: `proposed`\n    ```\n\n    - Status: `accepted`.\n",
+    );
+    assert_eq!(decisions(&files), []);
+}
+
+#[test]
 fn a_section_inside_a_fence_does_not_count() {
     let files = tree().edit(ADR, "## Verification\n", "```\n## Verification\n```\n");
     assert_eq!(decisions(&files).len(), 1);

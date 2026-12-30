@@ -8,6 +8,30 @@ none, because the public history starts at a fresh root at 0.1.0.
 The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<version>`.
 -->
 
+## Unreleased
+
+### Bug Fixes
+
+- Every rule and both generators that read a ledger file, `ledger/decision-counts` and
+  `ledger/review-progress`, now find fenced code as CommonMark does. The reader before did not know
+  list items: it missed a fence indented by four or more, and it took a line that starts with an
+  inline span of three backticks, or the closing line of a fence that opens on a list marker's line, for
+  the start of a fence that hid the rest of the file.
+- `ledger/decision-counts`, and with it the decision rows of `ledger/review-progress`, no longer counts rows
+  in fenced code and HTML comments, which `ledger/decisions` ignores.
+
+No finding text, key, target or option changes, but these files can get new findings:
+
+- a file with a line that starts with an inline span of three backticks, with a fence on a list marker's
+  line, or with a fence left open in a list item: the text after it is read now;
+- a file with a fence indented by four or more inside a list item: its content is no longer read, so a
+  field or a record that stood only there is now missing;
+- a file whose fence opens inside a list item and closes with an unindented marker: Markdown opens a new
+  fence there, so the text after it is no longer read.
+
+An index whose rows stand partly in fenced code or a comment, and a roadmap with such lines, get another
+table from the next `gate sync`; until then `gate/sync` reports the block.
+
 ## [0.3.5](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.4...plugin-ledger-v0.3.5) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; ledger 0.3.5 needs core 0.3.4 or later, as

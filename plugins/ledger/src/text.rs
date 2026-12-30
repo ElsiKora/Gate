@@ -1,8 +1,11 @@
 //! Text semantics the ledger rules share: the white space set, the pattern dialect, fenced-code
 //! blanking that keeps offsets, line numbers, and lexical path joins.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
+use std::ops::Range;
 
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag};
 use regex::Regex;
 
 /// Whether `character` is white space for the ledger: tab, line feed, U+000B, U+000C, carriage
@@ -326,97 +329,122 @@ impl LineIndex {
 
 /// Blanks fenced code blocks, and optionally HTML comments, with spaces of the same byte length,
 /// so offsets and line numbers stay those of the original text.
+///
+/// The fences are those of CommonMark with GitHub's footnotes: a fence belongs to its list item,
+/// block quote or footnote and ends with it. What stands before the opening marker on its line, such
+/// as a list marker, stays. One thing differs: without `blank_comments` a comment is text to the
+/// caller, so its inside is read as Markdown of its own and a fence there is blanked too.
 #[must_use]
 pub fn blank_fenced(content: &str, blank_comments: bool) -> String {
-    let mut fence: Option<(u8, usize)> = None;
-    let mut in_comment = false;
-    let mut lines = Vec::new();
+    let blanked = if content.contains("```") || content.contains("~~~") {
+        blank(
+            content,
+            &fences(&without_trailing_tabs(content), !blank_comments),
+        )
+    } else {
+        content.to_owned()
+    };
 
-    for original in content.split('\n') {
-        if let Some((character, length)) = fence {
-            if let Some(closing) = closing_marker(original)
-                && closing.as_bytes().first() == Some(&character)
-                && closing.len() >= length
-            {
-                fence = None;
+    if blank_comments {
+        blank(&blanked, &comments(&blanked))
+    } else {
+        blanked
+    }
+}
+
+/// `text` with every byte of `ranges` but line feeds as a space. The ranges are in order and do not
+/// overlap.
+fn blank(text: &str, ranges: &[Range<usize>]) -> String {
+    let mut blanked = String::with_capacity(text.len());
+    let mut kept = 0;
+
+    for range in ranges {
+        blanked.push_str(&text[kept..range.start]);
+        blanked.extend(
+            text[range.clone()]
+                .bytes()
+                .map(|byte| if byte == b'\n' { '\n' } else { ' ' }),
+        );
+        kept = range.end;
+    }
+
+    blanked.push_str(&text[kept..]);
+    blanked
+}
+
+/// The fenced code blocks of `text`, each from its opening marker to the end of its last line. With
+/// `in_comments` also those inside the comments that stand as a block of their own.
+fn fences(text: &str, in_comments: bool) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+
+    for (event, range) in Parser::new_ext(text, Options::ENABLE_FOOTNOTES).into_offset_iter() {
+        match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => {
+                found.push(range.start..line_end(text, range.end));
             }
-
-            lines.push(" ".repeat(original.len()));
-            continue;
-        }
-
-        let mut line = original.to_owned();
-
-        if blank_comments {
-            let mut offset = 0;
-
-            while offset < line.len() {
-                let start = if in_comment {
-                    Some(offset)
-                } else {
-                    line[offset..].find("<!--").map(|found| offset + found)
+            Event::Start(Tag::HtmlBlock) if in_comments => {
+                let block = &text[range.clone()];
+                let Some(rest) = block.trim_start().strip_prefix("<!--") else {
+                    continue;
                 };
-                let Some(start) = start else {
-                    break;
-                };
-                let search = if in_comment { start } else { start + 4 };
-                let end = line
-                    .get(search..)
-                    .and_then(|rest| rest.find("-->"))
-                    .map(|found| search + found);
-                let next = end.map_or(line.len(), |end| end + 3);
-                line.replace_range(start..next, &" ".repeat(next - start));
-                in_comment = end.is_none();
-                offset = next;
+                let start = range.end - rest.len();
+                let inside = rest.rfind("-->").map_or(rest, |end| &rest[..end]);
+                found.extend(
+                    fences(inside, false)
+                        .into_iter()
+                        .map(|fence| start + fence.start..start + fence.end),
+                );
             }
+            _ => {}
         }
-
-        if let Some((character, length)) = opening_marker(&line) {
-            fence = Some((character, length));
-            lines.push(" ".repeat(line.len()));
-            continue;
-        }
-
-        lines.push(line);
     }
 
-    lines.join("\n")
+    found
 }
 
-/// The marker of a closing fence line: up to three spaces, a run of backticks or tildes, and
-/// only spaces, tabs or the carriage return of a Windows line ending after it.
-fn closing_marker(line: &str) -> Option<&str> {
-    let rest = strip_indent(line)?;
-    let character = *rest.as_bytes().first()?;
+/// The end of the line that `end`, the end of a block, stands in; `end` itself when the block takes
+/// its last line feed with it.
+fn line_end(text: &str, end: usize) -> usize {
+    if text[..end].ends_with('\n') {
+        return end;
+    }
+    text[end..]
+        .find('\n')
+        .map_or(text.len(), |length| end + length)
+}
 
-    if character != b'`' && character != b'~' {
-        return None;
+/// `text` with the tabs at the end of a line as spaces. The parser closes a fence at a marker that
+/// spaces follow but, against CommonMark, not at one that a tab follows.
+fn without_trailing_tabs(text: &str) -> Cow<'_, str> {
+    if !text.contains('\t') {
+        return Cow::Borrowed(text);
+    }
+    let mut spaced = String::with_capacity(text.len());
+
+    for line in text.split_inclusive('\n') {
+        let kept = line.trim_end_matches([' ', '\t', '\r', '\n']);
+        spaced.push_str(kept);
+        spaced.push_str(&line[kept.len()..].replace('\t', " "));
     }
 
-    let length = rest.bytes().take_while(|byte| *byte == character).count();
-    rest[length..]
-        .bytes()
-        .all(|byte| matches!(byte, b' ' | b'\t' | b'\r'))
-        .then(|| &rest[..length])
+    Cow::Owned(spaced)
 }
 
-/// The marker character and length of an opening fence line: up to three spaces and a run of at
-/// least three backticks or tildes.
-fn opening_marker(line: &str) -> Option<(u8, usize)> {
-    let rest = strip_indent(line)?;
-    let character = *rest.as_bytes().first()?;
+/// The HTML comments of `text`, each from `<!--` to the next `-->`, or to the end of the text.
+fn comments(text: &str) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    let mut from = 0;
 
-    if character != b'`' && character != b'~' {
-        return None;
+    while let Some(offset) = text[from..].find("<!--") {
+        let start = from + offset;
+        let inside = start + "<!--".len();
+        from = text[inside..]
+            .find("-->")
+            .map_or(text.len(), |length| inside + length + "-->".len());
+        found.push(start..from);
     }
 
-    let length = rest.bytes().take_while(|byte| *byte == character).count();
-    (length >= 3).then_some((character, length))
-}
-
-fn strip_indent(line: &str) -> Option<&str> {
-    let spaces = line.bytes().take_while(|byte| *byte == b' ').count();
-    (spaces <= 3).then(|| &line[spaces..])
+    found
 }
 
 #[cfg(test)]
@@ -439,6 +467,126 @@ mod tests {
                 true
             ),
             "        \n  \n    \nb\r\n    \n  \n     \nd\r\n"
+        );
+    }
+
+    /// `text` with its one-based `lines` blanked.
+    fn without(text: &str, lines: &[usize]) -> String {
+        let kept: Vec<String> = text
+            .split('\n')
+            .enumerate()
+            .map(|(index, line)| {
+                if lines.contains(&(index + 1)) {
+                    " ".repeat(line.len())
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect();
+        kept.join("\n")
+    }
+
+    #[test]
+    fn a_fence_belongs_to_its_list_item() {
+        let cases: [(&str, &[usize]); 8] = [
+            // Indented by four, as a child of an item.
+            (
+                "- a\n    ```\n    - Status: x\n    ```\nb\n",
+                &[2, 3, 4][..],
+            ),
+            (
+                "- a\n  - b\n\n      ```\n      x\n      ```\n- c\n",
+                &[4, 5, 6],
+            ),
+            ("1. a\n\n   ~~~\n   x\n   ~~~\nb\n", &[3, 4, 5]),
+            // The closing marker may stand up to three columns further in.
+            ("- a\n    ```\n    x\n     ```\nb\n", &[2, 3, 4]),
+            // The item ends while its fence is open, and the fence with it.
+            ("- a\n  ```\n  x\n- b\n", &[2, 3]),
+            ("- a\n\n  ```\n  x\nb\n", &[3, 4]),
+            // An unindented marker ends the item and opens a fence of its own.
+            ("- a\n\n  ```\n  x\n```\nb\n", &[3, 4, 5, 6]),
+            // A footnote takes four columns.
+            ("[^1]: a\n\n    ```\n    x\n    ```\n\nb\n", &[3, 4, 5]),
+        ];
+
+        for (text, lines) in cases {
+            for comments in [false, true] {
+                assert_eq!(blank_fenced(text, comments), without(text, lines), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_stands_before_an_opening_marker_stays() {
+        for (text, expected) in [
+            ("- ```\n  x\n  ```\nb\n", "-    \n   \n     \nb\n"),
+            ("- a\n\t```\n\tx\n\t```\nb\n", "- a\n\t   \n  \n    \nb\n"),
+            ("> ```\n> x\nb\n", ">    \n   \nb\n"),
+        ] {
+            assert_eq!(blank_fenced(text, false), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_line_of_text_opens_no_fence() {
+        for text in [
+            "```x``` y\nb\n",
+            "```a`b\nb\n",
+            "a\n    ```\nb\n",
+            "a\n\n    ```\n    x\n\nb\n",
+            "``x``\n~~x~~\n",
+        ] {
+            assert_eq!(blank_fenced(text, true), text);
+        }
+        let tildes = "~~~ a`b\nx\n~~~\nb\n";
+        assert_eq!(blank_fenced(tildes, true), without(tildes, &[1, 2, 3]));
+    }
+
+    #[test]
+    fn a_fence_closes_only_at_a_marker_of_its_own_and_else_runs_to_the_end() {
+        let cases: [(&str, &[usize]); 6] = [
+            ("```\nx\n    ```\ny\n```\nb\n", &[1, 2, 3, 4, 5]),
+            ("```\nx\n``` y\n```\nb\n", &[1, 2, 3, 4]),
+            ("```\nx\n```\t\nb\n", &[1, 2, 3]),
+            ("```\nx\n``` \t\r\nb\n", &[1, 2, 3]),
+            ("a\n```\nx\n\ny", &[2, 3, 5]),
+            ("```\n\u{e9}\u{4e16}\n```\n\u{e9}\n", &[1, 2, 3]),
+        ];
+
+        for (text, lines) in cases {
+            assert_eq!(blank_fenced(text, false), without(text, lines), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_comment_and_a_fence_hide_each_other() {
+        let opener = "```\n<!--\n```\nb\n";
+        for comments in [false, true] {
+            assert_eq!(
+                blank_fenced(opener, comments),
+                without(opener, &[1, 2, 3]),
+                "a comment does not start in a fence"
+            );
+        }
+
+        let example = "<!--\nA record:\n```\n- x\n```\n-->\nb\n";
+        assert_eq!(
+            blank_fenced(example, true),
+            without(example, &[1, 2, 3, 4, 5, 6])
+        );
+        assert_eq!(
+            blank_fenced(example, false),
+            without(example, &[3, 4, 5]),
+            "a comment that is read as text has fences"
+        );
+
+        let open = "<!--\n```\n-->\nb\n";
+        assert_eq!(blank_fenced(open, true), without(open, &[1, 2, 3]));
+        assert_eq!(
+            blank_fenced(open, false),
+            without(open, &[2]),
+            "a fence in a comment ends with it"
         );
     }
 

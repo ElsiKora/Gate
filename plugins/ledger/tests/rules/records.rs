@@ -36,6 +36,22 @@ fn an_untracked_implementation_file_or_parity_plan_is_an_input_finding() {
 }
 
 #[test]
+fn fenced_code_in_a_record_is_not_a_field_and_an_inline_span_opens_no_fence() {
+    let files = ledger()
+        .edit(
+            IMPLEMENTATION,
+            "- `I-BASE-002`: Base work\n",
+            "- `I-BASE-002`: Base work\n\n    ```text\n  - Status: `completed`\n    ```\n\n",
+        )
+        .edit(
+            IMPLEMENTATION,
+            "# Implementation\n",
+            "# Implementation\n\n```I-<area>-<number>``` is the form of an identifier.\n",
+        );
+    assert_eq!(records(&files), []);
+}
+
+#[test]
 fn record_shape_a_missing_blocker_file() {
     assert_eq!(
         records(&ledger().without(BLOCKERS)),

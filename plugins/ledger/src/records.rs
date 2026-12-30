@@ -13,7 +13,7 @@ use regex::Regex;
 
 use crate::catalog::{At, Catalog, Findings, Match, first_locations, sections};
 use crate::settings::{Parity, Settings};
-use crate::text::{blank_fenced, pattern, trim};
+use crate::text::{pattern, trim};
 
 /// The grammar of a record identifier after its family letter.
 pub const ID: &str = "[A-Z0-9]+(?:-[A-Z0-9]+)*";
@@ -54,11 +54,12 @@ pub fn compile(source: &str) -> gate_sdk::Result<Regex> {
 
 type Fields = HashMap<String, Vec<String>>;
 
-/// The field lines of a record section, by name, values trimmed, in order.
+/// The field lines of a record section ([`sections`] blanks its fenced code), by name, values
+/// trimmed, in order.
 fn fields(section: &str, field: &Regex) -> Fields {
     let mut fields: Fields = HashMap::new();
 
-    for captures in field.captures_iter(&blank_fenced(section, false)) {
+    for captures in field.captures_iter(section) {
         fields
             .entry(captures[1].to_owned())
             .or_default()
@@ -223,7 +224,7 @@ fn read_records(
         .filter(|found| seen.insert(found.group(1).to_owned()))
         .map(|found| {
             let id = found.group(1).to_owned();
-            let section = blank_fenced(texts.get(&id).map_or("", String::as_str), false);
+            let section = texts.get(&id).cloned().unwrap_or_default();
             let fields = fields(&section, field);
             let status = fields
                 .get("Status")

@@ -1,7 +1,7 @@
 //! Ledger documents and collections: an entry file and the Markdown files of its same-stem owner
 //! directory, read through the run's tree, and the findings a rule collects while it reads them.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -155,25 +155,32 @@ impl Findings {
     }
 }
 
-/// One ledger file with its fenced code blanked out, offsets preserved.
+/// One ledger file.
 #[derive(Debug)]
 pub struct Document {
     pub path: String,
     pub content: String,
-    pub parseable: String,
+    parseable: OnceCell<String>,
     lines: LineIndex,
 }
 
 impl Document {
     fn new(path: &str, content: String) -> Self {
-        let parseable = blank_fenced(&content, false);
         let lines = LineIndex::new(&content);
         Self {
             path: path.to_owned(),
             content,
-            parseable,
+            parseable: OnceCell::new(),
             lines,
         }
+    }
+
+    /// The content with its fenced code blanked out, offsets preserved. It is made at the first call
+    /// and kept.
+    #[must_use]
+    pub fn parseable(&self) -> &str {
+        self.parseable
+            .get_or_init(|| blank_fenced(&self.content, false))
     }
 
     /// The location of a byte offset.
@@ -322,15 +329,15 @@ fn find_all(documents: &[Rc<Document>], pattern: &Regex) -> Vec<Match> {
         .iter()
         .flat_map(|document| {
             pattern
-                .captures_iter(&document.parseable)
+                .captures_iter(document.parseable())
                 .map(|captures| Match::new(document, &captures))
                 .collect::<Vec<_>>()
         })
         .collect()
 }
 
-/// The original text of each record, from its match to the next `boundary` line; the first
-/// definition of an identifier wins.
+/// The text of each record with its fenced code blanked out, from its match to the next `boundary`
+/// line; the first definition of an identifier wins.
 #[must_use]
 pub fn sections(records: &[Match], boundary: &Regex) -> HashMap<String, String> {
     let mut result = HashMap::new();
@@ -342,19 +349,17 @@ pub fn sections(records: &[Match], boundary: &Regex) -> HashMap<String, String> 
             continue;
         }
 
-        let Document {
-            content, parseable, ..
-        } = record.document.as_ref();
-        let end = match content[record.start..].find('\n') {
-            None => content.len(),
+        let parseable = record.document.parseable();
+        let end = match parseable[record.start..].find('\n') {
+            None => parseable.len(),
             Some(relative) => {
                 let next_line = record.start + relative + 1;
                 boundary
                     .find(&parseable[next_line..])
-                    .map_or(content.len(), |found| next_line + found.start())
+                    .map_or(parseable.len(), |found| next_line + found.start())
             }
         };
-        result.insert(id, content[record.start..end].to_owned());
+        result.insert(id, parseable[record.start..end].to_owned());
     }
 
     result

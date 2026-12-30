@@ -62,8 +62,25 @@ options = { parity = { plan = "docs/ledger/plans/core.md", prefix = "CORE", labe
 ## Records
 
 An entry file and every Markdown file below the directory of the same name (`implementation-slices.md`
-and `implementation-slices/**/*.md`) form one collection; fenced code is ignored. A record is a line
+and `implementation-slices/**/*.md`) form one collection; [fenced code](#fenced-code) is ignored. A record is a line
 ``- `I-…`: title`` (`V-`, `F-`, `PB-` alike), or `### I-<prefix>-…: title` in the plan, and runs to
 the next top-level item (the next `### ` heading in the plan). Its fields are the lines
 `  - Name: value` below it (`- **Name:** value` in the plan). Its status is the first backticked value
 of its first `Status` field. The first definition of an identifier wins.
+
+## Fenced code
+
+Every rule and generator of the plugin reads fences as [CommonMark](https://spec.commonmark.org/0.31.2/#fenced-code-blocks)
+and GitHub do:
+
+- A fence belongs to its list item, so it may be indented as deep as the item's other children, and it
+  ends with the item.
+- A line that starts with an inline span of three backticks opens no fence.
+- A fence that is never closed runs to the end of its list item, or of the file. The rules do not see
+  the text it hides.
+- An indented code block has no fence and is read like any other text.
+
+One thing differs from CommonMark. The rules over records, the shared mechanisms and the manifest
+read an HTML comment as text, and `ledger/review-progress` does too. For them a fence inside a comment still
+hides its content. Otherwise the example record of a template that stands in a comment would count as a
+record. `ledger/decisions`, `ledger/config-decisions` and `ledger/decision-counts` ignore comments.
