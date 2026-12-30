@@ -10,6 +10,25 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
 
 ## Unreleased
 
+An update can bring a new finding: both presets, `ledger/recommended` at `error` and `ledger/adoption` at
+`warning`, and `"ledger/*"` turn on the new rule `ledger/closed-blocks`, which reports a ledger file whose text
+below a fence or a comment is hidden from the rules.
+
+### Features
+
+- The new rule `ledger/closed-blocks` reports a code fence that is never closed (`fence`) and a comment without
+  its `-->` (`comment`), once per file, at the first one. Both hide the rest of the file, or of a list item, from
+  the other rules, and none said so: a hidden record that nothing else names was missed in silence. It reads
+  the files `[plugins.ledger] options` names, `docs/ledger`, `docs/adr` and, by its options `paths` and
+  `decision-paths`, other places. The target of a finding is the file.
+
+  To turn it off, set its level (`decision` is needed only under `[decision-policy] require-decision`):
+
+  ```toml
+  [rules]
+  "ledger/closed-blocks" = { level = "off", decision = "D-LEDGER-001" }
+  ```
+
 ### Performance
 
 - Of the ledger's records, `ledger/review-progress` reads only the implementation records the execution

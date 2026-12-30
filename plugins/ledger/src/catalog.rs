@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gate_sdk::{Location, Report, Tree};
 use regex::{Captures, Regex};
 
-use crate::text::{LineIndex, blank_fenced, extension};
+use crate::text::{LineIndex, Reading, Unclosed, extension, read};
 
 /// Where a finding points: a path of the tree, optionally with a line.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -160,7 +160,7 @@ impl Findings {
 pub struct Document {
     pub path: String,
     pub content: String,
-    parseable: OnceCell<String>,
+    reading: OnceCell<Reading>,
     lines: LineIndex,
 }
 
@@ -170,7 +170,7 @@ impl Document {
         Self {
             path: path.to_owned(),
             content,
-            parseable: OnceCell::new(),
+            reading: OnceCell::new(),
             lines,
         }
     }
@@ -179,8 +179,18 @@ impl Document {
     /// and kept.
     #[must_use]
     pub fn parseable(&self) -> &str {
-        self.parseable
-            .get_or_init(|| blank_fenced(&self.content, false))
+        &self.reading().text
+    }
+
+    /// The first fence or comment of the content that nothing closes, found by the reading that
+    /// [`Document::parseable`] keeps.
+    #[must_use]
+    pub fn unclosed(&self) -> Option<Unclosed> {
+        self.reading().unclosed
+    }
+
+    fn reading(&self) -> &Reading {
+        self.reading.get_or_init(|| read(&self.content, false))
     }
 
     /// The location of a byte offset.

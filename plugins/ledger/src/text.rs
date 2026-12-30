@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::ops::Range;
 
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use regex::Regex;
 
 /// Whether `character` is white space for the ledger: tab, line feed, U+000B, U+000C, carriage
@@ -336,19 +336,73 @@ impl LineIndex {
 /// caller, so its inside is read as Markdown of its own and a fence there is blanked too.
 #[must_use]
 pub fn blank_fenced(content: &str, blank_comments: bool) -> String {
-    let blanked = if has_marker(content) {
-        blank(
-            content,
-            &fences(&without_trailing_tabs(content), !blank_comments),
-        )
-    } else {
-        content.to_owned()
-    };
+    read(content, blank_comments).text
+}
 
-    if blank_comments {
-        blank(&blanked, &comments(&blanked))
+/// A text as [`blank_fenced`] gives it, and the first of its fences and comments that nothing
+/// closes.
+#[derive(Debug)]
+pub struct Reading {
+    pub text: String,
+    pub unclosed: Option<Unclosed>,
+}
+
+/// A fence or a comment that nothing closes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Unclosed {
+    /// The byte offset of its opening marker.
+    pub start: usize,
+    pub kind: Kind,
+}
+
+/// What a missing end hides.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Kind {
+    /// A fence that runs to the end of the text.
+    Fence,
+    /// A fence that ends with its list item, block quote or footnote.
+    NestedFence,
+    /// A comment that runs to the end of the text, for Markdown too.
+    Comment,
+    /// A `<!--` that Markdown reads as text, in a text whose comments are blanked: the blanking runs
+    /// to the end all the same.
+    CommentMark,
+}
+
+/// Blanks `content` as [`blank_fenced`] does and finds what nothing closes. A fence inside a comment
+/// hides nothing outside of it and is left out.
+#[must_use]
+pub fn read(content: &str, blank_comments: bool) -> Reading {
+    let blocks = if has_marker(content) || open_comment(content).is_some() {
+        blocks(&without_trailing_tabs(content), !blank_comments)
     } else {
-        blanked
+        Blocks::default()
+    };
+    let blanked = blank(content, &blocks.fences);
+
+    if !blank_comments {
+        return Reading {
+            text: blanked,
+            unclosed: blocks.unclosed,
+        };
+    }
+
+    let comments = comments(&blanked);
+    let mark = comments
+        .last()
+        .filter(|comment| !blanked[(*comment).clone()].ends_with("-->"))
+        .map(|comment| Unclosed {
+            start: comment.start,
+            kind: Kind::CommentMark,
+        });
+    Reading {
+        text: blank(&blanked, &comments),
+        // At one offset the first wins, and that is what Markdown reads.
+        unclosed: blocks
+            .unclosed
+            .into_iter()
+            .chain(mark)
+            .min_by_key(|unclosed| unclosed.start),
     }
 }
 
@@ -383,20 +437,69 @@ fn blank(text: &str, ranges: &[Range<usize>]) -> String {
     blanked
 }
 
-/// The fenced code blocks of `text`, each from its opening marker to the end of its last line. With
-/// `in_comments` also those inside the comments of its HTML blocks.
-fn fences(text: &str, in_comments: bool) -> Vec<Range<usize>> {
-    let mut found = Vec::new();
+/// What one parse of a text finds.
+#[derive(Debug, Default)]
+struct Blocks {
+    /// The fenced code blocks, each from its opening marker to the end of its last line.
+    fences: Vec<Range<usize>>,
+    /// The first fence or comment that nothing closes.
+    unclosed: Option<Unclosed>,
+}
+
+/// The blocks of `text`. With `in_comments` the fences include those inside the comments of its HTML
+/// blocks.
+fn blocks(text: &str, in_comments: bool) -> Blocks {
+    let mut found = Blocks::default();
+    let last = text.trim_end().len();
+    // The end of what the fence being read holds so far, its opening line included.
+    let mut held: Option<usize> = None;
 
     for (event, range) in Parser::new_ext(text, Options::ENABLE_FOOTNOTES).into_offset_iter() {
         match event {
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => {
-                found.push(range.start..line_end(text, range.end));
+                held = Some(
+                    text[range.start..]
+                        .find('\n')
+                        .map_or(text.len(), |length| range.start + length + 1),
+                );
+                found.fences.push(range.start..line_end(text, range.end));
             }
-            Event::Start(Tag::HtmlBlock) if in_comments => {
-                for comment in comments(&text[range.clone()]) {
-                    let comment = range.start + comment.start..range.start + comment.end;
-                    found.extend(comment_fences(text, &comment));
+            Event::Text(_) => {
+                if let Some(end) = held.as_mut() {
+                    *end = range.end.max(*end);
+                }
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                // The text of a fence covers its lines, so only a closing marker stands after it.
+                if let Some(end) = held.take()
+                    && !text[end.min(range.end)..range.end].contains(['`', '~'])
+                {
+                    found.unclosed.get_or_insert(Unclosed {
+                        start: range.start,
+                        kind: if range.end >= last {
+                            Kind::Fence
+                        } else {
+                            Kind::NestedFence
+                        },
+                    });
+                }
+            }
+            Event::Start(Tag::HtmlBlock) => {
+                let html = &text[range.clone()];
+
+                if range.end >= last
+                    && let Some(start) = open_comment(html)
+                {
+                    found.unclosed.get_or_insert(Unclosed {
+                        start: range.start + start,
+                        kind: Kind::Comment,
+                    });
+                }
+                if in_comments {
+                    for comment in comments(html) {
+                        let comment = range.start + comment.start..range.start + comment.end;
+                        found.fences.extend(comment_fences(text, &comment));
+                    }
                 }
             }
             _ => {}
@@ -449,7 +552,8 @@ fn comment_fences(text: &str, comment: &Range<usize>) -> Vec<Range<usize>> {
             .get(after.saturating_sub(1))
             .map_or(start, |(shifted, original)| original + offset - shifted)
     };
-    fences(&shifted, false)
+    blocks(&shifted, false)
+        .fences
         .into_iter()
         // The end follows the last byte, so it takes no indentation of the line after the fence.
         .map(|fence| original(fence.start)..original(fence.end - 1) + 1)
@@ -518,9 +622,26 @@ fn comments(text: &str) -> Vec<Range<usize>> {
     found
 }
 
+/// Where the comment starts that `text` leaves open, as Markdown reads it: `<!-->` and `<!--->` are
+/// whole comments there.
+fn open_comment(text: &str) -> Option<usize> {
+    let mut from = 0;
+
+    while let Some(offset) = text[from..].find("<!--") {
+        let start = from + offset;
+        let inside = start + "<!".len();
+        let Some(length) = text[inside..].find("-->") else {
+            return Some(start);
+        };
+        from = inside + length + "-->".len();
+    }
+
+    None
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{blank, blank_fenced, extension, join, multiline_pattern, trim};
+    use super::{Kind, blank, blank_fenced, extension, join, multiline_pattern, read, trim};
 
     #[test]
     fn blanking_keeps_offsets_and_closes_only_a_matching_fence() {
@@ -628,6 +749,116 @@ mod tests {
         for (text, lines) in cases {
             assert_eq!(blank_fenced(text, false), without(text, lines), "{text}");
         }
+    }
+
+    /// The line and the kind of what `text` leaves open first.
+    fn open(text: &str, blank_comments: bool) -> Option<(usize, Kind)> {
+        read(text, blank_comments).unclosed.map(|unclosed| {
+            (
+                text[..unclosed.start].matches('\n').count() + 1,
+                unclosed.kind,
+            )
+        })
+    }
+
+    #[test]
+    fn a_fence_without_a_closing_marker_is_found() {
+        for (text, expected) in [
+            ("a\n```\nx\n", Some((2, Kind::Fence))),
+            ("```", Some((1, Kind::Fence))),
+            ("```\n", Some((1, Kind::Fence))),
+            ("```\r\nx\r\n", Some((1, Kind::Fence))),
+            ("~~~ a~b`c\n", Some((1, Kind::Fence))),
+            // The marker does not close: too short, of the other character, with text, too far in.
+            ("````\nx\n```\n", Some((1, Kind::Fence))),
+            ("```\nx\n~~~\n", Some((1, Kind::Fence))),
+            ("```\nx\n``` y\n", Some((1, Kind::Fence))),
+            ("```\nx\n    ```\n", Some((1, Kind::Fence))),
+            // The item, the quote or the footnote ends first.
+            ("- a\n  ```\n  x\n- b\n", Some((2, Kind::NestedFence))),
+            ("> ```\n> x\n\nb\n", Some((1, Kind::NestedFence))),
+            (
+                "[^1]: a\n\n    ```\n    x\n\nb\n",
+                Some((3, Kind::NestedFence)),
+            ),
+            // The marker outside of the item opens a fence of its own; the first one is found.
+            ("- a\n\n  ```\n  x\n```\nb\n", Some((3, Kind::NestedFence))),
+            // The item runs to the end of the file, and the fence with it.
+            ("- a\n\n  ```\n  x\n\n", Some((3, Kind::Fence))),
+            ("```\nx\n```\n~~~\ny\n", Some((4, Kind::Fence))),
+            ("```\nx\n```", None),
+            ("```\nx\n```\n", None),
+            ("```\n```\n", None),
+            ("```\n\n```\n", None),
+            ("```\r\nx\r\n```\r\nb\r\n", None),
+            ("```\nx\n```\t\nb\n", None),
+            ("~~~ a~b\nx\n~~~\nb\n", None),
+            ("- a\n  ```\n  x\n  ```\n- b\n", None),
+            ("> ```\n> x\n> ```\nb\n", None),
+            ("a ```x``` b\n", None),
+            // An indented code block has no marker of its own.
+            ("a\n\n    ```\n    x\n\nb\n", None),
+        ] {
+            for comments in [false, true] {
+                assert_eq!(open(text, comments), expected, "{text:?} {comments}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_comment_without_an_end_is_found_where_it_hides_text() {
+        // Markdown hides the rest of the file, whoever reads it.
+        for (text, line) in [
+            ("a\n\n<!-- b\n\nc\n", 3),
+            ("<!-- a --> b\n\n<!-- c\nd\n", 3),
+            ("<!--\n```\nx\n", 1),
+            ("- a\n\n  <!-- b\n  c\n", 3),
+        ] {
+            for comments in [false, true] {
+                assert_eq!(
+                    open(text, comments),
+                    Some((line, Kind::Comment)),
+                    "{text:?} {comments}"
+                );
+            }
+        }
+
+        // Markdown reads on, and so does a rule that reads comments as text.
+        for text in [
+            "a <!-- b\n\nc\n",
+            "`<!--` opens a comment\n\nc\n",
+            "- a\n\n  <!-- b\n- c\n",
+        ] {
+            assert_eq!(open(text, false), None, "{text:?}");
+            assert!(
+                matches!(open(text, true), Some((_, Kind::CommentMark))),
+                "{text:?}"
+            );
+        }
+
+        for text in [
+            "<!-- a -->\nb\n",
+            "a <!-- b\nc --> d\n",
+            "```\n<!--\n```\nb\n",
+            "<!-- a\n```\nb -->\nc\n",
+        ] {
+            for comments in [false, true] {
+                assert_eq!(open(text, comments), None, "{text:?} {comments}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_of_a_fence_and_a_comment_is_found() {
+        assert_eq!(
+            open("- a\n  ```\n  x\n- b\n\n<!-- c\n", true),
+            Some((2, Kind::NestedFence))
+        );
+        assert_eq!(
+            open("a <!-- b\n\n```\nx\n", true),
+            Some((1, Kind::CommentMark))
+        );
+        assert_eq!(open("a <!-- b\n\n```\nx\n", false), Some((3, Kind::Fence)));
     }
 
     #[test]
