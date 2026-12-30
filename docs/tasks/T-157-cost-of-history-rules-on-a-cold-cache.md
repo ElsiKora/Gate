@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned, second batch |
+| Status | the measurement is prepared, waiting for a run on the farm |
 | Release | a later core; a later `git` if the rule changes |
 | Writer | a writer session on `task/T-157-cold-history-rules` |
 | Reviewer | an independent review session |
@@ -42,6 +42,48 @@ A budget that also left out a cold cache would no longer say that a job is slow.
 - One round on the farm exits 0 on the pushed tip, with the `git` component.
 - No tag is pushed. The lead releases.
 
+## Measurement (prepared)
+
+### The synthetic repository
+
+A script makes it from a fixed seed. Its size follows counts of a repository where the rule asks for 19
+commits, as in the report; no content is taken from it.
+
+- 1,180 commits on main and 16,378 files at its head, 44 MiB of them documents, most in ledger record
+  files. The first commit asked about has 9,300 files and 18 MiB of documents.
+- 19 direct commits change a file under `.claude/`, which `documentation` does not match, so the rule
+  asks for each. Between two of them the tree grows through a merge, and 60 direct commits change
+  documents only.
+- The first 15 of the 19 have a `gate.toml` that is no configuration of this core, so the run's
+  configuration and generators answer for them. The last 4 have their own, in two sets of pins, and the
+  head has a third. Each set has eight plugins, and four generators run: `agents/adapters`,
+  `agents/agents-block`, `ledger/decision-counts` and `ledger/review-progress`.
+
+### The runs
+
+The core is built from main with timing lines around each step of `sync_state_at`, `compute`,
+`at_own_configuration`, `commit_plugins` and `state_in`, and around each generator that runs, its
+reads apart. That patch is for the measurement only and is not on this branch. Each run is `gate check
+--rule git/main-history --timings`:
+
+- `empty`: an empty cache, as on a fresh clone;
+- `cold`: plugins fetched, compiled and declared before, but no stored answer or result;
+- `warm`: the cache of the cold run.
+
+A trial of the `empty` run with the released 0.3.8 on a loaded workstation, only to check the script:
+exit 0, 35,920 ms in all, 25,034 ms of it in `git.sync-state` in 19 calls, 63 generators run and 17
+answered from the cache. The numbers to decide on come from the farm.
+
+### Read in the code, to be measured
+
+- An answer under the run's configuration runs every generator on that commit's tree. A generator's
+  stored result is used only when every file it read is the same, so one changed record file makes
+  `ledger/review-progress` read all of them again.
+- Plugins an old commit pins are fetched and compiled inside `git.sync-state`. The compile time the
+  budget leaves out is that of the run's own plugins only (`Loaded::loads`), so this compiling counts
+  toward `--fail-after`, although the guide says compiling does not count.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's report. Its times were not measured again here.
+2026-12-30: the measuring script is ready and the lead is asked to run it on the farm. Next: the numbers
+and a proposal in this file. No product code before the lead's yes.
