@@ -15,11 +15,16 @@ array, the last entry winning, a path with or without `.json`) to the file that 
   `@/*` mapped to anything but `["./src/*"]` (or `["src/*"]`), or any other key of `paths`. Target
   `<config>#<key>`.
 - `vite`: a Vite configuration (the first of `vite.config.js`, `.mjs`, `.ts`, `.cjs`, `.mts`, `.cts`,
-  in Vite's order) that neither maps `@` to `src` in `resolve.alias` (object form, or
-  `{ find, replacement }` in the array form with `find` `"@"` or `/^@\//`) nor calls the
-  `vite-tsconfig-paths` plugin. In a TanStack Start app, Vite's own `resolve.tsconfigPaths: true`
-  passes too. An alias whose value the rule cannot read without running the file (a
-  variable, a spread) gives no finding. A project without a Vite configuration is not read for `vite`.
+  in Vite's order) that does none of these: map `@` to `src` in `resolve.alias` (object form, or
+  `{ find, replacement }` in the array form with `find` `"@"` or `/^@\//`), set Vite's own
+  `resolve.tsconfigPaths: true`, call the `vite-tsconfig-paths` plugin. An alias whose value the rule cannot
+  read without running the file (a variable, a spread) gives no finding. A project without a Vite
+  configuration is not read for `vite`.
+
+`resolve.tsconfigPaths` is new in Vite 8, which no longer needs the plugin; the rule does not read Vite's version.
+The option resolves `@/` in a stylesheet only when the tsconfig's `include` names the stylesheet, and never in a
+`.less` file: an app that writes `@import "@/…"` there keeps `resolve.alias`. The rule takes a `resolve` anywhere in
+the file, so one that belongs to a single environment or a test project passes too.
 
 A library imports by relative paths and is not read.
 
@@ -44,5 +49,5 @@ error frontend/import-alias tsconfig.json
 ## How to fix it
 
 Declare `"paths": { "@/*": ["./src/*"] }` in `compilerOptions` and nothing else, and in the Vite
-configuration either (in a TanStack Start app) `resolve: { tsconfigPaths: true }`, or `resolve: { alias: { "@": path.resolve(__dirname, "./src") } }` or the
-`vite-tsconfig-paths` plugin.
+configuration `resolve: { tsconfigPaths: true }` (Vite 8 or later), or
+`resolve: { alias: { "@": path.resolve(__dirname, "./src") } }`, or the `vite-tsconfig-paths` plugin.

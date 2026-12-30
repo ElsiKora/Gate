@@ -7,8 +7,9 @@ use gate_sdk::{NoOptions, Rule, Run};
 use gate_typescript::SourceFile;
 use gate_typescript::call::TypeScriptCall;
 use gate_typescript::oxc_ast::AstKind;
-use gate_typescript::oxc_ast::ast::{Expression, Statement};
-use gate_typescript::oxc_span::GetSpan;
+use gate_typescript::oxc_ast::ast::{BindingPattern, Expression, Statement};
+use gate_typescript::oxc_span::{GetSpan, Span};
+use gate_typescript::value::string_like;
 
 use crate::code::{Project, is_global};
 use crate::options::{PACK, Pack};
@@ -30,23 +31,29 @@ struct Module {
     guard: Option<&'static str>,
 }
 
+/// The environment module the browser loads. Its name is written out because common lint rules refuse
+/// the abbreviation `env` in a file name.
+const ENVIRONMENT: &str = "src/shared/config/environment.ts";
+
+/// The module of the keys only the server may see.
+const SERVER_ENVIRONMENT: &str = "src/shared/config/server-environment.ts";
+
 /// The environment module of a Vite app.
 const VITE_MODULES: [Module; 1] = [Module {
-    path: "src/shared/config/env.ts",
+    path: ENVIRONMENT,
     syntax: Syntax::ImportMeta,
     guard: None,
 }];
 
-/// The environment modules of a `TanStack` Start app. Their long names differ from the other packs'
-/// on purpose: common lint rules refuse the abbreviation `env` in a file name.
+/// The environment modules of a `TanStack` Start app.
 const START_MODULES: [Module; 2] = [
     Module {
-        path: "src/shared/config/environment.ts",
+        path: ENVIRONMENT,
         syntax: Syntax::ImportMeta,
         guard: None,
     },
     Module {
-        path: "src/shared/config/server-environment.ts",
+        path: SERVER_ENVIRONMENT,
         syntax: Syntax::Process,
         guard: Some(START_SERVER_ONLY),
     },
@@ -55,12 +62,12 @@ const START_MODULES: [Module; 2] = [
 /// The environment modules of a Next.js app.
 const NEXT_MODULES: [Module; 2] = [
     Module {
-        path: "src/shared/config/env.ts",
+        path: ENVIRONMENT,
         syntax: Syntax::Process,
         guard: None,
     },
     Module {
-        path: "src/shared/config/server-env.ts",
+        path: SERVER_ENVIRONMENT,
         syntax: Syntax::Process,
         guard: Some("server-only"),
     },
@@ -110,11 +117,15 @@ impl Syntax {
     }
 }
 
-/// One read of the environment: its syntax, its line, and its key when it is a literal member.
+/// One read of the environment.
 struct Read {
     syntax: Syntax,
     line: u32,
+    /// Its key when it is a literal member, the one form a bundler replaces.
     key: Option<String>,
+    /// The keys it names in any form: a member, a literal in brackets, or what it destructures; empty
+    /// when the source does not show them.
+    named: Vec<String>,
 }
 
 /// The environment modules of `pack`, the one the browser loads first.
@@ -163,27 +174,41 @@ fn check(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
 fn outside(pack: Pack, path: &str, read: &Read) -> Found {
     let text = read.syntax.text();
     let modules = modules(pack);
-    // The module that reads with the same syntax, or else the one the browser loads.
-    let home = modules
+    let same: Vec<&Module> = modules
         .iter()
-        .find(|module| module.syntax == read.syntax)
-        .or(modules.first());
-
-    let (message, help) = match home {
-        None => (
+        .filter(|module| module.syntax == read.syntax)
+        .collect();
+    // The module that reads with the same syntax, or else the one the browser loads.
+    let Some(home) = same.first().copied().or(modules.first()) else {
+        return Found::at(
+            "outside",
+            path,
             format!("{path} reads {text}; a library reads no environment"),
-            "take the value from the caller, through props or a setup function".to_owned(),
+            "take the value from the caller, through props or a setup function",
+        )
+        .line(read.line)
+        .named(text);
+    };
+    let paths: Vec<&str> = modules.iter().map(|module| module.path).collect();
+    let message = format!("{path} reads {text} outside {}", paths.join(" and "));
+
+    // Where both modules read with one syntax, the keys decide between them. A key without the public
+    // prefix may lack it by mistake, but only a value that may be public takes it.
+    let prefix = public_prefix(pack);
+    let public_keys = read.named.iter().filter(|key| public(pack, key)).count();
+    let help = match same.as_slice() {
+        [browser, server] if public_keys == 0 && !read.named.is_empty() => format!(
+            "read the key in {} and import the typed value in server code; only if the value may be public, name the key {prefix}<KEY> and read it in {}",
+            server.path, browser.path
         ),
-        Some(home) => {
-            let paths: Vec<&str> = modules.iter().map(|module| module.path).collect();
-            (
-                format!("{path} reads {text} outside {}", paths.join(" and ")),
-                format!(
-                    "read the key in {} and import the typed value from there",
-                    home.path
-                ),
-            )
-        }
+        [browser, server] if public_keys < read.named.len() || read.named.is_empty() => format!(
+            "read each key by its name, a {prefix}<KEY> in {} and any other in {}, and import the typed value from there",
+            browser.path, server.path
+        ),
+        _ => format!(
+            "read the key in {} and import the typed value from there",
+            home.path
+        ),
     };
     Found::at("outside", path, message, help)
         .line(read.line)
@@ -246,14 +271,16 @@ fn inside(pack: Pack, module: &Module, read: &Read) -> Option<Found> {
     if module.guard.is_some() || public(pack, key) {
         return None;
     }
-    let prefix = if pack.vite() { "VITE_" } else { "NEXT_PUBLIC_" };
+    let prefix = public_prefix(pack);
     let server = modules(pack).iter().find(|other| other.guard.is_some());
     let help = match server {
         Some(server) => format!(
-            "read a server key in {}, or name a key the browser needs {prefix}<KEY>",
+            "read a server key in {}; only if the value may be public, name the key {prefix}<KEY>",
             server.path
         ),
-        None => format!("name the key {prefix}<KEY>; Vite exposes no other key to the browser"),
+        None => format!(
+            "only if the value may be public, name the key {prefix}<KEY>; Vite exposes no other key to the browser"
+        ),
     };
     Some(
         Found::at(
@@ -265,6 +292,11 @@ fn inside(pack: Pack, module: &Module, read: &Read) -> Option<Found> {
         .line(read.line)
         .named(key),
     )
+}
+
+/// The prefix of a key that reaches the browser in `pack`.
+fn public_prefix(pack: Pack) -> &'static str {
+    if pack.vite() { "VITE_" } else { "NEXT_PUBLIC_" }
 }
 
 /// Whether `key` reaches the browser in `pack`.
@@ -308,18 +340,53 @@ fn reads(file: &SourceFile<'_>) -> Vec<Read> {
             }
             _ => continue,
         };
-        let key = match nodes.parent_kind(node.id()) {
+        let parent = nodes.parent_kind(node.id());
+        let key = match parent {
             AstKind::StaticMemberExpression(outer) if outer.object.span() == member.span => {
                 Some(outer.property.name.as_str().to_owned())
             }
             _ => None,
         };
+        let named = key
+            .as_ref()
+            .map_or_else(|| named(parent, member.span), |key| vec![key.clone()]);
         found.push(Read {
             syntax,
             line: file.line(member.span.start),
             key,
+            named,
         });
     }
 
     found
+}
+
+/// The keys `parent` takes from the environment read at `env` other than by a literal member: a
+/// literal in brackets, or the names of an object pattern without a rest. Empty for any other form.
+fn named(parent: AstKind<'_>, env: Span) -> Vec<String> {
+    match parent {
+        AstKind::ComputedMemberExpression(outer) if outer.object.span() == env => {
+            string_like(&outer.expression).into_iter().collect()
+        }
+        AstKind::VariableDeclarator(declarator)
+            if declarator
+                .init
+                .as_ref()
+                .is_some_and(|init| init.span() == env) =>
+        {
+            let BindingPattern::ObjectPattern(pattern) = &declarator.id else {
+                return Vec::new();
+            };
+            if pattern.rest.is_some() {
+                return Vec::new();
+            }
+            pattern
+                .properties
+                .iter()
+                .map(|property| property.key.static_name().map(|name| name.to_string()))
+                .collect::<Option<_>>()
+                .unwrap_or_default()
+        }
+        _ => Vec::new(),
+    }
 }

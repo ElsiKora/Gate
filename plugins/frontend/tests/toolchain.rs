@@ -288,27 +288,36 @@ const START_ROUTER: &str =
     r#"router: { routesDirectory: "app/routes", generatedRouteTree: "app/route-tree.gen.ts" }"#;
 
 #[test]
-fn import_alias_passes_vite_s_own_tsconfig_paths_in_a_start_app_only() {
-    let config = start_config("");
-    assert_eq!(start_check("import-alias", &config), vec![]);
-    assert_eq!(
-        check(
-            "import-alias",
-            VITE,
-            &[TSCONFIG, ("vite.config.ts", config.as_str())]
-        ),
-        vec![row("vite", "vite.config.ts", None)]
-    );
-    // Off, or not Vite's option of that name.
-    for wrong in [
-        "export default { resolve: { tsconfigPaths: false } };\n",
-        "export default { tsconfigPaths: true };\n",
-    ] {
-        assert_eq!(
-            start_check("import-alias", wrong),
-            vec![row("vite", "vite.config.ts", None)],
-            "{wrong}"
-        );
+fn import_alias_passes_vite_s_own_tsconfig_paths() {
+    let start = start_config("");
+    for pack in [START, VITE, NEXT] {
+        for passing in [
+            start.as_str(),
+            "export default { resolve: { tsconfigPaths: true } };\n",
+            "export default { resolve: { tsconfigPaths: true } satisfies UserConfig[\"resolve\"] };\n",
+        ] {
+            let files = [TSCONFIG, ("vite.config.ts", passing)];
+            assert_eq!(check("import-alias", pack, &files), vec![], "{pack}");
+        }
+        // Off, or not Vite's option of that name.
+        for wrong in [
+            "export default { resolve: { tsconfigPaths: false } };\n",
+            "export default { tsconfigPaths: true };\n",
+        ] {
+            let files = [TSCONFIG, ("vite.config.ts", wrong)];
+            assert_eq!(
+                check("import-alias", pack, &files),
+                vec![row("vite", "vite.config.ts", None)],
+                "{pack} {wrong}"
+            );
+            assert_eq!(
+                helps("import-alias", pack, &files),
+                [
+                    "set resolve.tsconfigPaths to true (Vite 8 or later), or add resolve.alias { \"@\": <the path of src> }"
+                ],
+                "{pack}"
+            );
+        }
     }
 }
 

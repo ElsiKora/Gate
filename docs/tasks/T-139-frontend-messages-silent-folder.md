@@ -270,4 +270,4 @@ The questions to the lead were:
 ## Resume point
 
 2026-12-30: the fix round after the review is written and pushed. Nothing of it has been compiled yet. Next: the
-full round on the farm on this tip.
+full round on the farm on the tip of T-145, which holds this branch; the lead merges both tasks from it.
