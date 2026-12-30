@@ -28,15 +28,21 @@ The rule reads:
   follow-up and blocker records and the plan `parity.plan`, each of these with the Markdown files of its
   same-stem directory;
 - the files of `paths`;
-- the files of `adr-directory`, of which only the ADRs, numbered `NNNN-title.md` and not `0000-template.md`,
-  are read without their comments;
+- the files of `adr-directory`, of which only the ADRs, numbered `NNNN-title.md` and not the template
+  `adr-template`, are read without their comments;
 - the files of `decision-paths` and the canonical files the decision index names, relative to its directory, without
   their comments.
 
 These are the files that `ledger/decisions` reads without comments at its defaults. A rule does not see another
-rule's options, so a project that sets `adr-directory`, `coverage` or `decision-directory` there sets
-`adr-directory` and `decision-paths` here to the same places. With a `ledger-root` that is not the directory of the
-index, name the canonical files in `decision-paths`. A roadmap or a catalog of shared mechanisms outside
+rule's options, so a project that sets some of them there sets these here to match:
+
+- `adr-directory` and `adr-template`: the options of the same names.
+- `coverage` and `decision-directory`: both paths in `decision-paths`.
+- `ledger-root`: `<ledger-root>/decisions` in `decision-paths`, unless `decision-directory` names another place.
+  Naming the root in `paths` is not enough, since those files are read with their comments. When the root is not the
+  directory of the index, name the canonical files outside of these places there too.
+
+A written `decision-paths` replaces both of its defaults, so the list has to keep the coverage file. A roadmap or a catalog of shared mechanisms outside
 `docs/ledger` goes into `paths`.
 
 What it does not see: a fence inside a comment, which hides nothing outside of it; a comment in a list item that
@@ -51,7 +57,8 @@ Scope: project. Reads history: no. Aspects: `comment`, `fence`, `input`.
 | --- | --- | --- | --- |
 | `paths` | array of string | `["docs/ledger"]` | Files, and directories whose Markdown files are read at any depth. |
 | `adr-directory` | string | `"docs/adr"` | The directory of the ADRs. Its other Markdown files are read with their comments. |
-| `decision-paths` | array of string | `["docs/ledger/decisions", "docs/adr/decision-coverage.md"]` | Other files, and directories of files, that are read without their comments; a file that another option names too is read so. |
+| `adr-template` | string | `"0000-template.md"` | The file name of the ADR template, which is read with its comments. |
+| `decision-paths` | array of string | `["docs/ledger/decisions", "docs/adr/decision-coverage.md"]` | Other files, and directories of files, that are read without their comments; a file that another option names too is read so. A written list replaces both defaults. |
 
 Each path is relative to the project and in normal form. A default path that the project does not have is
 left alone; a path the project writes must hold a file.

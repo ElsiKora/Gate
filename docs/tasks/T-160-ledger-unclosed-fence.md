@@ -53,9 +53,10 @@ a fence of its own. Closing the first corrects both.
 2. The option `paths`: files, and directories whose Markdown files are read at any depth. Absent, it is
    `docs/ledger`.
 3. The option `adr-directory`, absent `docs/adr`. As in `ledger/decisions`, a file numbered `NNNN-title.md` that is
-   not `0000-template.md` is an ADR and is read without its comments; the others, such as a README, with them.
+   not the template is an ADR and is read without its comments; the others, such as a README, with them. The
+   option `adr-template`, absent `0000-template.md`, names the template.
 4. The option `decision-paths`: the other files that `ledger/decisions` reads without their comments. Absent, it is
-   `docs/ledger/decisions` and `docs/adr/decision-coverage.md`.
+   `docs/ledger/decisions` and `docs/adr/decision-coverage.md`; a written list replaces both.
 5. Without their comments always: the decision index, and the canonical files it names, relative to its directory.
 
 Whether a comment mark in a line hides text depends on the file, and the paths of the ADRs and the decisions are
@@ -206,7 +207,7 @@ The review of `50408374` found one thing that must be fixed: every Markdown file
 comments, so a README or the template with a `<!--` in a code span would have been a finding without a fault. The
 option `adr-directory` and the rule for the numbered files correct it. The canonical files now come from the
 index, every file is read through the call's catalog and so fetched once, and the texts on comments say what an
-open comment hides where.
+open comment hides where. The second look asked for the option `adr-template` and for two sentences on the page.
 
 ### Results of the component
 
@@ -230,4 +231,4 @@ The limit of a call is 1,000 billion.
 
 ## Resume point
 
-2026-12-30: planned by the lead, from T-147. The short run of `9c51ebc9` passed but for the text of one test, and the review's points are fixed; the short run of the fix is next.
+2026-12-30: planned by the lead, from T-147. The short run of `9c51ebc9` passed but for the text of one test, and the points of both reviews are fixed; the run of the fix is next.

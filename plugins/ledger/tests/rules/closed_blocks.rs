@@ -94,6 +94,19 @@ fn a_file_below_the_adr_directory_that_is_no_adr_is_read_with_its_comments() {
 }
 
 #[test]
+fn the_adr_template_has_the_name_the_option_gives_it() {
+    let text = "a <!-- b\n\nc\n";
+    let files = ledger()
+        .with("docs/adr/0000-form.md", text)
+        .with("docs/adr/0000-template.md", text);
+    assert_eq!(paths("", &files), ["docs/adr/0000-form.md"]);
+    assert_eq!(
+        paths(r#"{"adr-template":"0000-form.md"}"#, &files),
+        ["docs/adr/0000-template.md"]
+    );
+}
+
+#[test]
 fn a_canonical_file_is_read_wherever_the_index_names_it() {
     let text = "a <!-- b\n\nc\n";
     let files = ledger()
