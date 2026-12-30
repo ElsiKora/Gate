@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned, after the second batch |
+| Status | reviewed; the 50 runs of each test binary are still to come |
 | Release | none: tests only |
 | Writer | a writer session on `task/T-158-busy-scripts-in-gate-tests` |
 | Reviewer | an independent review session |
 | Depends on | T-146, T-148, T-153 and T-157 merged (they edit the same test files) |
-| Touches | `crates/gate/tests`, `docs/plan.md`, this task file |
+| Touches | `crates/gate/tests`, this task file |
 
 ## Goal
 
@@ -24,6 +24,38 @@ there is no single place to try again.
    helper does it, and every listed place uses it.
 2. Look for places added since the list was written.
 
+## The helper
+
+`write_script(path, contents)` in `crates/gate/tests/support/script.rs` starts one `sh`, which writes the
+file with its own `printf` and then sets the mode 755:
+
+```sh
+printf %s "$2" >"$1" && chmod 755 "$1"
+```
+
+- The test's process never opens the file, so a child that another test forks has no handle to inherit.
+  `sh` has closed the file and ended before the helper returns.
+- The text is an argument and not the child's standard input. A pipe would be one more open file that a
+  forked child can inherit, and `cat` would then wait for that child. The largest text is the launcher.
+- The three files use this one helper. `cli.rs` has `Repo::script` for a path of the repository.
+
+Every script that a test of `cli.rs`, `plugins.rs` or `distribution.rs` makes executable goes through it,
+those that no child runs included (a launcher that `gate doctor` only reads, the core of the test
+archive), so that there is one way to write one.
+
+The test's process still writes a few scripts itself, and none of them can be busy: a shell reads the file
+(`sh bin/gate`), only `gate doctor` reads it, or the launcher replaces it by a rename before it runs (the
+core a test tampers with).
+
+Added since T-150 listed the places, or not named there:
+
+- `cli.rs`: the hooks of `git_hook`, the launcher and the hook of
+  `a_check_before_a_tool_that_stages_files_refuses_when_git_does_not_mark_the_hook`;
+- `plugins.rs`: the `pre-commit` hook that leaves the `git` rules out and has `[staged] whole-files`.
+
+`node.rs` and `release.rs` write no script. What still sets a mode in the test's process is no file that
+runs: the page whose mode a test stages, and a cache directory made read-only.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, and 50 runs of each of the three test binaries pass.
@@ -32,3 +64,6 @@ there is no single place to try again.
 ## Resume point
 
 2026-12-30: planned by the lead, from T-150.
+2026-12-30: the helper is written and every place uses it. At `9497be85` the short run on the farm is green,
+as the lead reports it: clippy, and 100 tests of `cli`, 40 of `distribution` and 224 of `plugins`. The
+review says merge. Still to come: the full round, and 50 runs of each of the three binaries.
