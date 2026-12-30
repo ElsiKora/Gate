@@ -155,8 +155,10 @@ required option. The changelog says so.
 
 The independent review of `c6389582` found two things that must be fixed, four that should be, and nine
 small ones. The first two, rows that the reader dropped without a finding, came from a table reader of its
-own. The rule now reads the file through `pulldown-cmark`, which T-147 brought into the plugin. That
-replaces the section "How a table is read" above:
+own. The rule now reads the file through `pulldown-cmark`, which T-147 brought into the plugin, and not
+through a better reader of lines: the rule then sees the tables a reader of the page sees, and only a `|`
+line outside every table is left to report. The roadmap is one file and is parsed once. That replaces the
+section "How a table is read" above:
 
 - Headings, tables, quotes, lists, comments and escaped `|` are what GitHub reads. A row without its first
   `|` belongs to its table, a table in a quote or a list item is read, and a setext or indented heading ends
@@ -169,7 +171,7 @@ replaces the section "How a table is read" above:
   configuration errors, since neither could match.
 - The page says what the rule does not see and that headers are compared with their letter case.
 
-Left: the row in `docs/plan.md`, which is the lead's. The review's N6, `<!--` in inline code that starts a
+Left: the row in `docs/plan.md`, which is the lead's, and N5, `\\|`, where the parser decides now. The review's N6, `<!--` in inline code that starts a
 comment, no longer concerns this rule; the shared function `comments` still has it.
 
 ## Done when

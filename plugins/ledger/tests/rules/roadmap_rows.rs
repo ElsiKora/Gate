@@ -481,7 +481,7 @@ fn option_errors_name_the_option() {
         ),
         (
             r###"{"path":"site.md","not-built-headings":["## Later"]}"###,
-            r####"option not-built-headings has "## Later", which is no heading line below "## Features"; write a heading of the section as the file does, with more # than that"####,
+            r###"option not-built-headings has "## Later", which is no heading line below "## Features"; write a heading of the section as the file does, with more # than that"###,
         ),
         (
             r###"{"path":"site.md","heading":"## Features "}"###,
