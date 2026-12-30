@@ -181,6 +181,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-153 | later core | The staged index is judged in every hook run, also when a commit touches a nested project alone | planned, second batch | none |
 | T-154 | later typescript | `typescript/forbidden-calls` sees a call through a constant key of the same file | planned, second batch | none |
 | T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue | planned, after the second batch | T-139, T-145 |
+| T-156 | later nestjs | `nestjs/migrations` keeps installed migrations unchanged: a list of files with their hashes | planned, second batch; before the consumers' first production deploy | none |
 
 ## Open after rc.1
 
