@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: written, waits for its first run |
+| Status | in progress: written, in review |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-177-frontend-stricter-kit-rules` |
 | Reviewer | an independent review session |
@@ -226,6 +226,23 @@ Taken on 2026-12-30 on fresh exports, outside this repository, with the released
 - The others were counted by a small separate reader, since the options do not exist yet. They are repeated with the built
   component after the code.
 
+### The counts with the built component
+
+Run on 2026-12-30 with the component of `5946a70f` and the core 0.3.10, on the same exports. Every count of the design holds.
+
+| Setting | First consumer | Second consumer |
+| --- | --- | --- |
+| no option | 0 | 127, the same as 0.4.3: rule, aspect, text, target, line and fingerprint |
+| `every-component` alone | | 43 more |
+| `reach-inside` alone | | 0 more |
+| all options, `other-folders` as the tree needs it | 0 | 46 more: 45 classes and 1 made color |
+| `other-folders = []` on the first tree, `["fonts"]` on the second | 1 `folder` | 1 `input` beside the 46 |
+
+No option takes a finding away: each of the 127 is there with every setting.
+
+Of the 16 probes, one or more for each case, 14 are found with the options, each by the rule and with the target the design names,
+and 1 of them, the tagged template, without. The other 2 are the cases that stay unseen.
+
 ### Tests
 
 For each case a wrong and a right line, for `react-vite` and `tanstack-start`:
@@ -268,5 +285,6 @@ a glob that covers the same file; and an option that is off costs no second walk
 
 2026-12-30: planned by the lead, from a consumer's measured comparison.
 
-2026-12-30: the design is approved, and the code, its tests and its pages are written. It waits for its first run on the farm.
-Then: main with T-173 merged in, the counts once more with the component, and the review.
+2026-12-30: the design is approved, and the code, its tests and its pages are written. The first run, at
+`5946a70f`, is green: clippy, every test, the component; the counts with it are above. Next: the review's points, then main with
+T-173 merged in.
