@@ -477,12 +477,6 @@ fn a_call_whose_namespace_or_prefix_is_no_literal_is_not_read() {
         "  const { t } = useTranslation(\"home\", { keyPrefix: name });\n  t(\"gone\");",
         "  const { t } = useTranslation(\"home\", { ...rest });\n  t(\"gone\");",
         "  const { t } = useTranslation(\"home\", rest);\n  t(\"gone\");",
-        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", { ns: name });",
-        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", { ns: [\"common\", name] });",
-        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", { keyPrefix: name });",
-        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", rest);",
-        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", { ...rest });",
-        "  const { t } = useTranslation(\"home\");\n  t(\"gone\", \"Gone\", rest);",
     ] {
         assert_eq!(unknown(AREAS, body), none, "{body}");
     }
@@ -524,7 +518,8 @@ fn a_call_whose_namespace_or_prefix_is_no_literal_is_not_read() {
     assert_eq!(
         texts(VITE, "{}", &files),
         [
-            "src/widgets/home/ui/home.tsx shows the message form.title, which src/shared/i18n/messages/en.json lacks"
+            "src/widgets/home/ui/home.tsx shows the message form.gone, which src/shared/i18n/messages/en.json lacks",
+            "src/widgets/home/ui/home.tsx shows the message form.title, which src/shared/i18n/messages/en.json lacks",
         ]
     );
 
@@ -548,6 +543,71 @@ fn a_call_whose_namespace_or_prefix_is_no_literal_is_not_read() {
             "app/page.tsx shows the message lost, which src/shared/i18n/messages/en.json lacks",
             "src/widgets/home/ui/home.tsx shows the message Home.lost, which src/shared/i18n/messages/en.json lacks",
         ]
+    );
+}
+
+/// The forms of call options the rule does not see, over a `t` of the area `home`.
+const OPEN: [&str; 6] = [
+    "rest",
+    "{ ...rest }",
+    "\"Text\", rest",
+    "{ keyPrefix: name }",
+    "{ ns: name }",
+    "{ ns: [\"common\", name] }",
+];
+
+#[test]
+fn a_call_with_options_the_rule_does_not_see_is_reported_only_for_a_key_no_message_has() {
+    let call = |key: &str, options: &str| {
+        format!("  const {{ t }} = useTranslation(\"home\");\n  t(\"{key}\", {options});")
+    };
+    for options in OPEN {
+        // In its area, in another, a plural, below a prefix, an object of messages, with an area.
+        for key in [
+            "title",
+            "save",
+            "item",
+            "name",
+            "form",
+            "gone:title",
+            "Save it: now",
+        ] {
+            assert_eq!(
+                unknown(AREAS, &call(key, options)),
+                Vec::<String>::new(),
+                "{key} {options}"
+            );
+        }
+        // No message has it: a part of a word is no key.
+        for (key, reported) in [
+            ("titel", "home:titel"),
+            ("ame", "home:ame"),
+            ("nam", "home:nam"),
+            ("form.title", "home:form.title"),
+            ("common:gone", "common:gone"),
+        ] {
+            assert_eq!(
+                unknown(AREAS, &call(key, options)),
+                [reported],
+                "{key} {options}"
+            );
+        }
+    }
+
+    let code = home(
+        "  const { t } = useTranslation();\n  t(\"title\", rest);\n  t(\"gift\", { ...rest });\n  t(\"titel\", rest);\n  t(\"titel\", { ns: name });",
+    );
+    let files = [
+        (
+            "src/shared/i18n/messages/en.json",
+            r#"{ "home": { "title": "Home" }, "gift_male": "His gift" }"#,
+        ),
+        (HOME, code.as_str()),
+    ];
+    assert_eq!(
+        texts(VITE, "{}", &files),
+        ["src/widgets/home/ui/home.tsx shows the message titel, which src/shared/i18n/messages/en.json lacks";
+            2]
     );
 }
 
