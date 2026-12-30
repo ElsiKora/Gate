@@ -335,9 +335,9 @@ The generator [`nestjs/advisory-lock-registry`](../../plugins/nestjs/generators/
 writes the TypeScript family enum and registry of a service's advisory locks from the manifest that
 `nestjs/advisory-lock-manifest` checks, as Prettier formats them. Turn it on in `[generate]`.
 
-Presets: `nestjs/recommended` turns on every rule but the fifteen below at `error`, and
+Presets: `nestjs/recommended` turns on every rule but the sixteen below at `error`, and
 `nestjs/adoption` the same at `warning`. Each of these takes something only the project can give;
-turn it on in `[rules]` with its options:
+turn it on in `[rules]`, with its options if it has any to set:
 
 | Rule | Why no preset turns it on |
 | --- | --- |
@@ -355,6 +355,7 @@ turn it on in `[rules]` with its options:
 | `nestjs/asset-storage` | only a service that stores assets has the storage adapter |
 | `nestjs/kind-imports` | a service takes on the kind-barrel import form by choice, and with it the `kinds` of its own layout; see its page for `typescript/barrel-imports` |
 | `nestjs/typeorm-lock-owner` | `owner` has no default |
+| `nestjs/typeorm-read-order` | its finding asks for a function the project writes itself, and existing services have such orders |
 
 ### `node`
 

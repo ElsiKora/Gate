@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waits for the lead |
+| Status | in work: code written, waits for a short run |
 | Release | a later `nestjs` |
 | Writer | a writer session on `task/T-162-order-of-a-database-read` |
 | Reviewer | an independent review session |
@@ -37,7 +37,7 @@ What no rule can tell is whether the written order is the right one.
    and an `order` that is no read.
 3. Say in the design whether a preset turns the rule on. Existing services have such literals.
 
-## Design (2026-12-30, waits for the lead)
+## Design (2026-12-30, accepted by the lead)
 
 The rule is `nestjs/typeorm-read-order`. It has one aspect (`""`), scope project, language `typescript`.
 
@@ -193,11 +193,17 @@ read (a route's options, `save`, an expectation) and one with a value that is no
 the enclosing member with `typeorm_lock_owner`, whose modules open to the crate for that; nothing of that
 rule changes.
 
-### Questions for the lead
+### Decisions of the lead (2026-12-30)
 
-1. An order behind an import, beyond the task's "a constant of the file": yes, as designed?
-2. No preset for now: yes?
-3. `@Entity({ orderBy })`: leave it unseen, as designed?
+An order behind an import is read. No preset turns the rule on. The default order of an entity stays unseen,
+and the page says so. Added on the lead's points:
+
+- Two reads with the same columns in one function have the same key and stay two findings, each at its line.
+  A baseline entry accepts one finding, so a baseline holds one for each and a third is new.
+- The page's function was run in Node on eleven cases and type-checked, strict, against the types of
+  `TypeORM` 1.1.2. It was not run against a database.
+- A file without a syntax tree is left to `typescript/parse`, as in the plugin's other rules, and the rule has
+  no budget of its own.
 
 ## Done when
 
@@ -206,5 +212,5 @@ rule changes.
 
 ## Resume point
 
-2026-12-30: the design is written and measured on `task/T-162-order-of-a-database-read`. No code yet. Next: the
-lead's answer to the three questions, then the rule, its tests and its page.
+2026-12-30: the rule, its tests, its page, the guide and the changelog are written; nothing is compiled yet.
+Next: a short run of the `nestjs` tests on the farm, its fixes, then the review.
