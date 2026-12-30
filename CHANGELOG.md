@@ -8,6 +8,16 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+### Bug Fixes
+
+- **host:** a machine short of memory no longer leaves a wrong answer in the cache. When a plugin that an
+  older commit pins could not be loaded because its code or its memory could not be allocated, the core took
+  the plugin for broken and stored the answer without it, and `git/main-history` could then report files of
+  that commit until the core's version changed. The run now ends with exit code `2`, says that memory can
+  be the cause, and stores nothing. A plugin that is broken itself is handled as before.
+
 ## [0.3.9](https://github.com/ElsiKora/Gate/compare/v0.3.8...v0.3.9) (2026-12-30)
 
 The plugin interface stays `gate:plugin@0.3.0`. With `[staged] whole-files = true`, every

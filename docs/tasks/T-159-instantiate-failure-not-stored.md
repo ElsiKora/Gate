@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waiting for the lead's yes |
+| Status | written, waiting for a run on the farm |
 | Release | a later core |
 | Writer | a writer session on `task/T-159-instantiate-failure-not-stored` |
 | Reviewer | an independent review session |
@@ -25,7 +25,7 @@ can cause it as well, and then a wrong answer stays stored until the core's vers
 
 ## Design
 
-Proposed, read from the source at `dd74d69e` and from wasmtime 50.0.5. No code is written yet.
+Approved by the lead at `a8a69d55`. Read from the source at `dd74d69e` and from wasmtime 50.0.5.
 
 ### What happens today
 
@@ -99,6 +99,9 @@ In steps 1 and 2, wasmtime's `OutOfMemory` anywhere in the error's chain is `Set
 - A failed allocation inside Rust's own collections ends the process, as everywhere in the core. Nothing is
   stored then.
 - A trap keeps its two possible causes, as T-148 describes.
+- A commit that pins a component over the count limits (100 core instances, 16 memories, 100 tables) ends
+  with exit code 2 on every run, and not with an answer without the plugin. The text advises to run again,
+  which does not help there, and then to report it to the plugin's authors, which does.
 
 ### Tests
 
@@ -112,12 +115,11 @@ In steps 1 and 2, wasmtime's `OutOfMemory` anywhere in the error's chain is `Set
 3. `gate-host`: the tables of `after_load_failure` and `passing_call_failure` with the changed kinds.
 4. `gate`: the present tests of a plugin that does not load for good still find a stored answer.
 
-### Questions for the lead
+### The lead's answer
 
-1. Step 1 goes a little past the word "instantiated" in the title: the same lack of memory, one step
-   earlier. I recommend it, for the cost of one more compile after a failure. Without it the gap stays open
-   for the machine code.
-2. A component over the count limits is no longer stored. Is that fine?
+- The second compile after a failure belongs to this task.
+- The count limits stay untold apart, as above.
+- The product's engine does not change for a test: the test of the 2^48 bytes uses an engine of its own.
 
 ## Done when
 
@@ -128,3 +130,4 @@ In steps 1 and 2, wasmtime's `OutOfMemory` anywhere in the error's chain is `Set
 
 2026-12-30: planned by the lead, from T-148.
 2026-12-30: the design is written; no code. Next: the lead's yes, then the runtime, then the host.
+2026-12-30: approved and written: runtime, host, tests, changelog. Not compiled yet: the lead sends the run.

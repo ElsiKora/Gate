@@ -603,8 +603,9 @@ enum NextRun {
     /// and `describe` has nothing that differs between two runs. A machine without memory makes a
     /// plugin trap too, and the error does not tell them apart, so nothing is stored.
     SameUnlessNoMemory,
-    /// Perhaps none: the runtime's setup, the deadline while the plugin described itself, or a
-    /// panic of the thread that loaded it.
+    /// Perhaps none: the runtime's setup, memory this machine did not give the component for its
+    /// code or its instance, the deadline while the plugin described itself, or a panic of the
+    /// thread that loaded it.
     MayPass,
 }
 
@@ -759,11 +760,10 @@ fn schema(name: &PluginName, what: &str, text: &str) -> std::result::Result<Valu
 
 /// What the next run meets after this runtime error while loading a component. It is the same when
 /// the component does not compile, link or declare itself validly (`Load`), breaks the interface
-/// (`Plugin`), or uses up the fuel or memory the core gives `describe` (the limits are the core's
-/// and `describe` has no input, so it does the same on every run). A trap is the plugin's own fault
-/// too, but one the core cannot tell from a machine without memory. Anything else while loading
-/// (the deadline in `describe`, the machine) may pass. A `Load` from a later call is not the same
-/// every time: see [`passing_call_failure`].
+/// (`Plugin`), or uses up the fuel or memory the core gives it to start and describe itself (the
+/// limits are the core's and `describe` has no input, so it does the same on every run). A trap is
+/// the plugin's own fault too, but one the core cannot tell from a machine without memory. Anything
+/// else while loading (the deadline, a machine that gives no memory) may pass.
 fn after_load_failure(kind: gate_runtime::ErrorKind) -> NextRun {
     use gate_runtime::ErrorKind as Kind;
     match kind {
@@ -4779,14 +4779,13 @@ impl GitHistory {
 
 /// Whether a call's failure, on a component that has loaded, may pass by the next call: the plugin
 /// reports an environment failure, traps, runs past the deadline (wall-clock time, which load on
-/// the machine stretches), the runtime cannot start, or the component does not instantiate (`Load`:
-/// a component that loaded once cannot fail to instantiate for good, so that is the machine). An
-/// interface break, or a fuel or memory limit, recurs for the same component and input.
+/// the machine stretches), or the runtime cannot start or the machine does not give the component
+/// its memory (`Setup`). An interface break, or a fuel or memory limit, recurs for the same component
+/// and input. `Load` comes only from the load itself.
 fn passing_call_failure(kind: gate_runtime::ErrorKind) -> bool {
     matches!(
         kind,
         gate_runtime::ErrorKind::Setup
-            | gate_runtime::ErrorKind::Load
             | gate_runtime::ErrorKind::Trap
             | gate_runtime::ErrorKind::Deadline
             | gate_runtime::ErrorKind::Reported
@@ -4974,17 +4973,11 @@ mod tests {
                 "{kind:?} while loading answers for this run only"
             );
         }
-        // A component that loaded once and then does not instantiate meets the machine.
-        for kind in [
-            Kind::Setup,
-            Kind::Load,
-            Kind::Trap,
-            Kind::Deadline,
-            Kind::Reported,
-        ] {
+        for kind in [Kind::Setup, Kind::Trap, Kind::Deadline, Kind::Reported] {
             assert!(passing_call_failure(kind), "{kind:?}");
         }
         for kind in [
+            Kind::Load,
             Kind::Request,
             Kind::OutOfFuel,
             Kind::OutOfMemory,
