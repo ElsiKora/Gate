@@ -87,6 +87,7 @@ fn isolated(command: &mut Command) -> &mut Command {
         .env_remove("GIT_INDEX_FILE")
         .env_remove("GIT_WORK_TREE")
         .env_remove("GATE_HEAVY_WRAPPER")
+        .env_remove("GATE_STEP")
 }
 
 fn stdout(output: &Output) -> String {
@@ -2435,6 +2436,56 @@ fn a_step_gets_no_token_gate_reads_releases_with_unless_its_env_sets_one() {
     assert!(text.contains("tokens none none\n"), "{text}");
     assert!(text.contains("own set-by-the-step\n"), "{text}");
     assert!(!text.contains("secret-"), "{text}");
+}
+
+#[test]
+fn a_step_sees_its_own_name_the_innermost_of_nested_runs_unless_its_env_sets_another() {
+    let gate = env!("CARGO_BIN_EXE_gate");
+    let repo = with_root(&format!(
+        "\n[steps]\nouter = {{ run = \"echo \\\"outer: $GATE_STEP\\\"; '{gate}' run inner\" }}\ninner = {{ run = \"echo \\\"inner: $GATE_STEP\\\"\" }}\nown = {{ run = \"echo \\\"own: $GATE_STEP\\\"\", env = {{ GATE_STEP = \"mine\" }} }}\n\n[suites]\nall = [\"outer\", \"own\"]\n"
+    ));
+    let output = repo.gate(&["run", "all"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    for line in ["outer: outer\n", "inner: inner\n", "own: mine\n"] {
+        assert!(text.contains(line), "{line}{text}");
+    }
+}
+
+#[test]
+fn a_hook_hands_a_family_to_gate_and_not_the_files_of_a_directory_of_that_name() {
+    let repo = with_root(
+        "\n[hooks]\npre-commit = [\"check --staged --rule git/* --skip-rule=layers/*\"]\n",
+    );
+    repo.write("git/notes.md", "# Notes\n")
+        .write("git/other.md", "# Other\n");
+    let output = repo.gate(&["sync"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        repo.read(".githooks/pre-commit"),
+        format!(
+            "#!/bin/sh\n{MARKER}\nset -e\nbin/gate check --staged --rule 'git/*' '--skip-rule=layers/*' --hook\n"
+        )
+    );
+    let output = repo.gate(&["sync", "--check"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+
+    // A launcher that records its arguments, one per line.
+    repo.write(
+        "bin/gate",
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > arguments.txt\n",
+    );
+    executable(&repo, "bin/gate");
+    let status = isolated(&mut Command::new("sh"))
+        .arg(".githooks/pre-commit")
+        .current_dir(repo.path())
+        .status()
+        .expect("hook");
+    assert!(status.success());
+    assert_eq!(
+        repo.read("arguments.txt"),
+        "check\n--staged\n--rule\ngit/*\n--skip-rule=layers/*\n--hook\n"
+    );
 }
 
 #[test]

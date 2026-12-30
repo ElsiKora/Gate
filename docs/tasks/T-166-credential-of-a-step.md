@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waiting for the lead's yes |
+| Status | written, waiting for a run on the farm |
 | Release | a later core |
 | Writer | a writer session on `task/T-166-credential-of-a-step` |
 | Reviewer | an independent review session |
@@ -36,7 +36,7 @@ plugin adds is left out without a word.
 
 ## Design
 
-Proposed, read from the source at `dd74d69e`. No code is written yet.
+Approved by the lead at `3848e2c0`. Read from the source at `dd74d69e`.
 
 ### Part 1: the error
 
@@ -162,13 +162,13 @@ The tokens need not be unset: `gate run` removes them from the step, as it does 
    `git/*`.
 6. A job with a family that holds a history rule gets `fetch-depth: 0`, and one without gets none.
 
-### Questions for the lead
+### The lead's answer
 
-1. Should `gate doctor` or `gate sync` also point out a job whose `run` entry starts a step that calls
-   `gate check`? The core already recognises such a step, to choose the fetch depth, and it would speak
-   before the cache goes cold. I advise against it here: with public plugins the step is right, and the core
-   cannot tell a private repository without the network.
-2. Is `GATE_STEP` fine as the name?
+- No hint from `gate doctor` or `gate sync`: with public plugins such a step is right, and the core cannot tell
+  a private repository without the network. The guide's warning is enough.
+- `GATE_STEP` is the name. `GATE_STEP_ID` in the source is the end of a constant's name and no variable.
+- A `gate run` that a step starts sets the variable for its own steps, so the inner name wins.
+- The trial in the guide says that it downloads everything again, and removes its folder.
 
 ## Done when
 
@@ -179,3 +179,5 @@ The tokens need not be unset: `gate run` removes them from the step, as it does 
 
 2026-12-30: planned by the lead, from a failure in a consumer's CI.
 2026-12-30: the design is written; no code. Next: the lead's yes, then parts 1 to 3 in that order.
+2026-12-30: approved and written: code, tests, guide, architecture, changelog. Not compiled yet: the lead
+sends the run. If T-158 merges first, the new hook test takes its helper.

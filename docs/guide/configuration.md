@@ -525,6 +525,11 @@ whose staged content differs from it, see [`[staged]`](#staged).
 input is empty. A hook's `run` entry passes the hook's own arguments and, in `pre-push`, the pushed refs
 (below), so a `commit-msg` step reads the message file as `$1`.
 
+A step finds its own name in `GATE_STEP`; in a `gate run` that a step starts, the inner step's name. It gets
+neither `GATE_GITHUB_TOKEN` nor `GITHUB_TOKEN` unless its `env` sets one. So a step that starts `gate`
+cannot fetch a plugin of a private repository: see
+[A Step That Starts Gate](#a-step-that-starts-gate).
+
 A step marked `heavy` is prefixed by the command in `[run] heavy-wrapper` or `$GATE_HEAVY_WRAPPER`, for
 example a machine-wide job queue:
 
@@ -690,7 +695,8 @@ budget = { warn-after = 3, fail-after = 10 }
 ```
 
 Each git hook runs the listed `gate` commands in order: `check ...`, `run <step or suite> [--staged |
---push]` or `sync --check`, with no shell syntax. `--push` (in `pre-push` only) and `--commit-message`
+--push]` or `sync --check`, with no shell syntax except a plugin's family of rules, such as `--rule git/*`
+([below](#leaving-rules-out-of-a-hook)). `--push` (in `pre-push` only) and `--commit-message`
 (in `commit-msg` and the other hooks that receive a message file) take no value: the hook passes the
 pushed ranges or the message file; a `check` with a message file checks only the message being
 written: the enabled rules that declare they read it (`READS_MESSAGE`), such as `git/commit-message`.
@@ -810,9 +816,9 @@ no plugin's rule.
 out. Each is repeatable, and each takes `<plugin>/<rule>` or every rule of a plugin, `<plugin>/*`.
 The skip applies after `--rule`: `gate check --rule 'git/*' --skip-rule git/main-history` runs every
 enabled `git` rule but `git/main-history`. A hook entry and a CI job's `check` entry take both
-flags, as `gate check` does, with single rules only: an entry holds no shell syntax, `*`
-included, since it is written into the hook and the workflow unquoted. A hand-written hook quotes
-a `<plugin>/*` key.
+flags, as `gate check` does. An entry holds `git/*` without quotes, `check --rule git/*`, and
+`gate sync` quotes it in the hook and the workflow; any other `*` is refused as shell syntax. A
+hand-written hook quotes a `<plugin>/*` key itself.
 
 The history rules, `git/main-history` and `git/no-ci-skip`, run in every mode, `--staged`
 included when a path is staged. A cold run of `git/main-history` on a large tree can take from seconds
@@ -1029,6 +1035,38 @@ when it is set, else the job's own token, `GATE_BRANCH`, the branch under test (
 checkout is a detached `HEAD`), and with `cache = true` `GATE_CACHE_DIR`. Set the secret to a token that can read the releases of private
 plugins. Actions and other steps get neither, and a `[steps]` command gets no `GATE_GITHUB_TOKEN` or
 `GITHUB_TOKEN` unless its `env` sets one.
+
+### A Step That Starts Gate
+
+Do not start `bin/gate check` from a `[steps]` command when a plugin comes from a private repository. The
+step gets no token, so it can fetch nothing. A warm cache hides that: the job passes until the first
+run with an empty cache, for example after an upgrade of the core, or until `git/main-history` needs a
+plugin that only an older commit pins. The run then ends with exit code `2`, and the error names the step.
+
+Write the check as an entry of the job's `run` instead, which gets the token. A family takes the rules that
+a later version of the plugin adds, too:
+
+```toml
+[ci.github.jobs.history]
+name = "History"
+timeout-minutes = 10
+run = ["check --push --rule git/*"]
+```
+
+A step that starts `bin/gate` can pass on your own machine and fail in the job, because `gh` answers with
+your login there and your cache is warm. To try it as the job runs it, put a `gh` that refuses first on the
+`PATH` and use an empty cache:
+
+```sh
+trial=$(mktemp -d)
+printf '#!/bin/sh\nexit 1\n' >"$trial/gh"
+chmod +x "$trial/gh"
+PATH="$trial:$PATH" GATE_CACHE_DIR="$trial/cache" bin/gate run history
+rm -rf "$trial"
+```
+
+`gate run` takes both tokens from the step here as well, so they need not be unset. The trial downloads the
+core and the plugins again; the last line removes them with the folder.
 
 ### Quick Pushes to the Default Branch
 

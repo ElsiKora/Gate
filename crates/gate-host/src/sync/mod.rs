@@ -97,6 +97,23 @@ pub struct Stale {
     pub path: String,
 }
 
+/// The words of a gate command as a hook or the workflow holds them. A word with a `*`, a plugin's
+/// family of rules, is quoted: the shell would hand on file names where the repository has a
+/// directory of the plugin's name. No other word needs quotes (`check_gate_command`), and none gets
+/// them, so what `gate sync` wrote before stays as it is.
+pub(crate) fn entry_words(command: &str) -> Vec<String> {
+    command
+        .split_whitespace()
+        .map(|word| {
+            if word.contains('*') {
+                crate::run::quote(word)
+            } else {
+                word.to_owned()
+            }
+        })
+        .collect()
+}
+
 /// The flags a hook's or a job's `budget` adds to one of its checks: `--warn-after` and
 /// `--fail-after` for the thresholds it sets, none when the check sets either flag itself, so a
 /// check keeps exactly the thresholds it is written with.

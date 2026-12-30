@@ -18,6 +18,7 @@ use crate::ChangeRequest;
 use crate::changes::{ChangeSet, Selection};
 use crate::config::{Name, Settings, Sourced, Step, StepFiles};
 use crate::error::{Error, Result};
+use crate::fetch::STEP_VARIABLE;
 use crate::findings::{Finding, attach_core_norms};
 use crate::report::{EXIT_CLEAN, EXIT_ERRORS};
 use crate::staging;
@@ -616,10 +617,12 @@ fn execute(
             Stdio::null()
         });
     // The tokens gate reads releases with stay with gate: a step, and every tool it starts, gets
-    // them only when its own `env` sets them.
+    // them only when its own `env` sets them. A gate the step starts reads the step's name to say
+    // so when it needs one; a `gate run` in the step names its own steps.
     command
         .env_remove("GATE_GITHUB_TOKEN")
-        .env_remove("GITHUB_TOKEN");
+        .env_remove("GITHUB_TOKEN")
+        .env(STEP_VARIABLE, item.name.as_str());
     for (key, value) in &item.step.value.env {
         command.env(key, value);
     }

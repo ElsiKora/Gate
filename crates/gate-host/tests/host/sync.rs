@@ -3,7 +3,7 @@
 //! what `gate sync` never writes or removes, whatever a generator returns: `.git`, the core's own
 //! files, the hooks directory, and anything behind a symbolic link.
 
-use gate_host::config::PluginItem;
+use gate_host::config::{PluginItem, check_gate_command};
 use gate_host::sync::{GeneratedFile, Generators, Output, check, owned, plan, write};
 use gate_host::{ErrorKind, Result, RuleFilter, Source, Workspace};
 
@@ -58,6 +58,26 @@ name = "A suite that calls it"
 timeout-minutes = 10
 run = ["run policy"]
 
+[ci.github.jobs.family]
+name = "The family with the history rule"
+timeout-minutes = 10
+run = ["check --rule history/*"]
+
+[ci.github.jobs.other-family]
+name = "Another family"
+timeout-minutes = 10
+run = ["check --rule=layers/*"]
+
+[ci.github.jobs.skipped]
+name = "All but the family"
+timeout-minutes = 10
+run = ["check --skip-rule history/*"]
+
+[ci.github.jobs.parent]
+name = "The commit before"
+timeout-minutes = 10
+run = ["check --rev HEAD^"]
+
 [steps]
 policy = {{ run = "bin/gate check --rule=history/commits" }}
 "#
@@ -82,6 +102,10 @@ policy = {{ run = "bin/gate check --rule=history/commits" }}
         ("named", true),
         ("other", false),
         ("suite", true),
+        ("family", true),
+        ("other-family", false),
+        ("skipped", false),
+        ("parent", true),
     ] {
         let header = format!("  {id}:");
         let job = workflow
@@ -97,6 +121,17 @@ policy = {{ run = "bin/gate check --rule=history/commits" }}
         assert_eq!(job.contains(full), deep, "{id}: {job}");
     }
 
+    // A family is quoted, so that the shell keeps it from the file names; no other word is.
+    for line in [
+        "        run: bin/gate check --rule 'history/*' --no-overrides\n",
+        "        run: bin/gate check '--rule=layers/*' --no-overrides\n",
+        "        run: bin/gate check --skip-rule 'history/*' --no-overrides\n",
+        "        run: bin/gate check --rev HEAD^ --no-overrides\n",
+        "        run: bin/gate check --rule history/commits --no-overrides\n",
+    ] {
+        assert_eq!(workflow.matches(line).count(), 1, "{line}{workflow}");
+    }
+
     // A repository secret of that name reads private plugin releases, else the job's token; and
     // the branch under test, which a pull request's detached checkout does not name. Both only on
     // the bin/gate steps: not on the workflow, actions or other steps.
@@ -108,7 +143,7 @@ policy = {{ run = "bin/gate check --rule=history/commits" }}
         "no listing step and no projects output: {workflow}"
     );
     let gate_steps = workflow.matches("        run: bin/gate ").count();
-    assert_eq!(gate_steps, 5, "{workflow}");
+    assert_eq!(gate_steps, 9, "{workflow}");
     for line in [
         "          GATE_GITHUB_TOKEN: ${{ secrets.GATE_GITHUB_TOKEN || github.token }}\n",
         "          GATE_BRANCH: ${{ github.head_ref || github.ref_name }}\n",
@@ -123,6 +158,58 @@ policy = {{ run = "bin/gate check --rule=history/commits" }}
         !workflow.contains("\nenv:"),
         "no workflow-level env: {workflow}"
     );
+}
+
+#[test]
+fn an_entry_takes_a_plugins_family_as_a_rule_and_no_other_shell_syntax() {
+    for entry in [
+        "check --rule git/*",
+        "check --rule=git/*",
+        "check --skip-rule git/*",
+        "check --skip-rule=git/*",
+        "check --push --rule git/* --rule nestjs/* --skip-rule git/main-history",
+    ] {
+        assert_eq!(check_gate_command(entry), Ok(()), "{entry}");
+    }
+
+    for (entry, word) in [
+        ("check --rule git/ma*", "git/ma*"),
+        ("check --rule git/*x", "git/*x"),
+        ("check --rule *", "*"),
+        ("check --rule */main-history", "*/main-history"),
+        ("check --rule git/*;ls", "git/*;ls"),
+        ("check --rule git/* --rule $RULE", "$RULE"),
+        ("check --rule git/* > report.txt", ">"),
+        ("check git/*", "git/*"),
+        ("check --plugin git/*", "git/*"),
+        ("check --plugin=git/*", "--plugin=git/*"),
+        ("check --rule 'git/branch-name'", "'git/branch-name'"),
+        ("run unit --rule git/*", "git/*"),
+        ("sync --check --rule git/*", "git/*"),
+    ] {
+        assert_eq!(
+            check_gate_command(entry),
+            Err(format!(
+                "{entry:?}: {word:?} is shell syntax; a hook or job entry holds gate arguments only, a shell command belongs in [steps]"
+            )),
+            "{entry}"
+        );
+    }
+
+    for entry in [
+        "check --rule 'git/*'",
+        "check --skip-rule \"git/*\"",
+        "check --rule='git/*'",
+        "check '--rule=git/*'",
+    ] {
+        assert_eq!(
+            check_gate_command(entry),
+            Err(format!(
+                "{entry:?}: write git/* without quotes; gate sync quotes it in the hook and the workflow"
+            )),
+            "{entry}"
+        );
+    }
 }
 
 /// A runtime whose one generator returns the given paths.

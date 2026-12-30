@@ -8,6 +8,23 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+### Features
+
+- **host:** a `check` entry of a hook or a CI job takes a plugin's whole family of rules: `check --rule
+  git/*` and `check --skip-rule git/*`, without quotes in `gate.toml`. `gate sync` quotes it in the hook and
+  the workflow. A rule that a later version of the plugin adds is then part of the entry. Any other `*`
+  stays refused, and what `gate sync` writes for the entries of today does not change.
+
+### Bug Fixes
+
+- **host:** a `gate` that a step of `gate run` starts gets no token, on purpose, and when GitHub refused it a
+  plugin of a private repository, the error advised to set one. It now says that a step gets none and
+  to call `gate` from an entry of the job's `run` or of the hook, which keeps the token; `gate lock` says to
+  run it outside `gate run`. To know this, `gate run` sets `GATE_STEP` to the step's name, unless the
+  step's `env` sets it. The guide has a section on such steps, with a way to try one at home.
+
 ## [0.3.9](https://github.com/ElsiKora/Gate/compare/v0.3.8...v0.3.9) (2026-12-30)
 
 The plugin interface stays `gate:plugin@0.3.0`. With `[staged] whole-files = true`, every

@@ -420,7 +420,7 @@ pub fn needs_and_condition(job: &CiJob) -> Option<(Vec<String>, String)> {
 /// after it. Returns the words and whether the range variables are used.
 #[must_use]
 pub fn command_words(command: &str, budget: Option<&Budget>) -> (Vec<String>, bool) {
-    let mut words: Vec<String> = command.split_whitespace().map(str::to_owned).collect();
+    let mut words = super::entry_words(command);
     let pushed = match words.iter().position(|word| word == "--push") {
         Some(at) => {
             let rest = words.split_off(at + 1);
