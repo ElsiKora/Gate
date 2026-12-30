@@ -256,13 +256,23 @@ seven small ones. The lead decided where it left a choice. The sections above ho
 - A repeated timestamp is reported at the file that is not listed.
 - A path option with a backslash is a configuration error in every rule of the plugin.
 
+### The full round and the measurement (2026-12-30)
+
+The full round on the farm ran on `51e0dfc2`: fmt, deny, the release build and the components of
+`nestjs` and `typescript` exited 0, and 1,907 tests passed. Clippy refused four comparisons in
+`plugins/nestjs/tests/migrations.rs`, and one test there expected an error text without the SDK's prefix
+`rule migrations: `. The plugin's code had no fault. The next commit corrects the tests.
+
+The lead measured the built component with the released core, on macOS at a load of 33. A listed
+migration of 2.4 MB and 26,008 lines takes 53 to 56 ms and 504 million fuel in the call, against 24 to
+25 ms and 192 million when nothing is listed. The default limit is 10^12 fuel. A change of one digit in
+the file is reported.
+
 ## Resume point
 
 2026-12-30: planned by the lead, from a consumer's wish. The gap was confirmed in the source: the rule
 compares no content. The same day the consumer accepted the shape without value imports.
 
-2026-12-30: the design is approved, the code is reviewed once and the fix round is on
-`task/T-156-nestjs-installed-migrations`; nothing has been compiled yet. Next: a short run on the farm
-(clippy of the workspace, the tests of `gate-typescript`, `gate-plugin-nestjs` and
-`gate-plugin-typescript`), then the full round with the `nestjs` component and the lead's measurement
-of a listed file of 2 MB.
+2026-12-30: designed, reviewed, and through a full round on `51e0dfc2` whose faults were in the tests
+alone. The commit after it corrects them. Next: a short run on the farm (clippy and the tests of
+`gate-plugin-nestjs`), then the lead merges and releases.

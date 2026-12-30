@@ -572,7 +572,7 @@ fn a_missing_installed_migration_is_reported_even_when_nothing_else_is_left() {
 
     assert_eq!(
         host::check(RULE, &options, &[("src/main.ts", "")]),
-        [missing.clone()]
+        std::slice::from_ref(&missing)
     );
     assert_eq!(
         handles(&findings(&options, &[("src/main.ts", "")])),
@@ -610,11 +610,11 @@ fn a_generated_history_of_which_nothing_is_listed_is_reported_once() {
 
     assert_eq!(
         host::check(RULE, "{}", &borrowed(&files)),
-        [reminder.clone()]
+        std::slice::from_ref(&reminder)
     );
     assert_eq!(
         host::check(RULE, r#"{ "installed": [] }"#, &borrowed(&files)),
-        [reminder.clone()]
+        std::slice::from_ref(&reminder)
     );
 
     // An entry of the hand-written history does not stand for the generated one.
@@ -658,6 +658,14 @@ fn a_list_that_cannot_be_used_is_an_error() {
     };
     let list = |entries: &[String]| format!(r#"{{ "installed": [{}] }}"#, entries.join(", "));
     let good = entry(SHELVES, SHELF_HASH, "v1.0.0");
+    // The SDK names the rule before the message of the option.
+    let refused = |options: &str, files: &[(&str, &str)]| {
+        let message = error(RULE, options, files);
+        message
+            .strip_prefix("rule migrations: ")
+            .expect("the error names the rule")
+            .to_owned()
+    };
 
     for hash in [
         "",
@@ -666,7 +674,7 @@ fn a_list_that_cannot_be_used_is_an_error() {
         &format!("g{}", &SHELF_HASH[1..]),
     ] {
         assert_eq!(
-            error(RULE, &list(&[entry(SHELVES, hash, "v1.0.0")]), &[]),
+            refused(&list(&[entry(SHELVES, hash, "v1.0.0")]), &[]),
             format!(
                 "option `installed[0].sha256` is {hash:?}, which is not a SHA-256; write its 64 lower-case hex digits"
             )
@@ -674,16 +682,11 @@ fn a_list_that_cannot_be_used_is_an_error() {
     }
 
     assert_eq!(
-        error(
-            RULE,
-            &list(&[good.clone(), entry(BOOKS, SHELF_HASH, " ")]),
-            &[]
-        ),
+        refused(&list(&[good.clone(), entry(BOOKS, SHELF_HASH, " ")]), &[]),
         "option `installed[1].release` is empty; name the release that installed the file"
     );
     assert_eq!(
-        error(
-            RULE,
+        refused(
             &list(&[good.clone(), entry(SHELVES, SHELF_HASH, "v1.1.0")]),
             &[]
         ),
@@ -692,24 +695,15 @@ fn a_list_that_cannot_be_used_is_an_error() {
         )
     );
     assert!(
-        error(
-            RULE,
-            &list(&[entry("./src/a.ts", SHELF_HASH, "v1.0.0")]),
-            &[]
-        )
-        .contains("option `installed[0].file` is \"./src/a.ts\"")
+        refused(&list(&[entry("./src/a.ts", SHELF_HASH, "v1.0.0")]), &[])
+            .contains("option `installed[0].file` is \"./src/a.ts\"")
     );
     assert_eq!(
-        error(
-            RULE,
-            &list(&[entry(r"src\\a.ts", SHELF_HASH, "v1.0.0")]),
-            &[]
-        ),
+        refused(&list(&[entry(r"src\\a.ts", SHELF_HASH, "v1.0.0")]), &[]),
         r#"option `installed[0].file` is "src\\a.ts", which holds a backslash, where a path has `/`; write a path relative to the project root"#
     );
     assert_eq!(
-        error(
-            RULE,
+        refused(
             &format!(r#"{{ "single-baseline": true, "installed": [{good}] }}"#),
             &borrowed(&valid())
         ),
@@ -1043,7 +1037,7 @@ fn a_hand_written_history_is_checked_by_path_alone() {
 
     assert_eq!(
         host::check(RULE, &options, &borrowed(&files)),
-        [import.clone()]
+        std::slice::from_ref(&import)
     );
 
     replace(&mut files, CONFIGURATION, hours.replace("001", "002"));
