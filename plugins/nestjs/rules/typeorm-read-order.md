@@ -75,6 +75,9 @@ preset turns the rule on: its finding asks for a function the project writes its
 - The default order of an entity, `@Entity({ orderBy: { ... } })`.
 - An order that a function returns, or that a parameter, a `let`, a destructured name or a class member
   holds; one that is assigned (`options.order = { ... }`); and an unknown spread alone (`{ ...base }`).
+- An order behind a namespace that is exported (`export * as Orders from "./order"`).
+- A sort of the shorter side of a spread with two sides (`{ ...(isNewest ? A : B), id: "ASC" }`): the finding
+  and its key take the columns of the longer side, or of the second when both are as long.
 - A member with a computed key (`BOOK_ORDERS[sort]`), and one that a later spread or computed key of its
   object could replace.
 - A read through a method the rule does not know, a destructured method or an element access

@@ -265,12 +265,13 @@ fn a_query_builder_takes_its_columns_one_by_one() {
   builder.orderBy({ "book.createdAt": { order: "ASC", nulls: "NULLS LAST" } });
   builder.orderBy("book.createdAt", "ASC").addOrderBy("book.id", "ASC");
   builder.orderBy({ column: "createdAt", order: "asc" });
+  builder.orderBy(direction ? { "book.rank": "ASC", "book.id": "ASC" } : ORDER);
 }
 "#;
 
     assert_eq!(
         check(RULE, "{}", &[(FILE, text)]),
-        [5, 6, 7].map(|line| row("", FILE, Some(line), &builder(FILE, line)))
+        [5, 6, 7, 11].map(|line| row("", FILE, Some(line), &builder(FILE, line)))
     );
     assert_eq!(
         places("{}", &[(FILE, text)])
@@ -281,6 +282,7 @@ fn a_query_builder_takes_its_columns_one_by_one() {
             "list:book.createdAt,book.id",
             "list:book.title,book.id",
             "list:book.createdAt,book.id",
+            "list:book.rank,book.id|book.title,book.id",
         ]
     );
 }
@@ -543,6 +545,42 @@ fn a_constant_is_reported_in_each_file_that_reads_by_it() {
             2_u32,
             "list:title,id".to_owned()
         ))
+    );
+}
+
+#[test]
+fn a_files_own_export_hides_the_one_of_a_star() {
+    let base = "src/modules/book/base.ts";
+    let constants = r#"export const ORDER = { title: "ASC", id: "ASC" };
+export const RANK = { rank: "ASC", id: "ASC" };
+export const SHELF = { shelf: "ASC", id: "ASC" };
+export const KEPT = { createdAt: "ASC", id: "ASC" };
+"#;
+    let barrel = r#"export * from "./base";
+export const { ORDER } = build();
+export class RANK {}
+export * as SHELF from "./base";
+"#;
+    let text = r#"import { KEPT, ORDER, RANK, SHELF } from "./barrel";
+
+export async function list(repository) {
+  await repository.find({ order: ORDER });
+  await repository.find({ order: RANK });
+  await repository.find({ order: SHELF });
+  await repository.find({ order: KEPT });
+}
+"#;
+
+    assert_eq!(
+        places(
+            "{}",
+            &[
+                (base, constants),
+                ("src/modules/book/barrel.ts", barrel),
+                (FILE, text),
+            ]
+        ),
+        [(FILE.to_owned(), 7_u32, "list:createdAt,id".to_owned())]
     );
 }
 

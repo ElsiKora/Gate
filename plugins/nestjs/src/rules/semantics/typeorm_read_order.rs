@@ -21,8 +21,8 @@ use gate_typescript::owners::{
 };
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
-    Argument, ArrayExpressionElement, CallExpression, ChainElement, Expression, ObjectExpression,
-    ObjectProperty, ObjectPropertyKind, PropertyKind, Statement, UnaryOperator,
+    Argument, ArrayExpressionElement, CallExpression, ChainElement, Declaration, Expression,
+    ObjectExpression, ObjectProperty, ObjectPropertyKind, PropertyKind, Statement, UnaryOperator,
 };
 use gate_typescript::oxc_span::{GetSpan, Span};
 use gate_typescript::oxc_syntax::node::NodeId;
@@ -326,7 +326,9 @@ impl<'a> Context<'_, 'a> {
     }
 
     /// Where the export `name` of the file at `path` is declared, through named, imported and star
-    /// re-exports. Star exports decide only when exactly one file declares the name; `visited`
+    /// re-exports. A name the file exports itself in another form (a class, a destructured name, a
+    /// namespace) has no value to follow, and hides the same name of a star. Star exports decide
+    /// only when exactly one file declares the name; `visited`
     /// holds what the chase has asked, so barrels that export one another end.
     ///
     /// `Sources::owner` does not serve here: it answers for classes, functions and aliases, and
@@ -355,6 +357,9 @@ impl<'a> Context<'_, 'a> {
             match statement {
                 Statement::ExportDefaultDeclaration(_) if name == "default" => {
                     return Some(Export::new(path, name));
+                }
+                Statement::ExportDeclaration(export) if declares(&export.declaration, name) => {
+                    return None;
                 }
                 Statement::ExportNamedDeclaration(export) => {
                     if let Some(specifier) = export
@@ -391,6 +396,14 @@ impl<'a> Context<'_, 'a> {
                     if export.exported.is_none() && name != "default" =>
                 {
                     stars.extend(source.specifier(&export.source.value));
+                }
+                Statement::ExportAllDeclaration(export)
+                    if export
+                        .exported
+                        .as_ref()
+                        .is_some_and(|exported| export_name(exported) == name) =>
+                {
+                    return None;
                 }
                 _ => {}
             }
@@ -733,26 +746,29 @@ impl<'a> Context<'_, 'a> {
         };
 
         if method == "orderBy" {
-            let columns = call
+            let columns: Vec<String> = call
                 .arguments
                 .first()
                 .and_then(argument)
-                .and_then(|expression| {
-                    self.alternatives(Value { source, expression })
-                        .into_iter()
-                        .find_map(|value| match value.expression {
-                            Expression::ObjectExpression(object) => {
-                                self.several(value.source, object, BUILDER_VALUE)
-                            }
-                            _ => None,
-                        })
-                });
+                .map(|expression| self.alternatives(Value { source, expression }))
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|value| match value.expression {
+                    Expression::ObjectExpression(object) => {
+                        self.several(value.source, object, BUILDER_VALUE)
+                    }
+                    _ => None,
+                })
+                .map(|found| found.text())
+                .collect();
 
-            if let Some(columns) = columns {
-                sites.entry((read.start, columns.text())).or_insert(Site {
-                    node,
-                    case: Case::Builder,
-                });
+            if !columns.is_empty() {
+                sites
+                    .entry((read.start, columns.join("|")))
+                    .or_insert(Site {
+                        node,
+                        case: Case::Builder,
+                    });
             }
 
             return;
@@ -793,6 +809,22 @@ impl<'a> Context<'_, 'a> {
                 case: site.case,
             })
             .collect()
+    }
+}
+
+/// Whether an exported declaration declares `name`, a name in a pattern included.
+fn declares(declaration: &Declaration<'_>, name: &str) -> bool {
+    match declaration {
+        Declaration::VariableDeclaration(list) => list.declarations.iter().any(|declarator| {
+            declarator
+                .id
+                .get_binding_identifiers()
+                .iter()
+                .any(|identifier| identifier.name == name)
+        }),
+        _ => declaration
+            .id()
+            .is_some_and(|identifier| identifier.name == name),
     }
 }
 

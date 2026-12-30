@@ -241,6 +241,10 @@ One major, five minors, four nits, all taken. What changed in the behaviour sinc
 - Options that are one of two imported constants give a finding for each. The two sides of one `order` stay
   one finding, whose key now lists the columns of both, so a sort of either changes it.
 
+The second look said merge, with three minors, taken as well: a file's own export hides the same name of a
+star, the two sides of an `orderBy` are both in the key, and the page names an exported namespace and the
+shorter side of a spread as unseen.
+
 ## Resume point
 
 2026-12-30: the first farm run of `9dcea8e6` had clippy clean and four `nestjs` tests red. One cause was a gap
