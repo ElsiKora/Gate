@@ -310,7 +310,7 @@ fn required_field_goes_by_the_start_of_the_status() {
             "required-field",
             IMPLEMENTATION,
             Some(9),
-            "docs/ledger/implementation-slices.md I-BASE-002 Status must start with a non-empty backticked value"
+            "docs/ledger/implementation-slices.md I-BASE-002 has a Status field that names no status; write the status in backticks right after the colon, such as \"  - Status: `planned`\""
         )],
         "no entry with status-prefixes holds for it, so the status is reported"
     );

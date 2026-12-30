@@ -1144,7 +1144,9 @@ impl Analysis<'_, '_> {
                     if known != "Status" || status.is_some() {
                         continue;
                     }
-                    format!("{path} {id} Status must start with a non-empty backticked value")
+                    format!(
+                        "{path} {id} has a Status field that names no status; write the status in backticks right after the colon, such as \"  - Status: `planned`\""
+                    )
                 }
                 _ if OPTIONAL_FIELDS.contains(&known) => continue,
                 _ => format!("{path} {id} must contain exactly one non-empty {known} field"),

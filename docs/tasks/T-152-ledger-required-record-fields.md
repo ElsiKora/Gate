@@ -79,6 +79,7 @@ keep its targets. An aspect of its own also has its own level.
 | Target | `<path>:<id>` |
 | Message, missing | `docs/ledger/implementation-slices.md I-API-003 has no Commit field; write "  - Commit: <value>" below the record's line` |
 | Message, empty or repeated | `docs/ledger/implementation-slices.md I-API-003 must contain exactly one non-empty Commit field` |
+| Message, a `Status` that cannot be read (the lead's decision after the review) | ``docs/ledger/implementation-slices.md I-API-003 has a Status field that names no status; write the status in backticks right after the colon, such as "  - Status: `planned`"`` |
 
 `<path>` is the file the record stands in. The older messages of the rule name the entry file even for a
 record in the directory of the same name; they stay as they are.
@@ -131,7 +132,8 @@ over all implementation records, after `Status` and `Blocked by` are read.
 ### Tests
 
 - A record that is not paired and loses its last two lines, `Owning repository` and `Commit`: two findings,
-  with line, key and target. The same for a paired record: today's two `record-field` findings and no other.
+  with line, key and target. The same for a paired record: exactly the findings of a run without the option,
+  which are the two of `record-field` and, for a completed record, the one of `record-commit`.
 - By status: `Commit` missing from a `completed` record, from a `completed for ...` one and from a planned one.
 - No option: a record without fields passes.
 - An empty and a repeated field; an empty and a repeated `Status` give one finding.
