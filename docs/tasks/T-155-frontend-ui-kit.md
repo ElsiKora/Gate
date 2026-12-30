@@ -29,12 +29,17 @@ that is not in it.
    `className` with a class of ground, text, line, corner, shadow, ring or type is reported, and so are
    a forced class (`!`) and a property in brackets. `style` is reported on every element.
 4. **Colours in one place.** A literal colour stands in the file of values alone, in styles and in
-   code. A raw value (a custom property with the configured prefix) is read by the file of meanings
-   alone.
+   code. Code covers a colour's name inside a choice (`a ? "red" : b`, `a ?? "red"`) and in the
+   `color`, `fill` and `stroke` attributes of an element. A raw value (a custom property with the
+   configured prefix) is read by the file of meanings alone.
 5. **The kit asks nobody.** In the kit, no import of the API client, the query library, the router or
    the messages. Words and data come in as properties.
 6. **Every part is listed.** Each folder of the kit has a row in its catalogue, and the row names the
    part's exported stories. A story without a row and a row without a story are both reported.
+7. **Every story has its pictures.** One picture for each story in each theme, at
+   `<pictures>/<theme>/<part>/<story>.png`, with the story's name in kebab case (`FoundByName` is
+   `found-by-name.png`). A missing picture and a picture without a story are both reported. Comparing
+   the pictures with the page stays the work of the project's own tests.
 
 | Norm | Right | Wrong |
 | --- | --- | --- |
@@ -44,6 +49,7 @@ that is not in it.
 | 4 | `color: var(--text-main)` | `color: #ff0000`, `color: tomato`, `var(--raw-red-500)` |
 | 5 | a word passed as a property | `useTranslation()` in a part |
 | 6 | a row for each part with its stories | a folder without a row |
+| 7 | `dark/button/rest.png` and `light/button/rest.png` for the story `Rest` | only one of the two |
 
 ## Scope
 
@@ -59,8 +65,8 @@ that is not in it.
    - **Class names.** How norm 3 tells a look from a place: `text-` and `border-` classes also set
      alignment and layout. Say which list decides and what a project may add to it. Say which helper
      calls (`cn`, `cva`) and which templates are read.
-   - **Pictures.** Whether norm 6 also checks that each story has its picture in each theme, and
-     which file layout that needs. It may be left out.
+   - **Pictures.** The options of norm 7 (the folder and the themes), which files in that folder are
+     not pictures, and that a project without the folder's option gets no finding.
 2. After the lead's yes, implement it, with a passing and a failing fixture for each row above, for
    both `react-vite` and `tanstack-start`. Decide in the design whether `nextjs` and `react-library`
    take the rules too.
@@ -80,4 +86,4 @@ and a project's own list of packages.
 ## Resume point
 
 2026-12-30: planned by the lead, from a consumer's written norms and their working checks. The
-consumer extends its checks soon; read the current version when the task starts.
+same day the consumer extended its checks, and norms 4 and 7 were brought up to them.
