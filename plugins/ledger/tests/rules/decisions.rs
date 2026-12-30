@@ -175,6 +175,15 @@ fn a_status_inside_a_fence_of_the_entry_does_not_count() {
 }
 
 #[test]
+fn an_entry_below_an_inline_span_of_three_backticks_is_found() {
+    let files = tree().with(
+        BODY,
+        "```D-<area>-<number>``` is the form of an identifier.\n\n- `D-ONE-001`: one\n  - Status: `accepted`.\n",
+    );
+    assert_eq!(decisions(&files), []);
+}
+
+#[test]
 fn a_section_inside_a_fence_does_not_count() {
     let files = tree().edit(ADR, "## Verification\n", "```\n## Verification\n```\n");
     assert_eq!(decisions(&files).len(), 1);

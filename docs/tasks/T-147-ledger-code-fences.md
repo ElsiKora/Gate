@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | code written, waiting for the first run |
+| Status | reviewed; fix round done, waiting for the full round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-147-ledger-code-fences` |
 | Reviewer | an independent review session |
@@ -157,6 +157,24 @@ made at the first use and kept, so in one call:
 
 A decisions file that a manifest family also names is parsed twice, with comments blanked and without.
 
+### Changes after the review
+
+The independent review of `dccba731` found two things that must be fixed, two that should be, and four
+small ones. All are fixed except the row in `docs/plan.md`, which is the lead's.
+
+- A lone carriage return after a closing marker ended the parser's line but not the range, so two ranges
+  overlapped and `blank` panicked. The range now ends where the parser's line ends, and `blank` accepts any
+  ranges. A test feeds every text of four pieces out of sixteen (markers, line endings, tabs, list items,
+  comments, HTML, multi-byte characters) and 20,000 longer ones.
+- A fence in a comment inside a list item was read at the indentation of the file and missed. The lines
+  of a comment now lose the comment's own indentation first, and a comment inside other HTML, such as
+  `<details>`, is read too.
+- The changelog names a fence right below an HTML tag and a comment whose example holds `-->`, and says of
+  each generator what changes. The README says by file, not by rule, where comments are ignored.
+
+A comment inside `<details>` with a blank line in it ends the HTML block there, as in CommonMark; a fence that
+is open at that point is not carried over.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `ledger` component.
@@ -171,3 +189,6 @@ lead's yes. Next: the answers to the questions, then `text.rs`.
 
 2026-12-30: approved, and the code, tests, pages and changelog are written. Nothing is compiled yet. Next:
 a short run on the farm, then the seven trees with the built component, then the review.
+
+2026-12-30, later: reviewed, and the fix round is written. Next: the full round on the final tip, and the seven
+trees with the built component.

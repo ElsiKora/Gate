@@ -79,8 +79,13 @@ and GitHub do:
 - A fence that is never closed runs to the end of its list item, or of the file. The rules do not see
   the text it hides.
 - An indented code block has no fence and is read like any other text.
+- A fence right below an HTML tag such as `<details>` is part of the HTML and no fence, so its content is
+  read. Write a blank line after the tag, as GitHub needs it, too.
 
-One thing differs from CommonMark. The rules over records, the shared mechanisms and the manifest
-read an HTML comment as text, and `ledger/review-progress` does too. For them a fence inside a comment still
+HTML comments are ignored in the decision index, the ADR coverage table, the ADRs and the canonical files of
+decisions. Every other file, such as the records, the plan, the catalog of shared mechanisms and a
+roadmap, is read with its comments as text.
+
+One thing differs from CommonMark: in a file that is read with its comments, a fence inside a comment still
 hides its content. Otherwise the example record of a template that stands in a comment would count as a
-record. `ledger/decisions`, `ledger/config-decisions` and `ledger/decision-counts` ignore comments.
+record.

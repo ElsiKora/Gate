@@ -330,7 +330,7 @@ impl LineIndex {
 /// Blanks fenced code blocks, and optionally HTML comments, with spaces of the same byte length,
 /// so offsets and line numbers stay those of the original text.
 ///
-/// The fences are those of CommonMark with GitHub's footnotes: a fence belongs to its list item,
+/// The fences are those of `CommonMark` with GitHub's footnotes: a fence belongs to its list item,
 /// block quote or footnote and ends with it. What stands before the opening marker on its line, such
 /// as a list marker, stays. One thing differs: without `blank_comments` a comment is text to the
 /// caller, so its inside is read as Markdown of its own and a fence there is blanked too.
@@ -352,16 +352,22 @@ pub fn blank_fenced(content: &str, blank_comments: bool) -> String {
     }
 }
 
-/// `text` with every byte of `ranges` but line feeds as a space. The ranges are in order and do not
-/// overlap.
+/// `text` with every byte of `ranges` but line feeds as a space. A range that starts before the end
+/// of one already blanked counts from there.
 fn blank(text: &str, ranges: &[Range<usize>]) -> String {
     let mut blanked = String::with_capacity(text.len());
     let mut kept = 0;
 
     for range in ranges {
-        blanked.push_str(&text[kept..range.start]);
+        let start = range.start.max(kept);
+
+        if range.end <= start {
+            continue;
+        }
+
+        blanked.push_str(&text[kept..start]);
         blanked.extend(
-            text[range.clone()]
+            text[start..range.end]
                 .bytes()
                 .map(|byte| if byte == b'\n' { '\n' } else { ' ' }),
         );
@@ -373,7 +379,7 @@ fn blank(text: &str, ranges: &[Range<usize>]) -> String {
 }
 
 /// The fenced code blocks of `text`, each from its opening marker to the end of its last line. With
-/// `in_comments` also those inside the comments that stand as a block of their own.
+/// `in_comments` also those inside the comments of its HTML blocks.
 fn fences(text: &str, in_comments: bool) -> Vec<Range<usize>> {
     let mut found = Vec::new();
 
@@ -383,17 +389,10 @@ fn fences(text: &str, in_comments: bool) -> Vec<Range<usize>> {
                 found.push(range.start..line_end(text, range.end));
             }
             Event::Start(Tag::HtmlBlock) if in_comments => {
-                let block = &text[range.clone()];
-                let Some(rest) = block.trim_start().strip_prefix("<!--") else {
-                    continue;
-                };
-                let start = range.end - rest.len();
-                let inside = rest.rfind("-->").map_or(rest, |end| &rest[..end]);
-                found.extend(
-                    fences(inside, false)
-                        .into_iter()
-                        .map(|fence| start + fence.start..start + fence.end),
-                );
+                for comment in comments(&text[range.clone()]) {
+                    let comment = range.start + comment.start..range.start + comment.end;
+                    found.extend(comment_fences(text, &comment));
+                }
             }
             _ => {}
         }
@@ -402,19 +401,79 @@ fn fences(text: &str, in_comments: bool) -> Vec<Range<usize>> {
     found
 }
 
+/// The fenced code blocks inside the comment at `comment`, read as Markdown of its own. Its lines
+/// lose the indentation of the comment, which is that of the list item it stands in.
+fn comment_fences(text: &str, comment: &Range<usize>) -> Vec<Range<usize>> {
+    let line = text[..comment.start]
+        .rfind('\n')
+        .map_or(0, |offset| offset + 1);
+    let depth = columns(&text[line..comment.start]);
+    let start = comment.start + "<!--".len();
+    let inside = &text[start..comment.end];
+    let inside = inside.strip_suffix("-->").unwrap_or(inside);
+    let mut shifted = String::with_capacity(inside.len());
+    // Where each line starts in `shifted`, and where that text stands in `text`.
+    let mut lines: Vec<(usize, usize)> = Vec::new();
+    let mut from = start;
+
+    for (index, line) in inside.split_inclusive('\n').enumerate() {
+        // The first piece goes on after `<!--`, so it has no indentation of its own.
+        let indent = if index == 0 {
+            0
+        } else {
+            line.bytes()
+                .enumerate()
+                .take_while(|(offset, byte)| {
+                    matches!(byte, b' ' | b'\t') && columns(&line[..*offset]) < depth
+                })
+                .count()
+        };
+        lines.push((shifted.len(), from + indent));
+        shifted.push_str(&line[indent..]);
+        from += line.len();
+    }
+
+    let original = |offset: usize| {
+        let after = lines.partition_point(|(start, _)| *start <= offset);
+        lines
+            .get(after.saturating_sub(1))
+            .map_or(start, |(shifted, original)| original + offset - shifted)
+    };
+    fences(&shifted, false)
+        .into_iter()
+        .map(|fence| original(fence.start)..original(fence.end))
+        .collect()
+}
+
+/// The width of `text` in columns; a tab goes on to the next multiple of four.
+fn columns(text: &str) -> usize {
+    text.chars().fold(0, |column, character| match character {
+        '\t' => column + 4 - column % 4,
+        _ => column + 1,
+    })
+}
+
 /// The end of the line that `end`, the end of a block, stands in; `end` itself when the block takes
-/// its last line feed with it.
+/// its last line ending with it. A line ends at a line feed or at a lone carriage return; the
+/// carriage return of a Windows line ending belongs to its line.
 fn line_end(text: &str, end: usize) -> usize {
-    if text[..end].ends_with('\n') {
+    let bytes = text.as_bytes();
+    let ends_line = |at: usize| match bytes.get(at) {
+        Some(b'\n') => true,
+        Some(b'\r') => bytes.get(at + 1) != Some(&b'\n'),
+        _ => false,
+    };
+
+    if end > 0 && ends_line(end - 1) {
         return end;
     }
-    text[end..]
-        .find('\n')
-        .map_or(text.len(), |length| end + length)
+    (end..text.len())
+        .find(|at| ends_line(*at))
+        .unwrap_or(text.len())
 }
 
 /// `text` with the tabs at the end of a line as spaces. The parser closes a fence at a marker that
-/// spaces follow but, against CommonMark, not at one that a tab follows.
+/// spaces follow but, against `CommonMark`, not at one that a tab follows.
 fn without_trailing_tabs(text: &str) -> Cow<'_, str> {
     if !text.contains('\t') {
         return Cow::Borrowed(text);
@@ -449,7 +508,7 @@ fn comments(text: &str) -> Vec<Range<usize>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{blank_fenced, extension, join, multiline_pattern, trim};
+    use super::{blank, blank_fenced, extension, join, multiline_pattern, trim};
 
     #[test]
     fn blanking_keeps_offsets_and_closes_only_a_matching_fence() {
@@ -581,6 +640,10 @@ mod tests {
             "a comment that is read as text has fences"
         );
 
+        // The example of a comment holds the end of the comment.
+        let early = "<!--\n```\n-->\n```\n- b\n";
+        assert_eq!(blank_fenced(early, false), without(early, &[2, 4, 5]));
+
         let open = "<!--\n```\n-->\nb\n";
         assert_eq!(blank_fenced(open, true), without(open, &[1, 2, 3]));
         assert_eq!(
@@ -588,6 +651,134 @@ mod tests {
             without(open, &[2]),
             "a fence in a comment ends with it"
         );
+    }
+
+    #[test]
+    fn a_fence_in_a_comment_is_read_at_the_indentation_of_the_comment() {
+        let cases: [(&str, &[usize]); 5] = [
+            (
+                "- a\n    <!--\n    ```text\n  - Status: x\n    ```\n    -->\n  - Status: y\n",
+                &[3, 4, 5],
+            ),
+            ("- <!--\n  ```\n  x\n  ```\n  -->\n- b\n", &[2, 3, 4]),
+            (
+                "<details>\n<!--\n```\n- x\n```\n-->\n</details>\nb\n",
+                &[3, 4, 5],
+            ),
+            ("<!-- a -->\n<!--\n```\n- x\n```\n-->\nb\n", &[3, 4, 5]),
+            // Less indented than the comment, and further in than a fence may be.
+            ("  <!--\n```\nx\n```\n  -->\nb\n", &[2, 3, 4]),
+        ];
+
+        for (text, lines) in cases {
+            assert_eq!(blank_fenced(text, false), without(text, lines), "{text}");
+        }
+
+        assert_eq!(
+            blank_fenced("- a\n\t<!--\n\t```\n\tx\n\t```\n\t-->\n- b\n", false),
+            "- a\n\t<!--\n\t   \n  \n    \n\t-->\n- b\n",
+            "the tab before an opening marker stays"
+        );
+        let deeper = "<!--\n    ```\n    x\n-->\nb\n";
+        assert_eq!(blank_fenced(deeper, false), deeper);
+    }
+
+    #[test]
+    fn a_fence_right_below_an_html_tag_is_part_of_the_html() {
+        let html = "<details>\n```\n- x\n```\n</details>\n\nb\n";
+        let markdown = "<details>\n\n```\n- x\n```\n\n</details>\n\nb\n";
+        for comments in [false, true] {
+            assert_eq!(blank_fenced(html, comments), html);
+            assert_eq!(
+                blank_fenced(markdown, comments),
+                without(markdown, &[3, 4, 5])
+            );
+        }
+    }
+
+    #[test]
+    fn a_lone_carriage_return_ends_a_line() {
+        for (text, expected) in [
+            (
+                "```\nx\n```\r~~~\ny\n~~~\nb\n",
+                "   \n \n   \r   \n \n   \nb\n",
+            ),
+            (
+                "```\nx\n```\r```\ny\n```\nb\n",
+                "   \n \n   \r   \n \n   \nb\n",
+            ),
+            ("```\nx\n```\r- a\nb\n", "   \n \n   \r- a\nb\n"),
+        ] {
+            assert_eq!(blank_fenced(text, true), expected, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn blanking_accepts_ranges_that_overlap_or_stand_in_no_order() {
+        for (ranges, expected) in [
+            (vec![1..4, 2..6], "a     g"),
+            (vec![1..6, 2..3], "a     g"),
+            (vec![4..6, 1..2], "abcd  g"),
+            (vec![2..2, 6..7], "abcdef "),
+        ] {
+            assert_eq!(blank("abcdefg", &ranges), expected, "{ranges:?}");
+        }
+    }
+
+    /// Whether `blank_fenced` keeps every byte of `text` or makes it a space, line feeds excepted.
+    fn keeps_its_place(text: &str) -> bool {
+        [false, true].into_iter().all(|comments| {
+            let blanked = blank_fenced(text, comments);
+            blanked.len() == text.len()
+                && blanked
+                    .bytes()
+                    .zip(text.bytes())
+                    .all(|(new, old)| new == old || (new == b' ' && old != b'\n'))
+        })
+    }
+
+    #[test]
+    fn no_text_moves_a_line_or_an_offset() {
+        const PIECES: [&str; 16] = [
+            "```",
+            "~~~",
+            "`",
+            "\n",
+            "\r",
+            "\t",
+            " ",
+            "    ",
+            "- ",
+            "1. ",
+            "> ",
+            "<!--",
+            "-->",
+            "<details>",
+            "[^1]: ",
+            "\u{e9}\u{4e16}",
+        ];
+
+        // Every text of four pieces.
+        for number in 0..PIECES.len().pow(4) {
+            let text: String = (0..4)
+                .map(|place| PIECES[number / PIECES.len().pow(place) % PIECES.len()])
+                .collect();
+            assert!(keeps_its_place(&text), "{text:?}");
+        }
+
+        // Longer ones, drawn by a fixed linear congruential generator.
+        let mut state: usize = 1;
+        for length in 5..45 {
+            for _ in 0..500 {
+                let text: String = (0..length)
+                    .map(|_| {
+                        state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+                        PIECES[(state >> 16) % PIECES.len()]
+                    })
+                    .collect();
+                assert!(keeps_its_place(&text), "{text:?}");
+            }
+        }
     }
 
     #[test]

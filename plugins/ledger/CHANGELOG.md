@@ -12,13 +12,15 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
 
 ### Bug Fixes
 
-- Every rule and both generators that read a ledger file, `ledger/decision-counts` and
-  `ledger/review-progress`, now find fenced code as CommonMark does. The reader before did not know
-  list items: it missed a fence indented by four or more, and it took a line that starts with an
-  inline span of three backticks, or the closing line of a fence that opens on a list marker's line, for
-  the start of a fence that hid the rest of the file.
-- `ledger/decision-counts`, and with it the decision rows of `ledger/review-progress`, no longer counts rows
-  in fenced code and HTML comments, which `ledger/decisions` ignores.
+- Every rule now finds fenced code as CommonMark does. The reader before did not know list items: it missed
+  a fence indented by four or more, and it took a line that starts with an inline span of three
+  backticks, or the closing line of a fence that opens on a list marker's line, for the start of a
+  fence that hid the rest of the file.
+- `ledger/review-progress` had a reader of its own and now uses the same one. A line that starts with an
+  inline span of three backticks, or a marker indented by four outside a list, no longer hides the rest of
+  the roadmap.
+- `ledger/decision-counts` read rows in fenced code and in HTML comments, which `ledger/decisions` ignores.
+  It leaves them out now, and so do the decision rows of `ledger/review-progress`.
 
 No finding text, key, target or option changes, but these files can get new findings:
 
@@ -27,10 +29,14 @@ No finding text, key, target or option changes, but these files can get new find
 - a file with a fence indented by four or more inside a list item: its content is no longer read, so a
   field or a record that stood only there is now missing;
 - a file whose fence opens inside a list item and closes with an unindented marker: Markdown opens a new
-  fence there, so the text after it is no longer read.
+  fence there, so the text after it is no longer read;
+- a file with a fence right below an HTML tag such as `<details>`: that is raw HTML and no fence, so an
+  example record in it now counts as a record. Write a blank line after the tag;
+- a file with a comment whose fenced example holds `-->`: the comment ends there, and the closing marker of
+  the example opens a fence that hides the text after it. Take the `-->` out of the example.
 
-An index whose rows stand partly in fenced code or a comment, and a roadmap with such lines, get another
-table from the next `gate sync`; until then `gate/sync` reports the block.
+A decision index with rows in fenced code or in a comment, and a roadmap that counts such an index, get
+another table from the next `gate sync`; until then `gate/sync` reports the block.
 
 ## [0.3.5](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.4...plugin-ledger-v0.3.5) (2026-12-30)
 
