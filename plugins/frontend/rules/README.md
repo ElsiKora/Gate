@@ -130,7 +130,7 @@ above.
 | [`frontend/api-boundary`](api-boundary.md) | only the shared `api` segment talks to the network |
 | [`frontend/env-access`](env-access.md) | one module reads the environment, by literal public keys |
 | [`frontend/literal-text`](literal-text.md) | user-visible text goes through the translation layer |
-| [`frontend/messages`](messages.md) | locales match, and the code uses only messages that exist |
+| [`frontend/messages`](messages.md) | locales match, the code uses only messages that exist, and no messages file goes unread |
 | [`frontend/asset-placement`](asset-placement.md) | imported assets sit in the `ui` segment of what shows them |
 | [`frontend/style-files`](style-files.md) | one global stylesheet place; CSS modules beside their component |
 | [`frontend/route-files`](route-files.md) | the route folder holds route files with their required exports |

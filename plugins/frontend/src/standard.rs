@@ -251,7 +251,7 @@ impl Pack {
         }
     }
 
-    /// The folder of the translation messages, one `<locale>.json` per locale.
+    /// The folder of the translation messages; `frontend/messages` knows its layouts.
     #[must_use]
     pub fn messages_folder(self) -> &'static str {
         if self.library() {
