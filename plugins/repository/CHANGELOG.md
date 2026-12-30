@@ -2,6 +2,19 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:repository@<version>`.
 
+## Unreleased
+
+### Features
+
+- `repository/folder-words`, a new rule: the name of a brand, a tenant or a customer stands only in its own folder.
+  The words are the names of the folders that `folders` matches, and they are looked for in the text and the names
+  of all other files under `roots`. The rule is in no preset and says nothing without options, so no repository
+  sees a change from the update.
+- `repository/sibling-folders`, a new rule: folders side by side, such as brands or locales, hold the same files, the
+  same custom properties in a stylesheet and the same keys in a JSON file. Each thing that differs is one finding, and
+  `required` lists what each folder must have, also when it is the only one. The rule is in no preset and says
+  nothing without options.
+
 ## [0.3.1](https://github.com/ElsiKora/Gate/compare/plugin-repository-v0.3.0...plugin-repository-v0.3.1) (2026-12-15)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.7.

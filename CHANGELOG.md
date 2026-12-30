@@ -33,6 +33,17 @@ Each shared plugin keeps its own changelog next to its code.
   comment, a `$`, an escape or a redirection, gets the whole history; and one whose step names only other
   rules, in quotes, gets the shallow checkout it needs. Run `gate sync` once after the update: until then
   `gate sync --check` reports the workflow of such a repository as out of date.
+- **host:** a plugin that this machine has no memory for is no longer taken for broken. When a plugin that an
+  older commit pins could not be loaded because its code could not be mapped or its memory not allocated,
+  the core stored the answer without it, and `git/main-history` could then report files of that commit until
+  the core's version changed. The run now ends with exit code `2`, says that memory can be the cause,
+  and stores nothing.
+- **host:** a plugin that an older commit pins and that traps while it starts ends the run with exit code
+  `2`, as one that traps while it describes itself does. Until now the answer without it was stored. The
+  error of both says "fails while it starts or describes itself".
+- **host:** at an older commit, a generator that owns a glob it may not own there, such as one that covers a
+  file of the core, is a lasting failure, as it is while the plugin loads: the answer is stored and not
+  computed again in each run.
 
 ## [0.3.9](https://github.com/ElsiKora/Gate/compare/v0.3.8...v0.3.9) (2026-12-30)
 

@@ -13,6 +13,8 @@ use gate_sdk::{Error, Location, Report, Rule, Run, Scope};
 use regex::Regex;
 use sha2::{Digest, Sha256};
 
+use crate::words::is_binary;
+
 /// The token shapes their issuers publish, each a capture group in the order of [`TOKEN_KINDS`].
 static TOKENS: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
@@ -89,9 +91,6 @@ const KEY_BODY: usize = 64;
 /// secrets of one file apart, far too few to reveal one.
 const KEY_HASH: usize = 12;
 
-/// How far into a file a NUL byte marks it as binary, as git decides.
-const BINARY_PROBE: usize = 8000;
-
 /// The rule.
 #[derive(Debug, Default)]
 pub struct TrackedSecrets;
@@ -160,7 +159,7 @@ impl Rule for TrackedSecrets {
             let Some(bytes) = tree.bytes(&path) else {
                 continue;
             };
-            if bytes[..bytes.len().min(BINARY_PROBE)].contains(&0) {
+            if is_binary(&bytes) {
                 continue;
             }
             let text = String::from_utf8_lossy(&bytes);
