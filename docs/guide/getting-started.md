@@ -159,6 +159,9 @@ On a fresh clone, `bin/gate doctor` tells you when `gate sync` has not run yet. 
 after a clone, a core upgrade or a plugin bump: it compiles every plugin, so the first hook does not
 wait for it (compiling is not counted toward the budget either way).
 
+To upgrade, move `[gate] version` and the plugins' pins, run `gate lock`, and only then add a key that the
+new core brings: `gate lock` still runs the old core, which refuses a key it does not know.
+
 The `commit-msg` hook checks only the message being written, before the commit exists: with the
 rules above, `git/commit-message` checks its form and `git/no-ci-skip` refuses a CI-skip directive
 in it. The tree is checked by `pre-commit`, `pre-push` and CI, not again here. Its summary says so:

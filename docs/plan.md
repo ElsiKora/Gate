@@ -189,7 +189,8 @@ reference for every ported rule is the reference implementation, outside this re
 | T-161 | later markdown, nestjs, agents | The three plugins read code fences as Markdown does | planned, after the second batch | T-147 |
 | T-162 | later nestjs | An `order` of several keys in a database read is written as a list, so that sorting an object's keys cannot change it | planned, after the second batch | T-156 |
 | T-163 | later ledger | `ledger/review-progress` reads only the statuses its table needs, for a faster cold run of the history rules | merged 2026-12-30 | T-138, T-157 |
-| T-164 | v0.3.9 | The release of the core and of `frontend`, `git`, `ledger`, `nestjs` and `typescript` | in progress | T-136 to T-140, T-143 to T-148, T-150, T-152 to T-154, T-156, T-157 |
+| T-164 | v0.3.9 | The release of the core and of `frontend`, `git`, `ledger`, `nestjs` and `typescript` | released 2026-12-30 (every asset matches its published checksum) | T-136 to T-140, T-143 to T-148, T-150, T-152 to T-154, T-156, T-157 |
+| T-165 | - | Gate checks itself with the released 0.3.9, and every push to its main has a run of its own | done (lock, sync and check exit 0) | T-164 |
 
 ## Open after rc.1
 

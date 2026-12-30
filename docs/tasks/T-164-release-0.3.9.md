@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | done: released 2026-12-30 |
 | Release | core 0.3.9; `frontend` 0.4.0, `git` 0.3.3, `ledger` 0.3.6, `nestjs` 0.3.7, `typescript` 0.3.4 |
 | Writer | the lead |
 | Reviewer | an independent review session |
@@ -36,7 +36,15 @@ interface stays as it is.
   that a call's own `keyPrefix` can give, and stale status lines) and nine small ones. All are taken in.
 - `scripts/release-check.sh 0.3.9`, with `--keep` for each plugin, exits 0: 145 places agree.
 
+## Released
+
+The tags stand on `c509e953`, whose two workflows on `main` passed. All six release runs succeeded. Each
+downloaded asset matches its published checksum, and the five components equal the farm's build of `2c89ba07`
+byte for byte. `v0.3.9` is the latest release.
+
+What no test proves yet: a product's release that uses the action of T-137 with the real GitHub CLI and
+semantic-release.
+
 ## Resume point
 
-2026-12-30: merged. Next: the workflows on `main`, the six tags one at a time, and every asset against its
-checksum.
+2026-12-30: done.

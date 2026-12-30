@@ -1,15 +1,15 @@
 # Written by `gate lock`. Commit it; never edit it by hand.
 
 [core]
-version = "0.3.8"
+version = "0.3.9"
 
 [core.targets.aarch64-apple-darwin]
-url = "https://github.com/ElsiKora/Gate/releases/download/v0.3.8/gate-aarch64-apple-darwin.tar.gz"
-sha256 = "b484806f1915a2bf8ef64e7212745f244c6c953e94eff6168bf96c3a3b053a39"
+url = "https://github.com/ElsiKora/Gate/releases/download/v0.3.9/gate-aarch64-apple-darwin.tar.gz"
+sha256 = "ecaf326813015476c4fe5d2f461b2ead49f8e654fbf50ae8416e47436cf757e6"
 
 [core.targets.x86_64-unknown-linux-musl]
-url = "https://github.com/ElsiKora/Gate/releases/download/v0.3.8/gate-x86_64-unknown-linux-musl.tar.gz"
-sha256 = "cf29c4519539191df0183f071aac3549a8914a282d3bee95f85397b0ac841185"
+url = "https://github.com/ElsiKora/Gate/releases/download/v0.3.9/gate-x86_64-unknown-linux-musl.tar.gz"
+sha256 = "8e8ed049fed44bbb594e74f108f259e9de34ea4bccb091e7550180b21594f48b"
 
 [plugins."ElsiKora/Gate:agents@0.3.1"]
 url = "https://github.com/ElsiKora/Gate/releases/download/plugin-agents-v0.3.1/agents.wasm"
@@ -19,9 +19,9 @@ sha256 = "3316ab5da4917b7741d865320a3aaec8dcfdfd898f1b16e1fc45eb866f697692"
 url = "https://github.com/ElsiKora/Gate/releases/download/plugin-ci-v0.3.1/ci.wasm"
 sha256 = "a4987d01488664ca66ac86cafbbce85ca9c7d7a253cca95e66e954b3dc947e5d"
 
-[plugins."ElsiKora/Gate:git@0.3.2"]
-url = "https://github.com/ElsiKora/Gate/releases/download/plugin-git-v0.3.2/git.wasm"
-sha256 = "490a8c6aca6823fcf5254e529b663ad74e0519543e168d75700d308274f3938b"
+[plugins."ElsiKora/Gate:git@0.3.3"]
+url = "https://github.com/ElsiKora/Gate/releases/download/plugin-git-v0.3.3/git.wasm"
+sha256 = "657ca4734353e1fb2b6c05bbb25e646295027cb5e782b1316c77b12edf652a3e"
 
 [plugins."ElsiKora/Gate:markdown@0.3.1"]
 url = "https://github.com/ElsiKora/Gate/releases/download/plugin-markdown-v0.3.1/markdown.wasm"
