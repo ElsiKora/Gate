@@ -30,15 +30,14 @@ Waiting for the lead's yes. GitHub's behaviour is quoted from the source of its 
 on 2026-12-30: the page
 [Control workflow concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 and the [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency).
-Nothing here was tried on GitHub.
+The shapes were not run on GitHub; both files were read by actionlint 1.7.12.
 
 ### What GitHub does
 
 - A group has at most one running run. By default "any existing `pending` job or workflow in the same
   concurrency group will be canceled" when a new one is queued. `cancel-in-progress` decides only about
   the running one. So the goal above is right: of three quick pushes, the second one's run is dropped.
-- `queue: max` lets up to 100 runs wait. With `cancel-in-progress: true` it is "a workflow validation
-  error".
+- `queue: max` lets more than one run wait; see [below](#queue-max).
 - `github.run_id` is documented as a group name for a run that shares its group with no other: "both
   unique and defined for the run".
 - The order in a group is by the time each run began to wait, and "ordering is not guaranteed".
@@ -49,8 +48,31 @@ Nothing here was tried on GitHub.
 | --- | --- | --- | --- |
 | **A. A group per run on the default branch** | yes | runs of quick pushes overlap (below) | **recommended** |
 | A2. The same with `github.sha`, a group per commit | all but one case: main moved back to a commit and forward again gives two runs of one commit with different ranges, and those share a group | as A | no: `run_id` has no such case at the same size |
-| B. `queue: max` | yes, up to 100 waiting | main waits for each run in turn. The other refs need `cancel-in-progress` to be true, and GitHub does not say whether an expression that gives true counts as the forbidden pair, nor whether `queue` takes an expression. Wrong either way, every pull request's run is invalid | no, unless GitHub documents it |
+| B. `queue: max` | yes, up to 100 waiting | main waits for each run in turn; GitHub allows the key only without cancelling, which every other ref needs; not on GitHub Enterprise Server; actionlint refuses it | no |
 | C. A range that starts at the last judged commit | the commits yes, each push no: a dropped run leaves its commit without a result | the job must find that commit: `actions: read` and a call to GitHub's API in every run, or a ref the workflow writes. Then an answer for a failed, cancelled or missing run, a force push, and two runs at once | no: much more to go wrong, and a check of the range then depends on the state of a service |
+
+### `queue: max`
+
+- **Since when.** GitHub announced it on
+  [2026-05-07](https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues);
+  its documentation has it since the day before. The documentation shows it for github.com and Enterprise
+  Cloud only: the feature flag of that text names no version of GitHub Enterprise Server.
+- **Limits.** "Up to 100 jobs or workflow runs can be `pending`" in a group, and beyond that "any
+  additional jobs or workflow runs are canceled". The
+  [limits page](https://docs.github.com/en/actions/reference/limits) says "rejected" for the same case and
+  that support cannot raise the limit.
+- **With cancelling.** `queue: max` with `cancel-in-progress: true` is "a workflow validation error". The
+  announcement allows it "when cancel-in-progress is false or not set". The generated workflow sets an
+  expression that is false on the default branch and true on every other ref. GitHub does not say what
+  it does with that, nor whether `queue` takes an expression. If the pair is refused, the workflow is
+  invalid or the runs of every pull request are.
+- **Other tools.** actionlint 1.7.12 refuses the key: `unexpected key "queue" for "concurrency" section`.
+  A repository that runs it over its workflows would fail on the generated file. It passes the file of
+  shape A.
+
+So B needs a second workflow for the default branch or gives up cancelling on the other refs, and it asks
+every user for a GitHub and a linter that know the key. A asks for neither: a `group` expression and
+`github.run_id` are in GitHub's documentation for Enterprise Server as well (3.17 and 3.21 read).
 
 ### The change
 
