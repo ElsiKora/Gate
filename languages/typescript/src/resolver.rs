@@ -83,8 +83,20 @@ const DECLARATION_EXTENSIONS: [(&str, &str); 3] =
 /// the package is tracked, as an import of an untracked package resolves to nothing.
 pub struct Resolver {
     root: PathBuf,
+    /// The tsconfig in the virtual file system; `None` without one.
+    config_file: Option<PathBuf>,
     inner: ResolverGeneric<SourceFileSystem>,
     unreadable: Vec<UnreadableBase>,
+}
+
+/// What the tsconfig maps a specifier to.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AliasTargets {
+    /// The paths, relative to the project root; a file need not be there.
+    pub paths: Vec<String>,
+    /// Whether an entry of `paths` names the specifier, by its own text or by the text around its
+    /// `*`. `false` when only the entry `*` or the `baseUrl` maps it, which map any specifier.
+    pub named: bool,
 }
 
 /// A tsconfig base of the `extends` chain the resolver could not read through the source; it
@@ -131,9 +143,10 @@ impl Resolver {
             Some(tsconfig) => file_system.read_chain(source, &root, tsconfig)?,
             None => Vec::new(),
         };
-        let tsconfig = tsconfig.map(|path| {
+        let config_file = tsconfig.map(|path| root.join(path));
+        let tsconfig = config_file.clone().map(|config_file| {
             TsconfigDiscovery::Manual(TsconfigOptions {
-                config_file: root.join(path),
+                config_file,
                 references: TsconfigReferences::Disabled,
             })
         });
@@ -161,6 +174,7 @@ impl Resolver {
         Ok(Self {
             inner: ResolverGeneric::new_with_file_system(file_system, options),
             root,
+            config_file,
             unreadable,
         })
     }
@@ -213,6 +227,48 @@ impl Resolver {
         }
 
         self.resolve_from(&directory, importer, specifier)
+    }
+
+    /// The project paths the `paths` and the `baseUrl` of the tsconfig map `specifier` to, whether
+    /// or not a file is there; empty without a tsconfig.
+    ///
+    /// # Errors
+    /// Fails when the tsconfig cannot be read or parsed.
+    pub(crate) fn alias_targets(&self, specifier: &str) -> Result<AliasTargets> {
+        let Some(config_file) = &self.config_file else {
+            return Ok(AliasTargets::default());
+        };
+        let config = self.inner.resolve_tsconfig(config_file).map_err(|error| {
+            Error::new(format!(
+                "cannot resolve {specifier:?}: {}",
+                self.relative_text(&error.to_string())
+            ))
+        })?;
+        let named = config
+            .compiler_options
+            .paths
+            .iter()
+            .flatten()
+            .any(|(key, _)| {
+                key.split_once('*')
+                    .map_or(key == specifier, |(before, after)| {
+                        !(before.is_empty() && after.is_empty())
+                            && specifier.len() >= before.len() + after.len()
+                            && specifier.starts_with(before)
+                            && specifier.ends_with(after)
+                    })
+            });
+        let paths = config
+            .resolve_path_alias_or_base_url(specifier)
+            .iter()
+            .filter_map(|path| {
+                normalize(path)
+                    .strip_prefix(&self.root)
+                    .ok()
+                    .and_then(relative_path)
+            })
+            .collect();
+        Ok(AliasTargets { paths, named })
     }
 
     fn resolve_from(

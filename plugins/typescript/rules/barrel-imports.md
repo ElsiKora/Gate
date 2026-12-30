@@ -36,8 +36,8 @@ a barrel, but not the importer:
   a tracked file), no name is reported.
 
 Type-only imports follow the same rule. Files inside a folder import its files directly, and a
-folder without a barrel is not checked. The rule does not read a `require(…)` call or a dynamic
-`import()`.
+folder without a barrel is not checked. The rule reads `import()` and `import.meta.glob()` only with the
+option [`late-imports`](#late-imports), and never a `require(…)` call.
 
 **Owners.** Inside an owner, a folder `owners` matches, the kind children of the owner (its
 subfolders, each with its own barrel) import each other and the owner's files directly: a folder
@@ -56,6 +56,43 @@ skipped; `typescript/parse` reports it.
 
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `deep-path`, `not-exported`.
 
+### Late imports
+
+With `late-imports = true` the rule also judges what a file loads later. It is off by default.
+
+**`import()`** of a fixed path, a string or a template without `${}`, is judged as a static import of that path,
+with options (`import("x", { with: … })`) and with a phase (`import.defer("x")`) too. `#not-exported` speaks where
+the names are written at the import: `const { theme } = await import("x")`.
+
+**`import.meta.glob()`**, Vite's import of many files, is judged by the tracked files each of its patterns
+matches. One pattern gives one finding, which names the first file past a barrel and counts the others. Let the
+pattern match the barrels instead, `../themes/*/index.ts`. With `import: "theme"` a matched barrel that does not
+export `theme` is `#not-exported`. `Object.keys(import.meta.glob(…))` loads no file in Vite and is not judged. The
+rule reads a pattern as Vite does:
+
+- `./` and `../` start at the importing file, or at the option `base`; `/` and `**` start at the project root; any
+  other start is an alias of the tsconfig `paths`, or a folder below its `baseUrl` that is there;
+- a pattern with `!` in front takes its files away from every other pattern of the call;
+- `*` does not cross `/`, and `[id]` is the folder of that name as well as one of the letters;
+- a file or a folder whose name starts with `.` matches only with `exhaustive: true` or when the pattern writes
+  that dot.
+
+**Tests are judged like other files**, and they often import a module late to load it fresh. To leave them out,
+name them in `exempt`, which then covers their static imports too.
+
+**What stays unseen:**
+
+- a computed path, such as `import(name)` or a template with `${}`, and a glob whose patterns or options are not
+  written out;
+- a glob alias that only Vite's configuration knows, not the tsconfig, and a pattern with `(`, `|` or a range such
+  as `{1..3}`. When a pattern with `!` is one of these, the whole call is not judged;
+- Vite's own `root`: `/` always starts at the project root;
+- names taken from the result later: `(await import("x")).theme`, `.then(({ theme }) => …)`,
+  `lazy(() => import("x"))`. The path is still judged, and the TypeScript compiler reports a missing name;
+- a glob with `query` (or the old `as`), which reads text or addresses, not modules, and a file that TypeScript
+  does not resolve, such as a stylesheet or a picture;
+- `import("x")` types, `require.context()`, a test runner's `mock("x")` and `new URL("x", import.meta.url)`.
+
 ## Options
 
 | Option | Type | Default | Meaning |
@@ -63,6 +100,7 @@ Scope: project. Language: `typescript`. Reads history: no. Aspects: `deep-path`,
 | `barrel-name` | string | `"index.ts"` | The file name of a folder's barrel; a name, not a path. |
 | `owners` | array of glob | `[]` | The owner folders whose kind children import each other directly. |
 | `exempt` | array of glob | `[]` | The importing files the rule does not check, such as test roots. |
+| `late-imports` | boolean | `false` | Whether `import()` and `import.meta.glob()` are checked too. |
 
 ```toml
 [rules]
@@ -93,6 +131,20 @@ import { hash } from './accounts';
 error typescript/barrel-imports#not-exported src/app.ts:1
   src/app.ts imports hash from the barrel src/accounts/index.ts, which does not export it
   help: export the name from the barrel src/accounts/index.ts, or keep the import inside src/accounts
+```
+
+With `late-imports = true`, `src/app/load.ts`:
+
+```ts
+export const themes = import.meta.glob('../themes/*/theme.ts');
+```
+
+```text
+error typescript/barrel-imports#deep-path src/app/load.ts:1
+  src/app/load.ts imports ../themes/*/theme.ts (src/themes/acme/theme.ts and 1 more) past the barrel
+  src/themes/acme/index.ts of src/themes/acme
+  help: let the pattern match the folder's barrel src/themes/acme/index.ts instead, and export from it
+  what the import needs; or keep the import inside src/themes/acme
 ```
 
 The finding's target is the importing file's path.
