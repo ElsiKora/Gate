@@ -2,6 +2,38 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:git@<version>`.
 
+## Unreleased
+
+No rule id, aspect, option or finding text changes. `git/commit-message` can report pushed commits it
+passed before; the message being written is judged as before.
+
+### Bug Fixes
+
+- `git/commit-message` reads the message of a pushed commit as git stored it. It took a line that
+  starts with `#` for a comment there too, and stopped at a scissors line. So a commit whose whole
+  message is `#12 Fix it` was not checked. Now such lines are text, as in `commitlint --from`.
+
+  For a consumer, a push that passed can now fail when one of its commits has a `#` line:
+
+  - above all an issue reference directly below a body line, such as `#12 had the same cause`: it
+    starts the footer, so `footer-leading-blank` fails. Put a blank line above it, or do not start the
+    line with it;
+  - a message whose first line starts with `#`: that line is the header, and fails `type-empty`;
+  - a `#` line in the body that is too long, is the last line without a full stop, stands directly
+    below the header, or matches `prohibited-body-lines`, and a `#` line in the footer that is too long;
+  - text below a stored scissors line, which every body and footer check now reads.
+
+  Commits that main already holds are not judged again, but for a push of main without a base and a
+  commit an exception names. **The commits of an open pull request are judged again in its next CI
+  run**, and so are those of an unmerged branch when a new branch made from it is pushed first.
+
+  The line number in a `body-max-line-length` finding of a pushed commit counts `#` lines too. Two
+  bodies now pass `body-full-stop`: one whose last line is a `#` line with a full stop, and one with an
+  old-style `Conflicts:` block below its trailers.
+
+  The `# Conflicts:` blocks that git stores after a conflict are not judged, unlike in commitlint.
+  `git commit -m '#12 Fix it'` still passes the hook, which cannot tell whether git will remove the line.
+
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-git-v0.3.1...plugin-git-v0.3.2) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.8.
