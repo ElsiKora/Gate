@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned, after the first batch (T-127 to T-135) |
+| Status | design written, waits for the lead |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-139-frontend-messages-silent-folder` |
 | Reviewer | an independent review session |
@@ -41,6 +41,186 @@ Most products translate every text a user reads, so this is a gap, not a choice.
 3. Update the rule page, and add an `## Unreleased` entry to `plugins/frontend/CHANGELOG.md` that
    says which findings can newly appear.
 
+## Design
+
+The libraries were read in their documentation and in the source of `i18next` 27.2.16 and
+`react-i18next` 18.0.4.
+
+### 1. The base locale's messages are missing
+
+The rule reports it when there is a reason to expect messages, which is either of:
+
+- the messages folder holds any file, in any layout; or
+- code under `src/` (in Next.js also the root `app/` and the root files), tests and stories left out,
+  imports the pack's translation library by value: `react-i18next` or `i18next`; in `nextjs`,
+  `next-intl` or one of its subpaths. A type-only import does not count.
+
+The import is the sign, not a call: it also covers `<Trans>`, `i18n.t` and `createInstance`, which the
+rule does not follow.
+
+**An app without translations** has neither, so it gets no finding and sets nothing. Its literal texts
+are still reported by `frontend/literal-text`. There is no option for it.
+
+**An app that translates but keeps its messages outside the repository** (a translation service, a
+library whose host app supplies them) gets the finding, since the rule can check nothing there. It
+turns the rule off, `"frontend/messages" = { level = "off" }`, and that line says so to every reader.
+
+The finding is today's, with the same aspect, target and key:
+
+| Case | Text |
+| --- | --- |
+| `locale-files` | `src/shared/i18n/messages/ has no en.json, the base locale` (unchanged) |
+| `area-files` | `src/shared/i18n/messages/ has no en/, the base locale` |
+
+When no message was read at all, only the help differs: `<file> imports react-i18next: write the
+messages of en in <path>, or turn the rule off when the messages are not in this repository`, `<file>`
+being the first importer in path order. Help is no part of a fingerprint.
+
+The finding is left out when the base locale is there in the other layout (`messages/en/` under
+`locale-files`, `messages/en.json` under `area-files`): the `unread` finding of item 3 names that very
+path, and one fault gives one finding.
+
+### 2. Area files
+
+A new option chooses the layout. The rule never guesses it: a guess would accept a folder that holds
+both.
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `layout` | `"locale-files"` or `"area-files"` | `"locale-files"` | `<folder>/<locale>.json`, or `<folder>/<locale>/<area>.json` |
+| `default-area` | string | `"translation"` | i18next's `defaultNS`: the area of a call that names none |
+| `fallback-areas` | list of strings | `[]` | i18next's `fallbackNS`: the areas searched after the call's own |
+
+`default-area` and `fallback-areas` have a meaning only for `area-files` in a pack that uses i18next.
+Set anywhere else they are a configuration error, so no option is ignored without a word.
+
+**How a library maps an area to a file.** The two differ, and the rule follows each one's documentation:
+
+| Pack | The area is | A message is named | Loaded as |
+| --- | --- | --- | --- |
+| `react-vite`, `tanstack-start`, `react-library` (i18next) | the namespace, which is the file's name | `home:title`, as i18next writes it | `./locales/${language}/${namespace}.json` |
+| `nextjs` (next-intl) | only a file; the namespaces are the keys inside it | `Home.title` | each file spread into one object |
+
+**The area of an i18next call**, in the order i18next applies:
+
+1. `t("home:title")`: `home`. The text is split at the first `:` only when i18next splits it: a key
+   with a space, `,`, `?`, `!` or `;` before its first `.` (anywhere, when it has no `.`) is
+   natural language, and stays whole.
+2. `t("title", { ns: "home" })`: `home`.
+3. `useTranslation("home")`, or the first name of `useTranslation(["home", "common"])`: `home`.
+   react-i18next searches the others only with `nsMode: "fallback"`, which the rule does not assume.
+4. otherwise `default-area`.
+
+`fallback-areas` are searched after it. A `keyPrefix` goes in front of the whole text before it is
+split, as i18next does, so `t("home:title")` under a `keyPrefix` is reported: it does not resolve.
+
+**What is compared.** Each `<locale>/<area>.json` with the base locale's file of the same name, for
+every pack, with today's texts for one key. An area that a locale lacks, or has alone, is one finding,
+not one per key:
+
+| Aspect | Text | Target |
+| --- | --- | --- |
+| `locale-keys` | `<folder>/de/ has no home.json, an area of <folder>/en/` | `<folder>/de#home.json` |
+| `locale-keys` | `<folder>/de/home.json is an area that <folder>/en/ lacks` | the path |
+| `unknown-key` | `<file> shows the message home:title, which <folder>/en/ lacks` | `<file>#home:title` |
+| `duplicate` (new, `nextjs` only) | `<folder>/en/home.json has the key Home, which <folder>/en/common.json has too` | `<path>#Home` |
+
+`duplicate` is about a top-level key in two files of one locale. next-intl's documented spread keeps
+the later file's value alone, so messages the rule counts would be missing in the app.
+
+### 3. Files the layout does not read
+
+A new aspect, `unread`. Every tracked file below the messages folder is read or reported; only names
+that start with `.` are left out, as in `frontend/file-names`. A sub-folder is one finding, not one per
+file.
+
+| Layout | What | Text |
+| --- | --- | --- |
+| `locale-files` | a folder in the messages folder | `<folder>/en/ is not read: messages are <folder>/<locale>.json` |
+| `locale-files` | a file that is not `.json` | `<folder>/en.ts is not read: messages are <folder>/<locale>.json` |
+| `area-files` | a file directly in the messages folder | `<folder>/en.json is not read: messages are <folder>/<locale>/<area>.json` |
+| `area-files` | a folder in a locale's folder, or a file there that is not `.json` | the same form |
+| both | a file at a place that is read, whose JSON is no object | `<path> holds no messages: its JSON is not an object` |
+
+The help of the first and the third row names the other layout and the option that chooses it; the help
+of the others says to write the messages as JSON at the path the layout reads, or to move the file out
+of the folder. The target is the path, without the slash. A `README.md` or an `index.ts` in the folder
+is reported too: code belongs one level up, in the `i18n` segment, and a folder of messages alone is
+what makes "everything was read" true.
+
+Areas are one level deep. A namespace with a slash in its name is not documented by i18next, and its
+folder is reported.
+
+### 4. A namespace or prefix that is not a literal
+
+Today `useTranslations(name)` and `keyPrefix: name` with a variable count as "none", and each key is
+then looked up at the wrong place and reported as unknown. Such calls become unread, in both layouts.
+`undefined` and `null` still mean none. This ends false findings and brings none.
+
+### What changes for an existing user
+
+With the default options:
+
+- **New.** `locale-keys`, the missing base locale, in a project whose folder holds no locale file while
+  the code imports the library; `unread`, for whatever else lies in the messages folder.
+- **Ended.** `unknown-key` for a call whose namespace or prefix is a variable.
+- **Unchanged.** A project whose folder holds only `<locale>.json` files, the base among them. Every
+  existing text, target and key. Under `locale-files` the namespace of an i18next call is still not
+  read: one file is one namespace.
+
+The changelog names the new findings and the way out of each.
+
+### What stays unseen
+
+This goes on the rule's page:
+
+- messages in a place the standard does not know (`public/locales/`, a `.ts` object) are not read; the
+  app gets the finding of item 1 through its import;
+- an app that translates with something other than its pack's library, which `frontend/packages` reports
+  when it knows the package;
+- keys in variables, `<Trans i18nKey>`, `i18n.t`, `t` passed to another function, the selector form
+  `t(($) => $.home.title)`, a list of keys;
+- the library's own settings: other separators, `nsMode`, how the app's loader joins the files. The
+  options repeat `defaultNS` and `fallbackNS`; the rule does not compare them with the code.
+
+Locale and area names stay under `frontend/file-names`: `pt-br`, for a folder as for a file today.
+
+### Tests
+
+In `plugins/frontend/tests/code.rs`, synthetic trees:
+
+1. `locale-files` with base and one more locale: no finding (the existing tests stay as they are).
+2. No folder, code imports `react-i18next`: one finding, text and help. The same for `i18next` alone, for
+   `next-intl/server` in `nextjs`, and for a library's `src/i18n/messages/`.
+3. An app without translations: no finding in each pack; nor with a type-only import, nor with an
+   import in a test file.
+4. Only `de.json`: the missing base, as today.
+5. Area files under `locale-files`: one `unread` finding per locale folder, no missing base beside it.
+6. A lone `README.md` and an importing app: `unread` and the missing base; a lone `.gitkeep`: the
+   missing base only.
+7. `area-files`, i18next: passes with each of the four ways to name an area, `fallback-areas` and
+   `default-area`; fails for an unknown key, an unknown area, `home:title` under a `keyPrefix`.
+8. `area-files`, natural-language keys with a colon stay whole.
+9. `area-files`, a missing area, an extra area, a missing key, an empty message, plural forms.
+10. `area-files`, next-intl: keys of all files count together; `duplicate`.
+11. `area-files` with `en.json` in the folder, a nested folder, a `.ts` file: `unread`.
+12. `area-files` without the base locale: the missing base.
+13. A JSON array as a messages file: `unread`, in both layouts.
+14. A namespace and a `keyPrefix` in a variable: no finding, in both layouts; `undefined`: read.
+15. `default-area` under `locale-files`, and in `nextjs`: a configuration error; an unknown `layout` too.
+
+### Questions for the lead
+
+1. The sign that an app translates is the import of the pack's library, and there is no "required"
+   option. Agreed?
+2. For next-intl the rule takes the documented form, files spread into one object, not one namespace per
+   file name. A project that keys its messages by file name would get `unknown-key` findings. Agreed?
+3. `default-area` and `fallback-areas`: both now, or `default-area` alone? Without the second, a text
+   that `fallbackNS: "common"` finds is a false finding, so the proposal is both.
+4. `unread` covers a `README.md` and an `index.ts` in the messages folder. Strict as written, or only
+   files that could hold messages?
+5. Item 4 ends false findings that exist today under the flat layout as well. In this task?
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny, the release build and the
@@ -49,5 +229,5 @@ Most products translate every text a user reads, so this is a gap, not a choice.
 
 ## Resume point
 
-2026-12-29: planned by the lead, after confirming the gap in the source. It starts after the first
-batch.
+2026-12-30: the design is above, with five questions for the lead. No product code is written. Next:
+the lead's answers, then the code in `plugins/frontend/src/rules/messages.rs`.
