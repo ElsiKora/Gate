@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::config::{Config, Entry, Fault, Reader, Settled, folder_of};
-use super::pattern::Pattern;
+use super::pattern::{Pattern, Version};
 
 /// The extensions of TypeScript files, by the groups in which one name shadows another, each group
 /// from its first choice to its last.
@@ -39,12 +39,12 @@ pub(super) fn files(
         return Err(fault.clone());
     }
     let settled = reader.settle(config)?;
-    if settled.is_open() {
+    if let Some(name) = settled.open() {
         return Err(unsettled(
             owner,
-            "include",
+            name,
             "it extends a package, which the plugin does not read and which may set it",
-            format!("write include in {owner}"),
+            format!("write {name} in {owner}"),
         ));
     }
     let list = List::new(reader, &settled, &config.path, tracked)?;
@@ -59,18 +59,38 @@ pub(super) fn files(
 
     let javascript = settled.javascript();
     let json = settled.json();
-    let files = list.files(javascript.unwrap_or(false), json.unwrap_or(false));
-    if javascript.is_none() && list.files(true, json.unwrap_or(false)) != files {
+    let find = |javascript: bool, json: bool| list.files(javascript, json, Version::Six);
+    let files = find(javascript.unwrap_or(false), json.unwrap_or(false));
+    if javascript.is_none() && find(true, json.unwrap_or(false)) != files {
         return Err(option(
             "allowJs",
             "it extends a package, which the plugin does not read and which may set it",
         ));
     }
-    if json.is_none() && list.files(javascript.unwrap_or(false), true) != files {
+    if json.is_none() && find(javascript.unwrap_or(false), true) != files {
         return Err(option(
             "resolveJsonModule",
             "its default depends on the version of TypeScript",
         ));
+    }
+    let newer = list.files(
+        javascript.unwrap_or(false),
+        json.unwrap_or(false),
+        Version::Seven,
+    );
+    if let Some(path) = files.symmetric_difference(&newer).next() {
+        let shown = reader.paths.in_project(&config.path);
+        let path = reader.paths.in_project(path);
+        return Err(Fault {
+            site: Some(shown.clone()),
+            key: "versions".to_owned(),
+            message: format!(
+                "{shown} names other files to TypeScript 6 than to TypeScript 7, which read a \
+                 wildcard differently beside a first . and a last .min.js: {path} is one"
+            ),
+            target: shown,
+            help: "name the file or its folder without a wildcard, or exclude it".to_owned(),
+        });
     }
     Ok(files
         .iter()
@@ -153,8 +173,8 @@ impl<'l> List<'l> {
         })
     }
 
-    /// The files, with those in JavaScript and in JSON when the options let them in.
-    fn files(&self, javascript: bool, json: bool) -> BTreeSet<String> {
+    /// The files `version` finds, with those in JavaScript and in JSON when the options let them in.
+    fn files(&self, javascript: bool, json: bool, version: Version) -> BTreeSet<String> {
         let groups = if javascript {
             WITH_JAVASCRIPT
         } else {
@@ -175,13 +195,17 @@ impl<'l> List<'l> {
                 continue;
             }
             if data {
-                if self.json.iter().any(|pattern| pattern.includes(&names)) {
+                if self
+                    .json
+                    .iter()
+                    .any(|pattern| pattern.includes(&names, version))
+                {
                     files.insert(path.clone());
                 }
             } else if let Some(index) = self
                 .include
                 .iter()
-                .position(|pattern| pattern.includes(&names))
+                .position(|pattern| pattern.includes(&names, version))
             {
                 found.entry(index).or_default().push(path);
             }

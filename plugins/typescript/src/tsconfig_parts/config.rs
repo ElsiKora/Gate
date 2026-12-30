@@ -187,6 +187,11 @@ pub(super) struct Settled {
     resolve_json_module: Option<Setting>,
     /// Whether the chain extends a package, which the plugin does not read.
     package: bool,
+    /// Whether a package may have replaced the `include` of a base before it, and nothing sets it
+    /// again.
+    include_in_doubt: bool,
+    /// The same of `files`.
+    files_in_doubt: bool,
 }
 
 impl Settled {
@@ -209,11 +214,15 @@ impl Settled {
             }
         }
         if other.package {
-            // The package may replace the lists of the bases before it.
+            // The package may replace the lists of the bases before it, or leave them.
             self.package = true;
-            self.include = None;
-            self.files = None;
+            self.include_in_doubt |= self.include.take().is_some();
+            self.files_in_doubt |= self.files.take().is_some();
         }
+        self.include_in_doubt =
+            other.include.is_none() && (self.include_in_doubt || other.include_in_doubt);
+        self.files_in_doubt =
+            other.files.is_none() && (self.files_in_doubt || other.files_in_doubt);
         set(&mut self.include, other.include);
         set(&mut self.exclude, other.exclude);
         set(&mut self.files, other.files);
@@ -238,9 +247,17 @@ impl Settled {
         })
     }
 
-    /// Whether a package the chain extends may say which files are meant, and nothing after it does.
-    pub(super) fn is_open(&self) -> bool {
-        self.package && self.include.is_none() && self.files.is_none()
+    /// The list that a package the chain extends may give or replace, when nothing after it says
+    /// which files are meant.
+    pub(super) fn open(&self) -> Option<&'static str> {
+        let neither = self.package && self.include.is_none() && self.files.is_none();
+        if self.files_in_doubt {
+            Some("files")
+        } else if self.include_in_doubt || neither {
+            Some("include")
+        } else {
+            None
+        }
     }
 
     /// Whether JavaScript files are in the list; `None` when the chain does not settle it.

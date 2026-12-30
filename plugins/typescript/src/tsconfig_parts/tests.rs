@@ -187,10 +187,37 @@ fn a_package_that_may_say_which_files_are_meant_leaves_the_list_open() {
             Ok("src/a.ts"),
         ),
         (r#""@acme/tsconfig""#, r#","files":["b.ts"]"#, Ok("b.ts")),
+        (
+            r#"["./own.json","@acme/tsconfig","./own.json"]"#,
+            "",
+            Ok("src/a.ts"),
+        ),
+        // The package may leave the list of a base before it, or replace it.
+        (
+            r#"["./own.json","@acme/tsconfig"]"#,
+            r#","files":["b.ts"]"#,
+            Err("include"),
+        ),
+        (
+            r#"["./files.json","@acme/tsconfig"]"#,
+            r#","include":["src"]"#,
+            Err("files"),
+        ),
+        (r#"["./both.json"]"#, r#","files":["b.ts"]"#, Err("include")),
+        (
+            r#"["./own.json","@acme/tsconfig"]"#,
+            r#","include":["src"]"#,
+            Ok("src/a.ts"),
+        ),
     ] {
         let tsconfig = format!(r#"{{"extends":{extends}{rest}}}"#);
         let found = Files::new(&[
             ("own.json", r#"{"include":["src"]}"#),
+            ("files.json", r#"{"files":["b.ts"]}"#),
+            (
+                "both.json",
+                r#"{"extends":["./own.json","@acme/tsconfig"]}"#,
+            ),
             ("tsconfig.json", tsconfig.as_str()),
             ("src/a.ts", ""),
             ("b.ts", ""),
@@ -253,6 +280,58 @@ fn a_path_whose_place_is_not_known_is_never_left_out_in_silence() {
         .named("", "tsconfig.json"),
         Ok(vec!["src/a.ts".to_owned()])
     );
+}
+
+#[test]
+fn a_wildcard_that_two_versions_read_differently_is_reported_when_the_list_depends_on_it() {
+    let list = |include: &str, rest: &str| {
+        let tsconfig = format!(
+            r#"{{"include":["src/b.ts","{include}"],"compilerOptions":{{"allowJs":true}}{rest}}}"#
+        );
+        Files::new(&[
+            ("tsconfig.json", tsconfig.as_str()),
+            ("src/.c.js", ""),
+            ("src/a.min.js", ""),
+            ("src/b.ts", ""),
+            ("lib/d.min.js/e.ts", ""),
+        ])
+        .named("", "tsconfig.json")
+        .map_err(|fault| (fault.key, fault.message))
+    };
+    let only = |files: &[&str]| -> Result<Vec<String>, (String, String)> {
+        Ok(files.iter().map(|file| (*file).to_owned()).collect())
+    };
+    for (include, path) in [
+        ("src/a.*.js", "src/a.min.js"),
+        ("src/a?min.js", "src/a.min.js"),
+        ("src/*.c.js", "src/.c.js"),
+        ("lib/*/e.ts", "lib/d.min.js/e.ts"),
+    ] {
+        assert_eq!(
+            list(include, ""),
+            Err((
+                "versions".to_owned(),
+                format!(
+                    "tsconfig.json names other files to TypeScript 6 than to TypeScript 7, which read a wildcard differently beside a first . and a last .min.js: {path} is one"
+                )
+            )),
+            "{include}"
+        );
+    }
+    // Both versions agree here, or what they differ on is excluded.
+    for (include, rest, files) in [
+        ("src/*", "", only(&["src/b.ts"])),
+        ("src/*.min.js", "", only(&["src/a.min.js", "src/b.ts"])),
+        ("src/a.min.js", "", only(&["src/a.min.js", "src/b.ts"])),
+        ("lib", "", only(&["lib/d.min.js/e.ts", "src/b.ts"])),
+        (
+            "src/a.*.js",
+            r#","exclude":["**/*.min.js"]"#,
+            only(&["src/b.ts"]),
+        ),
+    ] {
+        assert_eq!(list(include, rest), files, "{include}");
+    }
 }
 
 #[test]

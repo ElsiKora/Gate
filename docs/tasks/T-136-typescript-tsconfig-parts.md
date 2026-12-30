@@ -221,10 +221,19 @@ Settled while writing:
 
 ### The comparison with `tsc`
 
-The table: `node compare.mjs plugins/typescript/tests/tsconfig_parts/cases.json <typescript 6.0.3> <typescript
-7.0.2>`, a script outside this repository that writes each case to disk and runs
-`tsc --listFilesOnly --noLib --noEmit -p <tsconfig>`. On 2026-12-30 it printed `68 the same, 0 different` for each
-version and exited 0; with the trees of the review, `85 the same, 0 different`. The rule's side of the table is the unit test `the_list_is_the_one_tsc_gives`.
+Three scripts outside this repository, all run on 2026-12-30:
+
+- **The table.** `node compare.mjs plugins/typescript/tests/tsconfig_parts/cases.json <typescript 6.0.3>
+  <typescript 7.0.2>` writes each case to disk and runs `tsc --listFilesOnly --noLib --noEmit -p <tsconfig>`. It
+  printed `90 the same, 0 different` for each version and exited 0. The rule's side is the unit test
+  `the_list_is_the_one_tsc_gives`.
+- **The matcher.** `node fuzz.cjs <typescript 6.0.3>` holds a port of `pattern.rs` against the regular
+  expressions of the compiler, on random patterns and paths, as `include` and as `exclude`. It printed `600000
+  pairs, 84473 matches, 0 differences`.
+- **Names with a first dot and with `.min.js`**, where the versions differ. `node minified.mjs <typescript
+  6.0.3> <typescript 7.0.2>` runs 150 patterns, 21 written and the rest random, over files and folders with such
+  names, and holds a port of the rule's two readings against each version. It printed `150 patterns on 6, 150 on 7, 0
+  against the readings`.
 
 A real tree, an export of a consumer whose test project is split into four parts:
 `tsc --listFilesOnly --noLib --noResolve -p <tsconfig>` gave 6,329 files for the project and 4,974, 4,715, 4,710 and
@@ -251,6 +260,18 @@ in the sources.
   N5: a shared folder below another one is a configuration error. N6: the two tests look for the whole error.
 - Left of N4: a base that one `extends` names twice is read twice. A chain is a few files deep.
 
+### The second look at `9d7143be`
+
+One M and two N. The review of the code ends with it, by the lead's word.
+
+- M1: a package after another base in `extends` may replace the `include` or `files` of that base, or leave it. Until
+  a later file sets the list again, that is `config` too; both directions are tested, and the page says it.
+- N1: the versions differ, and in more than the review saw. With `allowJs`, `a.*.js` finds `a.min.js` in 6.0.3 and
+  not in 7.0.2, which wants `.min.` in the pattern, for a folder's name as well. And `*.*` finds `.a.js` in 6.0.3, while a
+  wildcard at the start never matches a first dot in 7.0.2. The rule computes both lists and reports `config` when
+  they differ, as it does for a `null` list. `exclude` and `**` are the same in both.
+- N2, `?` and a character outside the basic plane, is left: 6.0.3 counts such a character as two.
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny, the release build and the
@@ -260,5 +281,5 @@ in the sources.
 
 ## Resume point
 
-2026-12-30: the review of `1ef97e7d` is answered on `task/T-136-typescript-tsconfig-parts`. Nothing is compiled
-yet. Next: the run on the farm with the component, then the comparison of the rule's lists on the real tree.
+2026-12-30: the second look is answered on `task/T-136-typescript-tsconfig-parts`. Nothing is compiled yet.
+Next: the run on the farm with the component, then the comparison of the rule's lists on the real tree.

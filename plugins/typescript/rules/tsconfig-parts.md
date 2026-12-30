@@ -67,6 +67,11 @@ A base outside the project, such as `../../tsconfig.base.json`, is read when the
 - a tsconfig that names no tracked file;
 - neither `include` nor `files` after a base that is a package, such as `@tsconfig/node24`. The plugin does
   not read a package, which may name the files. Write `include` in the project's tsconfig;
+- an `include` or `files` of a base that stands before a package in a list of `extends`. The package may
+  replace that list or leave it. Write the list again in the project's tsconfig;
+- a wildcard of `include` that TypeScript 6 and 7 read differently, when the list depends on it: `a.*.js`
+  finds `a.min.js`, and `*.*` finds `.a.js`, in version 6 only. Name such a file or its folder without a wildcard,
+  or exclude it;
 - `allowJs` or `resolveJsonModule` that nothing settles, when the list depends on it: a package may set the
   first, and the default of the second depends on the version of TypeScript. Set the option in the
   project's tsconfig.

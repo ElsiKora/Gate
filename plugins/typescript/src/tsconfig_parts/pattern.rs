@@ -4,8 +4,19 @@
 /// The folders a wildcard of `include` never enters.
 const PACKAGE_FOLDERS: [&str; 3] = ["node_modules", "bower_components", "jspm_packages"];
 
-/// The end of a name that `*` does not match in a file of `include`.
+/// The end of a name that a wildcard of `include` does not match, each version in its own way.
 const MINIFIED: &str = ".min.js";
+
+/// A version of the compiler, where two read the wildcards of `include` differently.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Version {
+    /// TypeScript 6: `*` does not match the first `.` of a file's last `.min.js`, and a wildcard at
+    /// the start does not match a first `.`, which the next character of the pattern may.
+    Six,
+    /// TypeScript 7: a name that ends in `.min.js` needs `.min.` in the pattern, and one that starts
+    /// with `.` no wildcard at the start.
+    Seven,
+}
 
 /// One component of a pattern.
 #[derive(Debug)]
@@ -54,28 +65,30 @@ impl Pattern {
         Self { components }
     }
 
-    /// Whether the pattern, as an `include`, names the file whose path has the components `file`.
-    pub(super) fn includes(&self, file: &[&str]) -> bool {
+    /// Whether the pattern, as an `include`, names the file whose path has the components `file`, as
+    /// `version` reads it.
+    pub(super) fn includes(&self, file: &[&str], version: Version) -> bool {
         // The compiler gives a pattern that ends in `**` no meaning.
         !matches!(self.components.last(), Some(Component::Folders))
-            && self.reach(file, true).last() == Some(&true)
+            && self.reach(file, Some(version)).last() == Some(&true)
     }
 
     /// Whether the pattern, as an `exclude`, names the file whose path has the components `file`,
     /// or a folder above it.
     pub(super) fn excludes(&self, file: &[&str]) -> bool {
-        self.reach(file, false).contains(&true)
+        self.reach(file, None).contains(&true)
     }
 
-    /// For each number of leading components of `file`, whether the whole pattern matches them.
-    fn reach(&self, file: &[&str], included: bool) -> Vec<bool> {
+    /// For each number of leading components of `file`, whether the whole pattern matches them: as an
+    /// `include` of the version, or as an `exclude`, which every version reads alike.
+    fn reach(&self, file: &[&str], include: Option<Version>) -> Vec<bool> {
         let mut reached = vec![false; file.len() + 1];
         reached[0] = true;
         for component in &self.components {
             if matches!(component, Component::Folders) {
                 for (index, name) in file.iter().enumerate() {
-                    let closed =
-                        included && (name.starts_with('.') || PACKAGE_FOLDERS.contains(name));
+                    let closed = include.is_some()
+                        && (name.starts_with('.') || PACKAGE_FOLDERS.contains(name));
                     if reached[index] && !closed {
                         reached[index + 1] = true;
                     }
@@ -84,10 +97,11 @@ impl Pattern {
             }
             // From the end, so that the component takes one name and not a row of them.
             for (index, name) in file.iter().enumerate().rev() {
-                let place = match (included, index + 1 == file.len()) {
-                    (false, _) => Place::Excluded,
-                    (true, true) => Place::File,
-                    (true, false) => Place::Folder,
+                let place = match (include, index + 1 == file.len()) {
+                    (None, _) => Place::Excluded,
+                    (Some(Version::Six), true) => Place::File,
+                    (Some(Version::Six), false) => Place::Folder,
+                    (Some(Version::Seven), _) => Place::Seven,
                 };
                 reached[index + 1] = reached[index] && component.matches(name, place);
             }
@@ -114,17 +128,28 @@ impl Component {
 /// Where a name stands, which decides what a wildcard matches in it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Place {
-    /// The last name of an included path.
+    /// The last name of an included path, to TypeScript 6.
     File,
-    /// A folder of an included path.
+    /// A folder of an included path, to TypeScript 6.
     Folder,
+    /// Any name of an included path, to TypeScript 7.
+    Seven,
     /// Any name of an excluded path.
     Excluded,
 }
 
-/// Whether `pattern` matches the whole of `name`. In an `include`, a wildcard at the start does not
-/// match a first `.`, and `*` does not match the `.` of a file's last `.min.js`.
+/// Whether `pattern` matches the whole of `name`, with what [`Version`] says of an `include`.
 fn wildcard(pattern: &[char], name: &str, place: Place) -> bool {
+    if place == Place::Seven {
+        let starts = matches!(pattern.first(), Some('*' | '?'));
+        let written: Vec<char> = ".min.".chars().collect();
+        if (starts && name.starts_with('.'))
+            || (name.ends_with(MINIFIED)
+                && !pattern.windows(written.len()).any(|part| part == written))
+        {
+            return false;
+        }
+    }
     let characters: Vec<char> = name.chars().collect();
     let minified = (place == Place::File && name.ends_with(MINIFIED))
         .then(|| characters.len() - MINIFIED.len());

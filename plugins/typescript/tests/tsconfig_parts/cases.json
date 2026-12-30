@@ -297,5 +297,23 @@
       "child.json": {"unknown": ["shared/b.ts"]},
       "letters.json": {"unknown": ["shared/b.ts"]}
     }
+  },
+  {
+    "name": "a folder named as a minified file, and exclude, which every version reads alike",
+    "files": ["src/a.min.js/f.ts", "src/b.min.js", "src/.c.js", "src/d.js", "src/e.min.js/deep/g.ts"],
+    "configs": {
+      "deep.json": "{\"include\":[\"src\"],\"compilerOptions\":{\"allowJs\":true}}",
+      "ex.json": "{\"include\":[\"src\",\"src/b.min.js\",\"src/.c.js\"],\"exclude\":[\"src/*.js\"],\"compilerOptions\":{\"allowJs\":true}}",
+      "ex2.json": "{\"include\":[\"src\",\"src/b.min.js\",\"src/.c.js\"],\"exclude\":[\"src/?.*.js\",\"src/.*\"],\"compilerOptions\":{\"allowJs\":true}}",
+      "ex3.json": "{\"include\":[\"src\",\"src/b.min.js\",\"src/.c.js\"],\"exclude\":[\"src/*.*\"],\"compilerOptions\":{\"allowJs\":true}}",
+      "lit.json": "{\"include\":[\"src/a.min.js\",\"src/a.min.js/*\",\"src/b.min.js\"],\"compilerOptions\":{\"allowJs\":true}}"
+    },
+    "expect": {
+      "deep.json": ["src/a.min.js/f.ts", "src/d.js", "src/e.min.js/deep/g.ts"],
+      "ex.json": "refused",
+      "ex2.json": ["src/d.js"],
+      "ex3.json": "refused",
+      "lit.json": ["src/a.min.js/f.ts", "src/b.min.js"]
+    }
   }
 ]
