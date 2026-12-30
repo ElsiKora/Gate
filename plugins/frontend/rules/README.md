@@ -80,8 +80,10 @@ options = { pack = "react-vite", kit = "src/shared/ui" }
 "frontend/story-pictures" = { level = "error", options = { folder = "test/screens", themes = ["light", "dark"] } }
 ```
 
-- **The kit** is every file below the folder. **Outside** is every other source file of the app, tests and stories
-  included.
+- **The kit** is every file below the folder. **Outside** is every other `.ts` and `.tsx` file of `src/`, tests and
+  stories included; in `nextjs` also those of the root `app/` and the files Next.js looks up at the project root
+  (`middleware.ts`, `proxy.ts`, `instrumentation.ts`, `instrumentation-client.ts`). Folders of
+  `[languages.typescript] skip-folders` are not read.
 - **A part** is a folder directly in the kit that holds, at any depth, a `.tsx` file that is neither a test nor a story. A
   folder of fonts or of helpers is no part.
 

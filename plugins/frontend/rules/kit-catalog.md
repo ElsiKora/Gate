@@ -22,7 +22,8 @@ between are free, and so is the rest of the page.
   has a row already (target `<catalog>#<part>`). A part without a row is one finding, not one more for each story.
 - `story`: the part's stories file exports a story that the row does not name (target `<stories file>#<story>`), or the row
   names one that the file does not export (target `<catalog>#<part>:<story>`).
-- `input`: nothing else is reported then. Target: the folder or the catalog, at the file the options came from.
+- `input`: nothing else is reported then. Target: the folder, at the project's `gate.toml`, or the
+  catalog, at the rule's options file when it has one.
   - `kit` names a folder that holds no file, or no part of a kit.
   - `catalog` names a file that is not tracked, or one without a row.
 

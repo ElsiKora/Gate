@@ -6687,6 +6687,41 @@ fn a_frontend_project_without_a_pack_is_a_configuration_error_that_names_the_pac
     );
 }
 
+/// `"frontend/*"` turns on the rules about the UI kit too, which no preset does: a project without a
+/// kit hears which line to write, or turns them off by name.
+#[test]
+fn the_family_of_frontend_asks_for_the_kit_its_rules_need() {
+    let (path, _) = frontend();
+    let repo = Repo::empty();
+    repo.write("src/shared/lib/one.ts", "export const one = 1;\n");
+    let plugin = format!("frontend={}", path.display());
+    let check = |rules: &str| {
+        repo.write(
+            "gate.toml",
+            &format!(
+                "[gate]\nversion = \"{VERSION}\"\n\n[plugins.frontend]\nsource = \"acme/rules:frontend@0.3.0\"\noptions = {{ pack = \"react-vite\" }}\n\n[rules]\n\"frontend/*\" = \"error\"\n{rules}"
+            ),
+        );
+        repo.commit("configure");
+        repo.gate(&["check", "--plugin", &plugin])
+    };
+
+    let output = check("");
+    assert_eq!(output.status.code(), Some(2), "{}", text(&output.stdout));
+    let message = text(&output.stderr);
+    assert!(
+        message.starts_with("gate: configuration error:")
+            && message.contains("[plugins.frontend] options has no kit")
+            && message.contains("kit = \"src/shared/ui\""),
+        "{message}"
+    );
+
+    let output = check(
+        "\"frontend/native-controls\" = \"off\"\n\"frontend/kit-packages\" = \"off\"\n\"frontend/kit-look\" = \"off\"\n\"frontend/kit-imports\" = \"off\"\n\"frontend/kit-stories\" = \"off\"\n\"frontend/kit-catalog\" = \"off\"\n\"frontend/story-pictures\" = \"off\"\n",
+    );
+    assert_ne!(output.status.code(), Some(2), "{}", text(&output.stderr));
+}
+
 #[test]
 fn an_unknown_pack_names_the_four_packs_and_an_unknown_preset_names_the_presets() {
     let output = frontend_check(Some("next"), &[("src/main.tsx", "export {};\n")]);

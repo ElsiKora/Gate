@@ -55,8 +55,9 @@ impl Kit {
             .collect();
 
         if parts.is_empty() {
-            return Ok(Err(Box::new(input(
-                run,
+            // The plugin's options stand in the configuration, never in a rule's options file.
+            return Ok(Err(Box::new(unread(
+                run.config_file(),
                 &folder,
                 format!("kit names {folder}, which {held}"),
                 "write the folder of the app's UI kit in [plugins.frontend] options kit, or turn the rule off",
@@ -119,9 +120,8 @@ fn part_of<'p>(folder: &str, path: &'p str) -> Option<&'p str> {
     (name.extension == "tsx" && !name.test_or_story()).then_some(part)
 }
 
-/// The finding of a rule whose options name `named`, which it cannot read, at the file the options
-/// came from: the options file, or the project's `gate.toml`. A project without either gets it
-/// without a place.
+/// The finding of a rule whose own options name `named`, which it cannot read, at the file those
+/// options came from: the rule's options file, or the project's `gate.toml`.
 #[must_use]
 pub fn input<O>(
     run: &Run<'_, O, TypeScriptCall>,
@@ -129,11 +129,23 @@ pub fn input<O>(
     message: impl Into<String>,
     help: impl Into<String>,
 ) -> Found {
-    let file = run
-        .options_file()
-        .or_else(|| run.config_file())
-        .unwrap_or_default();
-    let mut found = Found::at(INPUT, file, message, help);
+    unread(
+        run.options_file().or_else(|| run.config_file()),
+        named,
+        message,
+        help,
+    )
+}
+
+/// The finding at `file` that an option names `named`, which the rule cannot read. Without a file, as
+/// in a project without a `gate.toml` of its own, it has no place.
+fn unread(
+    file: Option<&str>,
+    named: &str,
+    message: impl Into<String>,
+    help: impl Into<String>,
+) -> Found {
+    let mut found = Found::at(INPUT, file.unwrap_or_default(), message, help);
     named.clone_into(&mut found.target);
     named.clone_into(&mut found.key);
     found

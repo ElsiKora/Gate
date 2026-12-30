@@ -18,7 +18,7 @@ kit that holds a component.
 - `loose`: a `.tsx` component directly in the kit. It has no folder, so no rule would ask for its stories, its row and its
   pictures. Target: the file.
 - `input`: `kit` names a folder that holds no file, or no part of a kit. Nothing else is reported then. Target:
-  the folder, at the file the options came from.
+  the folder, at the project's `gate.toml`.
 
 | Right | Wrong |
 | --- | --- |

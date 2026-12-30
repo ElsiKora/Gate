@@ -25,7 +25,8 @@ A picture stands at `<folder>/<theme>/<part>/<story>.png`:
 - `missing`: a story has no picture in a theme, one finding for each theme. Target: the picture.
 - `unknown`: a tracked `.png` file below `folder` that is no picture of a story: the story or the part is gone, the theme is
   not one of `themes`, or the file lies at another depth. Target: the picture.
-- `input`: nothing else is reported then. Target: the folder, at the file the options came from.
+- `input`: nothing else is reported then. Target: the folder, that of the kit at the project's
+  `gate.toml`, that of the pictures at the rule's options file when it has one.
   - `kit` names a folder that holds no file, or no part of a kit.
   - `folder` holds no `.png` file.
 

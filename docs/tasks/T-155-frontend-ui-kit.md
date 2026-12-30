@@ -407,7 +407,7 @@ Each step is reviewed, green on the farm and merged on its own, and each is usef
    already link.
 3. Norm 4: the reader of stylesheets, the largest single piece, and the one that no other norm waits for.
 
-`globset`, which six plugins already link, comes with step 1. T-167 merges first, and main is merged into the branch
+`globset` came to the plugin with T-167. T-167 merges first, and main is merged into the branch
 before step 1 is reviewed.
 
 ### Tests
@@ -420,7 +420,7 @@ pack also for `nextjs` and `react-library`.
 - **Norm 1.** Each element; `createElement` on `React`, on `document` and alone; `<motion.button>`; a role in a choice and in a
   list; the same code in the kit passes; `roles` replaces the list.
 - **Norm 2.** A subpath, a scope, `import()`, a re-export, a type; `some-icons-extra` is not `some-icons`; an importer passes.
-- **Norm 3.** Each group once, each place that begins like a look; force before and after; brackets; variants; a cut
+- **Norm 3.** Each group once, each place that begins like a look, a Vite app whose alias stands in `tsconfig.app.json`; force before and after; brackets; variants; a cut
   template; `cn` with a condition and an object; a function; a comparison passes; a router's `Link` passes; a part under
   another name and a member part are found; `style` on a native element and on a part; `looks`.
 - **Norm 4.** Each form in a sheet, in a custom property, in `@theme`, nested, in a comment and in a selector; an animation named
@@ -504,9 +504,9 @@ same day the consumer extended its checks, and norms 4 and 7 were brought up to 
 
 2026-12-30: the design is approved. Step 1 (norms 1, 2, 3 and 5) is written on this branch with its tests and pages, on
 main with T-167 (`frontend` 0.4.1). The run of `2992f91f`: clippy and the `frontend` tests of `gate` exit 0; of the plugin's
-tests one old one failed, which ran the new rules without a kit and has one now. The comparison is above. Next: the
-fix round after the review, then the full round.
+tests one old one failed, which ran the new rules without a kit and has one now. The comparison is above. The
+review of `2992f91f` had one major finding, five minor ones and six nits, all taken in one fix round. Next: the full round.
 
-2026-12-30: step 2 (norms 8, 6 and 7) is written on `task/T-155-frontend-ui-kit-step-2`, cut from the tip of step 1, and
-waits for its first run on the farm. Main comes in once step 1 is merged; then the comparison of these three rules and the
-review. Step 3 (norm 4) gets `-step-3`.
+2026-12-30: step 2 (norms 8, 6 and 7) is written on `task/T-155-frontend-ui-kit-step-2`, cut from the tip of step 1, with the
+fix round of step 1 merged in, and waits for its first run on the farm. Main comes in once step 1 is merged; then the
+comparison of these three rules and the review. Step 3 (norm 4) gets `-step-3`.

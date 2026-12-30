@@ -6,17 +6,20 @@ Outside the UI kit nobody draws a control by hand.
 
 An app with a UI kit looks and behaves the same on every screen as long as every screen uses it. One
 button drawn by hand has its own focus mark, its own states and its own mistakes. The rule reports it in
-every `.ts` and `.tsx` file outside the kit, tests and stories included; the generated API client is not read.
+every `.ts` and `.tsx` file [outside the kit](README.md#the-ui-kit): in `src/`, and in `nextjs` also in the root `app/`
+and in the files Next.js looks up at the project root. Tests and stories are included; the generated API client is not
+read.
 
 - `element`: a native `button`, `details`, `dialog`, `input`, `label`, `meter`, `progress`, `select`, `style`,
   `summary`, `table` or `textarea`: as a JSX element, as a member of a library (`<motion.button>`), or through
-  `createElement("button")` on any receiver. Target `<path>#button`.
+  `createElement("button")`: on any receiver, imported under another name, and with a choice of names
+  (`createElement(open ? "button" : "div")`). Target `<path>#button`.
 - `role`: another element with a control's role: `<div role="button">`, also in a choice
   (`role={open ? "dialog" : undefined}`), in a list of roles, and in
   `createElement("div", { role: "button" })`. Target `<path>#role:button`. An element that is a control itself
   gives one finding, for the element.
 - `input`: `kit` names a folder that holds no file, or no part of a kit. Nothing else is reported then. Target:
-  the folder, at the file the options came from.
+  the folder, at the project's `gate.toml`.
 
 | Right | Wrong |
 | --- | --- |
@@ -28,7 +31,7 @@ every `.ts` and `.tsx` file outside the kit, tests and stories included; the gen
 
 - A tag in a variable or a property: `const Tag = "button"`, `<Card as="button">`.
 - `styled.button`, and HTML in a string.
-- A role that is computed or comes in a variable, and one in properties that are spread (`{...given}`).
+- A role that is computed, that a template cuts (`` `tab${rest}` ``) or that comes in a variable, and one in properties that are spread (`{...given}`).
 
 Packs: all four.
 

@@ -11,7 +11,7 @@ use gate_sdk::{Rule, Run};
 use gate_typescript::SourceFile;
 use gate_typescript::call::TypeScriptCall;
 
-use crate::code::Project;
+use crate::code::{Project, joined};
 use crate::elements::{Element, Reach, Tag, elements, module_of, texts};
 use crate::kit::{INPUT, Kit, distinct};
 use crate::options::{KIT, PACK};
@@ -260,8 +260,11 @@ fn part(
     let Some(module) = module_of(file, root) else {
         return Ok(false);
     };
+    // The resolver reads the one tsconfig of the settings, which in a Vite app may only name the one
+    // that has the alias; the path as written then tells the folder.
     Ok(project
         .resolve(path, &module)?
+        .or_else(|| joined(path, &module))
         .is_some_and(|target| kit.holds(&target)))
 }
 
@@ -419,11 +422,7 @@ mod tests {
             "flex",
             "hidden",
             "h-full",
-            "text-center",
             "tablet:text-left",
-            "text-ellipsis",
-            "border-collapse",
-            "border-spacing-2",
             "bordered",
             "contents",
             "w-(--panel-width)",
@@ -431,6 +430,32 @@ mod tests {
         ] {
             assert_eq!(of(class), None, "{class}");
         }
+    }
+
+    #[test]
+    fn a_class_that_starts_like_a_look_can_be_a_place() {
+        for class in [
+            "border-collapse",
+            "border-separate",
+            "border-spacing-2",
+            "border-spacing-x-(--gap)",
+            "text-balance",
+            "text-center",
+            "text-clip",
+            "text-ellipsis",
+            "text-end",
+            "text-justify",
+            "text-left",
+            "text-nowrap",
+            "text-pretty",
+            "text-right",
+            "text-start",
+            "text-wrap",
+        ] {
+            assert_eq!(fault(class, &[]), None, "{class}");
+        }
+        // Only the whole name: a color may start with it.
+        assert_eq!(fault("text-center-tone", &[]), Some(Fault::Look("text")));
     }
 
     #[test]

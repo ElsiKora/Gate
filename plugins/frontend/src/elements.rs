@@ -11,7 +11,10 @@ use gate_typescript::oxc_ast::ast::{
 };
 use gate_typescript::oxc_syntax::operator::{BinaryOperator, LogicalOperator};
 use gate_typescript::oxc_syntax::symbol::SymbolId;
-use gate_typescript::value::{string_like, unwrap};
+use gate_typescript::value::unwrap;
+
+/// The function that makes an element without JSX.
+const CREATE: &str = "createElement";
 
 /// How many `const` bindings a name is followed through.
 const ALIASES: usize = 8;
@@ -31,8 +34,9 @@ pub struct Element<'a> {
 /// The name of an element.
 #[derive(Debug)]
 pub enum Tag<'a> {
-    /// An element of the browser: `div`.
-    Native(String),
+    /// An element of the browser: `div`; the names of a choice in `createElement(open ? "a" : "b")`.
+    /// At least one.
+    Native(Vec<String>),
     /// A component: `Button`, `Dialog.Content`.
     Component {
         /// The name as written.
@@ -43,11 +47,12 @@ pub enum Tag<'a> {
 }
 
 impl Tag<'_> {
-    /// The name as written.
+    /// The name as written; the first of a choice.
     #[must_use]
     pub fn name(&self) -> &str {
         match self {
-            Self::Native(name) | Self::Component { name, .. } => name,
+            Self::Native(names) => names.first().map_or("", String::as_str),
+            Self::Component { name, .. } => name,
         }
     }
 }
@@ -83,7 +88,7 @@ pub fn elements<'a>(file: &SourceFile<'a>) -> Vec<Element<'a>> {
         .iter()
         .filter_map(|node| match node.kind() {
             AstKind::JSXOpeningElement(element) => drawn(element),
-            AstKind::CallExpression(call) => created(call),
+            AstKind::CallExpression(call) => created(file, call),
             _ => None,
         })
         .collect();
@@ -94,7 +99,7 @@ pub fn elements<'a>(file: &SourceFile<'a>) -> Vec<Element<'a>> {
 /// The element a JSX tag draws; `None` for a name with a namespace.
 fn drawn<'a>(element: &'a JSXOpeningElement<'a>) -> Option<Element<'a>> {
     let tag = match &element.name {
-        JSXElementName::Identifier(name) => Tag::Native(name.name.as_str().to_owned()),
+        JSXElementName::Identifier(name) => Tag::Native(vec![name.name.as_str().to_owned()]),
         JSXElementName::IdentifierReference(name) => Tag::Component {
             name: name.name.as_str().to_owned(),
             root: Some(name),
@@ -154,25 +159,31 @@ fn member_tag<'a>(
     (format!("{object}.{}", member.property.name), root)
 }
 
-/// The element `createElement(name, properties)` makes, on any receiver; `None` for another call and
-/// for a name that is computed.
-fn created<'a>(call: &'a CallExpression<'a>) -> Option<Element<'a>> {
-    let callee = match unwrap(&call.callee) {
-        Expression::Identifier(name) => name.name.as_str(),
-        Expression::StaticMemberExpression(member) => member.property.name.as_str(),
-        _ => return None,
+/// The element `createElement(name, properties)` makes, on any receiver and also imported under
+/// another name; `None` for another call and for a name that is computed.
+fn created<'a>(file: &SourceFile<'a>, call: &'a CallExpression<'a>) -> Option<Element<'a>> {
+    let creates = match unwrap(&call.callee) {
+        Expression::Identifier(name) => name.name == CREATE || imported_as_create(file, name),
+        Expression::StaticMemberExpression(member) => member.property.name == CREATE,
+        _ => false,
     };
-    if callee != "createElement" {
+    if !creates {
         return None;
     }
     let mut arguments = call.arguments.iter();
     let name = unwrap(arguments.next()?.as_expression()?);
-    let tag = match string_like(name) {
-        Some(name) => Tag::Native(name),
-        None => Tag::Component {
+    let names: Vec<String> = texts(Value::Expression(name), Reach::Choice)
+        .into_iter()
+        .filter(|text| !text.cut && !text.continued)
+        .map(|text| text.content)
+        .collect();
+    let tag = if names.is_empty() {
+        Tag::Component {
             name: component_name(name)?,
             root: root(name),
-        },
+        }
+    } else {
+        Tag::Native(names)
     };
     let properties = arguments
         .next()
@@ -200,6 +211,16 @@ fn created<'a>(call: &'a CallExpression<'a>) -> Option<Element<'a>> {
         tag,
         start: call.span.start,
         attributes,
+    })
+}
+
+/// Whether `name` is `createElement` imported under another name.
+fn imported_as_create(file: &SourceFile<'_>, name: &IdentifierReference<'_>) -> bool {
+    symbol_of(file, name).is_some_and(|symbol| {
+        matches!(
+            file.semantic().symbol_declaration(symbol).kind(),
+            AstKind::ImportSpecifier(import) if import.imported.name() == CREATE
+        )
     })
 }
 
@@ -281,9 +302,25 @@ pub struct Text {
     /// Whether a computed piece stands right before it, so that its first word may be the end of
     /// another.
     pub cut: bool,
+    /// Whether another piece stands right after it, so that its last word may go on.
+    pub continued: bool,
 }
 
 impl Text {
+    /// The words of the text that are whole: without a first one that may be the end of another, and
+    /// without a last one that may go on.
+    #[must_use]
+    pub fn whole(&self) -> Vec<&str> {
+        let mut words: Vec<&str> = self.content.split_whitespace().collect();
+        if self.continued && !ends_apart(&self.content) {
+            words.pop();
+        }
+        if self.cut && !starts_apart(&self.content) && !words.is_empty() {
+            words.remove(0);
+        }
+        words
+    }
+
     /// The words of the text, each with the one-based line it is on in `file`. The first is left
     /// out when it may be the end of another word.
     #[must_use]
@@ -305,6 +342,16 @@ impl Text {
     }
 }
 
+/// Whether `text` starts with white space, which keeps its first word apart from what stands before.
+fn starts_apart(text: &str) -> bool {
+    text.starts_with(char::is_whitespace)
+}
+
+/// Whether `text` ends with white space, which keeps its last word apart from what follows.
+fn ends_apart(text: &str) -> bool {
+    text.ends_with(char::is_whitespace)
+}
+
 /// Which texts of an expression count.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Reach {
@@ -324,54 +371,69 @@ pub fn texts(value: Value<'_>, reach: Reach) -> Vec<Text> {
         texts: Vec::new(),
     };
     match value {
-        Value::Text(text, start) => reader.push(text, start, false),
-        Value::Expression(expression) => reader.expression(expression, false),
+        Value::Text(text, start) => {
+            reader.push(text, start, false);
+        }
+        Value::Expression(expression) => {
+            reader.expression(expression, false);
+        }
         Value::None => {}
     }
     reader.texts
 }
 
-/// Collects the texts of one value.
+/// Collects the texts of one value. Each method takes whether a piece stands right before what it
+/// reads, and answers whether what follows would stand right after it: a text that ends in white
+/// space keeps the next one apart, and what is computed may end in anything.
 struct Reader {
     reach: Reach,
     texts: Vec<Text>,
 }
 
 impl Reader {
-    fn push(&mut self, text: &str, start: u32, cut: bool) {
+    fn push(&mut self, text: &str, start: u32, cut: bool) -> bool {
+        if text.is_empty() {
+            return cut;
+        }
         self.texts.push(Text {
             content: text.to_owned(),
             start,
             cut,
+            continued: false,
         });
+        !ends_apart(text)
     }
 
-    /// The texts of `expression`; `cut` says that a piece stands right before it.
-    fn expression(&mut self, expression: &Expression<'_>, cut: bool) {
-        match unwrap(expression) {
-            Expression::StringLiteral(literal) => {
-                self.push(literal.value.as_str(), literal.span.start, cut);
-            }
-            Expression::TemplateLiteral(template) => self.template(template, cut),
-            Expression::ConditionalExpression(choice) => {
-                self.expression(&choice.consequent, cut);
-                self.expression(&choice.alternate, cut);
-            }
-            Expression::LogicalExpression(choice) => {
-                if choice.operator != LogicalOperator::And {
-                    self.expression(&choice.left, cut);
-                }
-                self.expression(&choice.right, cut);
-            }
-            other if self.reach == Reach::Classes => self.classes(other, cut),
-            _ => {}
+    /// Marks the texts from the index `from` on as followed by another piece.
+    fn join(&mut self, from: usize) {
+        for text in &mut self.texts[from..] {
+            text.continued = true;
         }
     }
 
-    /// The pieces of a template in their order, those of its substitutions between them. A piece
-    /// that follows another without a space is cut.
-    fn template(&mut self, template: &TemplateLiteral<'_>, cut: bool) {
+    fn expression(&mut self, expression: &Expression<'_>, cut: bool) -> bool {
+        match unwrap(expression) {
+            Expression::StringLiteral(literal) => {
+                self.push(literal.value.as_str(), literal.span.start, cut)
+            }
+            Expression::TemplateLiteral(template) => self.template(template, cut),
+            Expression::ConditionalExpression(choice) => {
+                let first = self.expression(&choice.consequent, cut);
+                self.expression(&choice.alternate, cut) || first
+            }
+            Expression::LogicalExpression(choice) => {
+                let first =
+                    choice.operator != LogicalOperator::And && self.expression(&choice.left, cut);
+                self.expression(&choice.right, cut) || first
+            }
+            other => self.reach == Reach::Choice || self.classes(other, cut),
+        }
+    }
+
+    /// The pieces of a template in their order, those of its substitutions between them.
+    fn template(&mut self, template: &TemplateLiteral<'_>, cut: bool) -> bool {
         let mut cut = cut;
+        let mut piece = self.texts.len();
         for (index, quasi) in template.quasis.iter().enumerate() {
             let text = quasi
                 .value
@@ -380,29 +442,34 @@ impl Reader {
                 .unwrap_or(&quasi.value.raw)
                 .as_str();
             if !text.is_empty() {
-                self.push(text, quasi.span.start, cut);
-                cut = !text.ends_with(char::is_whitespace);
+                if !starts_apart(text) {
+                    self.join(piece);
+                }
+                piece = self.texts.len();
+                cut = self.push(text, quasi.span.start, cut);
             }
             if let Some(inner) = template.expressions.get(index) {
-                self.expression(inner, cut);
-                cut = true;
+                self.join(piece);
+                piece = self.texts.len();
+                cut = self.expression(inner, cut);
             }
         }
+        cut
     }
 
     /// The texts of an expression that puts classes together.
-    fn classes(&mut self, expression: &Expression<'_>, cut: bool) {
+    fn classes(&mut self, expression: &Expression<'_>, cut: bool) -> bool {
         match expression {
-            Expression::CallExpression(call) => self.call(call),
+            Expression::CallExpression(call) => self.call(call, cut),
             Expression::ChainExpression(chain) => {
                 if let ChainElement::CallExpression(call) = &chain.expression {
-                    self.call(call);
+                    self.call(call, cut);
                 }
             }
             Expression::ArrayExpression(list) => {
                 for item in &list.elements {
                     if let Some(item) = item.as_expression() {
-                        self.expression(item, false);
+                        self.expression(item, cut);
                     }
                 }
             }
@@ -411,15 +478,15 @@ impl Reader {
                     if let ObjectPropertyKind::ObjectProperty(property) = property
                         && let Some(key) = property.key.static_name()
                     {
-                        self.push(&key, property.span.start, false);
+                        self.push(&key, property.span.start, cut);
                     }
                 }
             }
             Expression::BinaryExpression(sum) if sum.operator == BinaryOperator::Addition => {
-                self.expression(&sum.left, cut);
-                let spaced = string_like(unwrap(&sum.left))
-                    .is_some_and(|text| text.ends_with(char::is_whitespace));
-                self.expression(&sum.right, !spaced);
+                let left = self.texts.len();
+                let cut = self.expression(&sum.left, cut);
+                self.join(left);
+                return self.expression(&sum.right, cut);
             }
             Expression::ArrowFunctionExpression(function) => match &function.body {
                 ArrowFunctionBody::FunctionBody(body) => self.returned(&body.statements),
@@ -436,19 +503,24 @@ impl Reader {
             }
             _ => {}
         }
+        true
     }
 
     /// The arguments of a call, whatever it calls, and what it is called on: the list of
     /// `[…].join(" ")`, the classes of `look("…")()`.
-    fn call(&mut self, call: &CallExpression<'_>) {
+    fn call(&mut self, call: &CallExpression<'_>, cut: bool) {
         match unwrap(&call.callee) {
-            Expression::StaticMemberExpression(member) => self.expression(&member.object, false),
-            callee @ Expression::CallExpression(_) => self.expression(callee, false),
+            Expression::StaticMemberExpression(member) => {
+                self.expression(&member.object, cut);
+            }
+            callee @ Expression::CallExpression(_) => {
+                self.expression(callee, cut);
+            }
             _ => {}
         }
         for argument in &call.arguments {
             if let Some(argument) = argument.as_expression() {
-                self.expression(argument, false);
+                self.expression(argument, cut);
             }
         }
     }

@@ -7,7 +7,7 @@ use gate_sdk::{Rule, Run};
 use gate_typescript::call::TypeScriptCall;
 
 use crate::code::Project;
-use crate::elements::{Attribute, Element, Reach, Tag, elements, texts};
+use crate::elements::{Attribute, Element, Reach, Tag, Text, elements, texts};
 use crate::kit::{INPUT, Kit, distinct};
 use crate::options::{KIT, PACK};
 use crate::rules::{Found, report};
@@ -146,13 +146,15 @@ fn check(project: &Project<'_, '_>, kit: &Kit, roles: &[String]) -> gate_sdk::Re
     Ok(found)
 }
 
-/// The control `tag` draws: a native element, also as a member of a library (`motion.button`).
+/// The control `tag` draws: a native element, one of a choice, or a member of a library
+/// (`motion.button`).
 fn control(tag: &Tag<'_>) -> Option<&'static str> {
-    let name = match tag {
-        Tag::Native(name) => name.as_str(),
-        Tag::Component { name, .. } => name.rsplit_once('.')?.1,
-    };
-    CONTROLS.into_iter().find(|control| *control == name)
+    CONTROLS.into_iter().find(|control| match tag {
+        Tag::Native(names) => names.iter().any(|name| name == control),
+        Tag::Component { name, .. } => name
+            .rsplit_once('.')
+            .is_some_and(|(_, member)| member == *control),
+    })
 }
 
 /// The first of `roles` an attribute `role` of `element` may give it, and that attribute.
@@ -163,7 +165,7 @@ fn role<'e, 'a>(element: &'e Element<'a>, roles: &[String]) -> Option<(String, &
         .find(|attribute| attribute.name == "role")?;
     texts(attribute.value, Reach::Choice)
         .iter()
-        .flat_map(|text| text.content.split_whitespace())
+        .flat_map(Text::whole)
         .find(|role| roles.iter().any(|known| known == role))
         .map(|role| (role.to_owned(), attribute))
 }
