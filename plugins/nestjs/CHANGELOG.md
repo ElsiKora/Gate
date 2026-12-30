@@ -5,7 +5,7 @@ a rule id, aspect, option or finding message that changes is a breaking change.
 
 ## Unreleased
 
-In a project whose root `tsconfig.json` holds `references` alone and whose alias stands in a referenced tsconfig,
+In a project whose alias stands only in a tsconfig that the configured one references,
 the rules that follow an import to its file did not follow the alias. An update can bring:
 
 - **New findings**, and findings that go: `nestjs/typeorm-lock-owner`, for one, reported a lock whose owner is imported by
@@ -13,12 +13,14 @@ the rules that follow an import to its file did not follow the alias. An update 
   `field-inventory`, `notification-egress`, `process-clock`, `entity-descriptions`, `native-functions`,
   `native-repository`, `typeorm-read-order`, `typeorm-lock-owner` and the wrapper rules. A rule that reads
   `layout.path-aliases` alone is not affected.
-- A base that a referenced tsconfig `extends` and that the plugin cannot read is a finding, as it is for the
-  configured tsconfig: grant it with `reads`, as the help says.
-- A referenced tsconfig that is not valid JSON stops the run with an error that names it, once an import asks for it.
 
-A project whose `tsconfig.json` has no `references`, or whose `[languages.typescript] tsconfig` names the tsconfig with
-the alias, gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
+In every project whose tsconfig has `references`, also one with the alias in the tsconfig itself, an update can also bring:
+
+- **A finding about a base** that a referenced tsconfig `extends` and that the plugin cannot read, as for the
+  configured tsconfig. Grant it with `reads`, as the help says.
+- **An error that stops the run** when a referenced tsconfig is not valid JSON. It names the file, once an import asks for it.
+
+A project whose tsconfig has no `references` gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
 tsconfig answers for which file.
 
 ### Bug Fixes

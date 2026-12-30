@@ -4,17 +4,19 @@ The plugin is versioned on its own; its source is `ElsiKora/Gate:typescript@<ver
 
 ## Unreleased
 
-In a project whose root `tsconfig.json` holds `references` alone and whose alias stands in a referenced tsconfig, as in
+In a project whose alias stands only in a tsconfig that the configured one references, as in
 a stock Vite app, `typescript/barrel-imports` was silent about every import by the alias. An update can bring:
 
 - **New findings** of `typescript/barrel-imports`, `#deep-path` and `#not-exported`, for static imports and, with
   `late-imports`, for late ones. Their texts, targets and keys are those of every other such finding.
-- A base that a referenced tsconfig `extends` and that the plugin cannot read is a finding, as it is for the
-  configured tsconfig: grant it with `reads`, as the help says.
-- A referenced tsconfig that is not valid JSON stops the run with an error that names it, once an import asks for it.
 
-A project whose `tsconfig.json` has no `references`, or whose `[languages.typescript] tsconfig` names the tsconfig with
-the alias, gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
+In every project whose tsconfig has `references`, also one with the alias in the tsconfig itself, an update can also bring:
+
+- **A finding about a base** that a referenced tsconfig `extends` and that the plugin cannot read, as for the
+  configured tsconfig. Grant it with `reads`, as the help says.
+- **An error that stops the run** when a referenced tsconfig is not valid JSON. It names the file, once an import asks for it.
+
+A project whose tsconfig has no `references` gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
 tsconfig answers for which file.
 
 ### Bug Fixes

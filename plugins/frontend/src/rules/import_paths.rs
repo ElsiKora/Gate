@@ -66,7 +66,7 @@ fn check(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
                         path,
                         format!("{path} imports {specifier}, an alias other than {ALIAS}"),
                         format!(
-                            "name the target as {ALIAS}<path below src/>, and remove the alias from tsconfig.json"
+                            "name the target as {ALIAS}<path below src/>, and remove the alias from the tsconfig that declares it"
                         ),
                     )
                 })

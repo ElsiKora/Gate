@@ -914,7 +914,9 @@ fn an_alias_in_a_referenced_tsconfig_is_followed_like_one_at_the_root() {
             "import { user } from '@/accounts/user';\n\
              import { gone } from '../accounts';\n\
              export const late = () => import('@/accounts/user');\n\
-             export const many = import.meta.glob('@/*/user.ts');\n",
+             export const many = import.meta.glob('@/*/user.ts');\n\
+             export const none = import.meta.glob(['../*/user.ts', '!@/accounts/**']);\n\
+             export const read = import.meta.glob(['../*/user.ts', '!@/plain/**']);\n",
         ),
     ];
     let with = |configs: &[(&'static str, &'static str)]| {
@@ -922,8 +924,10 @@ fn an_alias_in_a_referenced_tsconfig_is_followed_like_one_at_the_root() {
         found(&files, LATE)
     };
     let root = with(&[("tsconfig.json", alias)]);
-    assert_eq!(root.len(), 4, "{root:?}");
+    // Each line but the fifth: its `!` takes the file away, and that of the sixth is read too.
+    assert_eq!(root.len(), 5, "{root:?}");
     assert!(root[1].starts_with("not-exported "), "{root:?}");
+    assert!(root[4].contains("src/app/load.ts:6 "), "{root:?}");
     let stock = with(&[
         (
             "tsconfig.json",

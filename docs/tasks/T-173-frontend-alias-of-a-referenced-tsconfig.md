@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waits for the short run |
+| Status | reviewed, waits for the run |
 | Release | later `frontend` and `typescript`; `nestjs` and `cdk` with their next release |
 | Writer | a writer session on `task/T-173-frontend-alias-of-a-referenced-tsconfig` |
 | Reviewer | an independent review session |
@@ -38,7 +38,7 @@ fault for each way a rule asks the resolver. The same files, three ways to write
 
 The two that stay are `kit-look` and `kit-imports`, which fall back to the path as written. By plugin:
 
-- **`frontend`**: four rules, not two. `import-direction`; `api-boundary#client-import`; `import-paths`, all it says about an
+- **`frontend`**: four rules, not two, and `kit-look` and `kit-imports` for an alias other than `@/`. `import-direction`; `api-boundary#client-import`; `import-paths`, all it says about an
   alias (`public-api`, `absolute-inside`, `alias`); `server-boundary#server-import`. An import by a relative path is seen.
 - **`typescript`**: `barrel-imports`, both aspects, a late import and a glob with an alias too. A barrel with `export * from
   "@/…"` counts as open, so `#not-exported` is silent about it by a relative import as well. The other rules resolve nothing.
@@ -74,12 +74,17 @@ Its public `find_tsconfig` says which reference names a file, and that is used f
 | own `paths` in the solution file, others in the reference | the solution file's | the same, though the compiler takes the reference's; not seen in any tree, and named on the page |
 | two references map `@/*` differently | nothing | each file by the reference that names it; for a file that none names, nothing |
 | a tsconfig that owns the file and references another project it depends on | nothing for an alias of that project | the same: the reference does not name the file |
-| a reference outside the project | nothing | the same: it is left out, and names no file of this project |
+| a reference outside the project, granted or not | nothing | the same: it is left out, and names no file of this project |
 | a reference that is missing | nothing | the same: it is left out |
 | a reference to itself or in a circle | nothing | each is read once |
 
-`alias_targets`, which `barrel-imports` asks about a glob, gets the importing file as a second argument and follows the same
-order: an entry of `paths` in the configured tsconfig, then in the reference, then a `baseUrl`.
+`alias_targets`, which `barrel-imports` asks about a glob, gets the importing file too and answers in the order of an import:
+the configured tsconfig, by its `paths` or its `baseUrl`, then the reference. Where several references answer, those whose
+`paths` name the alias are compared, and a `baseUrl` only when there is none.
+
+oxc reads `files`, `include` and `exclude` in two ways that differ from the compiler, so the resolver settles the lists before
+oxc sees them: an inherited entry is a path from the file that writes it, and `exclude` leaves out all that lies below what it
+matches (`src/legacy-*`).
 
 ### What an update brings
 
@@ -125,8 +130,21 @@ Rules: the two files of a stock Vite app, with one fault for each aspect named a
 - An import of a package goes on to the references, since `node_modules` is not tracked. There it is compared with the keys
   of `paths` and nothing is looked up; with a `baseUrl`, the few names of a file or a folder below it are.
 
-A script outside this repository measures `typescript/barrel-imports` on 6,000 modules with six imports each, three of
-them packages, with the alias at the root and behind two references. The numbers follow with the run.
+Measured on 2026-12-30 on the farm by a script outside this repository: `typescript/barrel-imports` alone on 6,000 modules
+with up to six imports each, three of them packages and one by the alias. Median plugin time of 7 runs, the results cache
+emptied before each:
+
+| Alias | `typescript` 0.3.5 | with the mend |
+| --- | --- | --- |
+| in `tsconfig.json`, no references | 325 ms | 324 ms |
+| in `tsconfig.app.json`, behind two references | 297 ms | 356 ms |
+
+So a tree without references pays nothing, and one with two references 59 ms here. Those hold both the lookup of the
+answering reference and the work that was skipped before, resolving 5,700 aliases; the two were not measured apart.
+
+That tree has no fault, so all four gave 0 findings, which alone does not show that the aliases are resolved. A small tree
+of the same script with one name taken past a barrel by the alias does: with the alias in `tsconfig.json` both builds report
+it, and behind the references 0.3.5 reports nothing and the mend the same `#deep-path`.
 
 ### Decided by the lead, 2026-12-30
 
@@ -145,5 +163,9 @@ them packages, with the alias at the root and behind two references. The numbers
 2026-12-30: planned by the lead, from the review of T-155.
 
 2026-12-30: the lead agreed to the design. The code (`resolver.rs`), the tests, the guide, the pages and the four
-changelogs are on `task/T-173-frontend-alias-of-a-referenced-tsconfig`. The short run of `73f3de61` passed every test and
-stopped at one lint, a name, now changed. Next: clippy over the rest, the measurement of the cost and the review.
+changelogs are on `task/T-173-frontend-alias-of-a-referenced-tsconfig`. The short run of `73f3de61` passed every test.
+
+2026-12-30: the review found one major, six minors and three nits, and no input where an answer of today changes. All are
+fixed but the row in `docs/plan.md`, which is the lead's: the lists a reference inherits, `exclude` of a folder by a
+wildcard, the order of `alias_targets`, a granted reference outside the project, the changelogs and the help of
+`import-paths#alias`. Next: the run on the farm and a second look.

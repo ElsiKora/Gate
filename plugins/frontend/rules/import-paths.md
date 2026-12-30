@@ -53,4 +53,4 @@ error frontend/import-paths src/widgets/header/ui/header.tsx:3
 
 Name a target outside the unit as `@/<path below src/>` through its public API (`@/entities/user`),
 export from the slice's `index.ts` what is needed, name a target inside the unit by a relative path,
-and remove other aliases from `tsconfig.json`.
+and remove other aliases from the tsconfig that declares them.

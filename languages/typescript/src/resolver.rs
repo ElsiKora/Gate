@@ -82,9 +82,10 @@ const DECLARATION_EXTENSIONS: [(&str, &str); 3] =
 /// Of the tsconfig only `paths`, `baseUrl`, `rootDirs`, `extends` and `references` are read: the
 /// conditions and the extensions are those of bundler mode, so the resolver serves only the
 /// configured tsconfig and its references. Of a reference `files`, `include` and `exclude` are read
-/// too, which say whose importing files it answers for. oxc also differs from the compiler in cases no tested source needs: an `exports` or `imports` target or folder mapping without a known extension gains
-/// extensions or an `index`, an array target does not fall through to its next entry, and
-/// `typesVersions` and versioned `types@` conditions are ignored.
+/// too, which say whose importing files it answers for. oxc also differs from the compiler in cases
+/// no tested source needs: an `exports` or `imports` target or folder mapping without a known
+/// extension gains extensions or an `index`, an array target does not fall through to its next
+/// entry, and `typesVersions` and versioned `types@` conditions are ignored.
 ///
 /// A tsconfig base named by a relative path is read through the source with its path relative to
 /// the project root, so a base outside the project is read when the source grants it. A base that
@@ -349,39 +350,48 @@ impl Resolver {
         Ok(found)
     }
 
-    /// The project paths the `paths` and the `baseUrl` of the tsconfig map `specifier` to when
-    /// `importer` imports it, whether or not a file is there; empty without a tsconfig. An entry of
-    /// `paths` answers before a `baseUrl`, and the configured tsconfig before its references.
+    /// What the tsconfigs map `specifier` to when `importer` imports it, in the order an import asks
+    /// them: the configured one, then what its references that answer for `importer` agree on. Only
+    /// those that map it to a path of the project, whether or not a file is there.
     ///
     /// # Errors
     /// Fails when a tsconfig cannot be read or parsed.
-    pub(crate) fn alias_targets(&self, importer: &str, specifier: &str) -> Result<AliasTargets> {
+    pub(crate) fn alias_targets(
+        &self,
+        importer: &str,
+        specifier: &str,
+    ) -> Result<Vec<AliasTargets>> {
         let Some(config_file) = &self.config_file else {
-            return Ok(AliasTargets::default());
+            return Ok(Vec::new());
         };
         let config = self
             .inner
             .resolve_tsconfig(config_file)
             .map_err(|error| self.failure(importer, specifier, &error))?;
-        let own = self.targets_of(&config, specifier);
-        if own.named {
-            return Ok(own);
+
+        // An entry of `paths` names the specifier; a `baseUrl` maps any, and does not speak against
+        // the entry.
+        let (by_paths, by_base_url): (Vec<_>, Vec<_>) = self
+            .answering(importer, specifier)?
+            .iter()
+            .map(|config| self.targets_of(config, specifier))
+            .filter(|targets| !targets.paths.is_empty())
+            .partition(|targets| targets.named);
+        let mut agreed = if by_paths.is_empty() {
+            by_base_url
+        } else {
+            by_paths
+        };
+        agreed.dedup();
+        if agreed.len() > 1 {
+            agreed.clear();
         }
 
-        let mut answer: Option<AliasTargets> = None;
-        for config in self.answering(importer, specifier)?.iter() {
-            let targets = self.targets_of(config, specifier);
-            if targets.paths.is_empty() {
-                continue;
-            }
-            if answer.as_ref().is_some_and(|known| *known != targets) {
-                return Ok(own);
-            }
-            answer = Some(targets);
+        let own = self.targets_of(&config, specifier);
+        if !own.paths.is_empty() {
+            agreed.insert(0, own);
         }
-        Ok(answer
-            .filter(|targets| targets.named || own.paths.is_empty())
-            .unwrap_or(own))
+        Ok(agreed)
     }
 
     /// What `config` maps `specifier` to.
@@ -548,11 +558,15 @@ impl SourceFileSystem {
         self.add_file(full);
     }
 
-    /// The configuration files alone: what a resolver needs that reads tsconfigs and no import.
+    /// The configuration files alone, each with its lists of files settled ([`with_settled_lists`]):
+    /// what a resolver needs that tells the files of a tsconfig and reads no import.
     fn configurations(&self) -> Self {
         let mut configurations = Self::default();
         for (full, contents) in &self.contents {
-            configurations.add_contents(full.clone(), contents);
+            match with_settled_lists(full, contents) {
+                Some(settled) => configurations.add_contents(full.clone(), &settled),
+                None => configurations.add_contents(full.clone(), contents),
+            }
         }
         configurations
     }
@@ -583,8 +597,9 @@ impl SourceFileSystem {
     }
 
     /// The tsconfigs the `references` of `tsconfig` (relative to the project root `root`) lead to,
-    /// references of references included, each once and without `tsconfig` itself. A reference the
-    /// source cannot read is left out: it is missing, or another project's.
+    /// references of references included, each once and without `tsconfig` itself. One outside the
+    /// project is left out, granted or not, since it names none of the project's files; so is one
+    /// that is missing.
     ///
     /// # Errors
     /// When the source cannot read a file it tracks.
@@ -607,17 +622,12 @@ impl SourceFileSystem {
                 .map(|parsed| parsed.references)
                 .unwrap_or_default();
             for reference in &references {
-                let Some(path) = reference
-                    .path
-                    .to_str()
-                    .filter(|path| !path.starts_with('/'))
-                else {
+                let full = normalize(&root.join(directory).join(&reference.path));
+                let Ok(below) = full.strip_prefix(root) else {
                     continue;
                 };
-                let mut target = join_relative(directory, path);
-                if target.is_empty() {
-                    "tsconfig.json".clone_into(&mut target);
-                }
+                // The project's root itself, `..` from a folder of it, is its `tsconfig.json`.
+                let target = relative_path(below).unwrap_or_else(|| "tsconfig.json".to_owned());
                 if let Some(file) = self.read_base(source, root, &target)?
                     && !found.contains(&file)
                 {
@@ -631,11 +641,11 @@ impl SourceFileSystem {
     }
 
     /// Reads the `extends` chain of the tsconfig `tsconfig` (relative to the project root `root`),
-    /// and then that of each of its references `referenced`, through `source`: each base a relative path names is read with its path relative to the
-    /// project root, and a `#` or package base is kept when it resolves to a file the resolver
-    /// holds. A base that cannot be read is dropped from the `extends` the resolver reads, so
-    /// resolution goes on without it, and is answered, except a base from a package that is not
-    /// tracked, which is dropped without an answer.
+    /// and then that of each of its references `referenced`, through `source`: each base a relative
+    /// path names is read with its path relative to the project root, and a `#` or package base is
+    /// kept when it resolves to a file the resolver holds. A base that cannot be read is dropped
+    /// from the `extends` the resolver reads, so resolution goes on without it, and is answered,
+    /// except a base from a package that is not tracked, which is dropped without an answer.
     ///
     /// # Errors
     /// When the source cannot read a base it tracks.
@@ -808,16 +818,7 @@ impl SourceFileSystem {
     /// can be read; the rest of it stays as written. A tsconfig that cannot be rewritten stays as
     /// it is, and oxc reports what it cannot read.
     fn drop_bases(&mut self, full: &Path, kept: &[String]) {
-        let Some(mut bytes) = self.contents.get(full).cloned() else {
-            return;
-        };
-        if bytes.starts_with(BYTE_ORDER_MARK) {
-            bytes[..BYTE_ORDER_MARK.len()].fill(b' ');
-        }
-        if json_strip_comments::strip_slice(&mut bytes).is_err() {
-            return;
-        }
-        let Ok(serde_json::Value::Object(mut tsconfig)) = serde_json::from_slice(&bytes) else {
+        let Some(mut tsconfig) = self.contents.get(full).and_then(|bytes| object(bytes)) else {
             return;
         };
         if kept.is_empty() {
@@ -839,9 +840,9 @@ impl SourceFileSystem {
     }
 
     /// The tsconfig the relative `extends` or `references` target `target` (relative to the project
-    /// root `root`) names, as oxc picks it: the file `target`, else `target/tsconfig.json` when `target` is a
-    /// directory, else `target.json`. Its contents are loaded from `source`; `None` when none of
-    /// those can be read.
+    /// root `root`) names, as oxc picks it: the file `target`, else `target/tsconfig.json` when
+    /// `target` is a directory, else `target.json`. Its contents are loaded from `source`; `None`
+    /// when none of those can be read.
     ///
     /// # Errors
     /// When the source cannot read a file it tracks.
@@ -889,6 +890,59 @@ impl SourceFileSystem {
             Err(io::ErrorKind::NotFound.into())
         }
     }
+}
+
+/// The object a configuration file holds, read as oxc reads it: with comments, trailing commas and a
+/// byte order mark. `None` when it holds none.
+fn object(contents: &[u8]) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let mut bytes = contents.to_vec();
+    if bytes.starts_with(BYTE_ORDER_MARK) {
+        bytes[..BYTE_ORDER_MARK.len()].fill(b' ');
+    }
+    json_strip_comments::strip_slice(&mut bytes).ok()?;
+    match serde_json::from_slice(&bytes) {
+        Ok(serde_json::Value::Object(object)) => Some(object),
+        _ => None,
+    }
+}
+
+/// The tsconfig at `full` with its `files`, `include` and `exclude` as the compiler reads them where
+/// oxc does not; `None` when it has none of the three. An entry is a path from the folder of the
+/// file that writes it, also for a tsconfig that inherits the list, so it becomes an absolute path.
+/// One from `${configDir}` stays: it is a path from the folder of the tsconfig that inherits it. An
+/// `exclude` also leaves out all that lies below what it matches.
+fn with_settled_lists(full: &Path, contents: &[u8]) -> Option<Vec<u8>> {
+    let mut tsconfig = object(contents)?;
+    let directory = full.parent()?;
+    let mut settled = false;
+
+    for name in ["files", "include", "exclude"] {
+        let Some(serde_json::Value::Array(entries)) = tsconfig.get_mut(name) else {
+            continue;
+        };
+        settled = true;
+        let mut below = Vec::new();
+        for entry in entries.iter_mut() {
+            let Some(text) = entry.as_str() else {
+                continue;
+            };
+            let path = if text.starts_with("${configDir}") {
+                text.trim_end_matches('/').to_owned()
+            } else {
+                normalize(&directory.join(text)).to_str()?.to_owned()
+            };
+            if name == "exclude" {
+                below.push(serde_json::Value::String(format!("{path}/**/*")));
+            }
+            *entry = serde_json::Value::String(path);
+        }
+        entries.append(&mut below);
+    }
+
+    if !settled {
+        return None;
+    }
+    serde_json::to_vec(&tsconfig).ok()
 }
 
 /// The options oxc resolves a `#` or package `extends` entry with: the conditions `node` and

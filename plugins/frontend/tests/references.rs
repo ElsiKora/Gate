@@ -4,7 +4,7 @@
 
 mod support;
 
-use support::{Row, check, row};
+use support::{Row, check, row, run_raw};
 
 const VITE: &str = "react-vite";
 const START: &str = "tanstack-start";
@@ -103,5 +103,42 @@ fn the_rules_follow_an_alias_that_stands_in_a_referenced_tsconfig() {
     ] {
         assert_eq!(found(rule, pack, ROOT), expected, "{rule}, the root");
         assert_eq!(found(rule, pack, STOCK), expected, "{rule}, a reference");
+    }
+}
+
+#[test]
+fn the_rules_about_the_kit_follow_every_alias_of_a_referenced_tsconfig() {
+    let sources = [
+        (
+            "src/shared/ui/button/button.tsx",
+            "import { words } from \"~/shared/i18n/words\";\nexport function Button() { return words; }\n",
+        ),
+        ("src/shared/i18n/words.ts", "export const words = null;\n"),
+        (
+            "src/widgets/head/ui/head.tsx",
+            "import { Button } from \"~/shared/ui/button/button\";\nexport function Head() { return <Button className=\"bg-card\" />; }\n",
+        ),
+    ];
+    for (rule, target) in [
+        (
+            "kit-imports",
+            "src/shared/ui/button/button.tsx#~/shared/i18n/words",
+        ),
+        ("kit-look", "src/widgets/head/ui/head.tsx#Button:bg-card"),
+    ] {
+        for configs in [ROOT, STOCK] {
+            let files: Vec<(&str, &str)> = configs.iter().chain(&sources).copied().collect();
+            let targets: Vec<Option<String>> = run_raw(
+                rule,
+                "{}",
+                r#"{ "pack": "react-vite", "kit": "src/shared/ui" }"#,
+                &files,
+            )
+            .expect("the rule runs")
+            .into_iter()
+            .map(|finding| finding.target)
+            .collect();
+            assert_eq!(targets, [Some(target.to_owned())], "{rule}");
+        }
     }
 }
