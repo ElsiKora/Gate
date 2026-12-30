@@ -3,7 +3,7 @@
 
 mod support;
 
-use support::{check, check_with, helps, messages, row, without};
+use support::{check, check_with, helps, messages, row, run_raw, without};
 
 const NEXT: &str = "nextjs";
 const VITE: &str = "react-vite";
@@ -188,12 +188,11 @@ fn import_alias_reports_a_missing_wrong_or_second_alias() {
         "tsconfig.json",
         "{ \"compilerOptions\": { \"paths\": { \"@/*\": [\"./app/*\"], \"~/*\": [\"./src/*\"] } } }",
     )];
-    let said: Vec<String> =
-        support::run_raw("import-alias", "{}", r#"{ "pack": "nextjs" }"#, &wrong)
-            .expect("the rule runs")
-            .into_iter()
-            .map(|finding| finding.message)
-            .collect();
+    let said: Vec<String> = run_raw("import-alias", "{}", r#"{ "pack": "nextjs" }"#, &wrong)
+        .expect("the rule runs")
+        .into_iter()
+        .map(|finding| finding.message)
+        .collect();
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(said.iter().any(|message| message.contains("./app/*")));
     assert!(said.iter().any(|message| message.contains("~/*")));
@@ -539,12 +538,13 @@ fn server_boundary_reports_nothing_for_the_other_packs() {
 }
 
 /// A `TanStack` Start app in SPA mode that publishes only its client build: Start's `spa` option, the
-/// source directory written out, no server entry, no server function and no environment module.
+/// source directory written out, no server entry, no server function and no environment module. Its
+/// screen is built from a kit of one part.
 const START_SPA_APP: &[(&str, &str)] = &[
     TSCONFIG,
     (
         "package.json",
-        r#"{ "dependencies": { "@tanstack/react-router": "1.172.1", "@tanstack/react-start": "1.170.3", "i18next": "26.0.0", "react": "19.0.0", "react-i18next": "17.0.0" } }"#,
+        r#"{ "dependencies": { "@tanstack/react-router": "1.172.1", "@tanstack/react-start": "1.170.3", "i18next": "26.0.0", "react": "19.0.0", "react-i18next": "17.0.0", "some-icons": "1.0.0" } }"#,
     ),
     (
         "vite.config.ts",
@@ -573,7 +573,15 @@ const START_SPA_APP: &[(&str, &str)] = &[
     ),
     (
         "src/pages/home/ui/home-page.tsx",
-        "export function HomePage() {\n  return <main />;\n}\n",
+        "import { Button } from \"@/shared/ui/button\";\nexport function HomePage() {\n  return (\n    <main>\n      <Button className=\"mt-2 w-full\" />\n    </main>\n  );\n}\n",
+    ),
+    (
+        "src/shared/ui/button/index.ts",
+        "export { Button } from \"./button\";\n",
+    ),
+    (
+        "src/shared/ui/button/button.tsx",
+        "import { Star } from \"some-icons\";\nexport function Button({ className }: { className?: string }) {\n  return (\n    <button className={className}>\n      <Star />\n    </button>\n  );\n}\n",
     ),
 ];
 
@@ -582,12 +590,19 @@ fn a_start_app_in_spa_mode_passes_every_rule() {
     let info = gate_sdk::describe(&frontend::PLUGIN);
     assert!(!info.rules.is_empty(), "the plugin has rules");
     for rule in &info.rules {
-        assert_eq!(
-            check(&rule.name, START, START_SPA_APP),
-            vec![],
-            "{}",
-            rule.name
-        );
+        let options = if rule.name == "kit-packages" {
+            r#"{ "packages": ["some-icons"] }"#
+        } else {
+            "{}"
+        };
+        let found = run_raw(
+            &rule.name,
+            options,
+            r#"{ "pack": "tanstack-start", "kit": "src/shared/ui" }"#,
+            START_SPA_APP,
+        )
+        .expect("the rule runs");
+        assert_eq!(found, vec![], "{}", rule.name);
     }
     // The rules read this configuration: with another source directory the same app fails.
     let moved: Vec<(&str, String)> = START_SPA_APP

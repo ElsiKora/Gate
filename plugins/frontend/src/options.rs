@@ -1,4 +1,5 @@
-//! The `[plugins.frontend] options` table: the pack, which names the project's framework.
+//! The `[plugins.frontend] options` table: the pack, which names the project's framework, and the
+//! folder of the app's UI kit, which the rules about the kit read.
 //!
 //! ```toml
 //! [plugins.frontend]
@@ -17,8 +18,15 @@ pub const PACK: Need = Need {
     why: "the standard differs by framework where the framework requires it: write pack = \"react-vite\", \"tanstack-start\", \"nextjs\" or \"react-library\"",
 };
 
+/// What the rules about the UI kit need beside the pack: the kit's folder.
+pub const KIT: Need = Need {
+    key: "kit",
+    when: None,
+    why: "the rule holds the app to its UI kit: write the kit's folder, such as kit = \"src/shared/ui\"",
+};
+
 /// The `[plugins.frontend] options` table.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
 #[serde(
     crate = "gate_sdk::serde",
     default,
@@ -30,6 +38,9 @@ pub struct PluginOptions {
     /// The framework of the project: `react-vite`, `tanstack-start`, `nextjs` or `react-library`.
     /// Every rule needs it.
     pub pack: Option<Pack>,
+    /// The folder of the app's UI kit below `src/`, such as `src/shared/ui`. Only the rules about
+    /// the kit read it, and they need it.
+    pub kit: Option<String>,
 }
 
 /// The framework of a project, which decides the cells of the standard a framework forces.

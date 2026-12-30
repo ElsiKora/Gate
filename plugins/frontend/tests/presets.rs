@@ -20,7 +20,21 @@ const NO_PACK: &str = "[plugins.frontend] options has no pack; the standard diff
     where the framework requires it: write pack = \"react-vite\", \"tanstack-start\", \"nextjs\" or \"react-library\"";
 
 /// The rules no preset turns on, each with the reason the plugins guide gives.
-const LEFT_OUT: &[(&str, &str)] = &[];
+const LEFT_OUT: &[(&str, &str)] = &[
+    (
+        "native-controls",
+        "needs kit, which an app without a UI kit does not have",
+    ),
+    ("kit-packages", "needs kit, and packages has no default"),
+    (
+        "kit-look",
+        "needs kit, which an app without a UI kit does not have",
+    ),
+    (
+        "kit-imports",
+        "needs kit, which an app without a UI kit does not have",
+    ),
+];
 
 #[test]
 fn both_presets_turn_on_every_rule_but_the_ones_left_out() {

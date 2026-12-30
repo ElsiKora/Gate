@@ -470,7 +470,7 @@ imports that point down through one alias, one module that talks to the network,
 environment, every user-visible string through the translation layer, assets and styles in known
 places, one tool for each job. The option `pack` (`react-vite`, `tanstack-start`, `nextjs` or
 `react-library`) names the framework; every rule
-needs it. Nuxt and Vue are not covered. Links the TypeScript language library.
+needs it. The option `kit` names the folder of the app's own UI kit, for the rules that hold every screen to it. Nuxt and Vue are not covered. Links the TypeScript language library.
 
 ```toml
 # apps/web/gate.toml
@@ -487,8 +487,11 @@ In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin i
 `reads`, as `nestjs`, `cdk` and `typescript` are; see
 [configuration.md](configuration.md#languages).
 
-`frontend/recommended` sets every rule to `error`; `frontend/adoption` sets every rule to `warning`, for
-an existing app moving to the standard. No preset can choose the framework, so a project that
+`frontend/recommended` sets every rule to `error` but the four about the app's own UI kit;
+`frontend/adoption` sets the same rules to `warning`, for an existing app moving to the standard. No preset
+turns on `frontend/native-controls`, `frontend/kit-packages`, `frontend/kit-look` and
+`frontend/kit-imports`: they need the option `kit`, the kit's folder, which an app without a kit does not
+have. Set it and turn each on in `[rules]`. No preset can choose the framework, so a project that
 extends either preset sets `[plugins.frontend] options pack` first; without it the check stops with
 a configuration error that names the four packs. The plugin's page is
 [plugins/frontend/rules/README.md](../../plugins/frontend/rules/README.md); each rule's page is beside it.
@@ -516,6 +519,10 @@ a configuration error that names the four packs. The plugin's page is
 | `frontend/import-alias` | `@/` for `src/` in the tsconfig and the Vite configuration, and no other alias |
 | `frontend/route-config` | a Vite app runs TanStack Router's plugin, or TanStack Start's, on the standard's route folders |
 | `frontend/packages` | one tool per job, and the router and translation library of the pack |
+| `frontend/native-controls` | outside the UI kit no native button, input, table or other control, and no control's role |
+| `frontend/kit-packages` | only the kit, and the files the project names, import the packages the kit is built on |
+| `frontend/kit-look` | from outside, a part of the kit gets no class of color, type, line, corner or shadow, and no element a `style` |
+| `frontend/kit-imports` | a part of the kit imports no query library, router or messages |
 
 ### `ci`
 
@@ -642,7 +649,7 @@ project's own inventory; each plugin's section above names those rules, and `[ru
 with their options. Enabled from a preset, a rule whose files are missing reports the files to
 create, never a configuration error for an option the project did not know about. One plugin
 setting is the exception: every `frontend` rule needs `pack`, the project's framework, so the
-`frontend` presets keep every rule and a project that extends either one sets
+`frontend` presets keep every rule that needs nothing more and a project that extends either one sets
 `[plugins.frontend] options pack` first. `gate list` shows the result.
 
 ```toml

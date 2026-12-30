@@ -80,32 +80,53 @@ pub fn run_configured(
     changed: Option<&[&str]>,
     (options_file, config_file): (Option<&str>, &str),
 ) -> gate_sdk::Result<Vec<Finding>> {
-    let fixture = Fixture {
+    let mut request = request(name, options, plugin_options);
+    request.rules[0].options_file = options_file.map(str::to_owned);
+    config_file.clone_into(&mut request.config_file);
+    gate_sdk::check(&frontend::PLUGIN, &fixture(files, changed), &request)
+}
+
+/// [`run_raw`] with the `[languages.typescript] skip-folders` `folders`.
+pub fn run_skipping(
+    name: &str,
+    options: &str,
+    plugin_options: &str,
+    files: &[(&str, &str)],
+    folders: &[&str],
+) -> gate_sdk::Result<Vec<Finding>> {
+    let mut request = request(name, options, plugin_options);
+    request.languages = format!(r#"{{ "typescript": {{ "skip-folders": {folders:?} }} }}"#);
+    gate_sdk::check(&frontend::PLUGIN, &fixture(files, None), &request)
+}
+
+/// The tree of `files`, with [`TSCONFIG`] when they track no tsconfig of their own.
+fn fixture(files: &[(&str, &str)], changed: Option<&[&str]>) -> Fixture {
+    Fixture {
         changed: changed.map(|paths| paths.iter().map(|path| (*path).to_owned()).collect()),
         files: files
             .iter()
             .chain((!files.iter().any(|(path, _)| *path == TSCONFIG.0)).then_some(&TSCONFIG))
             .map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec()))
             .collect(),
-    };
-    gate_sdk::check(
-        &frontend::PLUGIN,
-        &fixture,
-        &CheckRequest {
-            project: String::new(),
-            rules: vec![RuleRun {
-                name: name.to_owned(),
-                options: options.to_owned(),
-                options_file: options_file.map(str::to_owned),
-                exceptions: Vec::new(),
-            }],
-            plugin_options: plugin_options.to_owned(),
-            languages: "{}".to_owned(),
-            norms: Vec::new(),
-            rule_decisions: Vec::new(),
-            config_file: config_file.to_owned(),
-        },
-    )
+    }
+}
+
+/// The call of the one rule `name`, whose options come from no file.
+fn request(name: &str, options: &str, plugin_options: &str) -> CheckRequest {
+    CheckRequest {
+        project: String::new(),
+        rules: vec![RuleRun {
+            name: name.to_owned(),
+            options: options.to_owned(),
+            options_file: None,
+            exceptions: Vec::new(),
+        }],
+        plugin_options: plugin_options.to_owned(),
+        languages: "{}".to_owned(),
+        norms: Vec::new(),
+        rule_decisions: Vec::new(),
+        config_file: String::new(),
+    }
 }
 
 /// One finding as the tests compare it: aspect, path and line.

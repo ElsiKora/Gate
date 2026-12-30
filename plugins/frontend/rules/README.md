@@ -24,7 +24,7 @@ needs no grant. See [configuration.md](../../../docs/guide/configuration.md#lang
 
 ## The pack
 
-`pack` is the plugin's one option, and every rule needs it. It names the framework:
+`pack` is the option every rule needs. It names the framework:
 
 | Pack | For |
 | --- | --- |
@@ -62,6 +62,44 @@ It holds what `react-vite` holds, with these differences:
 - **Route names.** A route's name may escape a dot, `sitemap[.]xml.ts`
   ([`frontend/file-names`](file-names.md)).
 
+## The UI kit
+
+An app with a UI kit of its own can hold every screen to it. The option `kit` names the kit's folder, below `src/`:
+
+```toml
+[plugins.frontend]
+options = { pack = "react-vite", kit = "src/shared/ui" }
+
+[rules]
+"frontend/native-controls" = "error"
+"frontend/kit-look" = "error"
+"frontend/kit-imports" = "error"
+"frontend/kit-packages" = { level = "error", options = { packages = ["some-icons"] } }
+```
+
+- **The kit** is every file below the folder. **Outside** is every other `.ts` and `.tsx` file of `src/`, tests and
+  stories included; in `nextjs` also those of the root `app/` and the files Next.js looks up at the project root
+  (`middleware.ts`, `proxy.ts`, `instrumentation.ts`, `instrumentation-client.ts`). Folders of
+  `[languages.typescript] skip-folders` are not read.
+- **A part** is a folder directly in the kit that holds, at any depth, a `.tsx` file that is neither a test nor a story. A
+  folder of fonts or of helpers is no part.
+
+`kit` has no default, and no preset turns these rules on, so an app without a kit is not asked for one. A rule about the
+kit that is on without `kit` stops the check with a configuration error that names the line to write. A `kit` that
+holds no file or no part is a finding of each of these rules (`input`), so none passes because it read nothing.
+
+A project that turns on the whole family with `"frontend/*"` turns these rules on too. Without a kit it turns them off by
+name:
+
+```toml
+[rules]
+"frontend/*" = "error"
+"frontend/native-controls" = "off"
+"frontend/kit-packages" = "off"
+"frontend/kit-look" = "off"
+"frontend/kit-imports" = "off"
+```
+
 ## The tree
 
 The tree is Feature-Sliced Design, with closed lists where the methodology leaves a choice open:
@@ -97,8 +135,9 @@ Set `pack` first: no preset can choose the framework, so a project that extends 
 `[plugins.frontend] options pack`, and without it the check stops with the configuration error
 above.
 
-- `frontend/recommended`: every rule at `error`. For a project that meets the standard.
-- `frontend/adoption`: every rule at `warning`. For an existing project moving to the standard, so it
+- `frontend/recommended`: every rule at `error` but those about [the UI kit](#the-ui-kit), which need the option
+  `kit`. For a project that meets the standard.
+- `frontend/adoption`: the same rules at `warning`. For an existing project moving to the standard, so it
   sees every departure without a failing gate. A Vite app still on React Router, or a Next.js app with
   client route files, starts here.
 
@@ -137,6 +176,10 @@ above.
 | [`frontend/import-alias`](import-alias.md) | `@/` for `src/` is declared in the tsconfig and the Vite configuration, and no other alias |
 | [`frontend/route-config`](route-config.md) | a Vite app runs TanStack Router's plugin, or TanStack Start's, on the standard's route folders |
 | [`frontend/packages`](packages.md) | one tool per job, and the router and translation library of the pack |
+| [`frontend/native-controls`](native-controls.md) | outside the UI kit nobody draws a control by hand |
+| [`frontend/kit-packages`](kit-packages.md) | only the kit imports the packages it is built on |
+| [`frontend/kit-look`](kit-look.md) | from outside, a part of the kit gets a place and no look |
+| [`frontend/kit-imports`](kit-imports.md) | a part of the kit imports no query library, router or messages |
 
 Every finding names its target as the path, or as `<path>#<name>` when it is about one name in a file
 (an import specifier, an export, a key), and an exception names that target.

@@ -11,9 +11,13 @@ pub mod hook_names;
 pub mod import_alias;
 pub mod import_direction;
 pub mod import_paths;
+pub mod kit_imports;
+pub mod kit_look;
+pub mod kit_packages;
 pub mod layout;
 pub mod literal_text;
 pub mod messages;
+pub mod native_controls;
 pub mod packages;
 pub mod route_config;
 pub mod route_files;
@@ -30,7 +34,7 @@ use gate_typescript::call::TypeScriptCall;
 /// One finding as a rule collects it before reporting.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Found {
-    /// The path the finding is at.
+    /// The path the finding is at; empty for a finding without a place.
     pub path: String,
     /// The one-based line; `None` for the whole file or folder.
     pub line: Option<u32>,
@@ -94,8 +98,9 @@ pub fn report<O>(run: &mut Run<'_, O, TypeScriptCall>, found: impl IntoIterator<
         }
 
         let location = match finding.line {
-            Some(line) => Location::line(&finding.path, line as usize),
-            None => Location::file(&finding.path),
+            Some(line) => Some(Location::line(&finding.path, line as usize)),
+            None if finding.path.is_empty() => None,
+            None => Some(Location::file(&finding.path)),
         };
         run.report()
             .finding(finding.aspect, location, finding.message)
