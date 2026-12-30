@@ -86,18 +86,23 @@ has no row in the index.
   in a list of related decisions.
 - So a decision that has neither a row nor a status line is not seen. Give each decision a status line
   when you write it down; the rule then asks for its row.
+- A heading without backticks counts only when the last part of its identifier starts with a digit, as in
+  `## D-API-001`. `# D-API decisions` names an area.
+- A second entry of a listed decision in a file that is not its canonical one is not reported, even with
+  another status.
 - One finding is reported for each identifier and file, at the first entry with a status line. Its target
   is `<path>:<identifier>`, so an exception covers one decision.
 - An identifier in a malformed row of the index is left to `record-shape`, and one that only the
   coverage lists to `decision-coverage`.
 - An example or a template in the directory belongs in fenced code or a comment.
+- To turn the check off, set `levels = { decision-unlisted = "off" }` on the rule.
 
 ## Options
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `ledger-root` | string | `"docs/ledger"` | The directory canonical files are relative to. |
-| `decision-directory` | string | `"docs/ledger/decisions"` | The directory whose Markdown files hold decisions, relative to the project. It may be empty or absent. |
+| `decision-directory` | string | absent: `<ledger-root>/decisions` | The directory whose Markdown files hold decisions, relative to the project. A directory that does not exist or holds no Markdown file is no finding. |
 | `adr-directory` | string | `"docs/adr"` | The directory of the ADRs. |
 | `coverage` | string | `"docs/adr/decision-coverage.md"` | The ADR coverage table. |
 | `adr-sections` | array of string | `["## Context", "## Decision", "## Consequences", "## Alternatives Considered", "## Verification"]` | The heading lines every ADR has once. |

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | code written, waiting for the first run |
+| Status | reviewed; fix round done, waiting for the full round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-140-ledger-decisions-not-indexed` |
 | Reviewer | an independent review session |
@@ -130,6 +130,20 @@ Yes to all three. The page names the price of the second and the way out: give t
    always a decision.
 3. The aspect is on at the rule's level: yes? The seven trees get no finding.
 
+### Changes after the review
+
+The independent review found nothing that must be fixed, three things that should be, and five small ones.
+All are fixed except the row in `docs/plan.md`, which is the lead's.
+
+- A malformed row without the closing backtick of its identifier is left to `record-shape`, too.
+- `decision-directory` has no fixed default. When it is absent it is `<ledger-root>/decisions` (the lead's
+  decision), so a ledger elsewhere is covered. An empty value is a configuration error.
+- A heading without backticks counts only when the last part of its identifier starts with a digit, so
+  `# D-API decisions` is no decision. All 942 identifiers of the seven indexes have such a part. A
+  heading or an item with the identifier in backticks counts as before, and `decision-body-status` reads
+  entries as before.
+- The page names what stays unseen and how to turn the check off, and the changelog counts exactly.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip for fmt, clippy, test, deny, the release build and
@@ -145,3 +159,6 @@ Yes to all three. The page names the price of the second and the way out: give t
 
 2026-12-30: approved; the code, tests, page and changelog are written on top of T-147. Nothing is compiled
 yet. Next: a short run on the farm, then the review.
+
+2026-12-30, later: reviewed; the fix round is written, on top of T-147's. Next: the full round on the final
+tip.

@@ -33,9 +33,10 @@ pub struct Decisions;
 pub struct Options {
     /// The directory the canonical file of a coverage row is relative to.
     pub ledger_root: String,
-    /// The directory whose Markdown files hold decisions, relative to the project; the canonical
-    /// files the index names are read wherever they are.
-    pub decision_directory: String,
+    /// The directory whose Markdown files hold decisions, relative to the project; absent, it is
+    /// `decisions` in `ledger-root`. The canonical files the index names are read wherever they are.
+    #[schemars(length(min = 1))]
+    pub decision_directory: Option<String>,
     /// The directory of the ADRs, `NNNN-title.md`.
     pub adr_directory: String,
     /// The ADR coverage table; while it is not tracked, the rule reports it as `#input`.
@@ -57,7 +58,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             ledger_root: "docs/ledger".to_owned(),
-            decision_directory: "docs/ledger/decisions".to_owned(),
+            decision_directory: None,
             adr_directory: "docs/adr".to_owned(),
             coverage: "docs/adr/decision-coverage.md".to_owned(),
             adr_sections: [
@@ -195,9 +196,16 @@ impl Rule<crate::LedgerCall> for Decisions {
 
 /// Checks the paths and the status prefix.
 fn check_options(options: &Options, entries: &Entries) -> gate_sdk::Result<()> {
+    if let Some(directory) = &options.decision_directory {
+        if directory.is_empty() {
+            return Err(Error::config(
+                "ledger/decisions option decision-directory is empty; name the directory that holds the decisions, or remove the option to read \"decisions\" in ledger-root",
+            ));
+        }
+        check_path("ledger/decisions option decision-directory", directory)?;
+    }
     for (name, path) in [
         ("ledger-root", &options.ledger_root),
-        ("decision-directory", &options.decision_directory),
         ("adr-directory", &options.adr_directory),
         ("coverage", &options.coverage),
     ] {
@@ -258,10 +266,11 @@ fn check_entries(
     tables: &Tables<'_>,
     findings: &mut Findings,
 ) {
-    let mut paths: BTreeSet<String> = catalog
-        .owner_files(&options.decision_directory)
-        .into_iter()
-        .collect();
+    let directory = options
+        .decision_directory
+        .clone()
+        .unwrap_or_else(|| join(&[&options.ledger_root, "decisions"]));
+    let mut paths: BTreeSet<String> = catalog.owner_files(&directory).into_iter().collect();
     paths.extend(
         tables
             .index
@@ -283,8 +292,9 @@ fn check_entries(
 }
 
 /// Reports every decision that has an entry with a status line in one of `files` and no row in the
-/// index. An entry without a status line only mentions the decision. A malformed row of the index is
-/// left to `record-shape`, a decision that the coverage lists to `decision-coverage`.
+/// index. An entry without a status line only mentions the decision, and a heading such as
+/// `# D-API decisions` names an area ([`Entry::is_whole`]). A malformed row of the index is left to
+/// `record-shape`, a decision that the coverage lists to `decision-coverage`.
 fn unlisted(files: &BTreeMap<String, Found>, tables: &Tables<'_>, findings: &mut Findings) {
     let Tables {
         index_path,
@@ -302,7 +312,9 @@ fn unlisted(files: &BTreeMap<String, Found>, tables: &Tables<'_>, findings: &mut
                     && !coverage.rows.contains_key(*id)
             })
             .filter_map(|(id, entries)| {
-                let entry = entries.iter().find(|entry| entry.status.is_some())?;
+                let entry = entries
+                    .iter()
+                    .find(|entry| entry.status.is_some() && entry.is_whole(id))?;
                 Some((entry.line, id.as_str()))
             })
             .collect();
@@ -499,6 +511,8 @@ struct Patterns {
     quoted: Regex,
     adr_file: Regex,
     linked_id: Regex,
+    /// The identifier in the first cell of a row, with or without its closing backtick.
+    first_id: Regex,
 }
 
 impl Patterns {
@@ -509,6 +523,7 @@ impl Patterns {
             quoted: compile(r"`([^`]+)`")?,
             adr_file: compile(r"/[0-9]{4}-.+\.md$")?,
             linked_id: compile(r"`(D-[^`]+)`")?,
+            first_id: compile(r"^\|\s*`(D-[^`|]*[^`|\s])")?,
         })
     }
 }
@@ -552,7 +567,7 @@ impl Reader<'_> {
                 Line::Row(row) => row,
                 Line::Malformed(number, text) => {
                     malformed(findings, &At::line(path, number), path, &text);
-                    if let Some(captures) = patterns.linked_id.captures(&text) {
+                    if let Some(captures) = patterns.first_id.captures(&text) {
                         rows.malformed.insert(captures[1].to_owned());
                     }
                     continue;

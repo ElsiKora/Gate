@@ -529,7 +529,11 @@ fn decision_unlisted_an_entry_without_a_row_in_any_decision_file() {
     let files = tree()
         .with(
             BODY,
-            "- `D-ONE-001`: one\n  - Status: `accepted`.\n- `D-TWO-001`: two\n  - Status: `proposed`.\n",
+            "- `D-ONE-001`: one\n  - Status: `accepted`.\n- `D-TWO-001`: two\n  - Status: `proposed`.\n\n## D-TEN-001B\n\n- Status:\n",
+        )
+        .with(
+            "docs/ledger/decisions/notes.txt",
+            "- `D-TXT-001`: no Markdown\n  - Status: `accepted`.\n",
         )
         .with(
             OTHER,
@@ -541,6 +545,7 @@ fn decision_unlisted_an_entry_without_a_row_in_any_decision_file() {
             unlisted("D-TWO-001", OTHER, 5),
             unlisted("D-SIX-001", OTHER, 9),
             unlisted("D-TWO-001", BODY, 3),
+            unlisted("D-TEN-001B", BODY, 6),
         ],
         "one finding for each identifier and file, at its first entry with a status line"
     );
@@ -558,6 +563,7 @@ fn decision_unlisted_an_entry_without_a_row_in_any_decision_file() {
             keyed(OTHER, 5, "D-TWO-001#unlisted"),
             keyed(OTHER, 9, "D-SIX-001#unlisted"),
             keyed(BODY, 3, "D-TWO-001#unlisted"),
+            keyed(BODY, 6, "D-TEN-001B#unlisted"),
         ]
     );
     assert_eq!(
@@ -566,6 +572,7 @@ fn decision_unlisted_an_entry_without_a_row_in_any_decision_file() {
             Some(format!("{OTHER}:D-TWO-001")),
             Some(format!("{OTHER}:D-SIX-001")),
             Some(format!("{BODY}:D-TWO-001")),
+            Some(format!("{BODY}:D-TEN-001B")),
         ]
     );
 }
@@ -578,9 +585,15 @@ fn a_mention_an_example_and_a_listed_decision_are_not_unlisted() {
         "```markdown\n- `D-TWO-001`: two\n  - Status: `accepted`.\n```\n",
         "<!--\n- `D-TWO-001`: two\n  - Status: `accepted`.\n-->\n",
         "- `D-ONE-001`: one\n  - Status: `proposed`.\n",
+        "# D-API decisions\n\n- Status: living document\n",
     ] {
         assert_eq!(decisions(&tree().with(OTHER, text)), [], "{text}");
     }
+    assert_eq!(
+        decisions(&tree().with(OTHER, "## `D-API`\n\n- Status: accepted\n")),
+        [unlisted("D-API", OTHER, 1)],
+        "backticks say that it is an identifier"
+    );
 }
 
 #[test]
@@ -592,12 +605,19 @@ fn decision_unlisted_leaves_what_other_aspects_report() {
             .map(|(aspect, ..)| aspect)
             .collect()
     };
-    let three_cells = "| `D-ONE-001` | `accepted` | One | `decisions/one.md` |\n| `D-TWO-001` | `accepted` | `decisions/area/other.md` |\n";
-    assert_eq!(
-        aspects(&tree().with(OTHER, entry).with(INDEX, three_cells)),
-        ["record-shape"],
-        "a malformed row of the index"
-    );
+    for malformed in [
+        "| `D-TWO-001` | `accepted` | `decisions/area/other.md` |",
+        "| `D-TWO-001 | `accepted` | Two | `decisions/area/other.md` |",
+        "| `D-TWO-001 | accepted | Two | decisions/area/other.md |",
+    ] {
+        let index =
+            format!("| `D-ONE-001` | `accepted` | One | `decisions/one.md` |\n{malformed}\n");
+        assert_eq!(
+            aspects(&tree().with(OTHER, entry).with(INDEX, &index)),
+            ["record-shape"],
+            "{malformed}"
+        );
+    }
     let covered = "| `D-ONE-001` | `accepted` | `0001-one.md` | `decisions/one.md` |\n| `D-TWO-001` | `accepted` | `0001-one.md` | `decisions/area/other.md` |\n";
     assert_eq!(
         aspects(&tree().with(OTHER, entry).with(COVERAGE, covered)),
@@ -626,6 +646,21 @@ fn the_decision_directory_is_an_option_and_canonical_files_are_read_outside_it()
         findings("decisions", options, "", &canonical),
         [unlisted("D-TWO-001", BODY, 3)],
         "a canonical file, and a directory without files"
+    );
+    let moved = tree()
+        .with(
+            "ledger/decisions/one.md",
+            "- `D-ONE-001`: one\n  - Status: `accepted`.\n",
+        )
+        .with("ledger/decisions/two.md", entry);
+    assert_eq!(
+        findings("decisions", r#"{"ledger-root":"ledger"}"#, "", &moved),
+        [unlisted("D-TWO-001", "ledger/decisions/two.md", 1)],
+        "the default follows ledger-root"
+    );
+    assert_eq!(
+        error("decisions", r#"{"decision-directory":""}"#, "", &files),
+        r#"rule decisions: ledger/decisions option decision-directory is empty; name the directory that holds the decisions, or remove the option to read "decisions" in ledger-root"#
     );
     assert_eq!(
         error(

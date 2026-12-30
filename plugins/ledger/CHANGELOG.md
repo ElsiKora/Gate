@@ -14,12 +14,13 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
 
 - `ledger/decisions` reports a decision that is written in a decisions file and missing from the index: the
   new aspect `decision-unlisted`. It reads the Markdown files below the new option `decision-directory`
-  (default `"docs/ledger/decisions"`) and every canonical file the index names. Only an entry with a
+  (when absent, `decisions` in `ledger-root`) and every canonical file the index names. Only an entry with a
   status line counts, so a mention of a decision is not reported. The target of a finding is
   `<path>:<identifier>`.
 
 The aspect is on wherever `ledger/decisions` is, at the rule's level, so a ledger that passed 0.3.5 can
-get new findings, one for each decision its index does not list. To turn it off, set its level
+get new findings: one for each file that has an entry with a status line of a decision the index does not
+list. To turn it off, set its level
 (`decision` is needed only under `[decision-policy] require-decision`):
 
 ```toml
