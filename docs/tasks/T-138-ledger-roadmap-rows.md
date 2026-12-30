@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned, after the first batch (T-127 to T-135) |
+| Status | design written, waiting for the lead's yes |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-138-ledger-roadmap-rows` |
 | Reviewer | an independent review session |
@@ -44,6 +44,105 @@ The rule demands two things:
 3. Write the rule page, add the rule to the README, and add an `## Unreleased` entry to the
    changelog. The rule goes in no preset.
 
+## Design (waiting for the lead)
+
+### What real roadmaps look like
+
+Read-only, three consumer roadmaps with a table that names implementation records:
+
+| | Rows | Name a record | Others |
+| --- | --- | --- | --- |
+| Feature table, record column `Record` | 128 | 93 | 35, marked `later` or `no` in a column `Decision`; `later` names a follow-up |
+| Queue, record column `Implementation owner` | 66 | 66 | 0 |
+| Queue, record column `Implementation owner`, the identifier followed by a link | 193 | 193 | 0 |
+
+A fourth table, of 4 rows, has a column that tells the state in prose beside the record.
+
+The feature table keeps all its rows under one heading, so headings alone cannot say what is not built.
+The design adds a second way: values of a column.
+
+### Options
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `path` | string | required | The plan file, relative to the project, in normal form. |
+| `heading` | string | `"## Features"` | The heading line of the section whose tables are read, up to the next heading of its level or above. |
+| `record-column` | string | `"Record"` | The header of the column that names the record. |
+| `not-built-headings` | array of string | `[]` | Heading lines inside the section; the rows below one, up to the next heading of its level or above, need no record. |
+| `not-built-cells` | table of arrays | `{}` | By column header, the cell values that mark a row as not built, such as `{ Decision = ["later", "no"] }`, compared as written, with or without backticks. |
+| `state-columns` | array of string | `["State", "Status"]` | Columns that hold a state written by hand. |
+| `state-patterns` | array of string | `[]` | Patterns that find a state in any cell of the row, in the dialect of `pending-patterns`. |
+
+The records are those of `[plugins.ledger] options` `implementation`, read as the other rules read them.
+Without `path` the run stops with a configuration error (exit 2), as `ledger/closing-notes` does without
+`field`. So the rule stays off until a project names its roadmap, and no preset turns it on.
+
+### How a table is read
+
+- Fenced code and HTML comments are ignored. A table is a header line, a delimiter line and the lines below
+  that start with `|`. `\|` does not split a cell.
+- Tables of the section without the record column are left alone, so a legend can stand there.
+- A row names every identifier `I-...` in its record cell: bare, in backticks or as a link's text. One row may
+  name several records.
+- A row is known by its first cell, with links reduced to their text and markup removed. When two rows have
+  the same first cell, an exception for it covers both.
+
+### Aspects
+
+| Aspect | When | Location | Key | Message |
+| --- | --- | --- | --- | --- |
+| `input` | `path` or the implementation file is not tracked | the file | as in the other rules | as in the other rules |
+| `roadmap-shape` | the file has no such heading | the file | `heading` | `docs/ledger/plans/site.md has no heading "## Features"; write it above the feature table, or set the option heading` |
+| `roadmap-shape` | no table of the section has the record column | the heading | `record-column` | `docs/ledger/plans/site.md has no table with the column "Record" under "## Features"; add the column, or set the option record-column` |
+| `row-record` | the row names no record and is not marked as not built | the row | `<row>#record` | `row "17" names no implementation record in "Record"; name the record that builds it, or mark the row as not built the way not-built-headings or not-built-cells says` |
+| `unknown-record` | a named record does not exist | the row | `<row>/<id>#unknown` | `row "17" names I-SITE-HOME-016, which has no record in docs/ledger/implementation-slices.md; correct the identifier or write the record` |
+| `row-state` | the row names a record, and a state column has text or a pattern matches | the row | `<row>/<column>#state` | `row "17" names I-SITE-HOME-016 and also has a state of its own in "State": "done"; the record holds the state, so remove it here` |
+
+The target of the row aspects is `<path>:<row>`, so an exception covers one row; that of `roadmap-shape` is
+the path. A state cell that is empty or holds only dashes has no state. A row without the record cell, because
+it is too short, is a `row-record` finding.
+
+`roadmap-shape` is not in the scope's examples. Without it, a renamed heading or column would turn the rule
+off without a word.
+
+### Old data
+
+- The rule is off until a project names its roadmap.
+- To move: name the record in each row that has one, mark the other rows by a heading or by a cell, then
+  delete the state column.
+- To start before that: the level `warning`, or `gate baseline write`, whose entries fall away row by row.
+- With `Decision = ["later", "no"]` the 128 rows of the feature table pass, and so do the 66 and the 193 rows
+  of the queues. Every record they name exists. In the fourth table one row of 4 names no record.
+
+### What stays unseen
+
+- A row marked as not built that names a record after all, or a record that is closed.
+- A state in prose, unless a pattern finds it. A state column with another name, unless it is listed.
+- A record that no row names.
+- A table without a `|` at the start of its lines.
+- Records of another repository: a table of those would only give `unknown-record`.
+
+### Code
+
+A new module `rules/roadmap_rows.rs` with the table reader, and the rule's entry in `lib.rs`. The records come
+from the call's shared `Ledger`. `ledger/review-progress` keeps its own options and its own reading of the
+queue.
+
+### Tests
+
+Synthetic fixtures: a passing roadmap with a row under a "not built" heading, one marked by a cell and one with
+two records; each finding of the table above with line, key and target; a missing `path` as an error; a legend
+table; an escaped `|`; an identifier as a link; a table in a fence; a section that ends at the next heading of its
+level; an empty and a dashed state cell; a pattern that does not compile. The preset test lists the rule among
+those left out.
+
+### Questions for the lead
+
+1. `not-built-cells` beside `not-built-headings`: yes? Without it the largest feature table has to be cut into
+   three.
+2. `roadmap-shape` as a fourth aspect: yes?
+3. One roadmap for each project (`path` is one string): enough?
+
 ## Done when
 
 - One lane round on the pushed tip exits 0 for fmt, clippy, test, deny, the release build and the
@@ -53,3 +152,6 @@ The rule demands two things:
 ## Resume point
 
 2026-12-29: planned by the lead, from the consumer's ask. It starts after the first batch.
+
+2026-12-30: the design above is written on `task/T-138-ledger-roadmap-rows`, a branch cut from
+`task/T-152-ledger-required-record-fields`. No product code before the lead's yes.
