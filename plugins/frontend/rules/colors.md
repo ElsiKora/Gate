@@ -35,28 +35,50 @@ and the folders of `[languages.typescript] skip-folders` are not read. It needs 
   is none;
 - one of the 148 color names of CSS. `transparent`, `currentcolor` and the system colors are none.
 
-**In a stylesheet** the values of declarations are read, wherever they stand: in a nested rule, in `@theme`, in a custom
-property, in a variable of SCSS or Less, and in `@apply`, `@include` and `@return`. Comments, selectors, strings, `url(…)` and
-the conditions of `@media` and `@supports` are not. A color's name counts for nothing where the author makes the names
-up: in `animation`, `container`, `counter-*`, `font`, `grid-*`, `page`, `transition`, `will-change`, `composes`, the names of
-timelines, anchors and view transitions, and Tailwind's `--animate-*` and `--font-*`.
+**In a stylesheet** these are read:
 
-**In code** strings and templates are read, not the text between two tags. The value of `href`, `to`, `hash`, `id`, `htmlFor`
-and `xlinkHref` is left out, since `#add` is a place on a page there. A color's name counts only as the value of a property
-or an attribute whose name ends in `color`, `colour`, `background`, `fill` or `stroke`, also inside a choice:
-`{ color: active ? "red" : main }`, `color ?? "red"`, `<stop stopColor="red" />`.
+- the values of declarations, wherever they stand: in a nested rule, in `@theme`, in a custom property, in a variable of SCSS
+  or Less, in `@value` of CSS modules;
+- `@apply`, and in SCSS the text of `@use`, `@forward`, `@include`, `@mixin`, `@function`, `@return`, `@if`, `@else`, `@each`,
+  `@while` and `@debug`, as a statement and as the head of a block;
+- the arguments of a mixin of Less, where it is called and where it is declared: `.tone(#fff)`.
+
+Comments, selectors, strings, `url(…)` and the conditions of `@media`, `@supports` and `@container` are not.
+
+A color's name counts for nothing where the author makes the names up:
+
+- in `animation`, `container`, `counter-*`, `font`, `grid-*`, `page`, `quotes`, `src`, `transition`, `will-change`, `composes`,
+  the names of timelines, anchors and view transitions, and Tailwind's `--animate-*` and `--font-*`. A property whose name
+  ends in `color` always takes one, `--font-color` too;
+- in an at-rule outside parentheses and brackets, since it names mixins and classes: `@include red` is none, and
+  `@include tone(red)` and `@apply bg-[red]` are. `@return` and `@value` take a color anywhere.
+
+**In code** strings and templates are read, not the text between two tags. In `href`, `to`, `hash`, `id`, `htmlFor`, `xlinkHref`
+and `xlink:href` a `#…` is no color, since `#add` is a place on a page there; `to` beside a `from` is the end of a range and
+is read. A `#…` that ends an address is none either: `"/page#add"`, `` `${path}#add` ``, `path + "#add"`. A color's name counts only
+where the name of what takes it ends in `color`, `colour`, `background`, `fill` or `stroke`, also inside a choice:
+
+- a property, an attribute or a field of a class: `{ color: active ? "red" : main }`, `<stop stopColor="red" />`;
+- the default of a destructured property: `({ color = "red" }) => …`;
+- what is assigned to a member: `node.style.color = "red"`.
 
 ### What it does not see
 
 - A color that is computed or put together from pieces, and a name in a variable: `const tone = "red"`.
+- A color's name in a class of the code, `className="bg-[red]"`, and in an at-rule outside parentheses, `@if $c == red`.
 - A color in an asset (`.svg`), in HTML and in JSON.
 - `.sass`: its indented syntax has no braces to read it by.
 - Whether a name fits what it is used for, and whether two colors can be told apart.
 
 An HTML id of three, four, six or eight letters from `a` to `f`, or a number of as many digits, reads as a color in any other string:
-`querySelector("#add")`, `"ticket #1234"`. Give it an exception. In a `mask` only the opacity of a color shows, and it is reported there too; `currentcolor` says the same
-without a literal. An exception is also right for a color that must be written out, such as the
+`querySelector("#add")`, `"ticket #1234"`. Give it an exception. In a `mask` only the opacity of a color shows, and it
+is reported there too; `currentcolor` says the same without a literal. An exception is also right for a color that must be written out, such as the
 `theme-color` of a page's `<meta>`, which takes no variable.
+
+Two places of a stylesheet look like a color and are read as one:
+
+- a key of a map, `map.get($colors, red)`: write it in quotes, `map.get($colors, "red")`;
+- `initial-value` of `@property`, which takes no variable: keep the `@property` in a file of `values`.
 
 Packs: all four.
 

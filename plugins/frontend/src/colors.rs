@@ -181,25 +181,58 @@ pub struct Written<'t> {
     pub text: &'t str,
 }
 
-/// The literal colors of `text`, in their order; the names among them only with `names`.
+/// Which color names of a text count.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Names {
+    /// None: the text holds names of another kind.
+    None,
+    /// Those inside parentheses or brackets, as in `tone(red)` and `bg-[red]`.
+    Inside,
+    /// All.
+    All,
+}
+
+/// How a `#` in a text is read.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Hash {
+    /// In the value of a stylesheet, where it starts a color also right after a word (`solid#fff`).
+    Value,
+    /// In a text of the code, where the end of an address (`page#add`) is none. `cut` says that a
+    /// computed piece stands right before the text.
+    Text {
+        /// Whether a computed piece stands right before the text.
+        cut: bool,
+    },
+    /// In the place of an address or an id: never a color.
+    Place,
+}
+
+/// The literal colors of `text`, in their order.
 #[must_use]
-pub fn literal_colors(text: &str, names: bool) -> Vec<Written<'_>> {
+pub fn literal_colors(text: &str, names: Names, hash: Hash) -> Vec<Written<'_>> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
     let mut at = 0;
+    let mut depth = 0_usize;
 
     while at < bytes.len() {
         let end = if bytes[at] == b'#' {
-            hexadecimal(text, at)
+            hexadecimal(text, at, hash)
         } else if starts_word(bytes, at) {
             let word = word_end(bytes, at);
-            let color = color_word(text, at, word, names);
+            let named = names == Names::All || (names == Names::Inside && depth > 0);
+            let color = color_word(text, at, word, named);
             if color.is_none() {
                 at = word;
                 continue;
             }
             color
         } else {
+            match bytes[at] {
+                b'(' | b'[' => depth += 1,
+                b')' | b']' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
             None
         };
         if let Some(end) = end {
@@ -263,15 +296,20 @@ fn word_end(bytes: &[u8], at: usize) -> usize {
         .unwrap_or(bytes.len())
 }
 
-/// Where the color `#…` at `at` ends; `None` when it is none: a wrong number of digits, the end of an
-/// address (`page#add`), a reference (`url(#add)`) or the start of a longer name (`#add-item`).
-fn hexadecimal(text: &str, at: usize) -> Option<usize> {
+/// Where the color `#…` at `at` ends; `None` when it is none: a wrong number of digits, a reference
+/// (`url(#add)`), the start of a longer name (`#add-item`), or in the code the end of an address.
+fn hexadecimal(text: &str, at: usize, hash: Hash) -> Option<usize> {
     let bytes = text.as_bytes();
-    let before = text[..at].trim_end_matches(['"', '\'']);
-    let joined = at > 0
-        && (bytes[at - 1].is_ascii_alphanumeric()
-            || matches!(bytes[at - 1], b'&' | b'/' | b'#' | b'?' | b'.'));
-    if joined || before.ends_with("url(") {
+    let joined = match hash {
+        Hash::Value => false,
+        Hash::Text { cut } if at == 0 => cut,
+        Hash::Text { .. } => {
+            let before = bytes[at - 1];
+            before.is_ascii_alphanumeric() || matches!(before, b'&' | b'/' | b'#' | b'?' | b'.')
+        }
+        Hash::Place => true,
+    };
+    if joined || text[..at].trim_end_matches(['"', '\'']).ends_with("url(") {
         return None;
     }
     let end = (at + 1..bytes.len())
@@ -279,7 +317,7 @@ fn hexadecimal(text: &str, at: usize) -> Option<usize> {
         .unwrap_or(bytes.len());
     let goes_on = bytes
         .get(end)
-        .is_some_and(|byte| word_byte(*byte) || *byte == b'/');
+        .is_some_and(|byte| word_byte(*byte) || (*byte == b'/' && hash != Hash::Value));
     (matches!(end - at - 1, 3 | 4 | 6 | 8) && !goes_on).then_some(end)
 }
 
@@ -288,15 +326,7 @@ fn hexadecimal(text: &str, at: usize) -> Option<usize> {
 fn color_word(text: &str, start: usize, end: usize, names: bool) -> Option<usize> {
     let word = text[start..end].to_ascii_lowercase();
     match text.as_bytes().get(end) {
-        Some(b'(') => {
-            let arguments = &text[end + 1..];
-            let literal = if word == "color" {
-                space(arguments)
-            } else {
-                FUNCTIONS.contains(&word.as_str()) && numbers(arguments)
-            };
-            literal.then(|| closing(text, end))
-        }
+        Some(b'(') => holds_value(&word, &text[end + 1..]).then(|| closing(text, end)),
         // The key of a map, and the name of a file.
         Some(b':' | b'.') => None,
         _ => (names && NAMES.binary_search(&word.as_str()).is_ok()).then_some(end),
@@ -308,46 +338,57 @@ fn unspaced(text: &str) -> &str {
     text.trim_start_matches(|character: char| character.is_whitespace() || character == '_')
 }
 
-/// Whether the arguments of a color function hold its value. They do not when the first is a variable
-/// (`var(--main)`, `$main`) or computed: the color is then made from a named one.
-fn numbers(arguments: &str) -> bool {
-    let first = unspaced(arguments);
-    let number = !first.starts_with("--")
-        && first
-            .starts_with(|character: char| character.is_ascii_digit() || "+-.".contains(character));
-    number || first.starts_with("none") || first.starts_with("calc(") || other_color(first)
-}
+/// How many colors, each made `from` the next, are followed to find out what the first is made of.
+const DEPTH: usize = 32;
 
-/// Whether the arguments of `color()` hold its value: a color space, or another literal color.
-fn space(arguments: &str) -> bool {
-    let first = unspaced(arguments);
-    let word = &first[..word_end(first.as_bytes(), 0)];
-    SPACES.contains(&word.to_ascii_lowercase().as_str()) || other_color(first)
-}
-
-/// Whether `arguments` start with `from` and a color that is no variable: `from red`.
-fn other_color(arguments: &str) -> bool {
-    arguments
-        .strip_prefix("from")
-        .filter(|rest| rest.starts_with([' ', '_', '\n', '\t']))
-        .is_some_and(|rest| !literal_colors(first_color(unspaced(rest)), true).is_empty())
-}
-
-/// The first color of the arguments after `from`: up to a space outside parentheses.
-fn first_color(text: &str) -> &str {
-    let mut depth = 0_usize;
-    for (index, character) in text.char_indices() {
-        match character {
-            '(' => depth += 1,
-            ')' if depth == 0 => return &text[..index],
-            ')' => depth -= 1,
-            _ if depth == 0 && (character == '_' || character.is_whitespace()) => {
-                return &text[..index];
+/// Whether `function` is a color function whose arguments hold its value: a number, a color space of
+/// `color()`, or `from` a literal color. They do not when the first is a variable (`var(--main)`,
+/// `$main`) or computed: the color is then made from a named one.
+fn holds_value(function: &str, arguments: &str) -> bool {
+    let mut function = function.to_owned();
+    let mut arguments = arguments;
+    for _ in 0..DEPTH {
+        let first = unspaced(arguments);
+        if function == "color" {
+            let space = &first[..word_end(first.as_bytes(), 0)];
+            if SPACES.contains(&space.to_ascii_lowercase().as_str()) {
+                return true;
             }
-            _ => {}
+        } else if !FUNCTIONS.contains(&function.as_str()) {
+            return false;
+        } else if number(first) {
+            return true;
+        }
+
+        let Some(made_from) = first
+            .strip_prefix("from")
+            .filter(|rest| rest.starts_with(|next: char| next.is_whitespace() || next == '_'))
+            .map(unspaced)
+        else {
+            return false;
+        };
+        if made_from.starts_with('#') {
+            return hexadecimal(made_from, 0, Hash::Value).is_some();
+        }
+        let end = word_end(made_from.as_bytes(), 0);
+        function = made_from[..end].to_ascii_lowercase();
+        match made_from[end..].strip_prefix('(') {
+            Some(inner) => arguments = inner,
+            None => return NAMES.binary_search(&function.as_str()).is_ok(),
         }
     }
-    text
+    false
+}
+
+/// Whether `text` starts with a number, `none` or `calc(`.
+fn number(text: &str) -> bool {
+    let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
+    unsigned
+        .strip_prefix('.')
+        .unwrap_or(unsigned)
+        .starts_with(|character: char| character.is_ascii_digit())
+        || text.starts_with("none")
+        || text.starts_with("calc(")
 }
 
 /// Where the parenthesis that opens at `open` closes, past it; the end of `text` when it does not.
@@ -373,7 +414,7 @@ mod tests {
     use super::*;
 
     fn found(text: &str) -> Vec<&str> {
-        literal_colors(text, true)
+        literal_colors(text, Names::All, Hash::Text { cut: false })
             .into_iter()
             .map(|color| color.text)
             .collect()
@@ -411,8 +452,8 @@ mod tests {
             assert_eq!(found(text), [color], "{text}");
         }
         assert_eq!(found("light-dark(#fff, black)"), ["#fff", "black"]);
-        assert_eq!(literal_colors("red #fff", false).len(), 1);
-        assert_eq!(literal_colors("é red", true)[0].start, 3);
+        let text = Hash::Text { cut: false };
+        assert_eq!(literal_colors("é red", Names::All, text)[0].start, 3);
     }
 
     #[test]
@@ -447,10 +488,50 @@ mod tests {
             "color(from var(--main) srgb r g b)",
             "a color(s)",
             "lab(results)",
+            "use rgb(...)",
+            "rgb(-)",
             "color-mix(in oklab, var(--a) 50%, transparent)",
         ] {
             assert_eq!(found(text), Vec::<&str>::new(), "{text}");
         }
+    }
+
+    #[test]
+    fn a_name_counts_where_the_reader_says() {
+        let of = |names| -> Vec<&str> {
+            literal_colors("red tone(tan) bg-[teal] #fff", names, Hash::Value)
+                .into_iter()
+                .map(|color| color.text)
+                .collect()
+        };
+        assert_eq!(of(Names::None), ["#fff"]);
+        assert_eq!(of(Names::Inside), ["tan", "teal", "#fff"]);
+        assert_eq!(of(Names::All), ["red", "tan", "teal", "#fff"]);
+    }
+
+    #[test]
+    fn a_hash_is_read_as_its_place_wants_it() {
+        let of = |text, hash| literal_colors(text, Names::None, hash).len();
+        let whole = Hash::Text { cut: false };
+        let after = Hash::Text { cut: true };
+        assert_eq!(of("solid#fff", Hash::Value), 1);
+        assert_eq!(of("solid#fff", whole), 0);
+        assert_eq!(of("#fff", whole), 1);
+        assert_eq!(of("#fff", after), 0);
+        assert_eq!(of(" #fff", after), 1);
+        assert_eq!(of("#fff", Hash::Place), 0);
+        // A place still shows a color of another form.
+        assert_eq!(of("rgb(0 0 0)", Hash::Place), 1);
+    }
+
+    #[test]
+    fn a_color_made_from_many_others_is_read_in_no_time() {
+        let nested =
+            |inner: &str| format!("{}{inner}{}", "rgb(from ".repeat(40), " r g b)".repeat(40));
+        assert_eq!(found(&nested("var(--main)")), Vec::<&str>::new());
+        assert_eq!(found(&nested("red")).len(), 1);
+        // A text no one closes, and longer than any stack.
+        assert_eq!(found(&"rgb(from ".repeat(20_000)), Vec::<&str>::new());
     }
 
     #[test]

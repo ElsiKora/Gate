@@ -10,12 +10,17 @@ use gate_sdk::serde::Deserialize;
 use gate_sdk::{Rule, Run};
 use gate_typescript::call::TypeScriptCall;
 use gate_typescript::oxc_ast::AstKind;
-use gate_typescript::oxc_ast::ast::JSXAttributeName;
+use gate_typescript::oxc_ast::ast::{
+    AssignmentTarget, BindingPattern, JSXAttributeItem, JSXAttributeName, ObjectPropertyKind,
+};
+use gate_typescript::oxc_span::{GetSpan, Span};
+use gate_typescript::oxc_syntax::operator::BinaryOperator;
+use gate_typescript::value::string_like;
 use gate_typescript::{LineIndex, SourceFile};
 use globset::GlobMatcher;
 
 use crate::code::Project;
-use crate::colors::{literal_colors, prefixed};
+use crate::colors::{Hash, Names, literal_colors, prefixed};
 use crate::elements::{Reach, Value, attribute_value, texts};
 use crate::kit::{INPUT, globs, input};
 use crate::options::{PACK, Pack};
@@ -54,7 +59,7 @@ const SHEETS: [&str; 3] = ["css", "less", "scss"];
 
 /// The properties whose value holds names the author makes up, where the name of a color is none.
 /// `animation` stands for `animation-name` too.
-const NAMING: [&str; 21] = [
+const NAMING: [&str; 19] = [
     "--animate",
     "--font",
     "anchor",
@@ -74,12 +79,18 @@ const NAMING: [&str; 21] = [
     "view-timeline",
     "view-transition",
     "will-change",
-    "@apply",
-    "@include",
 ];
 
 /// The attributes and properties whose text is a place on a page or a name, where `#add` is no color.
-const PLACES: [&str; 6] = ["hash", "href", "htmlFor", "id", "to", "xlinkHref"];
+const PLACES: [&str; 7] = [
+    "hash",
+    "href",
+    "htmlFor",
+    "id",
+    "to",
+    "xlink:href",
+    "xlinkHref",
+];
 
 impl Rule<TypeScriptCall> for Colors {
     type Options = Options;
@@ -281,8 +292,13 @@ fn in_sheet(text: &str, line_comments: bool, prefix: Option<&str>) -> Vec<Writte
     let mut found = Vec::new();
 
     for declaration in declarations(&text) {
+        let names = if naming(declaration.property) {
+            Names::None
+        } else {
+            declaration.names
+        };
         found.extend(
-            literal_colors(declaration.value, !naming(declaration.property))
+            literal_colors(declaration.value, names, Hash::Value)
                 .into_iter()
                 .map(|color| written(false, declaration.start + color.start, color.text)),
         );
@@ -298,8 +314,12 @@ fn in_sheet(text: &str, line_comments: bool, prefix: Option<&str>) -> Vec<Writte
     found
 }
 
-/// Whether the value of `property` holds names the author makes up.
+/// Whether the value of `property` holds names the author makes up. A property whose name ends in
+/// `color` holds a color, `--font-color` too.
 fn naming(property: &str) -> bool {
+    if property.to_ascii_lowercase().ends_with("color") {
+        return false;
+    }
     let property = ["-webkit-", "-moz-"]
         .into_iter()
         .find_map(|vendor| property.strip_prefix(vendor))
@@ -311,88 +331,204 @@ fn naming(property: &str) -> bool {
     })
 }
 
-/// What the strings and templates of `file` write. The name of a color counts only where a color
-/// stands: in the value of a property or an attribute whose name says so, also inside a choice.
-fn in_code(file: &SourceFile<'_>, prefix: Option<&str>) -> Vec<Written> {
-    let nodes = file.semantic().nodes();
-    // The texts, by where they start, that are the value of a color and those that are a place.
-    let mut colored = HashSet::new();
-    let mut places = HashSet::new();
-    for node in nodes.iter() {
-        let (name, value) = match node.kind() {
-            AstKind::JSXAttribute(attribute) => {
-                let JSXAttributeName::Identifier(name) = &attribute.name else {
-                    continue;
-                };
-                (name.name.as_str().to_owned(), attribute_value(attribute))
-            }
-            AstKind::ObjectProperty(property) => {
-                let Some(name) = property.key.static_name() else {
-                    continue;
-                };
-                (name.into_owned(), Value::Expression(&property.value))
-            }
-            _ => continue,
-        };
-        let kept = if PLACES.contains(&name.as_str()) {
-            &mut places
-        } else if color_name(&name) {
-            &mut colored
+/// The texts of a file, by where they start, that stand in the place of a color, and those that stand
+/// in the place of an address or an id.
+#[derive(Default)]
+struct Marks {
+    colors: HashSet<u32>,
+    addresses: HashSet<u32>,
+}
+
+impl Marks {
+    /// Marks the texts `value` may be, by the name of what takes it. `to` beside a `from` is the end of
+    /// a range, as of a gradient, and no address.
+    fn note(&mut self, name: &str, value: Value<'_>, beside_from: bool) {
+        let marked = if PLACES.contains(&name) && !(name == "to" && beside_from) {
+            &mut self.addresses
+        } else if color_name(name) {
+            &mut self.colors
         } else {
-            continue;
+            return;
         };
-        kept.extend(texts(value, Reach::Choice).iter().map(|text| text.start));
+        marked.extend(texts(value, Reach::Choice).iter().map(|text| text.start));
     }
 
-    let mut found = Vec::new();
-    let mut read = |text: &str, start: u32| {
-        let written = |raw: bool, at: usize, name: &str| {
-            let above = text[..at].matches('\n').count();
-            Written {
-                raw,
-                text: shown(name),
-                line: file.line(start) + u32::try_from(above).unwrap_or(u32::MAX),
-            }
-        };
-        if !places.contains(&start) {
-            let names = colored.contains(&start);
-            // The value of a color is read as a stylesheet's: an address in it names a file.
-            let value = if names {
-                Cow::Owned(blanked(text, false))
-            } else {
-                Cow::Borrowed(text)
-            };
-            found.extend(
-                literal_colors(&value, names)
-                    .into_iter()
-                    .map(|color| written(false, color.start, color.text)),
-            );
+    /// Marks the values of the properties or attributes `named` of one object or element.
+    fn note_all(&mut self, named: &[(String, Value<'_>)]) {
+        let beside_from = named.iter().any(|(name, _)| name == "from");
+        for (name, value) in named {
+            self.note(name, *value, beside_from);
         }
-        if let Some(prefix) = prefix {
-            found.extend(
-                prefixed(text, prefix)
-                    .into_iter()
-                    .map(|name| written(true, name.start, name.text)),
-            );
-        }
-    };
-    for node in nodes.iter() {
+    }
+}
+
+/// The marks of `file`: from the properties of objects and classes, the attributes of elements, the
+/// defaults of destructured properties, and what is assigned to a member.
+fn marks(file: &SourceFile<'_>) -> Marks {
+    let mut marks = Marks::default();
+    for node in file.semantic().nodes().iter() {
         match node.kind() {
-            AstKind::StringLiteral(literal) => read(literal.value.as_str(), literal.span.start),
-            AstKind::TemplateLiteral(template) => {
-                for quasi in &template.quasis {
-                    let text = quasi.value.cooked.as_ref().unwrap_or(&quasi.value.raw);
-                    read(text.as_str(), quasi.span.start);
+            AstKind::ObjectExpression(object) => {
+                let named: Vec<(String, Value<'_>)> = object
+                    .properties
+                    .iter()
+                    .filter_map(|property| {
+                        let ObjectPropertyKind::ObjectProperty(property) = property else {
+                            return None;
+                        };
+                        Some((
+                            property.key.static_name()?.into_owned(),
+                            Value::Expression(&property.value),
+                        ))
+                    })
+                    .collect();
+                marks.note_all(&named);
+            }
+            AstKind::JSXOpeningElement(element) => {
+                let named: Vec<(String, Value<'_>)> = element
+                    .attributes
+                    .iter()
+                    .filter_map(|item| {
+                        let JSXAttributeItem::Attribute(attribute) = item else {
+                            return None;
+                        };
+                        let name = match &attribute.name {
+                            JSXAttributeName::Identifier(name) => name.name.as_str().to_owned(),
+                            JSXAttributeName::NamespacedName(name) => {
+                                format!("{}:{}", name.namespace.name, name.name.name)
+                            }
+                        };
+                        Some((name, attribute_value(attribute)))
+                    })
+                    .collect();
+                marks.note_all(&named);
+            }
+            AstKind::BindingProperty(property) => {
+                if let BindingPattern::AssignmentPattern(default) = &property.value
+                    && let Some(name) = property.key.static_name()
+                {
+                    marks.note(&name, Value::Expression(&default.right), false);
+                }
+            }
+            AstKind::PropertyDefinition(field) => {
+                if let Some(value) = &field.value
+                    && let Some(name) = field.key.static_name()
+                {
+                    marks.note(&name, Value::Expression(value), false);
+                }
+            }
+            AstKind::AssignmentExpression(assignment) => {
+                let name = match &assignment.left {
+                    AssignmentTarget::StaticMemberExpression(member) => {
+                        Some(member.property.name.as_str().to_owned())
+                    }
+                    AssignmentTarget::ComputedMemberExpression(member) => {
+                        string_like(&member.expression)
+                    }
+                    _ => None,
+                };
+                if let Some(name) = name {
+                    marks.note(&name, Value::Expression(&assignment.right), false);
                 }
             }
             _ => {}
+        }
+    }
+    marks
+}
+
+/// One string of a file, or one piece of a template.
+struct Piece<'t> {
+    text: &'t str,
+    span: Span,
+    /// Whether a computed piece, or a text without a space at its end, stands right before it.
+    cut: bool,
+}
+
+/// The strings and the pieces of the templates of `file`.
+fn pieces<'a>(file: &SourceFile<'a>) -> Vec<Piece<'a>> {
+    let nodes = file.semantic().nodes();
+    let mut found = Vec::new();
+    for node in nodes.iter() {
+        match node.kind() {
+            AstKind::StringLiteral(literal) => found.push(Piece {
+                text: literal.value.as_str(),
+                span: literal.span,
+                cut: matches!(
+                    nodes.parent_kind(node.id()),
+                    AstKind::BinaryExpression(sum)
+                        if sum.operator == BinaryOperator::Addition
+                            && sum.right.span() == literal.span
+                            && !string_like(&sum.left)
+                                .is_some_and(|text| text.ends_with(char::is_whitespace))
+                ),
+            }),
+            AstKind::TemplateLiteral(template) => {
+                found.extend(template.quasis.iter().enumerate().map(|(index, quasi)| {
+                    let text = quasi.value.cooked.as_ref().unwrap_or(&quasi.value.raw);
+                    Piece {
+                        text: text.as_str(),
+                        span: quasi.span,
+                        cut: index > 0,
+                    }
+                }));
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// What the strings and templates of `file` write. The name of a color counts only where a color
+/// stands: in the value of a property, an attribute or a member whose name says so, also inside a
+/// choice and as a default.
+fn in_code(file: &SourceFile<'_>, prefix: Option<&str>) -> Vec<Written> {
+    let marks = marks(file);
+    let mut found = Vec::new();
+
+    for Piece { text, span, cut } in pieces(file) {
+        // A line break written as `\n` moves nothing on to another line of the file.
+        let broken = file.text(span).contains('\n');
+        let line = |at: usize| {
+            let above = if broken {
+                text[..at].matches('\n').count()
+            } else {
+                0
+            };
+            file.line(span.start) + u32::try_from(above).unwrap_or(u32::MAX)
+        };
+        let colored = marks.colors.contains(&span.start);
+        // The value of a color is read as a stylesheet's: an address in it names a file.
+        let (value, names) = if colored {
+            (Cow::Owned(blanked(text, false)), Names::All)
+        } else {
+            (Cow::Borrowed(text), Names::None)
+        };
+        let hash = if marks.addresses.contains(&span.start) {
+            Hash::Place
+        } else {
+            Hash::Text { cut }
+        };
+        for color in literal_colors(&value, names, hash) {
+            found.push(Written {
+                raw: false,
+                text: shown(color.text),
+                line: line(color.start),
+            });
+        }
+        for name in prefix.map_or_else(Vec::new, |prefix| prefixed(text, prefix)) {
+            found.push(Written {
+                raw: true,
+                text: shown(name.text),
+                line: line(name.start),
+            });
         }
     }
 
     found
 }
 
-/// Whether a property or an attribute named `name` takes a color: its name ends in `color`,
+/// Whether a property, an attribute or a member named `name` takes a color: its name ends in `color`,
 /// `background`, `fill` or `stroke`.
 fn color_name(name: &str) -> bool {
     let name = name.to_ascii_lowercase();

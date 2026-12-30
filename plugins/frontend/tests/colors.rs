@@ -4,7 +4,7 @@
 mod support;
 
 use gate_sdk::{Finding, Location};
-use support::{Row, row, run_configured, run_raw};
+use support::{Row, row, run_configured, run_raw, run_skipping};
 
 const PACKS: [&str; 4] = ["react-vite", "tanstack-start", "nextjs", "react-library"];
 
@@ -100,6 +100,39 @@ fn a_literal_color_in_a_stylesheet_is_reported() {
     ] {
         assert_eq!(literal(SHEET, text), [color], "{text}");
     }
+    for (path, text) in [
+        ("src/app/a.scss", "a { @include tone(#fff) { margin: 0; } }"),
+        ("src/app/a.scss", "@mixin tone($c: #fff) { color: $c; }"),
+        ("src/app/a.scss", "@use \"lib\" with ($primary: #fff);"),
+        ("src/app/a.scss", "@forward \"lib\" with ($primary: #fff);"),
+        (
+            "src/app/a.scss",
+            "@each $n in (a: #fff) { b { margin: 0; } }",
+        ),
+        ("src/app/a.scss", "@if $c == #fff { b { margin: 0; } }"),
+        ("src/app/a.less", ".a { .tone(#fff); }"),
+        ("src/app/a.less", ".tone(@c: #fff) { color: @c; }"),
+        (SHEET, "@value main: #fff;"),
+        (SHEET, "a { border: 1px solid#fff; }"),
+        (SHEET, "a {\r\n  color: #fff;\r\n}\r\n"),
+        (SHEET, "\u{feff}a { color: #fff; }"),
+    ] {
+        assert_eq!(literal(path, text), ["#fff"], "{text}");
+    }
+    // The name of a color, where an at-rule names mixins and classes too.
+    for text in [
+        "a { @include tone(red); }",
+        "a { @apply mt-2 bg-[red]; }",
+        "@function f() { @return red; }",
+        "@value main: red;",
+        ":root { --font-color: red; --animate-color: red; }",
+    ] {
+        let reported = literal("src/app/a.scss", text);
+        assert!(
+            !reported.is_empty() && reported.iter().all(|color| color == "red"),
+            "{text}: {reported:?}"
+        );
+    }
     for path in ["src/app/a.scss", "src/app/a.less"] {
         assert_eq!(literal(path, "$a: #fff; // #000\n"), ["#fff"], "{path}");
     }
@@ -120,7 +153,22 @@ fn what_is_no_literal_color_in_a_stylesheet_passes() {
         "a { -webkit-animation-name: gold; will-change: tan; }",
         "@theme { --animate-snow: snow 2s; --font-title: Linen; }",
         "@supports (color: rgb(0 0 0)) { a { margin: 0; } }",
-        "a { @apply text-red; }",
+        "a { @apply text-red red; }",
+        "a { @include red; }",
+        "@value red, tan from \"./other.css\";",
+        "a { container: snow / size; container-name: linen; }",
+        "a { counter-reset: gold; counter-increment: gold; }",
+        "a { composes: red from \"./other.css\"; }",
+        "a { font: 1rem Linen; font-family: Snow; -moz-animation: snow 2s; }",
+        "a { page: ivory; quotes: none; }",
+        "@font-face { src: local(Linen); }",
+        "a { anchor-name: gold; position-anchor: gold; }",
+        "a { scroll-timeline: gold; view-timeline: tan; timeline-scope: gold; }",
+        "a { view-transition-name: gold; }",
+        ".a:not(#fff) { margin: 0; }",
+        "a { content: \"x\\\r\n#fff\"; }",
+        "a { content: \"#fff",
+        "/* #fff",
     ] {
         assert_eq!(told(SHEET, text), vec![], "{text}");
     }
@@ -144,6 +192,16 @@ fn a_literal_color_in_code_is_reported() {
         ("<svg fill=\"red\" />", "red"),
         ("<svg stroke={b ? \"red\" : undefined} />", "red"),
         ("<stop stopColor={\"red\"} />", "red"),
+        ("{ fontColour: \"red\" }", "red"),
+        ("({ color = \"red\" }) => color", "red"),
+        ("({ color: tone = b ? \"red\" : c }) => tone", "red"),
+        ("(e) => { e.style.color = \"red\"; }", "red"),
+        ("(e) => { e.style[\"color\"] = \"red\"; }", "red"),
+        ("class { color = \"red\"; }", "red"),
+        ("{ from: \"var(--a)\", to: \"#fff\" }", "#fff"),
+        ("<Range from=\"0\" to=\"#fff\" />", "#fff"),
+        ("{ href: \"rgb(0 0 0)\" }", "rgb(0 0 0)"),
+        ("\"1px solid \" + \"#fff\"", "#fff"),
     ] {
         assert_eq!(
             literal(CODE, &format!("export const a = {code};\n")),
@@ -166,6 +224,17 @@ fn what_is_no_literal_color_in_code_passes() {
         "<a href=\"#add\" id=\"#bad\" />",
         "<Link to={b ? \"#add\" : \"/\"} />",
         "{ href: \"#add\" }",
+        "{ hash: \"#add\" }",
+        "{ to: \"#add\" }",
+        "<label htmlFor=\"#add\" />",
+        "<use xlinkHref=\"#add\" />",
+        "<use xlink:href=\"#add\" />",
+        "() => { location.hash = \"#add\"; }",
+        "`${path}#add`",
+        "path + \"#add\"",
+        "\"/page\" + \"#add\"",
+        "\"use rgb(...)\"",
+        "({ name = \"red\" }) => name",
         "\"var(--danger)\"",
         "\"hsl(var(--main))\"",
         "\"/page#add\"",
@@ -326,4 +395,69 @@ fn options_that_cannot_be_read_are_refused() {
             "{options}"
         );
     }
+}
+
+#[test]
+fn a_line_break_that_is_written_out_moves_no_line() {
+    let found = findings(&[(
+        CODE,
+        "export const a = \"one\\ntwo #fff\";\nexport const b = `one\\ntwo #000`;\n",
+    )]);
+    assert_eq!(
+        rows(&found),
+        [row("literal", CODE, Some(1)), row("literal", CODE, Some(2))]
+    );
+}
+
+#[test]
+fn a_skipped_folder_and_the_root_files_of_next_are_read_as_the_other_rules_read_them() {
+    let files = [
+        PALETTE,
+        ("src/legacy/old.css", "a { color: #111; }\n"),
+        ("src/legacy/old.ts", "export const a = \"#222\";\n"),
+        ("middleware.ts", "export const a = \"#333\";\n"),
+    ];
+    let options = r#"{ "values": ["src/shared/theme/palette.css"] }"#;
+    let of = |pack: &str, folders: &[&str]| {
+        let plugin = format!(r#"{{ "pack": "{pack}" }}"#);
+        rows(&run_skipping("colors", options, &plugin, &files, folders).expect("the rule runs"))
+    };
+    let root = row("literal", "middleware.ts", Some(1));
+    let legacy = [
+        row("literal", "src/legacy/old.css", Some(1)),
+        row("literal", "src/legacy/old.ts", Some(1)),
+    ];
+    assert_eq!(of("react-vite", &[]), legacy);
+    assert_eq!(of("react-vite", &["legacy"]), vec![]);
+    assert_eq!(of("nextjs", &["legacy"]), [root]);
+}
+
+#[test]
+fn a_file_of_values_and_meanings_may_hold_both() {
+    let options = r#"{ "values": ["src/shared/theme/*.css"], "meanings": ["src/shared/theme/palette.css"], "raw-prefix": "--raw-" }"#;
+    let files = [(
+        "src/shared/theme/palette.css",
+        ":root { --raw-a: #111; --b: var(--raw-a); }\n",
+    )];
+    let found =
+        run_raw("colors", options, r#"{ "pack": "react-vite" }"#, &files).expect("the rule runs");
+    assert_eq!(found, vec![]);
+}
+
+#[test]
+fn a_dead_glob_beside_a_live_one_is_reported() {
+    let options = r#"{ "values": ["src/shared/theme/palette.css", "src/none/*.css"] }"#;
+    let sheet = (SHEET, "a { color: red; }\n");
+    let found = run_raw(
+        "colors",
+        options,
+        r#"{ "pack": "react-vite" }"#,
+        &[PALETTE, sheet],
+    )
+    .expect("the rule runs");
+    assert_eq!(
+        rows(&found),
+        [row("input", "", None), row("literal", SHEET, Some(1))]
+    );
+    assert_eq!(found[0].target.as_deref(), Some("src/none/*.css"));
 }

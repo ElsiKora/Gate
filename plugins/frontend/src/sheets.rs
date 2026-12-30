@@ -1,19 +1,37 @@
 //! What the color rule reads of a stylesheet: its declarations, in `.css`, `.scss` and `.less`,
 //! without comments, strings and addresses. Every position stays that of the file.
 
-/// One declaration, or an at-rule that takes classes or values as a declaration does.
+use crate::colors::Names;
+
+/// One declaration, or an at-rule or a mixin call that takes values as a declaration does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Declaration<'t> {
-    /// The property, a variable (`$main`, `@main`), or the at-rule (`@apply`).
+    /// The property, a variable (`$main`, `@main`), the at-rule (`@apply`) or the mixin (`.tone`).
     pub property: &'t str,
     /// The value.
     pub value: &'t str,
     /// Where the value starts, in bytes.
     pub start: usize,
+    /// Which names in the value can be colors: all in a declaration; in an at-rule or a call, whose
+    /// text names mixins and classes too, those inside parentheses or brackets.
+    pub names: Names,
 }
 
-/// The at-rules whose text is read as a value.
-const VALUES: [&str; 3] = ["@apply", "@include", "@return"];
+/// The at-rules whose text holds values, as a statement and as the head of a block.
+const VALUES: [&str; 12] = [
+    "@apply",
+    "@each",
+    "@else",
+    "@forward",
+    "@function",
+    "@if",
+    "@include",
+    "@mixin",
+    "@return",
+    "@use",
+    "@while",
+    "@debug",
+];
 
 /// `text` with each comment, string and address in `url(…)` blanked, so that every other byte stays
 /// in its place. `//` starts a comment only with `line_comments`.
@@ -65,7 +83,8 @@ fn string_length(text: &str, quote: char) -> usize {
     let mut escaped = false;
     for (index, character) in text.char_indices().skip(1) {
         match character {
-            _ if escaped => escaped = false,
+            // Before a Windows line ending the backslash takes both of its characters.
+            _ if escaped => escaped = character == '\r',
             '\\' => escaped = true,
             '\n' => return index,
             _ if character == quote => return index + 1,
@@ -76,7 +95,9 @@ fn string_length(text: &str, quote: char) -> usize {
 }
 
 /// The declarations of the blanked stylesheet `text`, in their order, those of nested rules and of
-/// at-rules' blocks among them. A selector, a condition and the head of a block are none.
+/// at-rules' blocks among them. The head of a block is one only when it holds values: that of a mixin,
+/// a function, a loop or a condition of SCSS, and of a mixin of Less. A selector and the condition of
+/// `@media` or `@supports` are none.
 #[must_use]
 pub fn declarations(text: &str) -> Vec<Declaration<'_>> {
     let bytes = text.as_bytes();
@@ -89,43 +110,91 @@ pub fn declarations(text: &str) -> Vec<Declaration<'_>> {
             // `#{$name}` and `@{name}` insert a value and open no block.
             b'{' if index > 0 && matches!(bytes[index - 1], b'#' | b'@') => inserted += 1,
             b'}' if inserted > 0 => inserted -= 1,
-            b'{' => start = index + 1,
+            b'{' => {
+                found.extend(head(text, start, index));
+                start = index + 1;
+            }
             b';' | b'}' => {
-                found.extend(declaration(text, start, index));
+                found.extend(statement(text, start, index));
                 start = index + 1;
             }
             _ => {}
         }
     }
-    found.extend(declaration(text, start, bytes.len()));
+    found.extend(statement(text, start, bytes.len()));
 
     found
 }
 
-/// The declaration the statement `start..end` of `text` is.
-fn declaration(text: &str, start: usize, end: usize) -> Option<Declaration<'_>> {
-    let statement = &text[start..end];
-    let begin = start + statement.len() - statement.trim_start().len();
-    let statement = statement.trim();
+/// `start..end` of `text` without the white space around it and a byte order mark, and where it
+/// starts.
+fn trimmed(text: &str, start: usize, end: usize) -> (&str, usize) {
+    let whole = text[start..end]
+        .trim_start_matches(|character: char| character.is_whitespace() || character == '\u{feff}');
+    (whole.trim_end(), end - whole.len())
+}
 
-    if let Some(rule) = VALUES.into_iter().find(|rule| {
-        statement
-            .strip_prefix(rule)
-            .is_some_and(|rest| rest.starts_with(char::is_whitespace))
-    }) {
-        return Some(Declaration {
-            property: &statement[..rule.len()],
-            value: &statement[rule.len()..],
-            start: begin + rule.len(),
-        });
+/// The values in the head `start..end` of a block.
+fn head(text: &str, start: usize, end: usize) -> Option<Declaration<'_>> {
+    let (head, begin) = trimmed(text, start, end);
+    at_rule(head, begin).or_else(|| call(head, begin))
+}
+
+/// The declaration, at-rule or call the statement `start..end` of `text` is.
+fn statement(text: &str, start: usize, end: usize) -> Option<Declaration<'_>> {
+    let (statement, begin) = trimmed(text, start, end);
+    if let Some(found) = at_rule(statement, begin).or_else(|| call(statement, begin)) {
+        return Some(found);
     }
-
-    let (property, value) = statement.split_once(':')?;
-    let named = property.trim_end();
-    (!named.is_empty() && !named.contains(char::is_whitespace)).then_some(Declaration {
-        property: named,
+    // `@value main: #fff` of CSS modules is a declaration behind its word.
+    let word = statement
+        .strip_prefix("@value")
+        .filter(|rest| rest.starts_with(char::is_whitespace))
+        .map_or(0, |rest| statement.len() - rest.trim_start().len());
+    let (property, value) = statement[word..].split_once(':')?;
+    let name = property.trim_end();
+    (!name.is_empty() && !name.contains(char::is_whitespace)).then_some(Declaration {
+        property: name,
         value,
-        start: begin + property.len() + 1,
+        start: begin + word + property.len() + 1,
+        names: Names::All,
+    })
+}
+
+/// The at-rule of [`VALUES`] that `text` starts with.
+fn at_rule(text: &str, begin: usize) -> Option<Declaration<'_>> {
+    let rule = VALUES.into_iter().find(|rule| {
+        text.strip_prefix(rule)
+            .is_some_and(|rest| rest.starts_with(|next: char| next.is_whitespace() || next == '('))
+    })?;
+    Some(Declaration {
+        property: &text[..rule.len()],
+        value: &text[rule.len()..],
+        start: begin + rule.len(),
+        names: if rule == "@return" {
+            Names::All
+        } else {
+            Names::Inside
+        },
+    })
+}
+
+/// The mixin of Less that `text` calls or declares: `.tone(#fff)`, `#colors > .tone(#fff)`. In a
+/// selector a parenthesis stands behind a colon.
+fn call(text: &str, begin: usize) -> Option<Declaration<'_>> {
+    let open = text.find('(')?;
+    let name = text[..open].trim_end();
+    let plain = name.starts_with(['.', '#'])
+        && name.chars().all(|character| {
+            character.is_alphanumeric()
+                || character.is_whitespace()
+                || matches!(character, '.' | '#' | '>' | '-' | '_')
+        });
+    plain.then_some(Declaration {
+        property: name,
+        value: &text[open..],
+        start: begin + open,
+        names: Names::Inside,
     })
 }
 
@@ -199,5 +268,68 @@ mod tests {
                 ("@return", "#111"),
             ])
         );
+    }
+
+    #[test]
+    fn heads_and_calls_that_hold_values_are_read() {
+        assert_eq!(
+            read(
+                "@use \"lib\" with ($main: #0d6efd);\n@mixin tone($c: #fff) { color: $c; }\n.a { @include tone(#eee) { margin: 0; } }\n@each $n, $c in (a: #ddd) { .b { color: $c; } }\n@if $c == #ccc { .c { margin: 0; } } @else if ($c == #bbb) { .d { margin: 0; } }\n"
+            ),
+            pairs(&[
+                ("@use", "with ($main: #0d6efd)"),
+                ("@mixin", "tone($c: #fff)"),
+                ("color", "$c"),
+                ("@include", "tone(#eee)"),
+                ("margin", "0"),
+                ("@each", "$n, $c in (a: #ddd)"),
+                ("color", "$c"),
+                ("@if", "$c == #ccc"),
+                ("margin", "0"),
+                ("@else", "if ($c == #bbb)"),
+                ("margin", "0"),
+            ])
+        );
+        // Less, and the values of CSS modules.
+        assert_eq!(
+            read(
+                ".tone(@c: #fff) when (@c = #eee) { color: @c; }\n.a { .tone(#ddd); #ns > .tone(#ccc) !important; }\n@value main: #bbb;\n@value main from \"./x.css\";\n@value: #aaa;\n"
+            ),
+            pairs(&[
+                (".tone", "(@c: #fff) when (@c = #eee)"),
+                ("color", "@c"),
+                (".tone", "(#ddd)"),
+                ("#ns > .tone", "(#ccc) !important"),
+                ("main", "#bbb"),
+                ("@value", "#aaa"),
+            ])
+        );
+    }
+
+    #[test]
+    fn a_selector_and_a_condition_hold_no_values() {
+        assert_eq!(
+            read(
+                "#fff { }\n.a:not(#fff) { }\n.a:is(.b, #fff) > .c { }\n@media (color: red) { }\n@supports (color: #fff) { }\n@container card (width > 1px) { }\n"
+            ),
+            pairs(&[])
+        );
+    }
+
+    #[test]
+    fn a_file_of_windows_and_an_unclosed_one_are_read() {
+        assert_eq!(
+            read(
+                "\u{feff}$a: #fff;\r\na {\r\n  content: \"x\\\r\n#eee\";\r\n  color: #ddd;\r\n}\r\n"
+            ),
+            pairs(&[("$a", "#fff"), ("content", ""), ("color", "#ddd")])
+        );
+        // A string that is not closed ends with its line, a comment with the file.
+        assert_eq!(
+            read("a { content: \"x; color: #fff;\n  color: #eee; } /* color: #ddd;"),
+            pairs(&[("content", "color: #eee")])
+        );
+        assert_eq!(read(""), pairs(&[]));
+        assert_eq!(read("a { color: url("), pairs(&[("color", "url(")]));
     }
 }

@@ -241,25 +241,28 @@ aspect `raw` has nothing to hold. `raw-prefix` starts with `--`.
 **Literal, in every stylesheet and code file of the app, the kit included, but the files of values:**
 
 - `#` with 3, 4, 6 or 8 hexadecimal digits;
-- the functions `rgb`, `rgba`, `hsl`, `hsla`, `hwb`, `lab`, `lch`, `oklab`, `oklch` and `color`, unless the first argument is
-  `var(…)` or `from var(…)`: such a color is made from a named one and holds no value of its own;
+- the functions `rgb`, `rgba`, `hsl`, `hsla`, `hwb`, `lab`, `lch`, `oklab`, `oklch` and `color` whose first argument is a value: a
+  number, a color space of `color()`, or `from` a literal color. A color made from a variable (`hsl(var(--main))`,
+  `rgba($main, 0.5)`) has a name, and "a color(s)" in a text is no color;
 - the 148 color names of CSS. `transparent`, `currentcolor` and the system colors are none.
 
-**In a stylesheet** the values of declarations are read, those of custom properties, `@theme` blocks and `@apply`
-included, also in nested rules, `.scss` and `.less`. Comments, selectors, strings, `url(…)` and the conditions of
-`@media` and `@supports` are not. A color name does not count in a property whose words the author makes up:
-`animation*`, `container*`, `counter-*`, `font*`, `grid*`, `transition*`, `will-change`, names of timelines, anchors and
-view transitions.
+**In a stylesheet** the values of declarations are read, those of custom properties and `@theme` blocks included, also in
+nested rules, in `.css`, `.scss` and `.less`; further `@apply`, `@value` of CSS modules, the at-rules of SCSS that hold values,
+as a statement and as the head of a block, and the arguments of a mixin of Less. Comments, selectors, strings, `url(…)` and
+the conditions of `@media` and `@supports` are not. `.sass` is not read, since its indented syntax has no braces. A color name
+does not count in a property whose words the author makes up: `animation*`, `container*`, `counter-*`, `font*`, `grid*`,
+`transition*`, `will-change`, names of timelines, anchors and view transitions. In an at-rule it counts inside parentheses and
+brackets.
 
-**In code** the first two forms are read in every string and template, but for `href`, `to`, `hash` and `id`, where `#add` is
-a place on a page, and in `url(#…)`. A name counts only where it is a color:
+**In code** the first two forms are read in every string and template. In `href`, `to`, `hash` and `id`, where `#add` is a place on
+a page, at the end of an address and in `url(#…)` a `#…` is none. A name counts only where it is a color:
 
-- as the value of a property whose name ends in `color`, `colour`, `background`, `fill` or `stroke`;
-- in an attribute of an element with such a name (`color`, `fill`, `stroke`, `stopColor`);
-- in both, also inside a choice (`a ? "red" : b`, `a ?? "red"`).
+- as the value of a property, an attribute or a field whose name ends in `color`, `colour`, `background`, `fill` or `stroke`
+  (`stopColor`), as the default of such a destructured property, and as what is assigned to such a member;
+- in each also inside a choice (`a ? "red" : b`, `a ?? "red"`).
 
 **Raw:** a name with the prefix anywhere in a stylesheet or in a text of the code (`bg-(--raw-red-500)`), but in the
-files of values and of meanings.
+files of values and of meanings. It counts where it is declared as well as where it is read.
 
 ### Norm 5: `frontend/kit-imports`
 
@@ -553,4 +556,7 @@ too. Main with step 1, released as `frontend` 0.4.2, is merged in. Next: the ful
 
 2026-12-30: step 3 (norm 4) is written on `task/T-155-frontend-ui-kit-step-3`, cut from the tip of step 2, with its fix rounds
 and main merged in. The run of `17bacabf`: every test of the rule passes, and clippy stopped at one line of the stylesheet
-reader, which is mended. The comparison is above. Next: a clean run and the review.
+reader, which is mended. The comparison is above. The lead accepted three choices beyond the design: the first argument of a
+color function decides, `raw` covers a declaration too, and `.sass` is named as unread. The review of `fd81e525` had one major
+finding, seven minor ones and seven nits, all taken in one fix round. Next: its run, the comparison once more with its
+component, and a second look at the change.
