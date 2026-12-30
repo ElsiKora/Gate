@@ -7,7 +7,8 @@
 //! with `name: string = "<class>"` and no `down` member. The barrel is exactly one
 //! `export { … } from` line per migration in timestamp order, and the registry imports every
 //! migration from `registry-import` and lists them in `registry-constant` in that order. With
-//! `single-baseline`, exactly one generated migration, the baseline, is kept.
+//! `single-baseline`, exactly one generated migration, the baseline, is kept. The migrations a
+//! release has installed, listed in `installed` with their hashes, stay as they were installed.
 //!
 //! A tree without migrations, registry and barrel has nothing to check. A migration or registry
 //! without a syntax tree is skipped: `typescript/parse` reports it.
@@ -29,6 +30,10 @@ use gate_typescript::oxc_span::GetSpan;
 use gate_typescript::{SourceFile, TypeScript};
 
 use crate::shared::{project, tree as walk};
+
+mod installed;
+
+pub use self::installed::Installed;
 
 /// The rule.
 #[derive(Debug, Default)]
@@ -60,6 +65,22 @@ pub struct Options {
     /// Keep exactly one generated migration, the baseline, which changes in place instead of
     /// gaining a successor.
     pub single_baseline: bool,
+    /// The migrations a release has installed, of every history: each stays as it was installed.
+    pub installed: Vec<Installed>,
+}
+
+impl Options {
+    /// Checks that every path is normalized and that `installed` can be used as written.
+    fn check(&self) -> gate_sdk::Result<()> {
+        use crate::shared::paths::Form::{File, Folder};
+        use crate::shared::paths::check;
+
+        check("generated-folder", &self.generated_folder, Folder)?;
+        check("barrel", &self.barrel, File)?;
+        check("registry", &self.registry, File)?;
+        gate_typescript::check_source_option("registry", &self.registry)?;
+        installed::validate(self)
+    }
 }
 
 impl Default for Options {
@@ -72,6 +93,7 @@ impl Default for Options {
             registry_import: "./generated".to_owned(),
             timestamp_digits: 13,
             single_baseline: false,
+            installed: Vec::new(),
         }
     }
 }
@@ -94,6 +116,10 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
         "baseline",
         "class",
         "filename",
+        "installed",
+        "installed-import",
+        "installed-list",
+        "installed-order",
         "registry",
         "timestamp",
     ];
@@ -101,16 +127,8 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
 
     fn check(&self, run: &mut Run<'_, Options, crate::Nest>) -> gate_sdk::Result<()> {
         run.with_call(|run, shared| {
-            {
-                use crate::shared::paths::Form::{File, Folder};
-                let o = run.options();
-                crate::shared::paths::check("generated-folder", &o.generated_folder, Folder)?;
-                crate::shared::paths::check("barrel", &o.barrel, File)?;
-                crate::shared::paths::check("registry", &o.registry, File)?;
-                gate_typescript::check_source_option("registry", &o.registry)?;
-            }
-
             let options = run.options();
+            options.check()?;
             let generated = options.generated_folder.trim_end_matches('/').to_owned();
             let barrel_path = options.barrel.clone();
             let registry = Registry {
@@ -120,6 +138,7 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
             };
             let digits = options.timestamp_digits;
             let single_baseline = options.single_baseline;
+            let installed = options.installed.clone();
             let tree = run.tree();
             let offset = if generated.is_empty() {
                 0
@@ -127,14 +146,12 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
                 generated.len() + 1
             };
             let files: Vec<String> = walk::files(shared.source(), &generated, &walk::UNSKIPPED)
-                .filter(|path| {
-                    *path != barrel_path
-                        && path[offset..]
-                            .strip_suffix(".ts")
-                            .is_some_and(|stem| !stem.contains('/') && stem != "index")
-                })
+                .filter(|path| migration_file(path, &generated, &barrel_path).is_some())
                 .map(str::to_owned)
                 .collect();
+
+            // Before the early return: a listed migration may be gone with everything else.
+            installed::unchanged(run, shared, &installed)?;
 
             // A tree without TypeORM migrations has nothing to check.
             if files.is_empty() && !tree.contains(&registry.path) && !tree.contains(&barrel_path) {
@@ -161,11 +178,11 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
                     continue;
                 };
 
-                if migrations.contains_key(&timestamp) {
+                if let Some(same) = migrations.get(&timestamp) {
                     run.report()
                         .finding(
                             "timestamp",
-                            Location::file(path),
+                            Location::file(installed::duplicate(&installed, same, path)),
                             format!("Duplicate migration timestamp \"{timestamp}\""),
                         )
                         .help("give each migration its own timestamp");
@@ -190,6 +207,8 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
 
             if single_baseline {
                 baseline(run, &generated, &ordered);
+            } else {
+                installed::history(run, &generated, &installed, &files, &ordered);
             }
 
             barrel(run, shared, &barrel_path, &ordered);
@@ -207,6 +226,19 @@ fn location(path: &str, line: Option<u32>) -> Location {
         Some(line) => Location::line(path, usize::try_from(line).unwrap_or(usize::MAX)),
         None => Location::file(path),
     }
+}
+
+/// The file name of the migration at `path`: a `.ts` file directly in the folder `generated` other
+/// than the barrel and `index.ts`; `None` for any other path.
+fn migration_file<'p>(path: &'p str, generated: &str, barrel: &str) -> Option<&'p str> {
+    let file = if generated.is_empty() {
+        path
+    } else {
+        path.strip_prefix(generated)?.strip_prefix('/')?
+    };
+    let stem = file.strip_suffix(".ts")?;
+
+    (path != barrel && !stem.contains('/') && stem != "index").then_some(file)
 }
 
 /// The timestamp and class a migration file name gives: `<digits>-<SemanticName>.ts`.

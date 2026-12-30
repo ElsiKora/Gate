@@ -6,6 +6,7 @@ The plugin is versioned on its own; its source is `ElsiKora/Gate:typescript@<ver
 
 No rule id, aspect or option changes. `typescript/forbidden-calls` reports more, and a finding whose
 receiver is read through a constant key gets another name, so its message, target and key change.
+`typescript/barrel-imports` reports one more form of import.
 
 ### Features
 
@@ -14,6 +15,9 @@ receiver is read through a constant key gets another name, so its message, targe
   `dataSource.query`, and `const { [KEY]: run } = dataSource` is a `#reference`. An imported constant, a
   `let` and a computed value stay unseen; the
   [rule's page](rules/forbidden-calls.md#a-constant-key) lists them.
+
+- `typescript/barrel-imports` reads `export import name = require("x")` as it reads the same line without
+  `export`, so it can report such an import that it did not see before.
 
 What to do on the upgrade:
 
