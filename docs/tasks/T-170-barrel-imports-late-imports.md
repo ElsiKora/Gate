@@ -100,7 +100,7 @@ The call is read as Vite reads it (its `importMetaGlob.ts`):
   start is an alias of the tsconfig `paths`. A `baseUrl` maps every specifier, an alias of Vite's configuration
   too, so its mapping counts only when the project has files in the folder the pattern writes out. The option `base` moves the start of `./` and `../`. An alias that
   only Vite's configuration knows is not read.
-- **What it matches.** Tracked files a static import can name: TypeScript, JavaScript and JSON. Left out are the
+- **What it matches.** Tracked files a static import can name: TypeScript, JavaScript and JSON. Left out are
   `node_modules` and a file or a folder whose name starts with `.`, unless `exhaustive: true` is set or the pattern
   writes that very dot. When a pattern with `!` cannot be read, the call is not judged.
 - **Options.** `import: "name"` is the name taken from each file, so a glob of barrels that do not export it is
