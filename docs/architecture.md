@@ -742,7 +742,8 @@ The first readers raised these points; each is settled:
   checkout sets `persist-credentials: false`, with no setting to keep them: the jobs never push, and
   they read private plugin releases through `GATE_GITHUB_TOKEN`, not through git's credentials. The
   workflow has one `concurrency` group per workflow file and ref (`<workflow>@${{ github.ref }}`,
-  the file's path, so a workflow of another name never shares it), with `cancel-in-progress` true
+  the file's path, so a workflow of another name never shares it), unless `default-branch-runs` gives
+  each run of the default branch its own (below), with `cancel-in-progress` true
   for every ref but the repository's default branch
   (`${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}`): a
   superseded run of a pull request or of a pushed branch, `release/*` and every other long-lived

@@ -15,9 +15,10 @@ Each shared plugin keeps its own changelog next to its code.
 - **host:** `[ci.github] default-branch-runs = "every-push"` gives each push to the default branch a run
   of its own in the generated workflow. GitHub keeps one waiting run per `concurrency` group and drops the
   older one, so of three quick pushes the second could go unjudged. The default, `"latest"`, is the
-  workflow as before, letter for letter: `gate sync` rewrites nothing after the update. With
-  `"every-push"`, each push takes the minutes of a full run, runs overlap, and so can a job that deploys;
-  the configuration guide says what to do with one.
+  workflow as before, letter for letter: `gate sync` rewrites nothing after the update. After setting
+  the key, run `gate sync`: it rewrites the workflow's `group` line. With `"every-push"`, each push takes
+  the minutes of a full run, runs overlap, and so can a job that deploys; the configuration guide says
+  what to do with one.
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 

@@ -936,8 +936,9 @@ the projects the change touches; a job that lists `projects` is skipped when non
 the workflow; `gate sync --check` reports drift. Root file only.
 
 The workflow's runs share a `concurrency` group per workflow file and ref
-(`<workflow>@${{ github.ref }}`), so no other workflow shares it whatever its name. A newer run of a
-pull request, or of a push to any branch but the repository's default branch, cancels the run still in
+(`<workflow>@${{ github.ref }}`), so no other workflow shares it whatever its name. With
+`default-branch-runs = "every-push"`, each run of the default branch has its own group instead. A newer
+run of a pull request, or of a push to any branch but the repository's default branch, cancels the run still in
 progress for the older commit:
 `cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}`.
 That holds for every long-lived branch other than the default one too, such as a `release/*` in
@@ -963,26 +964,30 @@ means for the default branch:
 | `default-branch-runs` | A push to the default branch | Cost |
 | --- | --- | --- |
 | `"latest"`, the default | waits for the running check, and is dropped when a newer push comes before its turn | a dropped run takes no minutes |
-| `"every-push"` | has a run of its own at once, which nothing drops | every push takes the minutes of a full run, and runs of quick pushes overlap |
+| `"every-push"` | has a run of its own at once, which no newer push drops | every push takes the minutes of a full run, and runs of quick pushes overlap |
 
 With `"latest"`, a dropped push is not judged. The next run judges only its own range, from the tip before
 its own push. Only a rule that reads all of main since `activation`, such as `git/main-history`, still
 sees the dropped push's commits.
 
-With `"every-push"`, each push is judged from its own previous tip, so no commit is left out. Before you
-turn it on, consider:
+With `"every-push"`, each run judges from its push's own previous tip, so quick pushes leave no commit
+out. A push GitHub starts no run for is still not judged: one whose head commit says `[skip ci]`, or one a
+workflow made with `GITHUB_TOKEN`. Before you turn it on, consider:
 
 - A private repository pays for the minutes, and more jobs at once count against the account's limit of
   concurrent jobs.
 - A job that deploys or publishes can overlap with itself, and the job of an older push can finish last.
-  Put such a job in a workflow of its own, with a `concurrency` group of its own.
-- With `cache = true`, a run that starts before the previous one ends starts from an older entry. It is
-  slower, never wrong.
+  Keep `"latest"` for a workflow with such a job, or move the job to a workflow of its own: start it with
+  `workflow_run` when this one succeeded, give it a `concurrency` group, and let it stop when its commit
+  (`github.event.workflow_run.head_sha`) is no longer the tip of the default branch. A group alone keeps
+  two deploys apart, not in order.
+- With `cache = true`, a job that starts before the same job of the previous run has ended starts from an
+  older entry. It is slower, never wrong.
 
-The setting changes the `group` line of the workflow alone:
+After you set it, run `gate sync`. It changes the `group` line of the workflow alone:
 `<workflow>@${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.run_id || github.ref }}`.
-It does nothing when `branches` leaves the default branch out. Gate cannot report that, because only
-GitHub knows which branch is the default one.
+It has no effect on the runs when `branches` leaves the default branch out. Gate cannot report that,
+because only GitHub knows which branch is the default one.
 
 ### Pin Updates of the Generated Workflow
 

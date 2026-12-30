@@ -736,7 +736,8 @@ pub struct CiGithub {
     #[serde(default)]
     pub branches: Vec<String>,
     /// Which pushes to the repository's default branch get a run of their own; defaults to
-    /// `latest`. It changes nothing in a workflow whose `branches` leave the default branch out.
+    /// `latest`. It has no effect on the runs of a workflow whose `branches` leave the default
+    /// branch out.
     #[serde(default)]
     pub default_branch_runs: DefaultBranchRuns,
     /// The checkout action, pinned by commit, with its release after ` # `:

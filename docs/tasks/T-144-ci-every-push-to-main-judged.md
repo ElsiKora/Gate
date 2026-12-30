@@ -109,12 +109,15 @@ out; the core cannot refuse that, since only GitHub knows the default branch, so
 - Each push takes the minutes of a full run, also the pushes whose run GitHub drops today.
 - Runs of quick pushes to the default branch run at the same time, not one after the other. More jobs
   are asked for at once, which counts against the account's limit of concurrent jobs.
-- With `cache = true`, a run that starts before the previous one ends does not find that run's entry and
-  starts from an older one. It is slower, never wrong.
+- With `cache = true`, a job that starts before the same job of the previous run has ended starts from an
+  older entry. It is slower, never wrong.
 - **A job that writes outside its run**, one that deploys or publishes with an `environment`, could
   overlap with itself on the default branch, and an older push could deploy last. Today the group keeps
-  them apart and drops the ones in between. The guide says it, with the way
-  out: put such a job in a workflow of its own, with a group of its own.
+  them apart and drops the ones in between. The guide says it, with two ways
+  out: keep `"latest"`, or move the job to a workflow of its own that starts with `workflow_run` after a
+  green run, has a group, and stops when its commit is no longer the tip of the default branch. A group
+  alone keeps two deploys apart, not in order: GitHub orders by when each began to wait, which is when
+  the run before it ended.
 
 ### What changes for a user
 
@@ -128,7 +131,9 @@ Nothing, until the key is set: `gate sync --check` passes on the workflow 0.3.8 
 - Superseded pushes to any other branch are still cancelled, a `release/*` in `branches` included. A
   pull request is judged from its base, so only a long-lived branch that is pushed to directly leaves
   commits unjudged. This is as the guide says today.
-- A run that a person cancels, or that GitHub never starts, is not made up for.
+- A run that a person cancels, or that GitHub never starts, is not made up for. GitHub starts none for a
+  push whose head commit says `[skip ci]`, nor for one a workflow makes with `GITHUB_TOKEN`. The guide
+  says so.
 
 ### Code, documents, tests
 
@@ -150,6 +155,12 @@ Shape A as a choice, with `"latest"` as the default. The sentence in the guide i
 deploys. The proof on GitHub comes from this repository, which turns `"every-push"` on after the release;
 the lead reads the runs of the first quick pushes.
 
+### The review and the fix round
+
+The review of `395847e8` found no fault in the code. S1 (the way out for a job that deploys), S2 (a push
+without a run is still not judged) and N1 to N4 are taken, all in texts. N5, the row in `docs/plan.md`, is
+the lead's.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip.
@@ -157,4 +168,5 @@ the lead reads the runs of the first quick pushes.
 
 ## Resume point
 
-2026-12-30: code, test, guide and changelog are written. Next: a short run on the farm, then the review.
+2026-12-30: the fix round after the review is pushed. Next: the full round on the farm on this tip, then
+the lead merges, after T-153.
