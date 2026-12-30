@@ -250,6 +250,64 @@ pub fn literal_colors(text: &str, names: Names, hash: Hash) -> Vec<Written<'_>> 
     found
 }
 
+/// The colors of `text` that are made from another one, `hsl(var(--main))` or
+/// `color-mix(in srgb, …)`, in their order; of one inside another the outer. `continued` says that a
+/// computed piece stands right after the text, which may then be the first argument: `hsl(${hue} …)`.
+#[must_use]
+pub fn made_colors(text: &str, continued: bool) -> Vec<Written<'_>> {
+    let bytes = text.as_bytes();
+    let mut found = Vec::new();
+    let mut at = 0;
+
+    while at < bytes.len() {
+        if !starts_word(bytes, at) {
+            at += 1;
+            continue;
+        }
+        let end = word_end(bytes, at);
+        let made = bytes.get(end) == Some(&b'(')
+            && is_made(
+                &text[at..end].to_ascii_lowercase(),
+                &text[end + 1..],
+                continued,
+            );
+        if made {
+            let close = closing(text, end);
+            found.push(Written {
+                start: at,
+                text: &text[at..close],
+            });
+            at = close;
+        } else {
+            at = end;
+        }
+    }
+
+    found
+}
+
+/// Whether `function` with these arguments makes a color from another one, or from what is computed.
+/// One that holds a value of its own is a literal color.
+fn is_made(function: &str, arguments: &str, continued: bool) -> bool {
+    let first = unspaced(arguments);
+    if function == "color-mix" {
+        return first.starts_with("in") || (first.is_empty() && continued);
+    }
+    // `color($name)` is a function of the project's own in SCSS.
+    let wide = function == "color";
+    if !(wide || FUNCTIONS.contains(&function)) || holds_value(function, arguments) {
+        return false;
+    }
+    let from = first
+        .strip_prefix("from")
+        .is_some_and(|rest| rest.starts_with(|next: char| next.is_whitespace() || next == '_'));
+    from || (first.is_empty() && continued)
+        || (!wide
+            && ["var(", "$", "@", "#{", "--", "theme("]
+                .iter()
+                .any(|start| first.starts_with(start)))
+}
+
 /// The names in `text` that start with `prefix` (`--raw-`), in their order, each to its end.
 #[must_use]
 pub fn prefixed<'t>(text: &'t str, prefix: &str) -> Vec<Written<'t>> {
@@ -535,6 +593,57 @@ mod tests {
         assert_eq!(found(&nested("red")).len(), 1);
         // A text no one closes, and longer than any stack.
         assert_eq!(found(&"rgb(from ".repeat(20_000)), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_color_made_from_another_is_found_as_a_whole() {
+        let of = |text, continued| -> Vec<&str> {
+            made_colors(text, continued)
+                .into_iter()
+                .map(|color| color.text)
+                .collect()
+        };
+        for text in [
+            "hsl(var(--main))",
+            "hsl( var(--main) / 50%)",
+            "RGB(from var(--main) r g b)",
+            "rgb(from currentcolor r g b)",
+            "color(from var(--main) srgb r g b)",
+            "rgba($main, 0.5)",
+            "rgba(@main, 0.5)",
+            "rgb(#{$red}, 0, 0)",
+            "rgb(--alpha(var(--main) / 50%))",
+            "color-mix(in oklab, var(--main) 50%, transparent)",
+            "color-mix(in srgb, #fff 10%, hsl(var(--main)))",
+        ] {
+            assert_eq!(of(text, false), [text], "{text}");
+        }
+        assert_eq!(
+            of("bg-[color-mix(in_oklab,var(--a)_50%,red)] mt-2", false),
+            ["color-mix(in_oklab,var(--a)_50%,red)"]
+        );
+        assert_eq!(
+            of("0 1px hsl(var(--a)), 0 2px rgb(from var(--b) r g b)", false),
+            ["hsl(var(--a))", "rgb(from var(--b) r g b)"]
+        );
+        assert_eq!(of("hsl(", true), ["hsl("]);
+        assert_eq!(of("color-mix(", true), ["color-mix("]);
+        for text in [
+            "hsl(0 100% 50%)",
+            "hsl(calc(var(--h) + 1) 50% 50%)",
+            "rgb(from red r g b)",
+            "rgb(from #f00 r g b)",
+            "color(display-p3 1 0 0)",
+            "color($main)",
+            "light-dark(var(--a), var(--b))",
+            "var(--hsl)",
+            "a color(s)",
+            "lab(results)",
+            "hsl(",
+            "--hsl(var(--a))",
+        ] {
+            assert_eq!(of(text, false), Vec::<&str>::new(), "{text}");
+        }
     }
 
     #[test]

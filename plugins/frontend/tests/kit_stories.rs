@@ -623,3 +623,84 @@ fn the_pictures_may_lie_in_a_skipped_folder() {
         [row("missing", BUTTON, Some(5))]
     );
 }
+
+/// The findings of `kit-stories` with the `other-folders` `list` over `files`.
+fn folders(list: &str, files: &[(&str, &str)]) -> Vec<Finding> {
+    let options = format!(r#"{{ "other-folders": {list} }}"#);
+    run_raw("kit-stories", &options, &plugin("react-vite"), files).expect("the rule runs")
+}
+
+#[test]
+fn a_folder_without_a_component_is_named_or_reported() {
+    assert_eq!(findings("kit-stories", &KIT), vec![]);
+    let found = folders("[]", &KIT);
+    assert_eq!(
+        rows(&found),
+        [
+            row("folder", "src/shared/ui/fonts", None),
+            row("folder", "src/shared/ui/helpers", None),
+        ]
+    );
+    assert_eq!(
+        told(&found)[0],
+        (
+            "src/shared/ui/fonts",
+            "src/shared/ui/fonts holds no component, so no rule asks for its stories"
+        )
+    );
+    assert_eq!(
+        rows(&folders(r#"["fonts"]"#, &KIT)),
+        [row("folder", "src/shared/ui/helpers", None)]
+    );
+    assert_eq!(folders(r#"["fonts", "helpers"]"#, &KIT), vec![]);
+
+    // A stories file outside a part has its finding, and the folder no second one.
+    let stories = "src/shared/ui/empty/empty.stories.tsx";
+    let files = with(&[(stories, "export const Rest = {};\n")]);
+    assert_eq!(
+        rows(&folders(r#"["fonts", "helpers"]"#, &files)),
+        [row("place", stories, None)]
+    );
+}
+
+#[test]
+fn a_name_of_other_folders_is_a_folder_and_no_part() {
+    let found = folders(r#"["fonts", "helpers", "gone", "button"]"#, &KIT);
+    assert_eq!(
+        told(&found),
+        [
+            (
+                "button",
+                "other-folders names button, which is a part of the kit"
+            ),
+            (
+                "gone",
+                "other-folders names gone, which is no folder of src/shared/ui/"
+            ),
+        ]
+    );
+    // The part is asked for its stories all the same.
+    assert_eq!(
+        rows(&folders(
+            r#"["fonts", "helpers", "button"]"#,
+            &without(&KIT, BUTTON)
+        )),
+        [
+            row("input", "", None),
+            row("missing", "src/shared/ui/button", None)
+        ]
+    );
+    for wrong in [
+        r#"["a/b"]"#,
+        r#"[""]"#,
+        r#"[".."]"#,
+        r#"["a", "a"]"#,
+        r#""a""#,
+    ] {
+        let options = format!(r#"{{ "other-folders": {wrong} }}"#);
+        assert!(
+            run_raw("kit-stories", &options, &plugin("react-vite"), &KIT).is_err(),
+            "{wrong}"
+        );
+    }
+}

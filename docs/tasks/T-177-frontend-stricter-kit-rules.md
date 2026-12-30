@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waiting for the lead's yes |
+| Status | in progress: written, waits for its first run |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-177-frontend-stricter-kit-rules` |
 | Reviewer | an independent review session |
@@ -35,7 +35,7 @@ an option that is off until a project sets it, or a form that a rule plainly mis
 2. After the lead's yes, implement it, with a right and a wrong fixture for each case.
 3. Measure on exports of the two consumers of T-155, outside this repository, and record counts only.
 
-## Design (waiting for the lead's yes)
+## Design (approved by the lead)
 
 ### What each case gets
 
@@ -242,7 +242,13 @@ For each case a wrong and a right line, for `react-vite` and `tanstack-start`:
 - **`kit-stories`**: the option not set, `[]`, a list; a folder with a stories file; a name that is a part and one that is gone.
 - Every test of 0.4.3 stays as it is.
 
-### Questions for the lead
+### The lead's answers
+
+The design at `d5fbba6e` was approved on 2026-12-30, all five questions as recommended. Added by the lead: the page says that a class
+such as `bg-[#fff]` on a link is two findings with `frontend/colors`; it says with an example that `late = false` has no effect beside
+a glob that covers the same file; and an option that is off costs no second walk over the tree.
+
+### The questions
 
 1. **`every-component` has no list of exceptions**, such as the router's link. Recommended: each such list would be a look that nobody
    asks about again, and an exception in `gate.exceptions.toml` names its reason. The second consumer would need some, or leave the
@@ -262,5 +268,5 @@ For each case a wrong and a right line, for `react-vite` and `tanstack-start`:
 
 2026-12-30: planned by the lead, from a consumer's measured comparison.
 
-2026-12-30: the design is written, no code yet. Next: the lead's answers to its five questions, then the code once T-173 is on
-main and merged in.
+2026-12-30: the design is approved, and the code, its tests and its pages are written. It waits for its first run on the farm.
+Then: main with T-173 merged in, the counts once more with the component, and the review.

@@ -16,6 +16,8 @@ and the folders of `[languages.typescript] skip-folders` are not read. It needs 
 - `literal`: a literal color outside the files of `values`. Target `<path>#<color as written>`.
 - `raw`: a name that starts with `raw-prefix` outside the files of `values` and `meanings`, read or declared. Target
   `<path>#<name>`.
+- `made`: a color made from another one outside the files of `values`, `hsl(var(--main))`. Only with the option
+  [`forbid-made-colors`](#options). Target `<path>#<color as written>`, a long one cut after 60 characters.
 - `input`: a glob of `values` or `meanings` matches no file the rule reads. When no file of values is left, nothing else is
   reported. Target: the glob, at the rule's options file when it has one, or else at the project's `gate.toml`.
 
@@ -61,7 +63,8 @@ where the name of what takes it ends in `color`, `colour`, `background`, `fill` 
 
 - a property, an attribute or a field of a class: `{ color: active ? "red" : main }`, `<stop stopColor="red" />`;
 - the default of a destructured property: `({ color = "red" }) => …`;
-- what is assigned to a member: `node.style.color = "red"`.
+- what is assigned to a member: `node.style.color = "red"`;
+- with the option [`names-in-calls`](#options) also what a call gets there: `fill={pick("red")}`.
 
 ### What it does not see
 
@@ -85,7 +88,7 @@ These places of a stylesheet look like a color and are read as one:
 
 Packs: all four.
 
-Scope: project. Language: `typescript`. Reads history: no. Aspects: `literal`, `raw`, `input`.
+Scope: project. Language: `typescript`. Reads history: no. Aspects: `literal`, `raw`, `made`, `input`.
 
 ## Options
 
@@ -94,6 +97,8 @@ Scope: project. Language: `typescript`. Reads history: no. Aspects: `literal`, `
 | `values` | list of globs, at least one | none, required | The files that hold the literal colors, relative to the project root. `*` does not cross `/`. An app with several themes has one for each: `["src/shared/themes/*/theme.css"]`. |
 | `meanings` | list of globs | `[]` | The files that alone read a raw value, beside `values`. Only with `raw-prefix`. |
 | `raw-prefix` | string | none | How the name of a raw value starts, such as `--raw-`. Only with `meanings`. |
+| `names-in-calls` | boolean | `false` | Whether a color's name counts in what a call gets that stands in the place of a color. |
+| `forbid-made-colors` | boolean | `false` | Whether a color made from another one is reported. |
 
 The rule reads the plugin's `pack` ([the plugin's page](README.md)). It is in no preset, because `values` has no
 default.
@@ -102,6 +107,24 @@ default.
 [rules]
 "frontend/colors" = { level = "error", options = { values = ["src/app/styles/palette.css"], meanings = ["src/app/styles/meanings.css"], raw-prefix = "--raw-" } }
 ```
+
+**`names-in-calls`** reads the arguments of a call in the place of a color, those of a call inside it, the elements of a list and
+the values of an object there: `{ color: pick({ on: "red" }) }`. A key, a condition and a comparison are none. Leave it off
+when the theme hands out its own colors by such names: `fill={token("gold")}`.
+
+**`forbid-made-colors`** reports a new shade that stands in no file of values:
+
+- a color function whose first argument is a variable or `from` another color: `hsl(var(--accent))`, `rgb(from var(--accent) r g b)`,
+  `rgba($main, 0.5)`;
+- `color-mix(…)`;
+- in code one that is computed: `` `hsl(${hue} 50% 50%)` ``.
+
+It holds in the files of `meanings` too, as `literal` does. `light-dark(…)` only chooses and is none. A literal color inside
+keeps its own finding: `color-mix(in srgb, #fff 10%, var(--a))` is one `literal` and one `made`. Not seen are the functions of SCSS and
+Less that change a color, `darken($main, 10%)`, and the opacity of a class, `bg-accent/50`.
+
+Leave it off when the variables of the theme hold bare numbers, `--main: 0 100% 50%`: `hsl(var(--main))` is then the color
+itself and no new shade.
 
 ## Example finding
 

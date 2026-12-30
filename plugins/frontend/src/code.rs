@@ -177,6 +177,15 @@ pub fn joined(importer: &str, specifier: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// When a file loads a module.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Load {
+    /// With the file: a declaration, a re-export, a type.
+    WithFile,
+    /// When the code comes to it: `import()` and a call of `require`.
+    Late,
+}
+
 /// One module a file loads.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Import {
@@ -184,6 +193,8 @@ pub struct Import {
     pub specifier: String,
     /// The one-based line of the declaration or expression.
     pub line: u32,
+    /// When the file loads it.
+    pub load: Load,
     /// Whether the file loads it only as a type.
     pub type_only: bool,
     /// Whether it is a re-export: `export { a } from` or `export * from`.
@@ -255,6 +266,10 @@ pub fn imports(file: &SourceFile<'_>) -> Vec<Import> {
         found.push(Import {
             specifier,
             line: file.line(start),
+            load: match node.kind() {
+                AstKind::ImportExpression(_) | AstKind::CallExpression(_) => Load::Late,
+                _ => Load::WithFile,
+            },
             type_only,
             reexport,
             type_names,

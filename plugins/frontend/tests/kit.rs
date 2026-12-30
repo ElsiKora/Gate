@@ -861,3 +861,269 @@ fn the_root_files_of_next_are_outside_the_kit() {
         assert_eq!(of(VITE), vec![], "{rule}");
     }
 }
+
+/// `kit-look` with every component judged.
+const EVERY: &str = r#"{ "every-component": true }"#;
+
+#[test]
+fn kit_look_judges_every_component_when_the_project_wants_it() {
+    for (code, class) in [
+        (
+            "import { Link } from \"some-router\";\nexport const a = <Link className=\"mt-2 text-main\" />;\n",
+            "Link:text-main",
+        ),
+        (
+            "export const a = <Button className=\"bg-card\" />;\n",
+            "Button:bg-card",
+        ),
+        (
+            "import { Button } from \"@/shared/ui/button\";\nconst Part = b ? Button : Input;\nexport const a = <Part className=\"bg-card\" />;\n",
+            "Part:bg-card",
+        ),
+        (
+            "import { Button } from \"@/shared/ui/button\";\nconst Part = memo(Button);\nexport const a = <Part className=\"bg-card\" />;\n",
+            "Part:bg-card",
+        ),
+        (
+            "const Row = () => null;\nexport const a = <Row className=\"shadow\" />;\n",
+            "Row:shadow",
+        ),
+        (
+            "export const a = createElement(Link, { className: \"bg-card\" });\n",
+            "Link:bg-card",
+        ),
+        (
+            "export const a = <Card.Title titleClassName=\"italic\" />;\n",
+            "Card.Title:italic",
+        ),
+    ] {
+        assert_eq!(targets_with("kit-look", EVERY, code), [class], "{code}");
+        assert_eq!(targets("kit-look", code), Vec::<String>::new(), "{code}");
+    }
+    for code in [
+        "export const a = <Link className=\"mt-2 text-center\" />;\n",
+        "export const a = <motion.div className=\"bg-card\" />;\n",
+        "export const a = <p className=\"bg-card\" />;\n",
+        "export const a = createElement(\"p\", { className: \"bg-card\" });\n",
+        "export const a = createElement(tag, { className: \"bg-card\" });\n",
+        "export const a = <Link title=\"bg-card\" />;\n",
+    ] {
+        assert_eq!(
+            targets_with("kit-look", EVERY, code),
+            Vec::<String>::new(),
+            "{code}"
+        );
+    }
+    // In the kit a part draws itself as it likes.
+    let part = (
+        "src/shared/ui/field/field.tsx",
+        "export const a = <Label className=\"bg-card\" />;\n",
+    );
+    assert_eq!(findings("kit-look", VITE, EVERY, &[part]), vec![]);
+}
+
+#[test]
+fn a_part_and_a_component_differ_in_the_word_alone() {
+    let of = |from: &str| {
+        let code = format!(
+            "import {{ Button }} from \"{from}\";\nexport const a = <Button className=\"bg-card\" />;\n"
+        );
+        findings("kit-look", VITE, EVERY, &[(SCREEN, code.as_str())])
+            .pop()
+            .expect("a finding")
+    };
+    let (part, component) = (of("@/shared/ui/button"), of("@unknown/ui"));
+    assert_eq!(
+        part.message,
+        format!("{SCREEN} gives the part Button the class bg-card, a look (ground)")
+    );
+    assert_eq!(
+        component.message,
+        format!("{SCREEN} gives the component Button the class bg-card, a look (ground)")
+    );
+    assert_eq!(
+        (&part.aspect, &part.target, &part.key),
+        (&component.aspect, &component.target, &component.key)
+    );
+}
+
+#[test]
+fn kit_look_reads_a_tagged_template() {
+    for (value, classes) in [
+        ("tw`mt-2 bg-card`", vec!["bg-card"]),
+        (
+            "tw`mt-2 ${open ? \"italic\" : \"\"} shadow`",
+            vec!["italic", "shadow"],
+        ),
+        ("styles.of`bg-${tone}`", vec!["bg-"]),
+        ("cn(tw`mt-2`, tw`border`)", vec!["border"]),
+        // CSS, whose words are no classes.
+        ("css`box-sizing: border-box;`", vec![]),
+        ("css`&:hover { border-box }`", vec![]),
+    ] {
+        let expected: Vec<String> = classes
+            .iter()
+            .map(|class| format!("Button:{class}"))
+            .collect();
+        assert_eq!(
+            targets("kit-look", &placed(&format!("className={{{value}}}"))),
+            expected,
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn kit_look_reports_a_class_that_reaches_inside_when_the_project_wants_it() {
+    let code = placed("className=\"mt-2 [&>svg]:mt-2 *:mt-1 [&_svg]:fill-current [&:hover]:mt-3\"");
+    assert_eq!(targets("kit-look", &code), ["Button:[&_svg]:fill-current"]);
+    let found = findings(
+        "kit-look",
+        VITE,
+        r#"{ "reach-inside": true }"#,
+        &[(SCREEN, code.as_str())],
+    );
+    assert_eq!(
+        found
+            .iter()
+            .map(|finding| finding.message.as_str())
+            .collect::<Vec<_>>(),
+        [
+            format!("{SCREEN} gives the part Button the class *:mt-1, which reaches inside it"),
+            format!(
+                "{SCREEN} gives the part Button the class [&>svg]:mt-2, which reaches inside it"
+            ),
+            format!(
+                "{SCREEN} gives the part Button the class [&_svg]:fill-current, a look (ground)"
+            ),
+        ]
+    );
+    // The two options are apart: this link is no part.
+    let link = "export const a = <Link className=\"*:mt-1\" />;\n";
+    assert_eq!(
+        targets_with("kit-look", r#"{ "reach-inside": true }"#, link),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        targets_with(
+            "kit-look",
+            r#"{ "reach-inside": true, "every-component": true }"#,
+            link
+        ),
+        ["Link:*:mt-1"]
+    );
+}
+
+/// The options of `kit-packages` with these `importers`.
+fn importers(list: &str) -> String {
+    format!(r#"{{ "packages": ["some-icons", "@sample/*"], "importers": {list} }}"#)
+}
+
+/// The file the tables of `importers` are for.
+const ROOT: &str = "src/app/routes/__root.tsx";
+
+#[test]
+fn an_entry_of_importers_names_its_packages_and_allows_no_late_import() {
+    let root = "import { Provider } from \"@sample/parts/provider\";\nimport { Star } from \"some-icons\";\nexport const late = () => import(\"@sample/parts/dialog\");\nexport type Part = import(\"@sample/parts\").Part;\nexport const old = require(\"@sample/parts\");\nexport const both = () => import(\"some-icons/star\");\nexport const a = [Provider, Star];\n";
+    let helper = (
+        "src/shared/lib/classes/classes.ts",
+        "export const late = () => import(\"some-icons\");\n",
+    );
+    let options = importers(&format!(
+        r#"["src/shared/lib/classes/**", {{ "files": ["{ROOT}"], "packages": ["@sample/parts"], "late": false }}]"#
+    ));
+    for pack in [VITE, START] {
+        let found = findings("kit-packages", pack, &options, &[(ROOT, root), helper]);
+        assert_eq!(
+            rows(&found),
+            [2, 3, 5, 6].map(|line| row("import", ROOT, Some(line))),
+            "{pack}"
+        );
+        assert_eq!(
+            found
+                .iter()
+                .take(2)
+                .map(|finding| finding.message.as_str())
+                .collect::<Vec<_>>(),
+            [
+                format!(
+                    "{ROOT} imports some-icons, a package of the kit src/shared/ui/ that importers does not give it"
+                ),
+                format!(
+                    "{ROOT} imports @sample/parts/dialog late, and importers gives it no late import"
+                ),
+            ]
+        );
+    }
+}
+
+#[test]
+fn one_entry_of_importers_that_allows_an_import_is_enough() {
+    let root = "import { Star } from \"some-icons\";\nexport const icons = () => import(\"some-icons\");\nexport const parts = () => import(\"@sample/parts\");\nexport const a = Star;\n";
+    let lines = |list: &str| -> Vec<Option<u32>> {
+        rows(&findings(
+            "kit-packages",
+            VITE,
+            &importers(list),
+            &[(ROOT, root)],
+        ))
+        .into_iter()
+        .map(|(_, _, line)| line)
+        .collect()
+    };
+    let strict = format!(r#"{{ "files": ["{ROOT}"], "late": false }}"#);
+    assert_eq!(lines(&format!("[{strict}]")), [Some(2), Some(3)]);
+    // A glob for the same file keeps its whole permission.
+    assert_eq!(lines(&format!(r#"["src/app/**", {strict}]"#)), vec![]);
+    // Each table gives its own packages.
+    assert_eq!(
+        lines(&format!(
+            r#"[{{ "files": ["{ROOT}"], "packages": ["some-icons"], "late": false }}, {{ "files": ["src/app/**"], "packages": ["@sample/*"] }}]"#
+        )),
+        [Some(2)]
+    );
+}
+
+#[test]
+fn a_table_of_importers_that_permits_nothing_is_told() {
+    let found = findings(
+        "kit-packages",
+        VITE,
+        &importers(r#"[{ "files": ["src/none/**"] }]"#),
+        &[],
+    );
+    assert_eq!(rows(&found), [row("input", "", None)]);
+    assert_eq!(found[0].target.as_deref(), Some("src/none/**"));
+
+    let plugin = r#"{ "pack": "react-vite", "kit": "src/shared/ui" }"#;
+    for wrong in [
+        "[{}]",
+        r#"[{ "files": [] }]"#,
+        r#"[{ "files": ["src/a/**", "src/a/**"] }]"#,
+        r#"[{ "files": ["src/{"] }]"#,
+        r#"[{ "files": ["src/a/**"], "packages": [] }]"#,
+        r#"[{ "files": ["src/a/**"], "packages": ["other"] }]"#,
+        r#"[{ "files": ["src/a/**"], "packages": ["./icons"] }]"#,
+        r#"[{ "files": ["src/a/**"], "late": "no" }]"#,
+        r#"[{ "file": ["src/a/**"] }]"#,
+    ] {
+        assert!(
+            run_raw("kit-packages", &importers(wrong), plugin, &KIT).is_err(),
+            "{wrong}"
+        );
+    }
+    let message = run_raw(
+        "kit-packages",
+        &importers(r#"["src/b/**", { "files": ["src/a/**"], "packages": ["other"] }]"#),
+        plugin,
+        &KIT,
+    )
+    .expect_err("the rule does not run")
+    .message()
+    .to_owned();
+    assert!(
+        message.contains("option importers[1].packages names \"other\"")
+            && message.contains("none of the option packages"),
+        "{message}"
+    );
+}

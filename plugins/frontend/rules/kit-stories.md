@@ -20,8 +20,11 @@ kit that holds a component.
   its name, so the stories of a second file would be asked for by nobody. Target: the file.
 - `loose`: a `.tsx` component directly in the kit. It has no folder, so no rule would ask for its stories, its row and its
   pictures. Target: the file.
-- `input`: `kit` names a folder that holds no file, or no part of a kit. Nothing else is reported then. Target:
-  the folder, at the project's `gate.toml`.
+- `folder`: a folder directly in the kit that holds no component and that the option [`other-folders`](#options) does not name.
+  Only with that option. One that holds a stories file has the finding `place` and gets no second one. Target: the folder.
+- `input`: `kit` names a folder that holds no file, or no part of a kit; nothing else is reported then. Target: the folder, at
+  the project's `gate.toml`. Or `other-folders` names one that is not there, or a part. Target: the name, at the rule's options
+  file when it has one.
 
 | Right | Wrong |
 | --- | --- |
@@ -35,23 +38,30 @@ together give each part a component of its own name.
 ### What it does not see
 
 - A state of a part that has no story.
+- Without `other-folders`, a folder of the kit that holds no component: it is taken for no part.
 - The options `includeStories` and `excludeStories`: a helper that a stories file exports counts as a story. Keep it out of
   the exports.
 - A stories file that does not parse; [`typescript/parse`](../../typescript/rules/parse.md) reports it.
 
 Packs: all four.
 
-Scope: project. Language: `typescript`. Reads history: no. Aspects: `missing`, `empty`, `place`, `loose`, `input`.
+Scope: project. Language: `typescript`. Reads history: no. Aspects: `missing`, `empty`, `place`, `loose`, `folder`,
+`input`.
 
 ## Options
 
-None of its own. The rule reads the plugin's `pack` and needs its `kit` ([the plugin's page](README.md#the-ui-kit)). It
-is in no preset.
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `other-folders` | list of names | not set | The folders directly in the kit that are no part, such as fonts. Once it is set, every other folder there without a component is reported; `[]` names none. |
+
+The rule reads the plugin's `pack` and needs its `kit` ([the plugin's page](README.md#the-ui-kit)). It is in no preset.
 
 ```toml
 [rules]
-"frontend/kit-stories" = "error"
+"frontend/kit-stories" = { level = "error", options = { other-folders = ["fonts"] } }
 ```
+
+A name in the list takes no part out of the rule: a folder with a component is a part, and naming it is a finding.
 
 A project that keeps components directly in its kit, or several stories files to a part, turns that aspect off:
 `{ level = "error", levels = { loose = "off" } }`.

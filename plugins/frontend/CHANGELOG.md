@@ -3,6 +3,28 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+**One finding can come without a new setting:** `frontend/kit-look` reads the classes of a tagged template,
+`` <Button className={tw`bg-card`}> ``, which it passed over before. Everything else below is off until a project sets it, and
+changes no finding there is.
+
+### Features
+
+- `frontend/kit-look` takes two options. With `every-component` the classes of every component are judged, wherever it comes from,
+  and not only those of a part of the kit. With `reach-inside` a class is reported that places something inside a part,
+  `[&>svg]:mt-2`.
+- `frontend/kit-packages`: an entry of `importers` may be a table that names the files, the packages they may import, and with
+  `late = false` that they import none late. A glob stays what it was.
+- `frontend/colors` takes two options. With `names-in-calls` a color's name counts in what a call gets, `fill={pick("red")}`. With
+  `forbid-made-colors` the new aspect `made` reports a color made from another one, `hsl(var(--accent))`.
+- `frontend/kit-stories` takes the option `other-folders`, the folders of the kit that are no part. Once it is set, the new aspect
+  `folder` reports every other folder there without a component.
+
+### Bug Fixes
+
+- `frontend/kit-look` reads the classes of a tagged template. One that holds CSS, with a `;` or a `{`, is left out.
+
 ## [0.4.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.2...plugin-frontend-v0.4.3) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
