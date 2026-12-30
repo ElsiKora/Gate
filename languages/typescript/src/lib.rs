@@ -46,7 +46,7 @@ use oxc_span::SourceType;
 
 pub use self::lines::LineIndex;
 use self::resolver::Resolver;
-pub use self::resolver::UnreadableBase;
+pub use self::resolver::{AliasTargets, UnreadableBase};
 pub use self::source::{
     Error, MemorySource, ReadSource, Result, Settings, Source, sorted_with_prefix,
 };
@@ -226,11 +226,12 @@ impl<'a> TypeScript<'a> {
     /// The project paths a specifier that is not relative stands for by the `paths` and the
     /// `baseUrl` of the tsconfig [`TypeScript::resolve`] reads, whether or not a file is there: what
     /// a glob pattern with an alias in front (`@/themes/*/theme.ts`) is matched as. Empty when
-    /// nothing maps it, and without the paths that leave the project.
+    /// nothing maps it, and without the paths that leave the project. A `baseUrl` maps every
+    /// specifier, one of another tool's aliases too, which [`AliasTargets::named`] tells apart.
     ///
     /// # Errors
     /// As [`TypeScript::resolve`].
-    pub fn alias_targets(&self, specifier: &str) -> Result<Vec<String>> {
+    pub fn alias_targets(&self, specifier: &str) -> Result<AliasTargets> {
         self.resolver()?.alias_targets(specifier)
     }
 

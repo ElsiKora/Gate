@@ -614,8 +614,14 @@ fn a_tsconfig_base_above_the_project_is_read_through_the_source_and_its_paths_ap
     assert_eq!(resolve("@web/page"), None);
     // The mapping of an alias alone, for a glob: no file has to be there.
     let targets = |specifier: &str| typescript.alias_targets(specifier).expect("maps");
-    assert_eq!(targets("@api/*/order.*.ts"), ["src/*/order.*.ts"]);
-    assert_eq!(targets("@web/**/*.ts"), Vec::<String>::new());
+    let orders = targets("@api/*/order.*.ts");
+    assert_eq!(orders.paths, ["src/*/order.*.ts"]);
+    assert!(orders.named);
+    let web = targets("@web/**/*.ts");
+    assert_eq!(web.paths, Vec::<String>::new());
+    assert!(web.named);
+    // The `baseUrl` maps any other specifier, here to the repository above the project.
+    assert!(!targets("~web/*.ts").named);
     assert_eq!(typescript.unreadable_bases(), []);
 }
 

@@ -89,6 +89,16 @@ pub struct Resolver {
     unreadable: Vec<UnreadableBase>,
 }
 
+/// What the tsconfig maps a specifier to.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AliasTargets {
+    /// The paths, relative to the project root; a file need not be there.
+    pub paths: Vec<String>,
+    /// Whether an entry of `paths` names the specifier, by its own text or by the text around its
+    /// `*`. `false` when only the entry `*` or the `baseUrl` maps it, which map any specifier.
+    pub named: bool,
+}
+
 /// A tsconfig base of the `extends` chain the resolver could not read through the source; it
 /// was dropped from the `extends` the resolver reads, so the `paths` and `baseUrl` it sets were
 /// not applied.
@@ -224,9 +234,9 @@ impl Resolver {
     ///
     /// # Errors
     /// Fails when the tsconfig cannot be read or parsed.
-    pub(crate) fn alias_targets(&self, specifier: &str) -> Result<Vec<String>> {
+    pub(crate) fn alias_targets(&self, specifier: &str) -> Result<AliasTargets> {
         let Some(config_file) = &self.config_file else {
-            return Ok(Vec::new());
+            return Ok(AliasTargets::default());
         };
         let config = self.inner.resolve_tsconfig(config_file).map_err(|error| {
             Error::new(format!(
@@ -234,7 +244,21 @@ impl Resolver {
                 self.relative_text(&error.to_string())
             ))
         })?;
-        Ok(config
+        let named = config
+            .compiler_options
+            .paths
+            .iter()
+            .flatten()
+            .any(|(key, _)| {
+                key.split_once('*')
+                    .map_or(key == specifier, |(before, after)| {
+                        !(before.is_empty() && after.is_empty())
+                            && specifier.len() >= before.len() + after.len()
+                            && specifier.starts_with(before)
+                            && specifier.ends_with(after)
+                    })
+            });
+        let paths = config
             .resolve_path_alias_or_base_url(specifier)
             .iter()
             .filter_map(|path| {
@@ -243,7 +267,8 @@ impl Resolver {
                     .ok()
                     .and_then(relative_path)
             })
-            .collect())
+            .collect();
+        Ok(AliasTargets { paths, named })
     }
 
     fn resolve_from(

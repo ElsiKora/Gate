@@ -1,5 +1,7 @@
 //! The calls of `import.meta.glob` a file holds, and the tracked files each of their patterns
-//! matches, as Vite reads them (its `importMetaGlob.ts`).
+//! matches, as Vite reads them (its `importMetaGlob.ts`, and picomatch without extended globs).
+
+use std::collections::BTreeSet;
 
 use gate_typescript::oxc_ast::ast::{
     Argument, ArrayExpressionElement, CallExpression, Expression, ObjectExpression,
@@ -42,7 +44,8 @@ pub(super) struct Matched<'p, 'a> {
 }
 
 /// Every call of `import.meta.glob` in `file` that loads modules and whose arguments are literals,
-/// which Vite requires. A file whose text has none is not walked.
+/// which Vite requires. `Object.keys(import.meta.glob(…))` loads none: Vite writes the keys alone. A
+/// file whose text has no call is not walked.
 pub(super) fn glob_calls(file: &SourceFile<'_>) -> Vec<GlobCall> {
     if !(file.source().contains("meta") && file.source().contains("glob")) {
         return Vec::new();
@@ -50,6 +53,7 @@ pub(super) fn glob_calls(file: &SourceFile<'_>) -> Vec<GlobCall> {
     let mut finder = Finder {
         file,
         calls: Vec::new(),
+        keys_only: Vec::new(),
     };
     finder.visit_program(file.program());
     finder.calls
@@ -58,13 +62,25 @@ pub(super) fn glob_calls(file: &SourceFile<'_>) -> Vec<GlobCall> {
 struct Finder<'f, 'a> {
     file: &'f SourceFile<'a>,
     calls: Vec<GlobCall>,
+    /// The starts of the calls whose keys alone are read.
+    keys_only: Vec<u32>,
 }
 
 impl<'a> Visit<'a> for Finder<'_, 'a> {
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if object_keys(call)
+            && let Some(Expression::CallExpression(inner)) = call
+                .arguments
+                .first()
+                .and_then(Argument::as_expression)
+                .map(unwrap)
+        {
+            self.keys_only.push(inner.span.start);
+        }
         if let Expression::StaticMemberExpression(member) = &call.callee
             && member.property.name == "glob"
             && matches!(member.object, Expression::ImportMeta(_))
+            && !self.keys_only.contains(&call.span.start)
             && let Some((patterns, options)) = arguments(call)
             && !options.query
         {
@@ -77,6 +93,16 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
 
         walk::walk_call_expression(self, call);
     }
+}
+
+/// Whether `call` is `Object.keys(…)`.
+fn object_keys(call: &CallExpression<'_>) -> bool {
+    matches!(
+        &call.callee,
+        Expression::StaticMemberExpression(member)
+            if member.property.name == "keys"
+                && matches!(&member.object, Expression::Identifier(object) if object.name == "Object")
+    )
 }
 
 /// The patterns and the options of `call`; `None` when one of them is not written out.
@@ -187,16 +213,20 @@ impl GlobCall {
             if matchers.is_empty() {
                 continue;
             }
-            let files = typescript
-                .source()
-                .paths()
-                .filter(|path| {
-                    *path != importer
-                        && importable(path)
-                        && matchers.iter().any(|one| one.matches(path))
-                        && !without.iter().any(|one| one.matches(path))
-                })
-                .collect();
+            let mut files = BTreeSet::new();
+            for one in &matchers {
+                files.extend(
+                    typescript
+                        .source()
+                        .paths_with_prefix(&one.prefix)
+                        .filter(|path| {
+                            importable(path)
+                                && one.matches(path)
+                                && !without.iter().any(|other| other.matches(path))
+                        }),
+                );
+            }
+            let files = files.into_iter().collect();
             taken.push(Matched { pattern, files });
         }
         Ok(taken)
@@ -204,25 +234,43 @@ impl GlobCall {
 
     /// The matchers of `pattern`, written without its `!`: one, or one for each path the tsconfig
     /// maps its alias to. None for a pattern that leaves the project, starts with an alias the
-    /// tsconfig does not know, or is no glob.
+    /// tsconfig does not know, or cannot be read as Vite reads it ([`readable`]).
     fn matchers(
         &self,
         typescript: &TypeScript<'_>,
         importer: &str,
         pattern: &str,
     ) -> gate_sdk::Result<Vec<Matcher>> {
+        if !readable(pattern) {
+            return Ok(Vec::new());
+        }
+        let pattern = with_literal_brackets(pattern);
         let relative = pattern.starts_with("./") || pattern.starts_with("../");
         let globs: Vec<String> = if let Some(rooted) = pattern.strip_prefix('/') {
             joined("", rooted).into_iter().collect()
         } else if relative {
             self.start(importer)
-                .and_then(|start| joined(&start, pattern))
+                .and_then(|start| joined(&start, &pattern))
                 .into_iter()
                 .collect()
         } else if pattern.starts_with("**") {
-            vec![pattern.to_owned()]
+            vec![pattern]
         } else {
-            typescript.alias_targets(pattern)?
+            let mut targets = typescript.alias_targets(&pattern)?;
+            // A `baseUrl` maps the alias of another tool too; a folder that is there tells it from a
+            // path below the `baseUrl`.
+            if !targets.named {
+                targets.paths.retain(|glob| {
+                    let folder = fixed_folder(glob);
+                    !folder.is_empty()
+                        && typescript
+                            .source()
+                            .paths_with_prefix(&folder)
+                            .next()
+                            .is_some()
+                });
+            }
+            targets.paths
         };
 
         Ok(globs
@@ -237,23 +285,34 @@ impl GlobCall {
                     .compile_matcher();
                 Some(Matcher {
                     matcher,
-                    dotted: self.options.exhaustive || glob.split('/').any(hidden),
+                    prefix: if self.options.case_sensitive {
+                        fixed_folder(glob)
+                    } else {
+                        String::new()
+                    },
+                    exhaustive: self.options.exhaustive,
                 })
             })
             .collect())
     }
 
     /// The folder `./` starts at, as a glob: the importing file's, or the option `base`. `None` when
-    /// `base` leaves the project or has a form Vite refuses.
+    /// `base` leaves the project, has a form Vite refuses, or is not [`readable`].
     fn start(&self, importer: &str) -> Option<String> {
         let folder = escape(parent(importer));
-        match self.options.base.as_deref() {
-            None => Some(folder),
-            Some(base) => match base.strip_prefix('/') {
-                Some(rooted) => joined("", rooted),
-                None if base.starts_with("./") || base.starts_with("../") => joined(&folder, base),
-                None => None,
-            },
+        let Some(base) = self.options.base.as_deref() else {
+            return Some(folder);
+        };
+        if !readable(base) {
+            return None;
+        }
+        let base = with_literal_brackets(base);
+        if let Some(rooted) = base.strip_prefix('/') {
+            joined("", rooted)
+        } else if base.starts_with("./") || base.starts_with("../") {
+            joined(&folder, &base)
+        } else {
+            None
         }
     }
 }
@@ -261,20 +320,102 @@ impl GlobCall {
 /// One glob of project paths.
 struct Matcher {
     matcher: GlobMatcher,
-    /// Whether a name that starts with a dot matches: with `exhaustive`, or when the glob writes
-    /// one out.
-    dotted: bool,
+    /// What every path it matches starts with: the folder the glob writes out, with a slash at the
+    /// end, or nothing.
+    prefix: String,
+    /// Whether a wildcard matches a leading dot.
+    exhaustive: bool,
 }
 
 impl Matcher {
     fn matches(&self, path: &str) -> bool {
-        (self.dotted || !path.split('/').any(hidden)) && self.matcher.is_match(path)
+        self.matcher.is_match(path) && (self.exhaustive || self.writes_dots(path))
+    }
+
+    /// Whether the glob writes out the dot of each folder and file of `path` that starts with one. A
+    /// glob that also matches with another character in the dot's place, or in front of it, has a
+    /// wildcard there.
+    fn writes_dots(&self, path: &str) -> bool {
+        const OTHER: char = '\u{e000}';
+        path.char_indices()
+            .filter(|&(index, character)| {
+                character == '.' && (index == 0 || path[..index].ends_with('/'))
+            })
+            .all(|(index, _)| {
+                let (before, name) = path.split_at(index);
+                !self.matcher.is_match(format!("{before}{OTHER}{name}"))
+                    && !self
+                        .matcher
+                        .is_match(format!("{before}{OTHER}{}", &name[1..]))
+            })
     }
 }
 
-/// Whether `segment` of a path or a glob starts with a dot.
-fn hidden(segment: &str) -> bool {
-    segment.starts_with('.')
+/// Whether the glob library reads `pattern` as picomatch does. A parenthesis or a `|` outside a
+/// backslash makes a group there, with extended globs turned off too, and `{1..3}` counts.
+fn readable(pattern: &str) -> bool {
+    let mut escaped = false;
+    for character in pattern.chars() {
+        if !escaped && matches!(character, '(' | '|') {
+            return false;
+        }
+        escaped = character == '\\' && !escaped;
+    }
+    !pattern.split('{').skip(1).any(|rest| {
+        rest.split('}')
+            .next()
+            .is_some_and(|list| list.contains(".."))
+    })
+}
+
+/// `pattern` with each bracket that holds plain text matching that text in brackets as well: `[id]` is
+/// one of the two letters and the folder `[id]`, as in picomatch.
+fn with_literal_brackets(pattern: &str) -> String {
+    let mut out = String::with_capacity(pattern.len());
+    let mut rest = pattern;
+    while let Some(open) = rest.find(['[', '\\']) {
+        let (before, bracket) = rest.split_at(open);
+        out.push_str(before);
+        if bracket.starts_with('\\') {
+            let length: usize = bracket.chars().take(2).map(char::len_utf8).sum();
+            out.push_str(&bracket[..length]);
+            rest = &bracket[length..];
+            continue;
+        }
+        let Some(close) = bracket.find(']') else {
+            rest = bracket;
+            break;
+        };
+        let (class, after) = bracket.split_at(close + 1);
+        let text = &class[1..close];
+        let plain = !text.is_empty()
+            && !text.starts_with('!')
+            && !text.contains([
+                '-', '*', '+', '?', '.', '^', '$', '{', '}', '(', '|', ')', '[', '\\', '/',
+            ]);
+        if plain {
+            let literal = text.replace(',', "[,]");
+            for piece in ["{", class, ",[[]", &literal, "[]]}"] {
+                out.push_str(piece);
+            }
+        } else {
+            out.push_str(class);
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The folder `glob` writes out before its first wildcard, with a slash at the end; empty when it
+/// starts with one.
+fn fixed_folder(glob: &str) -> String {
+    let fixed = glob
+        .find(['*', '?', '[', ']', '{', '}', '\\'])
+        .map_or(glob, |wildcard| &glob[..wildcard]);
+    fixed
+        .rfind('/')
+        .map_or_else(String::new, |slash| fixed[..=slash].to_owned())
 }
 
 /// Whether a static import can name the tracked file `path`: TypeScript, JavaScript or JSON of the

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waits for the short run |
+| Status | reviewed, waits for the short run |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-170-barrel-imports-late-imports` |
 | Reviewer | an independent review session |
@@ -92,13 +92,17 @@ reports a missing name in all of these itself, so the rule does not follow the r
 The call is read as Vite reads it (its `importMetaGlob.ts`):
 
 - **Patterns.** One string, or a list. A pattern with `!` in front takes files away from all the others, wherever it
-  stands. `*` does not cross `/`; `**`, `?`, `[…]` and `{a,b}` work; extended globs such as `@(a|b)` are plain text.
+  stands. `*` does not cross `/`; `**`, `?`, `[…]` and `{a,b}` work. As in picomatch, `[id]` is the folder of that name
+  and one of the letters, and `(a|b)` is a group although Vite turns extended globs off. A pattern with an
+  unescaped `(` or `|`, or a range such as `{1..3}`, cannot be read.
+- **Keys alone.** `Object.keys(import.meta.glob(…))` loads nothing in Vite and is not judged; `Object.values` is.
 - **Where a pattern starts.** `./` and `../` at the importing file; `/` and `**` at the project root; any other
-  start is an alias of the tsconfig `paths`. The option `base` moves the start of `./` and `../`. An alias that
+  start is an alias of the tsconfig `paths`. A `baseUrl` maps every specifier, an alias of Vite's configuration
+  too, so its mapping counts only when the project has files in the folder the pattern writes out. The option `base` moves the start of `./` and `../`. An alias that
   only Vite's configuration knows is not read.
 - **What it matches.** Tracked files a static import can name: TypeScript, JavaScript and JSON. Left out are the
-  importing file, `node_modules`, and a name that starts with `.`, unless `exhaustive: true` is set or the
-  pattern writes the dot. When a pattern with `!` cannot be read, the call is not judged.
+  `node_modules` and a file or a folder whose name starts with `.`, unless `exhaustive: true` is set or the pattern
+  writes that very dot. When a pattern with `!` cannot be read, the call is not judged.
 - **Options.** `import: "name"` is the name taken from each file, so a glob of barrels that do not export it is
   `#not-exported`; `"*"` or no `import` takes no single name. `eager`, `with` and `caseSensitive: false` change
   nothing here, except that the last one matches without regard to case. With `query` (or the old `as`) the files
@@ -132,6 +136,7 @@ The page says so in plain words:
   written out;
 - `import("x")` types and `typeof import("x")`, `require()`, `require.context()`, a test runner's `mock("x")`, and
   `new URL("x", import.meta.url)`;
+- Vite's own `root`: `/` starts at the project root;
 - a glob with `query`, and a stylesheet, picture or other file that TypeScript does not resolve, by a glob as by
   a static import;
 - the names of a late import that are taken from the result later;
@@ -153,8 +158,11 @@ Rule, each with the option on, and all together with it off (no finding):
 6. a glob of the barrels: none; with `import: "theme"` that one barrel lacks: `not-exported`;
 7. a list with two deep patterns: two findings; `!` that takes the deep files away: none;
 8. starts: `./`, `/`, `**`, an alias, `base`; an unknown alias: none;
-9. the importing file itself, a name with a leading `.` with and without `exhaustive`, `caseSensitive: false`;
-10. `query`, a variable as the pattern, a pattern that matches nothing: none.
+9. names with a leading `.` with and without `exhaustive`, decided for each folder; `caseSensitive: false`;
+   `node_modules`;
+10. `query`, a variable as the pattern, a group, a pattern that matches nothing: none;
+11. `Object.keys` and `Object.values`; a `baseUrl` with a folder that is there and with an alias it does not know;
+    `[id]` as a folder and as letters; one pattern with both aspects; `owners`.
 
 ### Decided by the lead, 2026-12-30
 
@@ -173,4 +181,7 @@ Rule, each with the option on, and all together with it off (no finding):
 
 2026-12-30: the lead agreed to the design. The code, the tests, the page and the changelog are on
 `task/T-170-barrel-imports-late-imports`, not compiled yet. The library got `late_loads` and `alias_targets`; the
-rule's module became a folder with `globs.rs`. Next: the short run on the farm, then the review.
+rule's module became a folder with `globs.rs`.
+
+2026-12-30: the review found two majors, three minors and two nits, all fixed. The reading of a glob was checked
+against the released sources of Vite 8.3.8 and picomatch 4.0.7. Next: the short run on the farm, then the full round.

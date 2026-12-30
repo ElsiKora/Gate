@@ -67,13 +67,15 @@ the names are written at the import: `const { theme } = await import("x")`.
 **`import.meta.glob()`**, Vite's import of many files, is judged by the tracked files each of its patterns
 matches. One pattern gives one finding, which names the first file past a barrel and counts the others. Let the
 pattern match the barrels instead, `../themes/*/index.ts`. With `import: "theme"` a matched barrel that does not
-export `theme` is `#not-exported`. The rule reads a pattern as Vite does:
+export `theme` is `#not-exported`. `Object.keys(import.meta.glob(…))` loads no file in Vite and is not judged. The
+rule reads a pattern as Vite does:
 
 - `./` and `../` start at the importing file, or at the option `base`; `/` and `**` start at the project root; any
-  other start is an alias of the tsconfig `paths`;
+  other start is an alias of the tsconfig `paths`, or a folder below its `baseUrl` that is there;
 - a pattern with `!` in front takes its files away from every other pattern of the call;
-- `*` does not cross `/`, and extended globs such as `@(a|b)` are plain text;
-- a name that starts with `.` matches only with `exhaustive: true` or when the pattern writes the dot.
+- `*` does not cross `/`, and `[id]` is the folder of that name as well as one of the letters;
+- a file or a folder whose name starts with `.` matches only with `exhaustive: true` or when the pattern writes
+  that dot.
 
 **Tests are judged like other files**, and they often import a module late to load it fresh. To leave them out,
 name them in `exempt`, which then covers their static imports too.
@@ -82,7 +84,9 @@ name them in `exempt`, which then covers their static imports too.
 
 - a computed path, such as `import(name)` or a template with `${}`, and a glob whose patterns or options are not
   written out;
-- a glob alias that only Vite's configuration knows, not the tsconfig;
+- a glob alias that only Vite's configuration knows, not the tsconfig, and a pattern with `(`, `|` or a range such
+  as `{1..3}`. When a pattern with `!` is one of these, the whole call is not judged;
+- Vite's own `root`: `/` always starts at the project root;
 - names taken from the result later: `(await import("x")).theme`, `.then(({ theme }) => …)`,
   `lazy(() => import("x"))`. The path is still judged, and the TypeScript compiler reports a missing name;
 - a glob with `query` (or the old `as`), which reads text or addresses, not modules, and a file that TypeScript

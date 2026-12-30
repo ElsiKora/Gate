@@ -660,12 +660,23 @@ fn a_glob_starts_and_matches_as_in_vite() {
         ("'../themes/acme/*raft.ts'", None),
         ("'../themes/acme/*raft.ts', { exhaustive: true }", draft),
         ("'../themes/acme/.d*.ts'", draft),
-        // A `*` stays in its folder, and an extended glob is plain text.
+        // A `*` stays in its folder.
         ("'../*/theme.ts'", None),
-        ("'../themes/@(acme|sample)/theme.ts'", None),
+        // An option that says nothing about the files or the names changes nothing.
+        ("'../themes/acme/theme.ts', { eager: true }", acme),
+        (
+            "'../themes/acme/theme.ts', { with: { type: 'json' } }",
+            acme,
+        ),
         // Taken away, wherever the pattern with `!` stands.
         ("['!../themes/sample/**', '../themes/*/theme.ts']", acme),
         ("['../themes/*/theme.ts', '!**/theme.ts']", None),
+        // What the rule does not read as picomatch does: a group, with an extended glob too, and a
+        // range of numbers.
+        ("'../themes/(acme|sample)/theme.ts'", None),
+        ("'../themes/@(acme|sample)/theme.ts'", None),
+        ("['../themes/*/theme.ts', '!../themes/(sample)/**']", None),
+        ("['../themes/*/theme.ts', '!../themes/v{1..3}/**']", None),
         // What cannot be read, loads no module, or matches nothing.
         ("['../themes/*/theme.ts', '!#unknown/theme.ts']", None),
         ("'#unknown/theme.ts'", None),
@@ -695,22 +706,186 @@ fn a_glob_starts_and_matches_as_in_vite() {
 }
 
 #[test]
-fn a_glob_leaves_out_its_own_file_and_reads_a_folder_name_as_it_is_written() {
-    let files = [
-        ("src/index.ts", "export {};\n"),
-        // The importer's folder holds characters a glob reads.
+fn a_glob_reads_a_bracket_in_a_folder_name_as_it_is_written() {
+    let part = "export {};\n";
+    let mut files = vec![
+        ("src/[id]/parts/index.ts", part),
+        ("src/[id]/parts/a.ts", part),
+        ("src/i/parts/index.ts", part),
+        ("src/i/parts/a.ts", part),
+        ("src/x/parts/index.ts", part),
+        ("src/x/parts/a.ts", part),
+        // The importer's own folder holds characters a glob reads.
         (
             "src/[id]/load.ts",
             "import.meta.glob('./*.ts');\nimport.meta.glob('./parts/*.ts');\n",
         ),
-        ("src/[id]/parts/index.ts", "export {};\n"),
-        ("src/[id]/parts/a.ts", "export {};\n"),
-        ("src/i/parts/a.ts", "export {};\n"),
     ];
     assert_eq!(
         found(&files, LATE),
         [
             "deep-path src/[id]/load.ts:2 src/[id]/load.ts imports ./parts/*.ts (src/[id]/parts/a.ts) past the barrel src/[id]/parts/index.ts of src/[id]/parts"
         ]
+    );
+    // A bracket of plain text is both the folder of that name and one of its letters; one with a
+    // range is only the letters.
+    files.pop();
+    files.push((
+        "src/app/load.ts",
+        "import.meta.glob('../[id]/parts/a.ts');\nimport.meta.glob('../[h-j]/parts/a.ts');\n",
+    ));
+    assert_eq!(
+        found(&files, LATE),
+        [
+            "deep-path src/app/load.ts:1 src/app/load.ts imports ../[id]/parts/a.ts (src/[id]/parts/a.ts and 1 more) past the barrel src/[id]/parts/index.ts of src/[id]/parts",
+            "deep-path src/app/load.ts:2 src/app/load.ts imports ../[h-j]/parts/a.ts (src/i/parts/a.ts) past the barrel src/i/parts/index.ts of src/i/parts",
+        ]
+    );
+}
+
+#[test]
+fn a_glob_whose_keys_alone_are_read_loads_nothing() {
+    for (code, count) in [
+        (
+            "Object.keys(import.meta.glob('../themes/*/theme.ts'));\n",
+            0,
+        ),
+        (
+            "Object.keys(import.meta.glob('../themes/*/theme.ts') as object);\n",
+            0,
+        ),
+        (
+            "Object.values(import.meta.glob('../themes/*/theme.ts'));\n",
+            1,
+        ),
+        (
+            "Object.keys(pick(import.meta.glob('../themes/*/theme.ts')));\n",
+            1,
+        ),
+    ] {
+        assert_eq!(keys(LATE, code).len(), count, "{code}");
+    }
+}
+
+#[test]
+fn a_base_url_maps_a_pattern_only_to_a_folder_that_is_there() {
+    let based = |code: &'static str| -> Vec<String> {
+        let files: Vec<(&str, &str)> = THEMES[1..]
+            .iter()
+            .copied()
+            .chain([
+                (
+                    "tsconfig.json",
+                    "{ \"compilerOptions\": { \"baseUrl\": \".\", \"paths\": { \"@/*\": [\"./src/*\"] } } }\n",
+                ),
+                ("src/app/load.ts", code),
+            ])
+            .collect();
+        check(&files, LATE)
+            .expect("runs")
+            .into_iter()
+            .map(|finding| finding.message)
+            .collect()
+    };
+    let acme = "(src/themes/acme/theme.ts)";
+    let named = based("import.meta.glob('src/themes/acme/t*.ts');\n");
+    assert_eq!(named.len(), 1, "{named:?}");
+    assert!(named[0].contains(acme), "{named:?}");
+    let without = based("import.meta.glob(['../themes/*/theme.ts', '!src/themes/sample/**']);\n");
+    assert_eq!(without.len(), 1, "{without:?}");
+    assert!(without[0].contains(acme), "{without:?}");
+    // An alias of the project's own `paths` is known, also when nothing is there.
+    let gone = based("import.meta.glob(['../themes/*/logo.ts', '!@/gone/**']);\n");
+    assert_eq!(gone.len(), 1, "{gone:?}");
+    // An alias only Vite knows: what it takes away is unknown, so the call is not judged.
+    for code in [
+        "import.meta.glob(['../themes/*/theme.ts', '!~themes/*/theme.ts']);\n",
+        "import.meta.glob('~themes/*/theme.ts');\n",
+    ] {
+        assert_eq!(based(code), Vec::<String>::new(), "{code}");
+    }
+}
+
+#[test]
+fn a_dot_that_one_folder_writes_out_opens_no_other() {
+    let part = "export {};\n";
+    let files = |code: &'static str| {
+        vec![
+            (".tools/app/load.ts", code),
+            (".tools/themes/acme/index.ts", part),
+            (".tools/themes/acme/.draft.ts", part),
+            (".tools/themes/sample/index.ts", part),
+        ]
+    };
+    for code in [
+        "import.meta.glob('../themes/*/*.ts');\n",
+        "import.meta.glob('/.tools/**/*.ts');\n",
+        "import.meta.glob('**/.draft.ts');\n",
+    ] {
+        assert_eq!(found(&files(code), LATE), Vec::<String>::new(), "{code}");
+    }
+    for code in [
+        "import.meta.glob('../themes/*/.*.ts');\n",
+        "import.meta.glob('../themes/*/*.ts', { exhaustive: true });\n",
+        "import.meta.glob('/.tools/**/.draft.ts');\n",
+    ] {
+        let reported = found(&files(code), LATE);
+        assert_eq!(reported.len(), 1, "{code}: {reported:?}");
+        assert!(
+            reported[0].contains("(.tools/themes/acme/.draft.ts)"),
+            "{reported:?}"
+        );
+    }
+}
+
+#[test]
+fn a_glob_leaves_out_packages_and_heeds_the_owners() {
+    let vendored = with(&[
+        ("src/accounts/node_modules/vendored/deep.ts", "export {};\n"),
+        (
+            "src/app.ts",
+            "import.meta.glob('./accounts/**/deep.ts', { exhaustive: true });\n",
+        ),
+    ]);
+    assert_eq!(found(&vendored, LATE), Vec::<String>::new());
+
+    let code = "import.meta.glob('../themes/*/theme.ts');\n";
+    let owner = r#"{"late-imports": true, "owners": ["src"]}"#;
+    assert_eq!(keys(owner, code), Vec::<String>::new());
+    let exempt = r#"{"late-imports": true, "exempt": ["src/app/*"]}"#;
+    assert_eq!(keys(exempt, code), Vec::<String>::new());
+}
+
+#[test]
+fn a_pattern_past_one_barrel_may_ask_another_for_a_name() {
+    let findings = late(
+        LATE,
+        "import.meta.glob('../themes/*/{index,theme}.ts', { import: 'mark' });\n",
+    );
+    assert_eq!(
+        findings
+            .iter()
+            .map(|finding| finding.message.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "src/app/load.ts imports ../themes/*/{index,theme}.ts (src/themes/acme/theme.ts and 1 more) past the barrel src/themes/acme/index.ts of src/themes/acme",
+            "src/app/load.ts imports mark from the barrel src/themes/sample/index.ts, which does not export it",
+        ]
+    );
+    assert_eq!(
+        findings[1].help.as_deref(),
+        Some(
+            "export the name from the barrel src/themes/sample/index.ts, or keep the import inside src/themes/sample"
+        )
+    );
+}
+
+#[test]
+fn the_source_of_a_module_is_judged_by_its_path_alone() {
+    let code = "export const a = import.source('../themes/acme/theme');\n\
+                const { gone } = await import.source('../themes/acme');\n";
+    assert_eq!(
+        keys(LATE, code),
+        ["deep-path:1 import(../themes/acme/theme)"]
     );
 }
