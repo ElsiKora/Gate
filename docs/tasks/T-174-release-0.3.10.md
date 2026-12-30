@@ -24,6 +24,15 @@ Steps 2 and 3 of T-155 are not in it. They follow in a later `frontend`.
 - An independent review compares the changelogs with the merged tasks.
 - The workflows on `main` pass, the eight tags are pushed, and every published asset matches its checksum.
 
+## Results
+
+- **The round on `a9c2d53e`**, on the farm (2026-12-30): fmt, clippy, `cargo deny`, the release build and the components of
+  all 13 plugins exit 0, and so does `cargo test --locked` for the whole workspace: 2,199 passed, none failed, 7 ignored.
+  After it only changelogs, the README, the plan and task files changed.
+- **The independent review of the release**: no fault in code or versions, one point in the texts that must be fixed (the
+  family `nestjs/*` turns the new rule on) and six smaller ones. All are taken in.
+- `scripts/release-check.sh 0.3.10`, with `--keep` for each plugin, exits 0: 147 places agree.
+
 ## Resume point
 
-2026-12-30: the versions and changelogs are moved.
+2026-12-30: merged. Next: the workflows on `main`, the eight tags, the check of every asset.
