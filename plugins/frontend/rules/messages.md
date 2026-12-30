@@ -86,12 +86,17 @@ wants its namespaces named like its files writes one top-level key per file, nam
 - Messages in another place (`public/locales/`, a `.ts` object). The app gets the finding about the missing
   base locale through its import.
 - A translation library that is not the pack's; `frontend/packages` reports the ones it knows.
-- A key that is not a literal. The rule also passes a call without a check when something that decides
-  where its key is looked up is not written out:
-  - in both layouts, next-intl's namespace (`useTranslations(name)`), i18next's `keyPrefix`, and the options of
-    an i18next call or hook that are a variable or have a spread (`t("title", values)`);
-  - with `area-files`, i18next's namespace or `ns` (`useTranslation(name)`). With `locale-files` one file is
-    one namespace, so the name does not matter and the key is checked.
+- A key that is not a literal, and every key of a hook whose place the code does not write out:
+  - in both layouts, next-intl's namespace (`useTranslations(name)`), i18next's `keyPrefix`, and the options of an
+    i18next hook that are a variable or have a spread;
+  - with `area-files`, i18next's namespace (`useTranslation(name)`). With `locale-files` one file is one
+    namespace, so the name does not matter and the key is checked.
+- Part of what a call with options that are not written out asks for: a variable or a spread
+  (`t("title", values)`), a `keyPrefix` in a variable, and with `area-files` an `ns` in one. The options may name
+  another prefix, area or form, so the key is reported only when no message has it in any area, neither as
+  written, nor at the end of a longer key (`home.title`), nor with a form or a key after it (`title_one`,
+  `title.short`). A `title` that exists in the wrong place is missed. A prefix or an area outside the messages
+  folder can still give a false finding.
 - A hook that the project's own module passes on: `import { useTranslation } from "@/shared/i18n"`. Only a
   direct import of the library is followed.
 - A hook whose result is not bound as above: `const words = useTranslation()`, `const [t] = useTranslation()`,

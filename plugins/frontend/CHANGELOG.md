@@ -34,8 +34,8 @@ none of them, nor does an app without translations. When the base locale is ther
   - a next-intl namespace or an i18next `keyPrefix` in a variable (`useTranslations(name)`), which it read as
     none; such a call is now passed without a check;
   - options of an i18next call in a variable or with a spread (`t("title", values)`), which may hold `count`,
-    `context` or `keyPrefix`; such a call is now passed without a check too, so a wrong key in it is no longer
-    found;
+    `context` or `keyPrefix`; the key of such a call is now reported only when no message has it, in any form and
+    under any prefix, so a mistyped key is still found;
   - the call's own `keyPrefix`, and options after a default text (`t("title", "Title", { count })`), which it did
     not read;
   - the keys asked of a base file whose JSON is not an object: the file alone is reported.

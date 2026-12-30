@@ -589,6 +589,9 @@ impl<'o> Base<'o> {
     /// Whether the base locale has the message `used` asks for, in one of its areas or a fallback one,
     /// or one of these areas is broken.
     fn has(&self, used: &Used) -> bool {
+        if let Some(written) = &used.open {
+            return self.may_have(written);
+        }
         let fallback = self.areas.iter().flat_map(|areas| areas.fallback);
         used.areas
             .iter()
@@ -601,6 +604,25 @@ impl<'o> Base<'o> {
                         .keys
                         .get(area)
                         .is_some_and(|keys| used.form.satisfied(&used.key, keys))
+            })
+    }
+
+    /// Whether a call that writes the key `written`, with options the rule does not see, may find a
+    /// message. They may hold a prefix, an area, a count, a context or `returnObjects`, so any area
+    /// counts, and any key that is `written`, ends with it after a dot, or goes on after it with a form
+    /// or a key below it. What stands before a colon may be an area.
+    fn may_have(&self, written: &str) -> bool {
+        let below = written.split_once(':').map(|(_, key)| key);
+        !self.broken.is_empty()
+            || self.keys.values().flatten().any(|known| {
+                std::iter::once(0)
+                    .chain(known.match_indices('.').map(|(dot, _)| dot + 1))
+                    .flat_map(|start| {
+                        std::iter::once(written)
+                            .chain(below)
+                            .filter_map(move |key| known[start..].strip_prefix(key))
+                    })
+                    .any(|after| after.is_empty() || after.starts_with(['_', '.']))
             })
     }
 }
@@ -707,6 +729,8 @@ struct Used {
     key: String,
     line: u32,
     form: Form,
+    /// The key as the call writes it, when the call's options are not written out.
+    open: Option<String>,
 }
 
 /// A text a call may pass, as far as the source shows it.
@@ -730,7 +754,7 @@ struct Bound {
 }
 
 /// The literal keys `file` passes to its translation functions, as the pack binds them. A call whose
-/// area or options are not written out is left out.
+/// hook names an area that is not a literal is left out.
 fn used_keys(pack: Pack, areas: Option<&Areas<'_>>, file: &SourceFile<'_>) -> Vec<Used> {
     let bound = bound_functions(pack, file);
     let semantic = file.semantic();
@@ -756,13 +780,15 @@ fn used_keys(pack: Pack, areas: Option<&Areas<'_>>, file: &SourceFile<'_>) -> Ve
             let Some(key) = first_text(call) else {
                 continue;
             };
-            let asked = if pack == Pack::Nextjs {
-                Asked::default()
-            } else if let Some(asked) = asked(call) {
-                asked
+            let options = if pack == Pack::Nextjs {
+                Some(Asked::default())
             } else {
-                continue;
+                asked(call)
             };
+            // An `ns` that is not a literal matters only where a call names an area.
+            let options = options.filter(|asked| areas.is_none() || asked.areas.is_some());
+            let open = options.is_none().then(|| key.clone());
+            let asked = options.unwrap_or_default();
             let prefix = asked.prefix.as_deref().unwrap_or(&function.prefix);
             let full = if prefix.is_empty() {
                 key
@@ -771,7 +797,12 @@ fn used_keys(pack: Pack, areas: Option<&Areas<'_>>, file: &SourceFile<'_>) -> Ve
             };
             let (areas, key) = match areas {
                 None => (Vec::new(), full),
-                Some(areas) => match addressed(full, asked.areas, &function.area, areas.default) {
+                Some(areas) => match addressed(
+                    full,
+                    asked.areas.unwrap_or_default(),
+                    &function.area,
+                    areas.default,
+                ) {
                     Some(address) => address,
                     None => continue,
                 },
@@ -781,6 +812,7 @@ fn used_keys(pack: Pack, areas: Option<&Areas<'_>>, file: &SourceFile<'_>) -> Ve
                 key,
                 line: file.line(call.span.start),
                 form: asked.form,
+                open,
             });
         }
     }
@@ -789,11 +821,11 @@ fn used_keys(pack: Pack, areas: Option<&Areas<'_>>, file: &SourceFile<'_>) -> Ve
 }
 
 /// The areas and the key an i18next call asks for, in i18next's order: the area `full` names before a
-/// colon, the call's `own` areas, its hook's, then `default`. `None` when the one that decides is not
+/// colon, the call's `own` areas, its hook's, then `default`. `None` when the hook's decides and is not
 /// a literal.
 fn addressed(
     full: String,
-    own: Option<Vec<String>>,
+    own: Vec<String>,
     hook: &Text,
     default: &str,
 ) -> Option<(Vec<String>, String)> {
@@ -802,7 +834,6 @@ fn addressed(
     {
         return Some((vec![area.to_owned()], key.replace(':', ".")));
     }
-    let own = own?;
     if !own.is_empty() {
         return Some((own, full));
     }

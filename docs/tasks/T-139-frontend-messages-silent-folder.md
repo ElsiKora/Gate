@@ -157,12 +157,17 @@ Before, `useTranslations(name)` and `keyPrefix: name` with a variable counted as
 looked up at the wrong place and reported as unknown. A call is now unread when what decides the place is not
 written out:
 
-- in both layouts: next-intl's namespace, i18next's `keyPrefix`, and the options of an i18next call or hook in a
-  variable or with a spread;
-- with `area-files` alone: i18next's namespace and `ns`. Under `locale-files` one file is one namespace, so the
+- in both layouts: next-intl's namespace, a hook's `keyPrefix`, and the options of an i18next hook in a variable
+  or with a spread;
+- with `area-files` alone: a hook's i18next namespace. Under `locale-files` one file is one namespace, so the
   key is still checked.
 
 `undefined` and `null` still mean none.
+
+The options of a single i18next call are different: `t("title", values)` is common, and a mistyped key in it is
+what the rule is there for. When they, their `keyPrefix` or, with areas, their `ns` are not written out, the key
+is reported only if no message of the base locale has it in any area: neither as written, nor at the end of a
+longer key, nor with a plural form, a context or a key below it, which `returnObjects` gives.
 
 ### What changes for an existing user
 
@@ -171,8 +176,8 @@ With the default options:
 - **New.** `locale-keys`, the missing base locale, in a project whose folder holds no locale file while
   the code imports the library; `unread`, for whatever else lies in the messages folder.
 - **New.** The same finding for a base file without a message, while the code imports the library.
-- **Ended.** `unknown-key` for the calls of item 4, `t("title", values)` among them, and for each message a
-  base file without messages lacks.
+- **Ended.** `unknown-key` for the calls of item 4, for `t("title", values)` when a message may fit, and for each
+  message a base file without messages lacks.
 - **Unchanged.** A project whose folder holds only `<locale>.json` files, each an object and the base with a
   message. Every existing text, target and key. Under `locale-files` the namespace of an i18next call is still not
   read: one file is one namespace.
@@ -215,7 +220,8 @@ In `plugins/frontend/tests/messages.rs`, synthetic trees:
 11. `area-files` with `en.json` in the folder, a nested folder, a `.ts` file: `unread`.
 12. `area-files` without the base locale: the missing base.
 13. A JSON array as a messages file: `unread`, in both layouts.
-14. A next-intl namespace, a `keyPrefix` and call options in a variable: no finding, in both layouts; an
+14. A next-intl namespace and a hook's `keyPrefix` in a variable: no finding, in both layouts; call options in a
+    variable: a finding only for a key no message has; an
     i18next namespace in a variable: no finding with `area-files`, checked with `locale-files`; `undefined`: read.
 15. `default-area` under `locale-files`, and in `nextjs`: a configuration error; an unknown `layout` too.
 
