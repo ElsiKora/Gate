@@ -294,6 +294,7 @@ fn import_alias_passes_vite_s_own_tsconfig_paths() {
         for passing in [
             start.as_str(),
             "export default { resolve: { tsconfigPaths: true } };\n",
+            "export default { resolve: { tsconfigPaths: true } satisfies UserConfig[\"resolve\"] };\n",
         ] {
             let files = [TSCONFIG, ("vite.config.ts", passing)];
             assert_eq!(check("import-alias", pack, &files), vec![], "{pack}");

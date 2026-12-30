@@ -15,10 +15,10 @@ the dotted part `module`.
 - `import`: an import of a stylesheet that is not a CSS module from outside the app layer, the files
   directly in `src/` and Next.js's root `app/`. Target `<path>#<specifier>`.
 
-An import with `?url`, Vite's form for the URL of a file, is read as one of the stylesheet: a TanStack Start
+An import that ends in exactly `?url`, Vite's form for the URL of a file, is read as one of the stylesheet: a TanStack Start
 app links its global stylesheet from the root route that way,
 `import globals from "@/app/styles/globals.css?url"`. `?inline` and `?raw` give the text of a stylesheet, and
-such an import is not read.
+such an import is not read; nor is one with a further query, `?url&no-inline`.
 
 Which styling tool a project uses is `frontend/packages`'s concern, not this rule's.
 

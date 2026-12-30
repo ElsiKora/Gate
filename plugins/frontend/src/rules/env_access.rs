@@ -169,35 +169,40 @@ fn check(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
 fn outside(pack: Pack, path: &str, read: &Read) -> Found {
     let text = read.syntax.text();
     let modules = modules(pack);
-    // The module that reads with the same syntax, for a key without the public prefix the server's,
-    // or else the one the browser loads.
-    let secret = read.key.as_deref().is_some_and(|key| !public(pack, key));
     let same: Vec<&Module> = modules
         .iter()
         .filter(|module| module.syntax == read.syntax)
         .collect();
-    let home = same
-        .iter()
-        .copied()
-        .find(|module| secret && module.guard.is_some())
-        .or(same.first().copied())
-        .or(modules.first());
-
-    let (message, help) = match home {
-        None => (
+    // The module that reads with the same syntax, or else the one the browser loads.
+    let Some(home) = same.first().copied().or(modules.first()) else {
+        return Found::at(
+            "outside",
+            path,
             format!("{path} reads {text}; a library reads no environment"),
-            "take the value from the caller, through props or a setup function".to_owned(),
+            "take the value from the caller, through props or a setup function",
+        )
+        .line(read.line)
+        .named(text);
+    };
+    let paths: Vec<&str> = modules.iter().map(|module| module.path).collect();
+    let message = format!("{path} reads {text} outside {}", paths.join(" and "));
+
+    // Where both modules read with one syntax, the key decides between them; a key without the public
+    // prefix may be the server's, or a public one that lacks its prefix.
+    let prefix = public_prefix(pack);
+    let help = match (same.as_slice(), read.key.as_deref()) {
+        ([browser, server], None) => format!(
+            "read each key by its name, a {prefix}<KEY> in {} and any other in {}, and import the typed value from there",
+            browser.path, server.path
         ),
-        Some(home) => {
-            let paths: Vec<&str> = modules.iter().map(|module| module.path).collect();
-            (
-                format!("{path} reads {text} outside {}", paths.join(" and ")),
-                format!(
-                    "read the key in {} and import the typed value from there",
-                    home.path
-                ),
-            )
-        }
+        ([browser, server], Some(key)) if !public(pack, key) => format!(
+            "read the key in {} and import the typed value in server code, or name a key the browser needs {prefix}<KEY> and read it in {}",
+            server.path, browser.path
+        ),
+        _ => format!(
+            "read the key in {} and import the typed value from there",
+            home.path
+        ),
     };
     Found::at("outside", path, message, help)
         .line(read.line)
@@ -260,7 +265,7 @@ fn inside(pack: Pack, module: &Module, read: &Read) -> Option<Found> {
     if module.guard.is_some() || public(pack, key) {
         return None;
     }
-    let prefix = if pack.vite() { "VITE_" } else { "NEXT_PUBLIC_" };
+    let prefix = public_prefix(pack);
     let server = modules(pack).iter().find(|other| other.guard.is_some());
     let help = match server {
         Some(server) => format!(
@@ -279,6 +284,11 @@ fn inside(pack: Pack, module: &Module, read: &Read) -> Option<Found> {
         .line(read.line)
         .named(key),
     )
+}
+
+/// The prefix of a key that reaches the browser in `pack`.
+fn public_prefix(pack: Pack) -> &'static str {
+    if pack.vite() { "VITE_" } else { "NEXT_PUBLIC_" }
 }
 
 /// Whether `key` reaches the browser in `pack`.

@@ -159,14 +159,17 @@ fn import_paths_holds_imports_from_outside_to_the_public_api() {
         ),
         ("src/shared/lib/format.ts", "export const format = 1;\n"),
         ("src/shared/config/index.ts", "export const config = 1;\n"),
-        ("src/shared/config/env.ts", "export const env = 1;\n"),
+        (
+            "src/shared/config/environment.ts",
+            "export const env = 1;\n",
+        ),
         (
             "src/shared/config/index.server.ts",
             "export const serverEnv = 1;\n",
         ),
         (
             "src/widgets/header/ui/header.tsx",
-            "import { user } from \"@/entities/user\";\nimport { store } from \"@/entities/user/model/store\";\nexport { store as again } from \"@/entities/user/model/store\";\nconst later = import(\"@/entities/user/model/store\");\nimport { Form } from \"@/features/auth/sign-in\";\nimport { Button } from \"@/shared/ui/button\";\nimport { Button as Raw } from \"@/shared/ui/button/button\";\nimport { config } from \"@/shared/config\";\nimport { env } from \"@/shared/config/env\";\nimport { secret } from \"@/entities/user/index.server\";\nimport { offered } from \"@/entities/user/@x/invoice\";\nimport { Form as Inner } from \"@/features/auth/sign-in/ui/form\";\nimport { serverEnv } from \"@/shared/config/index.server\";\nimport { user as viaIndex } from \"@/entities/user/index\";\nimport { user as viaFile } from \"@/entities/user/index.ts\";\nimport { user as viaSlash } from \"@/entities/user/\";\n",
+            "import { user } from \"@/entities/user\";\nimport { store } from \"@/entities/user/model/store\";\nexport { store as again } from \"@/entities/user/model/store\";\nconst later = import(\"@/entities/user/model/store\");\nimport { Form } from \"@/features/auth/sign-in\";\nimport { Button } from \"@/shared/ui/button\";\nimport { Button as Raw } from \"@/shared/ui/button/button\";\nimport { config } from \"@/shared/config\";\nimport { env } from \"@/shared/config/environment\";\nimport { secret } from \"@/entities/user/index.server\";\nimport { offered } from \"@/entities/user/@x/invoice\";\nimport { Form as Inner } from \"@/features/auth/sign-in/ui/form\";\nimport { serverEnv } from \"@/shared/config/index.server\";\nimport { user as viaIndex } from \"@/entities/user/index\";\nimport { user as viaFile } from \"@/entities/user/index.ts\";\nimport { user as viaSlash } from \"@/entities/user/\";\n",
         ),
     ];
     let header = "src/widgets/header/ui/header.tsx";
@@ -745,7 +748,7 @@ fn env_access_takes_env_ts_for_any_other_file() {
         ["read the key in src/shared/config/environment.ts and import the typed value from there"]
     );
 
-    // The help sends a key without the public prefix to the server's module.
+    // A key without the public prefix may be the server's, or a public one that lacks it.
     let server = "src/shared/config/server-env.ts";
     let next = [
         (old, "export const api = process.env.NEXT_PUBLIC_API_URL;\n"),
@@ -765,7 +768,45 @@ fn env_access_takes_env_ts_for_any_other_file() {
         support::helps("env-access", NEXT, &next),
         [
             "read the key in src/shared/config/environment.ts and import the typed value from there",
-            "read the key in src/shared/config/server-environment.ts and import the typed value from there",
+            "read the key in src/shared/config/server-environment.ts and import the typed value in server code, or name a key the browser needs NEXT_PUBLIC_<KEY> and read it in src/shared/config/environment.ts",
+        ]
+    );
+}
+
+#[test]
+fn env_access_sends_a_next_js_read_to_the_module_of_its_key() {
+    let store = "src/entities/user/model/store.ts";
+    let public =
+        "read the key in src/shared/config/environment.ts and import the typed value from there";
+    let by_name = "read each key by its name, a NEXT_PUBLIC_<KEY> in src/shared/config/environment.ts and any other in src/shared/config/server-environment.ts, and import the typed value from there";
+    for (text, help) in [
+        ("export const mode = process.env.NODE_ENV;\n", public),
+        ("export const url = import.meta.env.VITE_URL;\n", public),
+        // The rule does not see which key these read.
+        ("const { DATABASE_URL } = process.env;\n", by_name),
+        (
+            "export const token = process.env[\"API_TOKEN\"];\n",
+            by_name,
+        ),
+        (
+            "export const read = (key: string) => process.env[key];\n",
+            by_name,
+        ),
+    ] {
+        assert_eq!(
+            support::helps("env-access", NEXT, &[(store, text)]),
+            [help],
+            "{text}"
+        );
+    }
+    let browser = [(
+        "src/shared/config/environment.ts",
+        "export const secret = process.env.DATABASE_URL;\n",
+    )];
+    assert_eq!(
+        support::helps("env-access", NEXT, &browser),
+        [
+            "read a server key in src/shared/config/server-environment.ts, or name a key the browser needs NEXT_PUBLIC_<KEY>"
         ]
     );
 }
@@ -1275,7 +1316,7 @@ fn style_files_reads_the_url_of_a_stylesheet_as_an_import_of_it() {
         ),
     ];
     let one = support::without(&files[..3], "src/app/styles/extra.css");
-    for pack in [START, VITE] {
+    for pack in [START, VITE, NEXT] {
         assert_eq!(
             check("style-files", pack, &files),
             vec![
@@ -1297,6 +1338,18 @@ fn style_files_reads_the_url_of_a_stylesheet_as_an_import_of_it() {
     assert_eq!(
         check("style-files", LIBRARY, &library),
         vec![row("import", "src/ui/card.tsx", Some(1))]
+    );
+    let two = [
+        ("src/ui/globals.css", ""),
+        ("src/ui/extra.css", ""),
+        (
+            "src/index.ts",
+            "import globals from \"./ui/globals.css?url\";\nimport extra from \"./ui/extra.css?url\";\n",
+        ),
+    ];
+    assert_eq!(
+        check("style-files", LIBRARY, &two),
+        vec![row("global", "src/index.ts", Some(2))]
     );
     // The text of a stylesheet is no stylesheet of the page.
     let text = [

@@ -13,7 +13,8 @@ use gate_typescript::oxc_span::{GetSpan, Span};
 
 use crate::code::Project;
 use crate::config::{
-    boolean, names_src, property, property_text, strings_within, tsconfig_paths, vite_config,
+    boolean, names_src, object_literal, property, property_text, strings_within, tsconfig_paths,
+    vite_config,
 };
 use crate::options::PACK;
 use crate::rules::{Found, report};
@@ -231,12 +232,9 @@ fn tsconfig_paths_option(file: &SourceFile<'_>) -> bool {
             node.kind(),
             AstKind::ObjectProperty(resolve)
                 if resolve.key.static_name().as_deref() == Some("resolve")
-                    && matches!(
-                        &resolve.value,
-                        Expression::ObjectExpression(object)
-                            if property(object, "tsconfigPaths")
-                                .is_some_and(|option| boolean(&option.value) == Some(true))
-                    )
+                    && object_literal(&resolve.value)
+                        .and_then(|object| property(object, "tsconfigPaths"))
+                        .is_some_and(|option| boolean(&option.value) == Some(true))
         )
     })
 }

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waits for its first run on the farm |
+| Status | reviewed, fix round pushed, waits for the round on the farm |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-145-frontend-packs-aligned` |
 | Reviewer | an independent review session |
@@ -54,8 +54,9 @@ It renames one file, `env.ts`, and in Next.js a second one, `server-env.ts`, and
 is no transition: the old names are files like any other, and a read in them is `outside`. The text and the
 help of that finding name the pack's modules. The changelog starts with "Breaking" and the exact names.
 
-In `nextjs` both modules read `process.env`, and the help named the browser's for every key. It now names the
-server's for a key without the public prefix, so that a read in `server-env.ts` is sent to the right file.
+In `nextjs` both modules read `process.env`, and the help named the browser's for every key. For a key without the
+public prefix it now names the server's, and the prefix as the other way out, since browser code cannot import
+the server's module. For a read whose key the rule does not see it names both.
 
 ### 3. `resolve.tsconfigPaths: true`
 
@@ -102,6 +103,19 @@ the old names were read and reported by an aspect `name`, was turned down for th
 `?url` and `server-guard` findings ship at the level of their rules, named in the changelog. The version number
 is the lead's.
 
+### After the review
+
+The review of `42ec2a54` found four points to fix and eight small ones. Changed: the help of `outside` in `nextjs` as
+in section 2; the option is read through `satisfies`; the changelog has every finding that can newly appear under
+"Breaking" and says what to do with a baseline entry; the pages name the limits of the option and of `?url`; the
+missing tests and fixtures.
+
+Left as it is, and named on the pages: a `resolve` anywhere in the Vite configuration counts, and only the exact
+ending `?url` is read. Reading either more strictly could give a `tanstack-start` app new findings.
+
+A follow-up outside this task: `NEXT_RUNTIME` in a Next.js `instrumentation.ts`, which Next.js's own guide reads there,
+is reported as `outside`, and no module can take the read. It was so before.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
@@ -109,6 +123,5 @@ is the lead's.
 
 ## Resume point
 
-2026-12-30: the code, tests, pages and changelog entry are written and pushed, on top of T-139's branch, which
-is merged in. Nothing has been compiled yet. Next: a short run on the farm (clippy and the tests of
-`gate-plugin-frontend`), after the one of T-139.
+2026-12-30: the fix rounds of T-139 and of this task are written and pushed; T-139's branch is merged in. Nothing
+of them has been compiled yet. Next: the full round on the farm on this tip.

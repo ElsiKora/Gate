@@ -58,9 +58,11 @@ Read each key once, as `import.meta.env.VITE_<KEY>` or `process.env.NEXT_PUBLIC_
 module, export it typed, and import the value elsewhere. In Next.js, read server keys in
 `server-environment.ts`, which starts with `import "server-only"`. A library takes its values from its caller.
 
-In TanStack Start, read server keys in `server-environment.ts`, re-export them from
-`src/shared/config/index.server.ts`, and import them in server code as `@/shared/config/index.server`.
-Where the server runs on an edge runtime, `process.env` is filled per request, so export functions:
+In Next.js and TanStack Start, re-export the server's values from `src/shared/config/index.server.ts` and import
+them in server code as `@/shared/config/index.server`; browser code that imports them does not build. A key that
+browser code needs has the public prefix, and is read in `environment.ts`.
+
+Where the server of a TanStack Start app runs on an edge runtime, `process.env` is filled per request, so export functions:
 
 ```ts
 import "@tanstack/react-start/server-only";
