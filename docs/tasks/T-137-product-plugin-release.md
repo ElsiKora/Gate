@@ -324,6 +324,10 @@ In CI, the workflow's first run,
   command, which the newer version on the writer's machine does not. The first is fixed; the second
   waits for the review, since the command does not change before it.
 
+The second run, [52704636160](https://github.com/ElsiKora/Gate/actions/runs/52704636160) at `31da1f93`:
+the dry run and both parts of the whole run passed, and so did the step with the scenarios. The run is
+red only for the `shellcheck` advice.
+
 ## Found while writing the page
 
 After a release that failed behind the publication, semantic-release computes the same version again. If
