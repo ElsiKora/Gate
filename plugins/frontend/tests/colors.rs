@@ -603,6 +603,11 @@ fn a_color_made_from_another_is_reported_when_the_project_wants_it() {
             "export const a = (width + \"px solid hsl(\") + hue;\n",
             vec![made("hsl(…")],
         ),
+        (
+            CODE,
+            "export const a = `${width}px solid hsl(` + hue + \" 50% 50%)\";\n",
+            vec![made("hsl(…")],
+        ),
         // The meanings hold no shade of their own.
         (
             MEANINGS.0,
@@ -642,6 +647,7 @@ fn a_made_color_stands_beside_the_literal_one_in_it_and_names_the_values() {
         ("src/app/a.scss", "a { color: color($main); }"),
         (CODE, "export const a = \"a color(s)\";\n"),
         (CODE, "export const a = width + \" hsl(\";\n"),
+        (CODE, "export const a = `${width} hsl(`;\n"),
         (PALETTE.0, ":root { --a: #111; --b: hsl(var(--a)); }"),
     ] {
         let found = run_raw(

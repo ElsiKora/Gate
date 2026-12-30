@@ -335,8 +335,9 @@ fn variable(text: &str) -> bool {
         .iter()
         .any(|start| text.starts_with(start))
         || text
-            .get(word_end(text.as_bytes(), 0)..)
-            .is_some_and(|rest| rest.starts_with(".$"))
+            .bytes()
+            .position(|byte| !name_byte(byte))
+            .is_some_and(|end| text[end..].starts_with(".$"))
 }
 
 /// The names in `text` that start with `prefix` (`--raw-`), in their order, each to its end.
@@ -650,6 +651,7 @@ mod tests {
             "color-mix(in srgb, #fff 10%, hsl(var(--main)))",
             "color-mix(var(--a), var(--b))",
             "rgba(theme.$main, 0.5)",
+            "rgba(my_theme.$main, 0.5)",
             "rgba(hsl($h, 50%, 50%), 0.5)",
             "rgba(rgba(rgba(var(--main), 1), 1), 1)",
             "rgba(color-mix(in srgb, var(--a), var(--b)), 0.5)",

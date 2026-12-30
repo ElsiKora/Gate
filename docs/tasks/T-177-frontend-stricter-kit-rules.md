@@ -229,7 +229,8 @@ Taken on 2026-12-30 on fresh exports, outside this repository, with the released
 
 ### The counts with the built component
 
-Run on 2026-12-30 with the component of `5946a70f` and the core 0.3.10, on the same exports. Every count of the design holds.
+Run on 2026-12-30 with the component of `2488b0bc`, after the fix round, and the core 0.3.10, on the same exports. Every count of
+the design holds. The component of `5946a70f` gives the same findings, each with the same text, target, line and fingerprint.
 
 | Setting | First consumer | Second consumer |
 | --- | --- | --- |
@@ -288,5 +289,5 @@ a glob that covers the same file; and an option that is off costs no second walk
 
 2026-12-30: the design is approved, and the code, its tests and its pages are written. The first run, at
 `5946a70f`, is green: clippy, every test, the component; the counts with it are above. The review of
-`5946a70f` had one major finding, six minor ones and two nits, all taken in one fix round. Next: its run and a second look at the
-change, then main with T-173 merged in.
+`5946a70f` had one major finding, six minor ones and two nits, all taken in one fix round. The run of
+`2488b0bc` is green, and a second look at the change left two nits, taken too. Next: a quick run; the lead joins it with T-173.

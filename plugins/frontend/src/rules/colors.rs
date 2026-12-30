@@ -583,7 +583,7 @@ fn ends_joined(expression: &Expression<'_>) -> bool {
     }
 }
 
-/// Whether another piece of a sum stands right after the string at `span`, the node `id`: on the right of
+/// Whether another piece of a sum stands right after the string or template at `span`, the node `id`: on the right of
 /// its own sum, or of one around it, `width + " hsl(" + hue`.
 fn goes_on(file: &SourceFile<'_>, id: NodeId, span: Span) -> bool {
     let nodes = file.semantic().nodes();
@@ -629,7 +629,8 @@ fn pieces<'a>(file: &SourceFile<'a>) -> Vec<Piece<'a>> {
                         text: text.as_str(),
                         span: quasi.span,
                         cut: index > 0,
-                        continued: index < template.expressions.len(),
+                        continued: index < template.expressions.len()
+                            || goes_on(file, node.id(), template.span),
                     }
                 }));
             }
