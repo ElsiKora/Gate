@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waiting for the lead's yes |
+| Status | in progress: step 1 of three |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-155-frontend-ui-kit` |
 | Reviewer | an independent review session |
@@ -80,7 +80,7 @@ that is not in it.
 Outside this task: contrast between colours, class names the theme does not know, browser storage,
 and a project's own list of packages.
 
-## Design (waiting for the lead's yes)
+## Design (approved by the lead)
 
 ### Rules
 
@@ -127,6 +127,10 @@ an app that turned a rule on and forgot `kit`. So:
 
 - an app that updates gets no finding and no configuration error, whichever preset it extends;
 - a rule that is on always reads something, or says that it could not.
+
+One update does ask for something: a project that writes the family, `"frontend/*" = "error"`, turns the new rules on
+with it and stops with exit code 2 for want of `kit`. `enabled_rules` in `crates/gate-host/src/plugins.rs` gives
+a family every rule of its plugin. The changelog and the plugin's page show the lines that answer it.
 
 `LEFT_OUT` in `plugins/frontend/tests/presets.rs`, the plugin's page and `docs/guide/plugins.md` name the rules and
 the reason, as for `typescript/forbidden-calls`.
@@ -192,7 +196,8 @@ same door under another name.
 - both sides of a choice, the right side of `&&`, both sides of `||` and `??`;
 - the arguments of any call, whatever the helper is called (`cn`, `clsx`, `cva`, `twMerge`), and the list in
   `[…].join(" ")`;
-- the elements of a list, the keys and the values of an object;
+- the elements of a list, and the keys of an object: a value there is a condition (`{ "bg-card": active }`) or the choice of
+  a variant (`variants({ tone: "outline" })`), and no class;
 - what a function in the attribute returns, `(state) => cn(…)`.
 
 A comparison (`size === "text"`), a condition and a computed key are no classes. A class that a template cuts is
@@ -430,7 +435,13 @@ tree as it is, then with each fault the consumer plants in its own tests. Differ
 them to be shown there: a class on a component that is not of the kit; `text-center`; `color: "inherit"`, which is no
 color; `hsl(var(…))`; more roles and `…ClassName`; components without a folder.
 
-### Questions for the lead
+### The lead's answers
+
+The design at `9a714f5b` was approved on 2026-12-30, all six as recommended. Added by the lead: the case of the family
+above; the page of `kit-imports` says in its first lines that `api-boundary` has to be on; the comparison names a
+consumer's wider check of capital letters, as counts. Each step is a branch and a merge of its own.
+
+### The questions
 
 1. **No preset**, eight lines in `[rules]` instead. Recommended: a rule that is on and reads nothing would pass in silence.
 2. **`kit-stories#loose` and `#place`** go past the text of norm 8. Recommended: without them a component avoids norms 6
@@ -454,5 +465,6 @@ color; `hsl(var(…))`; more roles and `…ClassName`; components without a fold
 2026-12-30: planned by the lead, from a consumer's written norms and their working checks. The
 same day the consumer extended its checks, and norms 4 and 7 were brought up to them. Norm 8 came from the second consumer, also that day.
 
-2026-12-30: the design is written, no code yet. Next: the lead's answers to its six questions, then step 1 of its
-three, after T-167 is merged into main.
+2026-12-30: the design is approved. Step 1 (norms 1, 2, 3 and 5) is written on this branch with its tests and pages, and
+waits for its first run on the farm. Then: the review, main merged in once T-167 is there, and the comparison
+on the consumers' exports. Steps 2 and 3 get branches of their own from main, `-step-2` and `-step-3`.

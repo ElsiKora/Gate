@@ -901,6 +901,7 @@ version = "0.4.0"
 dependencies = [
  "gate-sdk",
  "gate-typescript",
+ "globset",
  "regex-automata",
 ]
 
