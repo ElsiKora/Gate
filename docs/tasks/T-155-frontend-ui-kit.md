@@ -467,5 +467,5 @@ consumer's wider check of capital letters, as counts. Each step is a branch and 
 same day the consumer extended its checks, and norms 4 and 7 were brought up to them. Norm 8 came from the second consumer, also that day.
 
 2026-12-30: the design is approved. Step 1 (norms 1, 2, 3 and 5) is written on this branch with its tests and pages, and
-waits for its first run on the farm. Then: the review, main merged in once T-167 is there, and the comparison
-on the consumers' exports. Steps 2 and 3 get branches of their own from main, `-step-2` and `-step-3`.
+waits for its first run on the farm. Main is merged in with
+T-167 (`frontend` 0.4.1). Then: the comparison on the consumers' exports, and the review. Steps 2 and 3 get branches of their own from main, `-step-2` and `-step-3`.

@@ -5,7 +5,7 @@
 mod support;
 
 use gate_sdk::{Finding, Location};
-use support::{Row, check, row, run_raw};
+use support::{Row, check, row, run_configured, run_raw};
 
 const VITE: &str = "react-vite";
 const START: &str = "tanstack-start";
@@ -148,9 +148,19 @@ fn a_kit_that_holds_nothing_is_one_finding_of_each_rule() {
         let files: Vec<(&str, &str)> = files.iter().chain([&screen]).copied().collect();
         for rule in RULES {
             let found = run_raw(rule, required(rule), &plugin, &files).expect("the rule runs");
-            assert_eq!(rows(&found), [row("input", "gate.toml", None)], "{rule}");
+            assert_eq!(rows(&found), [row("input", "", None)], "{rule}");
             assert_eq!(found[0].message, message, "{rule}");
             assert_eq!(found[0].target.as_deref(), Some(kit), "{rule}");
+
+            // The finding is where the options came from.
+            for (from, place) in [
+                ((None, "gate.toml"), "gate.toml"),
+                ((Some("kit.json"), "gate.toml"), "kit.json"),
+            ] {
+                let found = run_configured(rule, required(rule), &plugin, &files, None, from)
+                    .expect("the rule runs");
+                assert_eq!(rows(&found), [row("input", place, None)], "{rule}");
+            }
         }
     }
 }

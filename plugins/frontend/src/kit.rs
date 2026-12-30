@@ -120,7 +120,8 @@ fn part_of<'p>(folder: &str, path: &'p str) -> Option<&'p str> {
 }
 
 /// The finding of a rule whose options name `named`, which it cannot read, at the file the options
-/// came from.
+/// came from: the options file, or the project's `gate.toml`. A project without either gets it
+/// without a place.
 #[must_use]
 pub fn input<O>(
     run: &Run<'_, O, TypeScriptCall>,
@@ -131,7 +132,7 @@ pub fn input<O>(
     let file = run
         .options_file()
         .or_else(|| run.config_file())
-        .unwrap_or("gate.toml");
+        .unwrap_or_default();
     let mut found = Found::at(INPUT, file, message, help);
     named.clone_into(&mut found.target);
     named.clone_into(&mut found.key);
