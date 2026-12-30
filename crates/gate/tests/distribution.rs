@@ -7,6 +7,9 @@ mod http;
 #[path = "../../gate-runtime/tests/support/component.rs"]
 mod built;
 
+#[path = "support/script.rs"]
+mod script;
+
 use std::fmt::Write as _;
 use std::io::{BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
@@ -15,6 +18,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use http::{Route, Server, release_json, sha256};
+use script::write_script;
 
 /// The version of the core under test.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -65,9 +69,7 @@ impl Repo {
     }
 
     fn fake_gh(&self, body: &str) {
-        let path = self.bin.path().join("gh");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}")).expect("gh");
-        executable(&path);
+        write_script(&self.bin.path().join("gh"), &format!("#!/bin/sh\n{body}"));
     }
 
     fn git(&self, arguments: &[&str]) {
@@ -164,15 +166,6 @@ impl Repo {
     }
 }
 
-#[cfg(unix)]
-fn executable(path: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
-}
-
-#[cfg(not(unix))]
-fn executable(_path: &Path) {}
-
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
@@ -181,8 +174,7 @@ fn text(bytes: &[u8]) -> String {
 fn core_archive() -> Vec<u8> {
     let directory = tempfile::tempdir().expect("archive");
     let gate = directory.path().join("gate");
-    std::fs::write(&gate, "#!/bin/sh\nprintf 'pinned core ran: %s\\n' \"$*\"\n").expect("core");
-    executable(&gate);
+    write_script(&gate, "#!/bin/sh\nprintf 'pinned core ran: %s\\n' \"$*\"\n");
     let archive = directory.path().join("core.tar.gz");
     let status = Command::new("tar")
         .arg("-czf")
@@ -678,15 +670,13 @@ fn the_launcher_fetches_a_private_core_with_a_credential_it_never_shows() {
     // A curl that logs its arguments: a token must never be on a command line.
     let arguments = repo.bin.path().join("curl.log");
     let curl = repo.bin.path().join("curl");
-    std::fs::write(
+    write_script(
         &curl,
-        format!(
+        &format!(
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >>'{}'\nexec /usr/bin/curl \"$@\"\n",
             arguments.display()
         ),
-    )
-    .expect("curl");
-    executable(&curl);
+    );
     let run = |env: &[(&str, &str)]| {
         let cache = tempfile::tempdir().expect("cache");
         let mut command = repo.launcher(cache.path(), &["check"]);
@@ -2401,7 +2391,7 @@ fn a_cache_prune_with_a_git_older_than_2_36_says_so() {
     // A git 2.30 first on PATH: it knows no `worktree list -z` and answers with its usage, as gits
     // before 2.36 do; every other command goes to the real git.
     let git = repo.bin.path().join("git");
-    std::fs::write(
+    write_script(
         &git,
         concat!(
             "#!/bin/sh\n",
@@ -2412,9 +2402,7 @@ fn a_cache_prune_with_a_git_older_than_2_36_says_so() {
             "esac\n",
             "PATH=/usr/bin:/bin exec git \"$@\"\n",
         ),
-    )
-    .expect("git");
-    executable(&git);
+    );
 
     for arguments in [&["cache", "prune", "--yes"][..], &["cache", "prune"][..]] {
         let output = repo.gate(arguments, None, &[]);

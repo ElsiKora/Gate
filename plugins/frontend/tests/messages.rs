@@ -897,3 +897,88 @@ fn the_options_about_areas_need_a_layout_and_a_pack_that_read_them() {
         layout.message()
     );
 }
+
+#[test]
+fn an_app_that_must_have_messages_is_reported_without_an_importer() {
+    let help = |folder: &str, place: &str| {
+        format!(
+            "option required is true: write the messages of en in {folder}/{place}, set base-locale when the app is written in another language, or remove the option when the app needs no messages"
+        )
+    };
+    let code = home("  const { t } = useTranslation();\n  t(\"title\");");
+    let importer = (HOME, code.as_str());
+    let app = "src/shared/i18n/messages";
+    for (pack, folder) in [
+        (VITE, app),
+        (START, app),
+        (NEXT, app),
+        (LIBRARY, "src/i18n/messages"),
+    ] {
+        for (options, base, place, file) in [
+            (r#"{ "required": true }"#, "en.json", "en.json", "en.json"),
+            (
+                r#"{ "required": true, "layout": "area-files" }"#,
+                "en/",
+                "en/<area>.json",
+                "en/home.json",
+            ),
+        ] {
+            let missing = format!("{folder}/ has no {base}, the base locale");
+            let empty = format!("{folder}/{base} holds no message of the base locale");
+            let kept = format!("{folder}/.gitkeep");
+            let file = format!("{folder}/{file}");
+            for (tree, message) in [
+                (vec![], &missing),
+                (vec![(kept.as_str(), "")], &missing),
+                (vec![(file.as_str(), "{}")], &empty),
+                (vec![(file.as_str(), r#"{ "home": {} }"#)], &empty),
+            ] {
+                let expected = [
+                    "locale-keys".to_owned(),
+                    folder.to_owned(),
+                    message.clone(),
+                    help(folder, place),
+                ];
+                assert_eq!(only(pack, options, &tree), expected, "{pack}");
+                // An importer changes nothing: one finding, the same.
+                let mut translated = tree;
+                translated.push(importer);
+                assert_eq!(only(pack, options, &translated), expected, "{pack}");
+            }
+            // One message is enough.
+            let written = [(file.as_str(), r#"{ "title": "Home" }"#)];
+            assert_eq!(texts(pack, options, &written), Vec::<String>::new());
+        }
+    }
+}
+
+#[test]
+fn required_leaves_what_is_reported_without_it() {
+    let trees: [&[(&str, &str)]; 4] = [
+        // The base file holds no object; it is there in the other layout; other locales alone; a
+        // message that one locale lacks.
+        &[("src/shared/i18n/messages/en.json", "[]")],
+        &[(
+            "src/shared/i18n/messages/en/home.json",
+            r#"{ "title": "Home" }"#,
+        )],
+        &[(
+            "src/shared/i18n/messages/de.json",
+            r#"{ "title": "Start" }"#,
+        )],
+        &[
+            ("src/shared/i18n/messages/en.json", r#"{ "title": "Home" }"#),
+            ("src/shared/i18n/messages/de.json", "{}"),
+        ],
+    ];
+    for files in trees {
+        let findings = found(VITE, r#"{ "required": true }"#, files);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings, found(VITE, "{}", files));
+    }
+    // An app that needs no messages says nothing.
+    assert_eq!(
+        texts(VITE, r#"{ "required": false }"#, &[]),
+        Vec::<String>::new()
+    );
+}

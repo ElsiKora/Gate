@@ -197,3 +197,5 @@ rule fails. It was so before this task.
 2026-12-30: approved and written: code, tests, guide, architecture, changelog. Not compiled yet: the lead
 sends the run. T-158 merges first; then main comes into this branch and the new hook test takes its helper.
 2026-12-30: the reading of a step's command is a commit of its own. Both wait for one run on the farm.
+2026-12-30: the short run of `c19ff11a` found one line for clippy and one fault in a new test, both mended.
+Main at `92126332` is merged, with T-158's helper in the new hook test. Next: the short run of the merge.
