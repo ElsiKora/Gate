@@ -14,6 +14,9 @@ use sha2::{Digest as _, Sha256};
 #[path = "../../gate-runtime/tests/support/component.rs"]
 mod built;
 
+#[path = "../../gate-runtime/tests/support/startup.rs"]
+mod startup;
+
 /// The version of the core under test.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -1521,9 +1524,13 @@ fn a_pinned_component_that_does_not_load_under_this_core_answers_without_failing
 }
 
 #[test]
-fn a_pinned_plugin_that_traps_in_describe_fails_the_call_as_its_own_fault() {
-    for feature in ["describe-traps", "describe-recurses"] {
-        let (_, traps) = other(feature);
+fn a_pinned_plugin_that_traps_as_it_starts_or_in_describe_fails_the_call_as_its_own_fault() {
+    let start = startup::trapping_at_start(&other("describe-recurses-deep").1);
+    for (feature, traps) in [
+        ("describe-traps", &other("describe-traps").1),
+        ("describe-recurses", &other("describe-recurses").1),
+        ("a start function", &start),
+    ] {
         for declared in [false, true] {
             let repo = asking_where_other_is_pinned(
                 "https://example.invalid/other.wasm",
@@ -1534,7 +1541,7 @@ fn a_pinned_plugin_that_traps_in_describe_fails_the_call_as_its_own_fault() {
             let message = unanswered(&repo);
             assert!(
                 message.contains(
-                    "plugin other, which this commit's gate.lock pins, fails while it describes itself ("
+                    "plugin other, which this commit's gate.lock pins, fails while it starts or describes itself ("
                 ),
                 "{feature}: {message}"
             );

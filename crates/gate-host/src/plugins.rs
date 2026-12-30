@@ -595,13 +595,13 @@ struct LoadFailure {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum NextRun {
     /// The same failure under this core, every time: the component is not one this core loads (the
-    /// runtime's `Load` or `Plugin` error), uses up the core's fuel or memory while it describes
-    /// itself, is another plugin than its name says, or declares an options schema that is not a
-    /// JSON Schema. The plugin is unloadable, and an answer without it is stored.
+    /// runtime's `Load` or `Plugin` error), uses up the core's fuel or memory while it starts or
+    /// describes itself, is another plugin than its name says, or declares an options schema that
+    /// is not a JSON Schema. The plugin is unloadable, and an answer without it is stored.
     Same,
-    /// The same failure, as far as the core can tell: the plugin trapped while it described itself,
-    /// and `describe` has nothing that differs between two runs. A machine without memory makes a
-    /// plugin trap too, and the error does not tell them apart, so nothing is stored.
+    /// The same failure, as far as the core can tell: the plugin trapped while it started or
+    /// described itself, and neither has anything that differs between two runs. A machine without
+    /// memory makes a plugin trap too, and the error does not tell them apart, so nothing is stored.
     SameUnlessNoMemory,
     /// Perhaps none: the runtime's setup, memory this machine did not give the component for its
     /// code or its instance, the deadline while the plugin described itself, or a panic of the
@@ -4556,7 +4556,7 @@ impl GitHistory {
             )
         } else {
             format!(
-                "plugin {name}, which this commit's gate.lock pins, fails while it describes itself ({error}); it is the plugin's own fault and comes back on every run, unless this machine was out of memory: report it to the plugin's authors{}",
+                "plugin {name}, which this commit's gate.lock pins, fails while it starts or describes itself ({error}); it is the plugin's own fault and comes back on every run, unless this machine was out of memory: report it to the plugin's authors{}",
                 self.own_build(workspace, name)
             )
         })
@@ -4781,7 +4781,8 @@ impl GitHistory {
 /// reports an environment failure, traps, runs past the deadline (wall-clock time, which load on
 /// the machine stretches), or the runtime cannot start or the machine does not give the component
 /// its memory (`Setup`). An interface break, or a fuel or memory limit, recurs for the same component
-/// and input. `Load` comes only from the load itself.
+/// and input. So does `Load`, which after the load means a glob that a generator may not own in that
+/// project (`Plugin::owned`).
 fn passing_call_failure(kind: gate_runtime::ErrorKind) -> bool {
     matches!(
         kind,

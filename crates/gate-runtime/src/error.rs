@@ -8,12 +8,15 @@ pub enum ErrorKind {
     /// reason the runtime can lay on the component. It may pass by the next run.
     Setup,
     /// The component is at fault, on every run: it does not compile, was built for another
-    /// interface, or its declaration is invalid. No call after the load fails so.
+    /// interface, or its declaration is invalid. After the load, only [`Plugin::owned`] fails so,
+    /// for a glob the generator may not own in that project.
+    ///
+    /// [`Plugin::owned`]: crate::Plugin::owned
     Load,
     /// The call asked for something the plugin does not declare.
     Request,
     /// The plugin trapped (a panic, an out-of-bounds access, a host failure, a refused git call),
-    /// in a call or while it was instantiated.
+    /// in a call or while it started.
     Trap,
     /// The call hit the fuel limit: it ran too long.
     OutOfFuel,

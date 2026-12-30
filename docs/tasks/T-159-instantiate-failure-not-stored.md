@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waiting for a run on the farm |
+| Status | reviewed, the fix round is written; waiting for its run on the farm |
 | Release | a later core |
 | Writer | a writer session on `task/T-159-instantiate-failure-not-stored` |
 | Reviewer | an independent review session |
 | Depends on | T-146, T-148 and T-157 merged |
-| Touches | `crates/gate-host`, `crates/gate-runtime`, their tests, `CHANGELOG.md`, this task file |
+| Touches | `crates/gate-host`, `crates/gate-runtime`, their tests, `CHANGELOG.md`, `docs/architecture.md`, this task file |
 
 ## Goal
 
@@ -52,7 +52,12 @@ In step 3, in the order the code asks:
 | the core's fuel, in a start function | `Trap::OutOfFuel` | `Load` | `OutOfFuel` | yes: the limit is the core's |
 | the core's memory limit, by a memory's first size or in a start function | the store's limiter recorded that it refused (`limits.hit`) | `Load` | `OutOfMemory` | yes: the same |
 | any other trap, in a start function or while data is copied in | a wasmtime `Trap` | `Load` | `Trap` | no: as for a trap in `describe`, a guest whose allocation fails traps too |
-| everything else: memory, a table or the instance itself cannot be allocated | none of the above | `Load` | `Setup` | **no** |
+| a host function that a start function called and that failed, WASI's `exit` among them | the error as the host gave it, with wasmtime's `WasmBacktrace` | `Load` | `Trap`, or `Plugin` when the core refused the call | as in a call: no for `Trap`, yes for `Plugin` |
+| everything else: memory, a table or the instance itself cannot be allocated | none of the above, or wasmtime's `OutOfMemory` | `Load` | `Setup` | **no** |
+
+The limits are asked first, then `OutOfMemory`, then whether the plugin's code ran. wasmtime 50.0.5 adds the
+backtrace to every error that is raised while WebAssembly runs, unless `wasm_backtrace_max_frames` is `None`;
+the core's engine leaves it at its default.
 
 "Everything else" also holds one cause that comes back every time: a component with more than 100 core
 instances, 16 memories or 100 tables. wasmtime reports it as plain text, which this design does not read. No
@@ -65,7 +70,9 @@ once more into plain memory (`Engine::precompile_component`), which maps no code
 - it fails too: the component is at fault, `Load`, stored as today;
 - it succeeds: the machine refused the mapping, `Setup`, not stored.
 
-This second compile runs only after a failure, whose answer is stored, so once for each such pin and core.
+This second compile runs only after a failure. For a broken plugin of an older commit that is once for each
+pin and core, since the answer is stored. A `Setup` result stores nothing, and a run's own broken plugin
+has no stored answer, so these two compile twice on every run until the cause is gone.
 
 In steps 1 and 2, wasmtime's `OutOfMemory` anywhere in the error's chain is `Setup`.
 
@@ -73,7 +80,9 @@ In steps 1 and 2, wasmtime's `OutOfMemory` anywhere in the error's chain is `Set
 
 - `Setup` already is "may pass" for the host, while loading and in a later call. So `NextRun`,
   `after_load_failure` and `blocking` do not change. `ErrorKind::Setup` and `ErrorKind::Load` get new
-  descriptions, and `Load` no longer comes from a call after the load, so it leaves `passing_call_failure`.
+  descriptions. After the load, `Load` comes only from `Plugin::owned`: a generator owns a glob that it
+  may not own in that project. That comes back every time, so `Load` leaves `passing_call_failure`, and such
+  an answer is stored. Until now it was computed again in each run.
 - When a plugin that another commit pins fails as `Setup`, the call ends with exit code 2 and nothing is
   stored, in the words T-148 wrote for a failure that may pass. The runtime's part of it is new:
 
@@ -91,13 +100,17 @@ In steps 1 and 2, wasmtime's `OutOfMemory` anywhere in the error's chain is `Set
   report files of that commit wrongly, and keep doing so until the core's version changed.
 - A run's own plugin that fails this way ended with exit code 2 before and still does; its text gains the
   advice.
+- A plugin that an older commit pins and that traps while it starts ends the run with exit code 2, as one
+  that traps in `describe`. Until now the answer without it was stored. The lead approved this.
+- T-148's text for a trap says "fails while it starts or describes itself".
 - An answer stored wrongly by an older core is not read again: answers are kept per core version.
 - No finding, option, key or cache format changes.
 
 ### What stays unseen
 
 - A failed allocation inside Rust's own collections ends the process, as everywhere in the core. Nothing is
-  stored then.
+  stored then. The second compile needs as much heap as the first, so on a machine that is out of memory
+  altogether it can end so before the core has said why the first one failed.
 - A trap keeps its two possible causes, as T-148 describes.
 - A commit that pins a component over the count limits (100 core instances, 16 memories, 100 tables) ends
   with exit code 2 on every run, and not with an answer without the plugin. The text advises to run again,
@@ -108,12 +121,15 @@ In steps 1 and 2, wasmtime's `OutOfMemory` anywhere in the error's chain is `Set
 1. `gate-runtime`, with components of a few bytes written in the test, one for each row of the second table
    that a component can cause: a start function that traps, one that never ends, a memory larger than the
    core's limit, and a 64-bit memory of 2^48 bytes under a raised limit, which no machine here can map. The
-   last one stands for the machine that refuses.
+   last one stands for the machine that refuses. Also a start function whose call of the host fails.
 2. `gate-runtime`: bytes that are no component stay `Load`. The decision after a failed compile is a function
    of the two results, tested for both outcomes and for `OutOfMemory`; a mapping that fails for real is not
    tested, because a test cannot cause it without limiting the whole process.
 3. `gate-host`: the tables of `after_load_failure` and `passing_call_failure` with the changed kinds.
 4. `gate`: the present tests of a plugin that does not load for good still find a stored answer.
+5. A probe that traps while it starts, through `Runtime::load` and as a plugin that an older commit pins: exit
+   code 2, T-148's text, nothing stored. The probe is a build that loads, with a small core module added at
+   its end, because a constructor in Rust takes unsafe code.
 
 ### The lead's answer
 
@@ -130,4 +146,7 @@ In steps 1 and 2, wasmtime's `OutOfMemory` anywhere in the error's chain is `Set
 
 2026-12-30: planned by the lead, from T-148.
 2026-12-30: the design is written; no code. Next: the lead's yes, then the runtime, then the host.
-2026-12-30: approved and written: runtime, host, tests, changelog. Not compiled yet: the lead sends the run.
+2026-12-30: approved and written: runtime, host, tests, changelog. The short run of `c2799547` is green, as the
+lead reports it: 670 tests passed.
+2026-12-30: the review asked for eight small fixes; they are written, and main at `92126332` is merged. Next: the
+short run, then the full round together with T-166.

@@ -12,11 +12,17 @@ Each shared plugin keeps its own changelog next to its code.
 
 ### Bug Fixes
 
-- **host:** a machine short of memory no longer leaves a wrong answer in the cache. When a plugin that an
-  older commit pins could not be loaded because its code or its memory could not be allocated, the core took
-  the plugin for broken and stored the answer without it, and `git/main-history` could then report files of
-  that commit until the core's version changed. The run now ends with exit code `2`, says that memory can
-  be the cause, and stores nothing. A plugin that is broken itself is handled as before.
+- **host:** a plugin that this machine has no memory for is no longer taken for broken. When a plugin that an
+  older commit pins could not be loaded because its code could not be mapped or its memory not allocated,
+  the core stored the answer without it, and `git/main-history` could then report files of that commit until
+  the core's version changed. The run now ends with exit code `2`, says that memory can be the cause,
+  and stores nothing.
+- **host:** a plugin that an older commit pins and that traps while it starts ends the run with exit code
+  `2`, as one that traps while it describes itself does. Until now the answer without it was stored. The
+  error of both says "fails while it starts or describes itself".
+- **host:** at an older commit, a generator that owns a glob it may not own there, such as one that covers a
+  file of the core, is a lasting failure, as it is while the plugin loads: the answer is stored and not
+  computed again in each run.
 
 ## [0.3.9](https://github.com/ElsiKora/Gate/compare/v0.3.8...v0.3.9) (2026-12-30)
 
