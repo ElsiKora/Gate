@@ -4234,6 +4234,32 @@ fn a_generate_key_naming_no_generator_of_its_plugin_fails_every_command_before_a
 }
 
 #[test]
+fn generator_options_failing_the_generators_schema_fail_every_command_before_anything_runs() {
+    let repo = Repo::empty();
+    let plugin = format!("probe={}", probe().0.display());
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nprobe = {{ source = \"acme/rules:probe@0.1.0\" }}\n\n[generate]\n\"probe/write\" = {{ options = {{ files = {{ \"gen/a.md\" = \"a\\n\" }}, copies = 4 }} }}\n"
+        ),
+    );
+    repo.commit("more copies than the schema allows");
+    for command in [&["check"][..], &["sync"], &["sync", "--check"]] {
+        let arguments: Vec<&str> = command
+            .iter()
+            .copied()
+            .chain(["--plugin", &plugin])
+            .collect();
+        assert_config_error(
+            &repo,
+            &arguments,
+            "gate.toml:8 [generate]: \"probe/write\" options: /copies: 4 is greater than the maximum of 3",
+        );
+    }
+    assert!(!repo.path().join("gen/a.md").exists(), "sync wrote nothing");
+}
+
+#[test]
 fn plugin_options_failing_the_plugins_schema_fail_every_command_before_anything_runs() {
     let repo = Repo::empty();
     let configuration = |options: &str| {

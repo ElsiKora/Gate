@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned, after the first batch (T-127 to T-135) |
+| Status | design, waits for the lead's yes |
 | Release | a later core; the pages with their plugins |
 | Writer | a writer session on `task/T-146-generator-options-checked` |
 | Reviewer | an independent review session |
@@ -25,6 +25,73 @@ Separately, some generator pages name their finding without the plugin, such as
    in the changelog which configurations are newly refused.
 3. Correct the finding ids on the generator pages of every plugin.
 
+## The gap
+
+Read in the source at `5213b133`. `Declaration::of` parses the schema of the plugin's options and of each
+rule. The schema of a generator is declared, sent through the interface and stored with the rest, and no
+code of the core reads it. `check_generators` only checks that the generator exists.
+
+The test `generator_options_failing_the_generators_schema_fail_every_command_before_anything_runs` shows
+it: the probe's generator gets an option `copies` with the range 1 to 3 in its schema alone, and
+`gate.toml` sets 4. By the reading, on the present core the test fails at `gate check`, which exits 0, and
+`gate sync` would write the text four times. This is not run yet.
+
+## The change
+
+1. `Declaration` keeps each generator's schema, parsed and checked as a rule's is. A plugin whose
+   generator declares a text that is not a JSON Schema is a broken plugin, as for a rule. Every plugin
+   built with `gate-sdk` declares a valid one.
+2. `check_generators` checks the options of each `[generate]` entry, `{}` when it has none, with the
+   validator the rules use. The error is a configuration error, exit code 2, and names the options file
+   when there is one, as the error for `[plugins.<name>] options` does:
+
+   ```text
+   gate.toml:8 [generate]: "probe/write" options: /copies: 4 is greater than the maximum of 3
+   gate.toml:8 [generate]: "probe/write" options (from gate/write.json): /copies: 4 is greater than ...
+   ```
+
+3. It runs where a rule's options are checked, before any plugin runs: `gate check` as well as
+   `gate sync` and `gate sync --check`.
+4. The finding ids on the pages, four places in three files: `agents/adapters` (two),
+   `ledger/decision-counts` and `ledger/review-progress`. They become `gate/sync#agents/adapters`,
+   `gate/sync#ledger/decision-counts` and `gate/sync#ledger/review-progress`. The pages of `agents-block`
+   and `advisory-lock-registry` are right already, and the two `layout` pages name no such id.
+5. `docs/guide/configuration.md` and `docs/architecture.md` say that a generator's options are checked.
+
+## What an existing user meets
+
+- **No value `gate sync` takes from Gate's own generators is refused.** The seven generators are
+  `agents/adapters`, `agents/agents-block`, `docs/layout`, `ledger/decision-counts`, `ledger/layout`,
+  `ledger/review-progress` and `nestjs/advisory-lock-registry`. Only the last declares limits (`print-width`
+  80 to 1000, `tab-width` 1 to 8), and it checks them itself. Its check stays: the plugin also runs in
+  older cores.
+- **`gate check` newly exits 2** when the options of a generator are wrong: an unknown key, a wrong type,
+  a missing required option, a value outside a limit. Until now only `gate sync` and `gate sync --check`
+  said so, because only they run the generator.
+- **The words change** for those errors: they come from the core and name the file and the line.
+- **A generator of another author** whose schema has a limit that its code does not check refuses values
+  it took before.
+- **A commit in history** whose generator options are wrong is now answered as one with wrong rule
+  options: its configuration is not valid, so the run's own configuration answers for the whole commit,
+  and no drift is reported there. Until now only the paths of the failing generator were answered from
+  the run's configuration. `SYNC_STATE_VERSION` goes up by one, so no stored answer of before is used.
+
+What stays unseen: whatever the schema cannot say and the generator checks itself, such as a path that
+leaves the project. That still fails only when the generator runs.
+
+## Tests
+
+- `crates/gate`: the test above; a missing required option of an entry without options; options from a
+  file, naming the file; a project's entry that comes from a `[[profiles]]` entry of the root; a run with
+  `--rule` that does not run the plugin; values at both ends of the range pass.
+- `crates/gate`: the answer at a commit whose generator options are wrong, and that it is not taken from
+  an answer stored before.
+- `crates/gate-host`, a unit test: a generator schema that is not a JSON Schema breaks the plugin for good,
+  beside the same test for a rule.
+
+The probe's generators declare no required option, so one is added to its `toml` generator or to a new
+one, whichever changes fewer tests.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the components of the plugins it touches.
@@ -32,4 +99,5 @@ Separately, some generator pages name their finding without the plugin, such as
 
 ## Resume point
 
-2026-12-29: planned by the lead, from T-133.
+2026-12-30: the design above and the test that shows the gap are written; the test has not run and no
+product code is written. Next: a short run in which that one test must fail, and the lead's yes.
