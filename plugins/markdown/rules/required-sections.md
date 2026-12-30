@@ -15,9 +15,8 @@ each heading it names that the page does not have is one finding, in the entry's
 - A heading is a line of up to three spaces, `##`, at least one space or tab, and the text; closing
   `#` characters after white space and trailing white space are not part of the text. The text must
   equal the section exactly.
-- Headings inside fenced code blocks and HTML comments do not count. A fence is one that Markdown sees: it
-  belongs to its list item and ends with it, and a line that starts with an inline span of three backticks opens
-  none. A fence that is never closed hides the rest of the page. Setext (underlined) headings
+- Headings inside fenced code blocks and HTML comments do not count. Fences are read as
+  CommonMark and GitHub read them, so one that is never closed hides the rest of its list item or of the page. Setext (underlined) headings
   are not read.
 - No entry, or an entry with no sections, reports nothing.
 

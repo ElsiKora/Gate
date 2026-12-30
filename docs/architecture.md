@@ -32,8 +32,8 @@ assumes a layout. Everything that knows something about code is a plugin.
 gate (CLI)
  └─ gate-host ── configuration, projects, snapshot, git, change selection
        │        ── plugin runtime ── plugin A.wasm ── links languages/typescript (oxc)
-       │                         ── plugin B.wasm ── links languages/typescript
-       │                         ── plugin C.wasm ── (no language: git history, markdown)
+       │                         ── plugin B.wasm ── links languages/markdown
+       │                         ── plugin C.wasm ── (no language: git history)
        │        ── findings, exceptions, report, cache
        └─ sync (hooks, CI), run (steps, suites), doctor
 ```

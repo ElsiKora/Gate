@@ -16,8 +16,8 @@ namespace imports, `const` aliases, element access, optional calls, parentheses 
 local function of the same name is not the package's decorator. A file without a syntax tree is
 skipped; `typescript/parse` reports it.
 
-The registry is read line by line after fenced code blocks, as Markdown sees them, and HTML comments are
-blanked; a fence that is never closed hides the rest of the page. A table
+The registry is read line by line after fenced code blocks and HTML comments are blanked. Fences are read as
+CommonMark and GitHub read them, so one that is never closed hides the rest of its list item or of the page. A table
 starts at a line of `|` and the `table-header` cells (up to three leading spaces), followed by a
 delimiter row of three cells of at least three dashes with optional alignment colons; its rows are the
 following lines that start with `|`. Every finding is located in `registry`.

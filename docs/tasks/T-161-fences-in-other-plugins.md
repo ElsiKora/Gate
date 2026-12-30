@@ -131,6 +131,13 @@ sizes before and after, and they go here.
   front matter and one in an indented code block.
 - The tests of the scanners go with them; what they hold about closing and comments is in the moved ones.
 
+### The lead's answers
+
+1. `languages/markdown`, package `gate-markdown`: yes, named wherever `languages/typescript` is. 2. `ledger` moves to
+the crate in this task: yes, its component goes into the round, and its findings on the trees of T-147 stay the
+same. The changelog of `agents` opens with the new finding, and each of the three pages has one sentence on how
+fences are read.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the three components.
