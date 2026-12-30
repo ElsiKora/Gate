@@ -9,6 +9,7 @@ use gate_sdk::{Generate, Generator, Result};
 
 use super::write_block;
 use crate::settings::check_path;
+use crate::text::blank_fenced;
 
 /// The name of the managed block.
 pub const BLOCK: &str = "decision-counts";
@@ -66,14 +67,15 @@ impl Generator for DecisionCounts {
     }
 }
 
-/// The rows of the index table (lines that start with ``| `D-``, repeats included) and the
-/// decisions whose status starts with `superseded`, each counted at its first row with four cells.
+/// The rows of the index table (lines outside fenced code and comments that start with ``| `D-``,
+/// repeats included) and the decisions whose status starts with `superseded`, each counted at its
+/// first row with four cells.
 #[must_use]
 pub fn counts(text: &str) -> (usize, usize) {
     let mut rows = 0;
     let mut statuses: HashMap<String, String> = HashMap::new();
 
-    for line in text.lines() {
+    for line in blank_fenced(text, true).lines() {
         if !line.starts_with("| `D-") {
             continue;
         }

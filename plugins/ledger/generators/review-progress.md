@@ -4,7 +4,7 @@ The review progress table in the managed block of a roadmap.
 
 ## What it reads
 
-The roadmap at `path`, outside fenced code:
+The roadmap at `path`, outside [fenced code](../rules/README.md#fenced-code):
 
 - the feature inventory: each `#### F<nnn>: <title>` heading and its `` - Review: `<status>` `` line;
 - the entries of the decision journal (`###` headings under `journal-heading`), each with one

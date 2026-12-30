@@ -8,3 +8,4 @@ pub mod exceptions;
 pub mod manifest;
 pub mod records;
 pub mod reuses;
+pub mod roadmap_rows;

@@ -203,8 +203,8 @@ fn a_tracked_manifest_gets_each_canonical_file_it_lists_seeded_with_a_title() {
 }
 
 /// Every rule that needs no option only the project can give, by rule, over `files`; `reuses` and
-/// `closing-notes` with the option each requires. `record-status` needs `parity`, the project's
-/// own plan, so it is not run.
+/// `closing-notes` with the option each requires. `record-status` needs `parity` and `roadmap-rows`
+/// its `path`, the project's own plans, so they are not run.
 fn every_rule(files: &Files) -> Vec<(&'static str, Vec<Seen>)> {
     [
         ("blockers", ""),

@@ -12,8 +12,9 @@ use std::collections::{HashMap, HashSet};
 use regex::Regex;
 
 use crate::catalog::{At, Catalog, Findings, Match, first_locations, sections};
+use crate::rules::records::RequiredFields;
 use crate::settings::{Parity, Settings};
-use crate::text::{blank_fenced, pattern, trim};
+use crate::text::{pattern, trim};
 
 /// The grammar of a record identifier after its family letter.
 pub const ID: &str = "[A-Z0-9]+(?:-[A-Z0-9]+)*";
@@ -52,13 +53,37 @@ pub fn compile(source: &str) -> gate_sdk::Result<Regex> {
         .map_err(|error| gate_sdk::Error::new(format!("pattern {source} is invalid: {error}")))
 }
 
+/// The fields `record-field` requires of a paired implementation record.
+const PAIRED_FIELDS: [&str; 5] = [
+    "Status",
+    "Blocked by",
+    "Verification items",
+    "Commit",
+    "Owning repository",
+];
+
+/// The fields `record-field` reports on every implementation record when they are repeated or empty.
+const OPTIONAL_FIELDS: [&str; 2] = ["Status", "Blocked by"];
+
+/// The names a record may write the field `name` with, the one of [`PAIRED_FIELDS`] first.
+fn same_field(name: &str) -> Vec<&str> {
+    match name {
+        "Owning repository" | "Owning repositories" => {
+            vec!["Owning repository", "Owning repositories"]
+        }
+        "Verification items" | "Verification" => vec!["Verification items", "Verification"],
+        other => vec![other],
+    }
+}
+
 type Fields = HashMap<String, Vec<String>>;
 
-/// The field lines of a record section, by name, values trimmed, in order.
+/// The field lines of a record section ([`sections`] blanks its fenced code), by name, values
+/// trimmed, in order.
 fn fields(section: &str, field: &Regex) -> Fields {
     let mut fields: Fields = HashMap::new();
 
-    for captures in field.captures_iter(&blank_fenced(section, false)) {
+    for captures in field.captures_iter(section) {
         fields
             .entry(captures[1].to_owned())
             .or_default()
@@ -223,7 +248,7 @@ fn read_records(
         .filter(|found| seen.insert(found.group(1).to_owned()))
         .map(|found| {
             let id = found.group(1).to_owned();
-            let section = blank_fenced(texts.get(&id).map_or("", String::as_str), false);
+            let section = texts.get(&id).cloned().unwrap_or_default();
             let fields = fields(&section, field);
             let status = fields
                 .get("Status")
@@ -257,6 +282,8 @@ pub struct Tracking<'a> {
     pub allowed: Option<&'a [String]>,
     /// An unfinished paired record keeps `Commit` `pending` in plan and implementation.
     pub unfinished_commit_pending: bool,
+    /// The fields of every implementation record, by its status.
+    pub required_fields: &'a [RequiredFields],
 }
 
 /// The patterns of the analysis.
@@ -593,6 +620,8 @@ impl Analysis<'_, '_> {
                 .optional(&fields, &["Status"], &entry, "Status")
                 .and_then(|value| self.leading_backticked(&value));
             let blocked_by = self.optional(&fields, &["Blocked by"], &entry, "Blocked by");
+            let is_paired = implementation_set.contains(&entry.id);
+            self.required_fields(&fields, &entry, status.as_deref(), is_paired);
 
             if let Some(status) = status {
                 known_statuses.insert(id.to_owned(), status);
@@ -1074,6 +1103,62 @@ impl Analysis<'_, '_> {
             ),
         );
         None
+    }
+
+    /// Reports each field that `required-fields` asks of an implementation record with `status` and
+    /// that the record does not have exactly once and not empty, and a required `Status` that names
+    /// no status, since the entries with `status-prefixes` then hold for nothing. Left out is what
+    /// `record-field` reports: the fields a paired record must have, and a repeated or empty `Status`
+    /// or `Blocked by`.
+    fn required_fields(
+        &mut self,
+        fields: &Fields,
+        entry: &Entry,
+        status: Option<&str>,
+        is_paired: bool,
+    ) {
+        let tracking = self.tracking;
+        let At { path, .. } = &entry.location;
+        let id = &entry.id;
+        let mut judged: Vec<&str> = Vec::new();
+
+        for name in tracking
+            .required_fields
+            .iter()
+            .filter(|required| required.holds(status))
+            .flat_map(|required| &required.fields)
+        {
+            let names = same_field(name);
+            let known = names[0];
+
+            if judged.contains(&known) || (is_paired && PAIRED_FIELDS.contains(&known)) {
+                continue;
+            }
+
+            judged.push(known);
+            let message = match values(fields, &names).as_slice() {
+                [] => format!(
+                    "{path} {id} has no {known} field; write \"  - {known}: <value>\" below the record's line"
+                ),
+                [value] if !value.is_empty() => {
+                    if known != "Status" || status.is_some() {
+                        continue;
+                    }
+                    format!(
+                        "{path} {id} has a Status field that names no status; write the status in backticks right after the colon, such as \"  - Status: `planned`\""
+                    )
+                }
+                _ if OPTIONAL_FIELDS.contains(&known) => continue,
+                _ => format!("{path} {id} must contain exactly one non-empty {known} field"),
+            };
+            self.findings.emit_targeted(
+                "required-field",
+                &entry.location,
+                format!("{id}/{known}#required"),
+                format!("{path}:{id}"),
+                message,
+            );
+        }
     }
 
     fn optional(

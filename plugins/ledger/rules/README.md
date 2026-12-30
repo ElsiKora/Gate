@@ -13,6 +13,7 @@ The rules of this plugin keep those records consistent with each other.
 | [`ledger/blockers`](blockers.md) | A planned record names no closed blocker and a started record no blocker |
 | [`ledger/closing-notes`](closing-notes.md) | A temporary difference whose exact closer is closed carries a dated closing note |
 | [`ledger/reuses`](reuses.md) | Every open implementation record names the shared mechanisms it reuses |
+| [`ledger/roadmap-rows`](roadmap-rows.md) | Every roadmap row names its implementation record or is marked as not built, and leaves the state to the record |
 | [`ledger/exception-owners`](exception-owners.md) | The owner an exception names, in any `gate.exceptions.toml` of the workspace, is an open implementation record |
 | [`ledger/config-decisions`](config-decisions.md) | The decision a configuration entry names, in any `gate.toml` or `gate.exceptions.toml` of the workspace, is an accepted decision of the index |
 
@@ -62,8 +63,35 @@ options = { parity = { plan = "docs/ledger/plans/core.md", prefix = "CORE", labe
 ## Records
 
 An entry file and every Markdown file below the directory of the same name (`implementation-slices.md`
-and `implementation-slices/**/*.md`) form one collection; fenced code is ignored. A record is a line
+and `implementation-slices/**/*.md`) form one collection; [fenced code](#fenced-code) is ignored. A record is a line
 ``- `I-…`: title`` (`V-`, `F-`, `PB-` alike), or `### I-<prefix>-…: title` in the plan, and runs to
 the next top-level item (the next `### ` heading in the plan). Its fields are the lines
 `  - Name: value` below it (`- **Name:** value` in the plan). Its status is the first backticked value
 of its first `Status` field. The first definition of an identifier wins.
+
+## Fenced code
+
+Every rule and generator of the plugin reads fences as [CommonMark](https://spec.commonmark.org/0.31.2/#fenced-code-blocks)
+and GitHub do:
+
+- A fence belongs to its list item, so it may be indented as deep as the item's other children, and it
+  ends with the item.
+- A line that starts with an inline span of three backticks opens no fence.
+- A fence that is never closed runs to the end of its list item, or of the file. The rules do not see
+  the text it hides.
+- An indented code block has no fence and is read like any other text.
+- A fence right below an HTML tag such as `<details>` is part of the HTML and no fence, so its content is
+  read. The HTML ends at the next blank line. When that line stands inside the example, the marker that
+  should close the fence opens one, and the rules do not see the rest of the file. Write a blank line after
+  the tag: GitHub needs it, too. A table right below such a tag is no table either;
+  `ledger/roadmap-rows` reports its lines.
+
+HTML comments are ignored in the decision index, the ADR coverage table, the ADRs and the canonical files of
+decisions. Every other file, such as the records, the plan, the catalog of shared mechanisms and the
+roadmap of `ledger/review-progress`, is read with its comments as text. `ledger/manifest` reads every file so,
+a decisions file that an identifier family names included. `ledger/roadmap-rows` ignores comments.
+
+One thing differs from CommonMark: in a file that is read with its comments, a fence inside a comment still
+hides its content. Otherwise the example record of a template that stands in a comment would count as a
+record. This does not hold for a comment inside other HTML, such as `<details>`, whose example has a blank
+line: the HTML ends there, as above.

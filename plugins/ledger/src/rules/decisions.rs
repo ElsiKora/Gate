@@ -1,5 +1,6 @@
 //! `ledger/decisions`: ADRs have their sections and linked decisions, and the decision index agrees
-//! with the ADR coverage table and with the status each decision has in its canonical file.
+//! with the ADR coverage table, with the status each decision has in its canonical file and with the
+//! decisions the decision files hold.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -32,6 +33,10 @@ pub struct Decisions;
 pub struct Options {
     /// The directory the canonical file of a coverage row is relative to.
     pub ledger_root: String,
+    /// The directory whose Markdown files hold decisions, relative to the project; absent, it is
+    /// `decisions` in `ledger-root`. The canonical files the index names are read wherever they are.
+    #[schemars(length(min = 1))]
+    pub decision_directory: Option<String>,
     /// The directory of the ADRs, `NNNN-title.md`.
     pub adr_directory: String,
     /// The ADR coverage table; while it is not tracked, the rule reports it as `#input`.
@@ -53,6 +58,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             ledger_root: "docs/ledger".to_owned(),
+            decision_directory: None,
             adr_directory: "docs/adr".to_owned(),
             coverage: "docs/adr/decision-coverage.md".to_owned(),
             adr_sections: [
@@ -86,6 +92,7 @@ impl Rule<crate::LedgerCall> for Decisions {
         "decision-canonical-file",
         "decision-coverage",
         "decision-status",
+        "decision-unlisted",
         INPUT,
         "record-shape",
         "record-unique",
@@ -134,8 +141,8 @@ impl Rule<crate::LedgerCall> for Decisions {
             }
 
             for id in ids {
-                let (Some(indexed), Some(covered)) = (index.rows.get(id), coverage.rows.get(id)) else {
-                    let missing = if index.rows.contains_key(id) {
+                let (Some(indexed), Some(covered)) = (index.by_id.get(id), coverage.by_id.get(id)) else {
+                    let missing = if index.by_id.contains_key(id) {
                         coverage_path
                     } else {
                         index_path
@@ -174,13 +181,13 @@ impl Rule<crate::LedgerCall> for Decisions {
                 adr_references(id, covered, options, &linked, &mut findings);
             }
 
-            body_statuses(
-                catalog,
-                options,
-                &entries,
-                (index_path, &index),
-                &mut findings,
-            );
+            let tables = Tables {
+                index_path,
+                index: &index,
+                coverage_path,
+                coverage: &coverage,
+            };
+            check_entries(catalog, options, &entries, &tables, &mut findings);
             findings.write_all(run.report());
             Ok(())
         })
@@ -189,6 +196,14 @@ impl Rule<crate::LedgerCall> for Decisions {
 
 /// Checks the paths and the status prefix.
 fn check_options(options: &Options, entries: &Entries) -> gate_sdk::Result<()> {
+    if let Some(directory) = &options.decision_directory {
+        if directory.is_empty() {
+            return Err(Error::config(
+                "ledger/decisions option decision-directory is empty; name the directory that holds the decisions, or remove the option to read \"decisions\" in ledger-root",
+            ));
+        }
+        check_path("ledger/decisions option decision-directory", directory)?;
+    }
     for (name, path) in [
         ("ledger-root", &options.ledger_root),
         ("adr-directory", &options.adr_directory),
@@ -235,27 +250,105 @@ fn adr_references(
     }
 }
 
+/// The decision index and the ADR coverage, with their paths.
+struct Tables<'t> {
+    index_path: &'t str,
+    index: &'t Rows,
+    coverage_path: &'t str,
+    coverage: &'t Rows,
+}
+
+/// Reads the entries of every decision file once and compares them with the index, both ways.
+fn check_entries(
+    catalog: &Catalog<'_>,
+    options: &Options,
+    reader: &Entries,
+    tables: &Tables<'_>,
+    findings: &mut Findings,
+) {
+    let directory = options
+        .decision_directory
+        .clone()
+        .unwrap_or_else(|| join(&[&options.ledger_root, "decisions"]));
+    let mut paths: BTreeSet<String> = catalog.owner_files(&directory).into_iter().collect();
+    paths.extend(
+        tables
+            .index
+            .by_id
+            .values()
+            .map(|row| join(&[&options.ledger_root, &row.canonical])),
+    );
+    let files: BTreeMap<String, Found> = paths
+        .into_iter()
+        .filter_map(|path| {
+            let document = catalog.document(&path)?;
+            let found = reader.read(&document.content, &options.status_prefix);
+            Some((path, found))
+        })
+        .collect();
+
+    body_statuses(options, &files, tables, findings);
+    unlisted(&files, tables, findings);
+}
+
+/// Reports every decision that has an entry with a status line in one of `files` and no row in the
+/// index. An entry without a status line only mentions the decision, and a heading such as
+/// `# D-API decisions` names an area ([`Entry::is_whole`]). A malformed row of the index is left to
+/// `record-shape`, a decision that the coverage lists to `decision-coverage`.
+fn unlisted(files: &BTreeMap<String, Found>, tables: &Tables<'_>, findings: &mut Findings) {
+    let Tables {
+        index_path,
+        index,
+        coverage_path,
+        coverage,
+    } = *tables;
+
+    for (path, found) in files {
+        let mut missing: Vec<(u32, &str)> = found
+            .iter()
+            .filter(|(id, _)| {
+                !index.by_id.contains_key(*id)
+                    && !index.malformed.contains(*id)
+                    && !coverage.by_id.contains_key(*id)
+            })
+            .filter_map(|(id, entries)| {
+                let entry = entries
+                    .iter()
+                    .find(|entry| entry.status.is_some() && entry.is_whole(id))?;
+                Some((entry.line, id.as_str()))
+            })
+            .collect();
+        missing.sort_unstable();
+
+        for (line, id) in missing {
+            findings.emit_targeted(
+                "decision-unlisted",
+                &At::line(path, line),
+                format!("{id}#unlisted"),
+                format!("{path}:{id}"),
+                format!(
+                    "{id} has an entry here and no row in {index_path}; add its row there and in {coverage_path}, or remove the entry"
+                ),
+            );
+        }
+    }
+}
+
 /// Compares the status of every decision of the index with the one in its canonical file. A
 /// canonical file that is not tracked is left to `decision-canonical-file` and
 /// `decision-coverage`, an index status outside `statuses` to `decision-status`.
 fn body_statuses(
-    catalog: &Catalog<'_>,
     options: &Options,
-    reader: &Entries,
-    (index_path, index): (&str, &Rows),
+    files: &BTreeMap<String, Found>,
+    tables: &Tables<'_>,
     findings: &mut Findings,
 ) {
     const ASPECT: &str = "decision-body-status";
-    let mut files: HashMap<&str, Option<Found>> = HashMap::new();
+    let index_path = tables.index_path;
 
-    for (id, row) in &index.rows {
+    for (id, row) in &tables.index.by_id {
         let path = join(&[&options.ledger_root, &row.canonical]);
-        let found = files.entry(&row.canonical).or_insert_with(|| {
-            catalog
-                .document(&path)
-                .map(|document| reader.read(&document.content, &options.status_prefix))
-        });
-        let Some(found) = found else {
+        let Some(found) = files.get(&path) else {
             continue;
         };
         let target = format!("{path}:{id}");
@@ -418,6 +511,8 @@ struct Patterns {
     quoted: Regex,
     adr_file: Regex,
     linked_id: Regex,
+    /// The identifier in the first cell of a row, with or without its closing backtick.
+    first_id: Regex,
 }
 
 impl Patterns {
@@ -428,6 +523,7 @@ impl Patterns {
             quoted: compile(r"`([^`]+)`")?,
             adr_file: compile(r"/[0-9]{4}-.+\.md$")?,
             linked_id: compile(r"`(D-[^`]+)`")?,
+            first_id: compile(r"^\|\s*`(D-[^`|]*[^`|\s])")?,
         })
     }
 }
@@ -443,8 +539,10 @@ struct Row {
 /// Rows by identifier, with the first-seen order of the identifiers.
 #[derive(Debug, Default)]
 struct Rows {
-    rows: BTreeMap<String, Row>,
+    by_id: BTreeMap<String, Row>,
     order: Vec<String>,
+    /// The identifiers of the malformed rows.
+    malformed: BTreeSet<String>,
 }
 
 struct Reader<'r> {
@@ -469,6 +567,9 @@ impl Reader<'_> {
                 Line::Row(row) => row,
                 Line::Malformed(number, text) => {
                     malformed(findings, &At::line(path, number), path, &text);
+                    if let Some(captures) = patterns.first_id.captures(&text) {
+                        rows.malformed.insert(captures[1].to_owned());
+                    }
                     continue;
                 }
             };
@@ -487,7 +588,7 @@ impl Reader<'_> {
                 );
             }
 
-            if rows.rows.contains_key(&id) {
+            if rows.by_id.contains_key(&id) {
                 findings.emit_keyed(
                     "record-unique",
                     &location,
@@ -498,7 +599,7 @@ impl Reader<'_> {
                 rows.order.push(id.clone());
             }
 
-            rows.rows.insert(
+            rows.by_id.insert(
                 id,
                 Row {
                     status: row.status,

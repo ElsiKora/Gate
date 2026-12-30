@@ -10,6 +10,63 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
 
 ## Unreleased
 
+### Features
+
+- `ledger/decisions` reports a decision that is written in a decisions file and missing from the index: the
+  new aspect `decision-unlisted`. It reads the Markdown files below the new option `decision-directory`
+  (when absent, `decisions` in `ledger-root`) and every canonical file the index names. Only an entry with a
+  status line counts, so a mention of a decision is not reported. The target of a finding is
+  `<path>:<identifier>`.
+- `ledger/records` requires fields of every implementation record, paired or not, by its status: the new
+  option `required-fields`, reported by the new aspect `required-field` with the target
+  `<path>:<identifier>`. Without the option nothing changes.
+- The new rule `ledger/roadmap-rows` reads the feature table of a roadmap. Each row names an implementation
+  record that exists or is marked as not built, by a heading or by the value of a cell, and a row that
+  names a record has no state of its own. Its option `path` is required, and no preset turns the rule on.
+
+A project that turns on every rule of the plugin with `"ledger/*"` sets `path` for `ledger/roadmap-rows` or
+turns that rule `off`; without either the run stops with exit 2.
+
+The aspect `decision-unlisted` is on wherever `ledger/decisions` is, at the rule's level, so a ledger that
+passed 0.3.5 can get new findings: one for each file that has an entry with a status line of a decision
+the index does not list. To turn it off, set its level
+(`decision` is needed only under `[decision-policy] require-decision`):
+
+```toml
+[rules]
+"ledger/decisions" = { level = "error", levels = { decision-unlisted = "off" }, decision = "D-LEDGER-001" }
+```
+
+### Bug Fixes
+
+- Every rule now finds fenced code as CommonMark does. The reader before did not know list items: it missed
+  a fence indented by four or more, and it took a line that starts with an inline span of three
+  backticks, or the closing line of a fence that opens on a list marker's line, for the start of a
+  fence that hid the rest of the file.
+- `ledger/review-progress` had a reader of its own and now uses the same one. A line that starts with an
+  inline span of three backticks, or a marker indented by four outside a list, no longer hides the rest of
+  the roadmap.
+- `ledger/decision-counts` read rows in fenced code and in HTML comments, which `ledger/decisions` ignores.
+  It leaves them out now, and so do the decision rows of `ledger/review-progress`.
+
+No finding text, key, target or option changes, but these files can get new findings:
+
+- a file with a line that starts with an inline span of three backticks, with a fence on a list marker's
+  line, or with a fence left open in a list item: the text after it is read now;
+- a file with a fence indented by four or more inside a list item: its content is no longer read, so a
+  field or a record that stood only there is now missing;
+- a file whose fence opens inside a list item and closes with an unindented marker: Markdown opens a new
+  fence there, so the text after it is no longer read;
+- a file with a fence right below an HTML tag such as `<details>`: that is raw HTML and no fence, so an
+  example record in it now counts as a record. When the example has a blank line, the HTML ends there, and
+  the closing marker opens a fence that hides the rest of the file, records included, often without a
+  finding. Write a blank line after the tag;
+- a file with a comment whose fenced example holds `-->`: the comment ends there, and the closing marker of
+  the example opens a fence that hides the text after it. Take the `-->` out of the example.
+
+A decision index with rows in fenced code or in a comment, and a roadmap that counts such an index, get
+another table from the next `gate sync`; until then `gate/sync` reports the block.
+
 ### Documentation
 
 - the pages of `ledger/decision-counts` and `ledger/review-progress` name their findings in

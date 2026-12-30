@@ -21,14 +21,16 @@ decision still holds.
   disagree on; an ADR the coverage names that does not exist; an ADR that does not link the decision.
 - `decision-body-status`: a decision whose status in its canonical file is not the one in the index.
   See [the decision's own status](#the-decisions-own-status).
+- `decision-unlisted`: a decision that has an entry in a decisions file and no row in the index.
+  See [decisions the index does not list](#decisions-the-index-does-not-list).
 - `decision-canonical-file`: a canonical file, relative to `ledger-root`, that is not tracked.
 - `adr-sections`: an ADR (`<adr-directory>/**/NNNN-*.md`, not `adr-template`) without exactly one
   line equal to each of `adr-sections`. `adr-linked-ids`: an ADR whose line starting with
   `linked-ids-prefix` names no backticked `D-` identifier.
 
 Scope: project. Reads history: no. Aspects: `adr-linked-ids`, `adr-sections`,
-`decision-body-status`, `decision-canonical-file`, `decision-coverage`, `decision-status`, `input`,
-`record-shape`, `record-unique`.
+`decision-body-status`, `decision-canonical-file`, `decision-coverage`, `decision-status`,
+`decision-unlisted`, `input`, `record-shape`, `record-unique`.
 
 ### The decision's own status
 
@@ -53,7 +55,7 @@ level that starts with the identifier, with or without backticks:
 - Status: superseded by `D-API-001`
 ```
 
-- Fenced code and HTML comments are ignored. A fence is indented by at most three spaces.
+- Fenced code and HTML comments are ignored. What a fence is stands on the [plugin page](README.md#fenced-code).
 - A file may start several entries with one identifier, such as a list of its decisions above their
   headings. An entry without a status line is only a mention when another one has a status line.
   The first status that is not the one in the index is reported, even when another entry agrees.
@@ -73,11 +75,34 @@ A canonical file that is not tracked, or an index status outside `statuses`, is 
 that report it. The target of a finding is `<canonical path>:<identifier>`, such as
 `docs/ledger/decisions/api.md:D-API-001`, so an exception covers one decision.
 
+### Decisions the index does not list
+
+A decision that is written down but missing from the index is unknown to everyone who reads the index.
+So `decision-unlisted` reads the entries, in the two forms above, of every Markdown file below
+`decision-directory` and of every canonical file the index names, and reports an entry whose identifier
+has no row in the index.
+
+- Only an entry with a status line counts. An entry without one is taken for a mention, such as a line
+  in a list of related decisions.
+- So a decision that has neither a row nor a status line is not seen. Give each decision a status line
+  when you write it down; the rule then asks for its row.
+- A heading without backticks counts only when the last part of its identifier starts with a digit, as in
+  `## D-API-001`. `# D-API decisions` names an area.
+- A second entry of a listed decision in a file that is not its canonical one is not reported, even with
+  another status.
+- One finding is reported for each identifier and file, at the first entry with a status line. Its target
+  is `<path>:<identifier>`, so an exception covers one decision.
+- An identifier in a malformed row of the index is left to `record-shape`, and one that only the
+  coverage lists to `decision-coverage`.
+- An example or a template in the directory belongs in fenced code or a comment.
+- To turn the check off, set `levels = { decision-unlisted = "off" }` on the rule.
+
 ## Options
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `ledger-root` | string | `"docs/ledger"` | The directory canonical files are relative to. |
+| `decision-directory` | string | absent: `<ledger-root>/decisions` | The directory whose Markdown files hold decisions, relative to the project. A directory that does not exist or holds no Markdown file is no finding. |
 | `adr-directory` | string | `"docs/adr"` | The directory of the ADRs. |
 | `coverage` | string | `"docs/adr/decision-coverage.md"` | The ADR coverage table. |
 | `adr-sections` | array of string | `["## Context", "## Decision", "## Consequences", "## Alternatives Considered", "## Verification"]` | The heading lines every ADR has once. |
@@ -113,8 +138,15 @@ error ledger/decisions#decision-body-status docs/ledger/decisions/api.md:2
   D-API-001 is proposed in its entry and accepted in docs/ledger/decision-index.md; write the same status in both
 ```
 
+With an entry `D-API-009` in the same file, and no row for it:
+
+```text
+error ledger/decisions#decision-unlisted docs/ledger/decisions/api.md:3
+  D-API-009 has an entry here and no row in docs/ledger/decision-index.md; add its row there and in docs/adr/decision-coverage.md, or remove the entry
+```
+
 ## How to fix it
 
 Make the index and the coverage list the same decisions with the same status and canonical file, give
-each decision an entry with that status in its canonical file, add the missing ADR sections or the
-`Linked ledger IDs` line, and create or rename the files the rows name.
+each decision an entry with that status in its canonical file, add the row of an unlisted decision, add
+the missing ADR sections or the `Linked ledger IDs` line, and create or rename the files the rows name.

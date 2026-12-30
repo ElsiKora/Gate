@@ -12,7 +12,8 @@ The text between `<!-- gate:begin decision-counts -->` and `<!-- gate:end decisi
 - Superseded decisions: `<superseded>`
 ```
 
-`<rows>` counts every line that starts with ``| `D-``, a repeated identifier included.
+`<rows>` counts every line outside [fenced code](../rules/README.md#fenced-code) and HTML comments that
+starts with ``| `D-``, a repeated identifier included.
 `<superseded>` counts the decisions whose status, read from their first row with at least four
 cells, starts with `superseded`. The rest of the file is kept byte for byte.
 

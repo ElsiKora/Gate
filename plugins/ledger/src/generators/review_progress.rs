@@ -16,6 +16,7 @@ use crate::block;
 use crate::catalog::Catalog;
 use crate::records::{Ledger, compile};
 use crate::settings::{Settings, check_path};
+use crate::text::blank_fenced;
 
 /// The name of the managed block.
 pub const BLOCK: &str = "review-progress";
@@ -319,16 +320,13 @@ impl Model {
 /// Reads the journal, the inventory and the execution queue of a roadmap, outside fenced code.
 fn parse(text: &str, grammar: &Grammar, options: &Options) -> Model {
     let mut model = Model::default();
-    let fenced = fenced_lines(text);
+    let blanked = blank_fenced(text, false);
     let mut section = "";
     let mut entry: Option<usize> = None;
     let mut feature: Option<usize> = None;
     let mut entry_has_content = false;
 
-    for (index, line) in text.lines().enumerate() {
-        if fenced.get(index).copied().unwrap_or(false) {
-            continue;
-        }
+    for (index, line) in blanked.lines().enumerate() {
         let number = index + 1;
 
         if line.starts_with("## ") {
@@ -600,37 +598,4 @@ fn render(rows: &[(String, usize)]) -> String {
         .map(|(label, count)| vec![label.clone(), count.to_string()])
         .collect();
     block::table(&["Metric", "Count"], &body)
-}
-
-/// Whether each line is inside a fenced code block (its fences included): a fence opens with three
-/// or more backticks or tildes and closes with at least as many of the same, alone on the line.
-fn fenced_lines(text: &str) -> Vec<bool> {
-    let mut inside = Vec::new();
-    let mut fence: Option<(char, usize)> = None;
-
-    for line in text.lines() {
-        let trimmed = line.trim_start();
-        let marker = trimmed
-            .chars()
-            .next()
-            .filter(|first| *first == '`' || *first == '~');
-        let run = marker.map_or(0, |first| {
-            trimmed.chars().take_while(|found| *found == first).count()
-        });
-        match (fence, marker) {
-            (None, Some(first)) if run >= 3 => {
-                fence = Some((first, run));
-                inside.push(true);
-            }
-            (Some((first, length)), Some(current))
-                if current == first && run >= length && trimmed[run..].trim().is_empty() =>
-            {
-                fence = None;
-                inside.push(true);
-            }
-            (Some(_), _) => inside.push(true),
-            (None, _) => inside.push(false),
-        }
-    }
-    inside
 }

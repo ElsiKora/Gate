@@ -16,6 +16,22 @@ pub struct Entry {
     pub line: u32,
     /// Its status line; `None` when no child line starts with the prefix.
     pub status: Option<StatusLine>,
+    /// Whether the identifier stands in backticks.
+    pub quoted: bool,
+}
+
+impl Entry {
+    /// Whether `id`, the identifier of the entry, is one for certain: it stands in backticks, or its
+    /// last part starts with a digit, as in `D-API-001` and `D-API-001B`. A heading without
+    /// backticks may also name an area, as `# D-API decisions` does.
+    #[must_use]
+    pub fn is_whole(&self, id: &str) -> bool {
+        self.quoted
+            || id
+                .rsplit('-')
+                .next()
+                .is_some_and(|part| part.starts_with(|first: char| first.is_ascii_digit()))
+    }
 }
 
 /// The status line of an entry.
@@ -80,7 +96,7 @@ impl Entries {
         let mut entries = Found::new();
 
         for (index, line) in lines.iter().enumerate() {
-            let Some((id, form)) = self.start(line) else {
+            let Some((id, form, quoted)) = self.start(line) else {
                 continue;
             };
             let below = index + 1;
@@ -97,22 +113,24 @@ impl Entries {
             entries.entry(id.to_owned()).or_default().push(Entry {
                 line: number(index),
                 status,
+                quoted,
             });
         }
 
         entries
     }
 
-    /// The identifier and form of the entry `line` starts.
-    fn start<'l>(&self, line: &'l str) -> Option<(&'l str, Form)> {
+    /// The identifier and form of the entry `line` starts, and whether the identifier stands in
+    /// backticks.
+    fn start<'l>(&self, line: &'l str) -> Option<(&'l str, Form, bool)> {
         if let Some(captures) = self.item.captures(line) {
-            return captures.get(1).map(|id| (id.as_str(), Form::Item));
+            return captures.get(1).map(|id| (id.as_str(), Form::Item, true));
         }
         let captures = self.heading.captures(line)?;
-        captures
-            .get(1)
+        let quoted = captures.get(1);
+        quoted
             .or_else(|| captures.get(2))
-            .map(|id| (id.as_str(), Form::Heading))
+            .map(|id| (id.as_str(), Form::Heading, quoted.is_some()))
     }
 
     /// Whether `line` ends an entry of `form` above it.

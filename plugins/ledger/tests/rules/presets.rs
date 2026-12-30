@@ -7,6 +7,7 @@ use gate_sdk::serde_json::{self, json};
 const LEFT_OUT: &[(&str, &str)] = &[
     ("closing-notes", "off until the project sets `field`"),
     ("reuses", "off until the project sets `catalog`"),
+    ("roadmap-rows", "off until the project sets `path`"),
     (
         "record-status",
         "reports nothing without the plugin option `parity`, which has no default",

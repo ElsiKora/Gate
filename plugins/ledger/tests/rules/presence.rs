@@ -11,6 +11,7 @@ const MANIFEST: &str = "docs/ledger/manifest.json";
 const INDEX: &str = "docs/ledger/decision-index.md";
 const COVERAGE: &str = "docs/adr/decision-coverage.md";
 const CATALOG: &str = "docs/reference/mechanisms.md";
+const ROADMAP: &str = "docs/ledger/plans/site.md";
 
 /// The synthetic manifest of the task file: the plugin's five default files and three families.
 const SYNTHETIC: &str = r#"{
@@ -26,7 +27,7 @@ const SYNTHETIC: &str = r#"{
 }"#;
 
 /// Every rule of the plugin, with the options it requires.
-const RULES: [(&str, &str); 9] = [
+const RULES: [(&str, &str); 10] = [
     ("blockers", ""),
     ("closing-notes", r#"{"field":"`TEMPORARY_DELTA` records"}"#),
     ("config-decisions", ""),
@@ -36,6 +37,7 @@ const RULES: [(&str, &str); 9] = [
     ("record-status", ""),
     ("records", ""),
     ("reuses", r#"{"catalog":"docs/reference/mechanisms.md"}"#),
+    ("roadmap-rows", r#"{"path":"docs/ledger/plans/site.md"}"#),
 ];
 
 /// The findings of every rule over `files`, with [`PARITY`], by rule.
@@ -47,9 +49,14 @@ fn every_rule(files: &Files) -> Vec<(&'static str, Vec<Seen>)> {
 }
 
 /// A complete ledger at the plugin's defaults: the record fixture, the manifest, the decision
-/// index with its record, the ADR coverage with its ADR, and the catalog of shared mechanisms.
+/// index with its record, the ADR coverage with its ADR, the catalog of shared mechanisms and a
+/// roadmap.
 fn complete() -> Files {
     ledger()
+        .with(
+            ROADMAP,
+            "## Features\n\n| No | Record |\n| --- | --- |\n| 1 | `I-BASE-002` |\n",
+        )
         .with(MANIFEST, SYNTHETIC)
         .with(
             INDEX,
@@ -136,6 +143,13 @@ fn an_absent_ledger_fails_every_rule_that_reads_a_file_naming_it() {
                     plan("reuses"),
                     input("reuses", CATALOG, "its option catalog"),
                     input("reuses", INDEX, "[plugins.ledger] options decisions"),
+                ]
+            ),
+            (
+                "roadmap-rows",
+                vec![
+                    input("roadmap-rows", ROADMAP, "its option path"),
+                    implementation("roadmap-rows"),
                 ]
             ),
         ]
