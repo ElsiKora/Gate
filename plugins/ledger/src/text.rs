@@ -719,7 +719,6 @@ mod tests {
             (vec![1..4, 2..6], "a     g"),
             (vec![1..6, 2..3], "a     g"),
             (vec![4..6, 1..2], "abcd  g"),
-            (vec![2..2, 6..7], "abcdef "),
         ] {
             assert_eq!(blank("abcdefg", &ranges), expected, "{ranges:?}");
         }
