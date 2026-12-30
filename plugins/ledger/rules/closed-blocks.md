@@ -42,8 +42,8 @@ rule's options, so a project that sets some of them there sets these here to mat
   Naming the root in `paths` is not enough, since those files are read with their comments. When the root is not the
   directory of the index, name the canonical files outside of these places there too.
 
-A written `decision-paths` replaces both of its defaults, so the list has to keep the coverage file. A roadmap or a catalog of shared mechanisms outside
-`docs/ledger` goes into `paths`.
+A written `decision-paths` replaces both of its defaults, so the list has to keep the coverage file. A
+roadmap or a catalog of shared mechanisms outside `docs/ledger` goes into `paths`.
 
 What it does not see: a fence inside a comment, which hides nothing outside of it; a comment in a list item that
 ends with the item, in a file that is read with its comments; a fence that a later marker closes, where the last
