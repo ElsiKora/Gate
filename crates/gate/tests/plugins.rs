@@ -220,6 +220,7 @@ fn isolated(command: &mut Command) -> &mut Command {
         .env_remove("GATE_GITHUB_API_URL")
         .env_remove("GATE_GITHUB_TOKEN")
         .env_remove("GITHUB_TOKEN")
+        .env_remove("GATE_STEP")
         .env_remove("HTTP_PROXY")
         .env_remove("HTTPS_PROXY")
         .env_remove("ALL_PROXY")

@@ -542,7 +542,8 @@ all = ["lint", "unit"]
   fetches and loads it to read what it declares. `gate.toml` and `gate.lock` are still checked
   against each other and the configuration against what the plugin declares, so a skip is never
   a way around a pin. Both flags are accepted in hook
-  and CI-job `check` entries, with single rule ids (an entry holds no shell syntax, `*` included).
+  and CI-job `check` entries, a plugin's family included: an entry holds `git/*` without quotes and
+  `gate sync` quotes it (an entry holds no other shell syntax).
   There is no history switch: a history rule is turned off by its level, and its git answers are
   cached by commit id. A hook that must not pay for the history rules leaves them out by name,
   `check --staged --skip-rule git/main-history --skip-rule git/no-ci-skip`, and the pre-push hook or

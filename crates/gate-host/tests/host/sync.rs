@@ -3,7 +3,9 @@
 //! what `gate sync` never writes or removes, whatever a generator returns: `.git`, the core's own
 //! files, the hooks directory, and anything behind a symbolic link.
 
-use gate_host::config::PluginItem;
+use std::fmt::Write as _;
+
+use gate_host::config::{PluginItem, check_gate_command};
 use gate_host::sync::{GeneratedFile, Generators, Output, check, owned, plan, write};
 use gate_host::{ErrorKind, Result, RuleFilter, Source, Workspace};
 
@@ -123,6 +125,224 @@ policy = {{ run = "bin/gate check --rule=history/commits" }}
         !workflow.contains("\nenv:"),
         "no workflow-level env: {workflow}"
     );
+}
+
+#[test]
+fn a_family_in_an_entry_is_quoted_in_the_workflow_and_chooses_the_depth_as_a_rule_does() {
+    let entries = [
+        ("check --rule history/*", "check --rule 'history/*'", true),
+        ("check --rule=layers/*", "check '--rule=layers/*'", false),
+        (
+            "check --skip-rule history/*",
+            "check --skip-rule 'history/*'",
+            false,
+        ),
+        // No other word is quoted.
+        ("check --rev HEAD^", "check --rev HEAD^", true),
+        (
+            "check --rule history/commits",
+            "check --rule history/commits",
+            true,
+        ),
+    ];
+    let mut jobs = String::new();
+    for (index, (entry, _, _)) in entries.iter().enumerate() {
+        let _ = write!(
+            jobs,
+            "\n[ci.github.jobs.job-{index}]\nname = \"Job {index}\"\ntimeout-minutes = 10\nrun = [{entry:?}]\n"
+        );
+    }
+    let workflow = workflow(&jobs, &OneHistoryRule);
+
+    for (index, (entry, written, deep)) in entries.iter().enumerate() {
+        let job = job(&workflow, index);
+        assert!(
+            job.contains(&format!("        run: bin/gate {written} --no-overrides\n")),
+            "{entry}: {job}"
+        );
+        assert_eq!(job.contains("fetch-depth: 0\n"), *deep, "{entry}: {job}");
+    }
+}
+
+#[test]
+fn an_entry_takes_a_plugins_family_as_a_rule_and_no_other_shell_syntax() {
+    for entry in [
+        "check --rule git/*",
+        "check --rule=git/*",
+        "check --skip-rule git/*",
+        "check --skip-rule=git/*",
+        "check --push --rule git/* --rule nestjs/* --skip-rule git/main-history",
+    ] {
+        assert_eq!(check_gate_command(entry), Ok(()), "{entry}");
+    }
+
+    for (entry, word) in [
+        ("check --rule git/ma*", "git/ma*"),
+        ("check --rule git/*x", "git/*x"),
+        ("check --rule *", "*"),
+        ("check --rule */main-history", "*/main-history"),
+        ("check --rule git/*;ls", "git/*;ls"),
+        ("check --rule git/* --rule $RULE", "$RULE"),
+        ("check --rule git/* > report.txt", ">"),
+        ("check git/*", "git/*"),
+        ("check --plugin git/*", "git/*"),
+        ("check --plugin=git/*", "--plugin=git/*"),
+        ("check --rule 'git/branch-name'", "'git/branch-name'"),
+        ("run unit --rule git/*", "git/*"),
+        ("sync --check --rule git/*", "git/*"),
+    ] {
+        assert_eq!(
+            check_gate_command(entry),
+            Err(format!(
+                "{entry:?}: {word:?} is shell syntax; a hook or job entry holds gate arguments only, a shell command belongs in [steps]"
+            )),
+            "{entry}"
+        );
+    }
+
+    for entry in [
+        "check --rule 'git/*'",
+        "check --skip-rule \"git/*\"",
+        "check --rule='git/*'",
+        "check '--rule=git/*'",
+    ] {
+        assert_eq!(
+            check_gate_command(entry),
+            Err(format!(
+                "{entry:?}: write git/* without quotes; gate sync quotes it in the hook and the workflow"
+            )),
+            "{entry}"
+        );
+    }
+}
+
+#[test]
+fn a_steps_command_is_read_to_choose_the_depth_and_what_is_not_plain_takes_the_history() {
+    let steps = [
+        ("bin/gate check --rule 'history/*'", true),
+        (
+            "bin/gate check --rule layers/imports --rule 'history/*'",
+            true,
+        ),
+        (
+            "bin/gate check --rule layers/imports --rule=\"history/commits\"",
+            true,
+        ),
+        ("bin/gate check --rule 'layers/*'", false),
+        ("bin/gate check --skip-rule 'history/*'", false),
+        ("'/my tools/bin/gate' check", true),
+        ("'/my tools/bin/gate' check --rule layers/imports", false),
+        // Not at the start, on a line of its own, or in a command for another shell.
+        ("cd apps && ../bin/gate check", true),
+        ("bin/gate check --rule layers/imports; bin/gate check", true),
+        ("bin/gate check --rule layers/imports\nbin/gate check", true),
+        ("(bin/gate check --rule layers/imports)", false),
+        (
+            "bin/gate check --rule layers/imports | tee 'history/report'",
+            false,
+        ),
+        ("sh -c 'bin/gate check --rule history/commits'", true),
+        ("sh -c 'bin/gate check --rule layers/imports'", false),
+        // The steps of another run may check any rule, and its flags may name commits.
+        ("bin/gate run other", true),
+        // A comment, an expansion, an escape or a redirection is not read: the whole history.
+        (
+            "bin/gate check --rule layers/imports # --rule history/commits",
+            true,
+        ),
+        ("bin/gate check --rule layers/imports $EXTRA", true),
+        ("bin/gate check --rule layers/imports \"$@\"", true),
+        ("bin/gate check --rule layers/imports 2>&1", true),
+        ("bin/gate \\\n  check --rule layers/imports", true),
+        ("echo `bin/gate check --rule layers/imports`", true),
+        ("bin/gate check>out --rule layers/imports", true),
+        // No check of gate, or none that the command shows.
+        ("bin/gate sync --check > report.txt", false),
+        ("pnpm run check # every rule", false),
+        ("test -x bin/gate", false),
+        ("scripts/gate.sh check $EXTRA", false),
+    ];
+    chooses(&steps, &OneHistoryRule);
+}
+
+#[test]
+fn a_run_in_a_step_that_names_commits_needs_the_history_whatever_rules_are_on() {
+    /// A runtime without a rule that reads history.
+    struct NoHistoryRule;
+
+    impl Generators for NoHistoryRule {
+        fn generate(
+            &self,
+            _project: Option<&str>,
+            _generator: &PluginItem,
+            _options: Option<&serde_json::Value>,
+        ) -> Result<Vec<GeneratedFile>> {
+            Ok(Vec::new())
+        }
+
+        fn reads_history(&self, _filter: &RuleFilter) -> bool {
+            false
+        }
+    }
+
+    let steps = [
+        ("bin/gate run other", false),
+        ("bin/gate run other --staged", false),
+        ("bin/gate run other --push origin/main..HEAD", true),
+        ("bin/gate run other --changed --base=origin/main", true),
+        ("bin/gate check", false),
+        ("bin/gate check --rev HEAD", true),
+    ];
+    chooses(&steps, &NoHistoryRule);
+}
+
+/// Asserts for each step's command whether a job that runs the step checks out the whole history.
+fn chooses(steps: &[(&str, bool)], generators: &dyn Generators) {
+    let mut jobs = String::new();
+    for (index, (command, _)) in steps.iter().enumerate() {
+        let _ = write!(
+            jobs,
+            "\n[ci.github.jobs.job-{index}]\nname = \"Job {index}\"\ntimeout-minutes = 10\nrun = [\"run step-{index}\"]\n\n[steps.step-{index}]\nrun = {command:?}\n"
+        );
+    }
+    let workflow = workflow(&jobs, generators);
+
+    for (index, (command, deep)) in steps.iter().enumerate() {
+        let job = job(&workflow, index);
+        assert_eq!(job.contains("fetch-depth: 0\n"), *deep, "{command}: {job}");
+    }
+}
+
+/// The workflow `gate sync` writes for a repository whose `[ci.github]` has the tables `jobs`.
+fn workflow(jobs: &str, generators: &dyn Generators) -> String {
+    let repo = monorepo();
+    repo.write(
+        "gate.toml",
+        &format!(
+            "{ROOT}\n[ci.github]\nworkflow = \".github/workflows/gate.yml\"\ncheckout = \"actions/checkout@0123456789abcdef0123456789abcdef01234567\"\n{jobs}"
+        ),
+    );
+    repo.commit("ci");
+    let workspace = Workspace::open(repo.path(), Source::WorkTree).expect("open");
+    let outputs = plan(&workspace, generators).expect("plan");
+    let written = outputs
+        .iter()
+        .find(|output| output.item == "ci")
+        .expect("workflow");
+    String::from_utf8(written.contents.clone()).expect("utf-8")
+}
+
+/// The text of the job `job-<index>` in `workflow`, up to the next job, whose id is indented by two
+/// spaces.
+fn job(workflow: &str, index: usize) -> &str {
+    let (_, job) = workflow
+        .split_once(&format!("\n  job-{index}:\n"))
+        .expect("the job");
+    let end = job
+        .match_indices("\n  ")
+        .find(|(at, _)| !job[at + 3..].starts_with(' '))
+        .map_or(job.len(), |(at, _)| at + 1);
+    &job[..end]
 }
 
 /// A runtime whose one generator returns the given paths.

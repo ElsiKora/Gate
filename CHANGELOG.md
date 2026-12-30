@@ -10,8 +10,29 @@ Each shared plugin keeps its own changelog next to its code.
 
 ## Unreleased
 
+### Features
+
+- **host:** a `check` entry of a hook or a CI job takes a plugin's whole family of rules: `check --rule
+  git/*` and `check --skip-rule git/*`, without quotes in `gate.toml`. `gate sync` quotes it in the hook and
+  the workflow. A rule that a later version of the plugin adds is then part of the entry. Any other `*`
+  stays refused, and what `gate sync` writes for the entries of today does not change.
+
 ### Bug Fixes
 
+- **host:** a `gate` that a step of `gate run` starts gets no token, on purpose, and when GitHub refused it a
+  plugin of a private repository, the error advised to set one. It now says that a step gets none and
+  to call `gate` outside `gate run`, from an entry of the job's `run` or of the hook, which keeps the token;
+  `gate lock` says to run it outside `gate run`. To know this, `gate run` sets `GATE_STEP` to the step's
+  name, unless the step's `env` sets it. The guide has a section on such steps, with a way to try one at
+  home.
+- **host:** a job whose step runs `gate check` no longer gets a shallow checkout by mistake. To choose the
+  fetch depth, `gate sync` read a step's command only when it started with `gate check`, and skipped a
+  rule in quotes, so a step with `--rule layers/imports --rule 'git/*'` got a checkout in which a rule that
+  reads history fails. These jobs change, unless they set `fetch-depth`: one whose step runs a rule that reads
+  history in quotes or after another command, one whose step holds a `gate run`, or a `gate check` with a
+  comment, a `$`, an escape or a redirection, gets the whole history; and one whose step names only other
+  rules, in quotes, gets the shallow checkout it needs. Run `gate sync` once after the update: until then
+  `gate sync --check` reports the workflow of such a repository as out of date.
 - **host:** a plugin that this machine has no memory for is no longer taken for broken. When a plugin that an
   older commit pins could not be loaded because its code could not be mapped or its memory not allocated,
   the core stored the answer without it, and `git/main-history` could then report files of that commit until
