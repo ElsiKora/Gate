@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: code |
+| Status | in progress: fix round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-160-ledger-unclosed-fence` |
 | Reviewer | an independent review session |
@@ -52,12 +52,14 @@ a fence of its own. Closing the first corrects both.
    `blockers` and `parity.plan`, each of these with the Markdown files of its same-stem directory.
 2. The option `paths`: files, and directories whose Markdown files are read at any depth. Absent, it is
    `docs/ledger`.
-3. The option `decision-paths`: the files that are read without their comments, as `ledger/decisions` reads the
-   ADRs, their coverage and the canonical files. Absent, it is `docs/adr` and `docs/ledger/decisions`. The
-   decision index is always read so.
+3. The option `adr-directory`, absent `docs/adr`. As in `ledger/decisions`, a file numbered `NNNN-title.md` that is
+   not `0000-template.md` is an ADR and is read without its comments; the others, such as a README, with them.
+4. The option `decision-paths`: the other files that `ledger/decisions` reads without their comments. Absent, it is
+   `docs/ledger/decisions` and `docs/adr/decision-coverage.md`.
+5. Without their comments always: the decision index, and the canonical files it names, relative to its directory.
 
 Whether a comment mark in a line hides text depends on the file, and the paths of the ADRs and the decisions are
-options of `ledger/decisions`, which another rule cannot read. So a project that moved them names them here.
+options of `ledger/decisions`, which another rule cannot read. So a project that moved them names them here too.
 
 ### What counts as never closed
 
@@ -105,7 +107,7 @@ error ledger/closed-blocks#comment docs/adr/0004-storage.md:12
   the <!-- on this line is never closed, so the rules that ignore comments do not read the rest of the file, although Markdown shows it; close it with -->, or take it out
 ```
 
-A path of `paths` or `decision-paths` that holds no file:
+A path of `paths`, `adr-directory` or `decision-paths` that holds no file:
 
 ```text
 error ledger/closed-blocks#input docs/decisions
@@ -166,8 +168,8 @@ Seven consumer trees, read-only, by `git archive`, each fence read by a CommonMa
 - The cost is one parse of each file that holds a marker and that no record rule reads: 137 units of fuel a
   byte, by `gate check --timings` on a synthetic file of 1,010,052 bytes with and without a fence. The files
   with a marker in the largest ledger have 9.6 million characters, so about 1.3 billion units more, if no other
-  rule reads any of them, on a call of 31.39 billion (T-147) with a limit of 1,000 billion. The farm
-  run gives the number.
+  rule reads any of them, on a call of 31.39 billion (T-147) with a limit of 1,000 billion. Measured with the
+  component below: 0.62 billion.
 
 ### What stays unseen
 
@@ -175,7 +177,9 @@ Seven consumer trees, read-only, by `git archive`, each fence read by a CommonMa
 - A comment that ends with its list item, in a file that is read with its comments.
 - A fence that closes, but later than its author meant: one marker is missing and the next fence's marker closes
   it. The last marker of the file is then left alone and is reported, at that line and not at the cause.
-- A ledger file outside `paths`, `decision-paths` and the shared options.
+- A ledger file outside the rule's own options and the shared ones.
+- A comment mark in a line of a canonical file, when `ledger-root` is not the directory of the index and
+  `decision-paths` does not name the file.
 
 ### Tests
 
@@ -191,8 +195,33 @@ Seven consumer trees, read-only, by `git archive`, each fence read by a CommonMa
 ### The lead's answers
 
 1. A rule of its own: yes. 2. In both presets: yes, and the changelog says it in its first line. 3. A fence that ends
-with its list item, with its own text: yes. 4. A comment that is never closed: into this rule, only where it hides
-text from a rule.
+with its list item, with its own text: yes. 4. A comment that is never closed: into this rule. One that
+runs to the end of the file in Markdown is reported in every file, since it hides the text from a reader of the
+page, although not from the rules in a record file; a mark that Markdown shows as text only in a file the rules
+read without comments.
+
+### Changes after the review
+
+The review of `50408374` found one thing that must be fixed: every Markdown file below `docs/adr` was read without its
+comments, so a README or the template with a `<!--` in a code span would have been a finding without a fault. The
+option `adr-directory` and the rule for the numbered files correct it. The canonical files now come from the
+index, every file is read through the call's catalog and so fetched once, and the texts on comments say what an
+open comment hides where.
+
+### Results of the component
+
+The component of `9c51ebc9`, which has the rule but not the changes above, against the released 0.3.6 (core 0.3.9),
+on exports of the seven trees that hold their Markdown files and the ledger manifest:
+
+| | |
+| --- | --- |
+| Size | 2,623,643 bytes, 2,596,254 with 0.3.6 |
+| `gate check --format json` without the new rule | the same findings in each tree, 201 in all |
+| `gate sync --check` | the same result in each tree |
+| The same with the new rule | no finding added or gone |
+| Fuel of a call on the largest ledger | 31.39 billion with 0.3.6, 31.69 without the rule, 32.31 with it |
+
+The limit of a call is 1,000 billion.
 
 ## Done when
 
@@ -201,4 +230,4 @@ text from a rule.
 
 ## Resume point
 
-2026-12-30: planned by the lead, from T-147. The design is approved and the code is written; the short run on the farm is next.
+2026-12-30: planned by the lead, from T-147. The short run of `9c51ebc9` passed but for the text of one test, and the review's points are fixed; the short run of the fix is next.

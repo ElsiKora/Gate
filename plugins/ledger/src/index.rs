@@ -141,6 +141,11 @@ impl DecisionIndex {
         self.decisions.get(id)
     }
 
+    /// The well-formed rows, by identifier.
+    pub fn rows(&self) -> impl Iterator<Item = &Row> {
+        self.decisions.values()
+    }
+
     /// Whether the index lists `id` with the status `accepted`.
     #[must_use]
     pub fn is_accepted(&self, id: &str) -> bool {

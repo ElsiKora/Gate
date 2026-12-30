@@ -37,16 +37,37 @@ impl Host for Counted {
     fn log(&self, _message: &str) {}
 }
 
-const RULES: [&str; 4] = ["blockers", "closed-blocks", "records", "record-status"];
+const RULES: [&str; 5] = [
+    "blockers",
+    "closed-blocks",
+    "decisions",
+    "records",
+    "record-status",
+];
 
 #[test]
 fn the_rules_of_one_call_read_each_ledger_file_once_and_find_what_they_find_alone() {
     // A planned record blocked by a record that is not closed: a finding to share.
-    let files = ledger().edit(
-        IMPLEMENTATION,
-        "  - Blocked by: none\n  - Reuses",
-        "  - Blocked by: `I-ALPHA-ONE-002`\n  - Reuses",
-    );
+    let files = ledger()
+        .edit(
+            IMPLEMENTATION,
+            "  - Blocked by: none\n  - Reuses",
+            "  - Blocked by: `I-ALPHA-ONE-002`\n  - Reuses",
+        )
+        .with(
+            "docs/ledger/decision-index.md",
+            "| `D-ONE-001` | `accepted` | One | `decisions/one.md` |\n",
+        )
+        .with(
+            "docs/ledger/decisions/one.md",
+            "- `D-ONE-001`: one\n  - Status: `accepted`\n",
+        )
+        .with(
+            "docs/adr/decision-coverage.md",
+            "| `D-ONE-001` | `accepted` | `0001-one.md` | `decisions/one.md` |\n",
+        )
+        .with("docs/adr/0001-one.md", "- Linked ledger IDs: `D-ONE-001`\n")
+        .with("docs/adr/README.md", "# ADRs\n");
     let host = Counted {
         files: files.clone(),
         reads: RefCell::new(BTreeMap::new()),

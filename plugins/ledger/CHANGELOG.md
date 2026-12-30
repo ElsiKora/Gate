@@ -11,20 +11,22 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
 ## Unreleased
 
 An update can bring a new finding: both presets, `ledger/recommended` at `error` and `ledger/adoption` at
-`warning`, and `"ledger/*"` turn on the new rule `ledger/closed-blocks`, which reports a ledger file whose text
-below a fence or a comment is hidden from the rules.
+`warning`, and `"ledger/*"` turn on the new rule `ledger/closed-blocks`, which reports a ledger file with a code
+fence or a comment that is never closed.
 
 ### Features
 
 - The new rule `ledger/closed-blocks` reports a code fence that is never closed (`fence`) and a comment without
-  its `-->` (`comment`), once per file, at the first one. Both hide the rest of the file, or of a list item, from
-  the other rules, and none said so: a hidden record that nothing else names was missed in silence. It reads
-  the files `[plugins.ledger] options` names, `docs/ledger` and `docs/adr`. The target of a finding is the
-  file.
+  its `-->` (`comment`), once per file, at the first one. An open fence hides the rest of the file, or of its
+  list item, from every other rule, and none said so: a hidden record that nothing else names was missed in
+  silence. An open comment hides the rest of the file from the reader of the page, and from the rules in the
+  files they read without comments: the decision index, the ADRs, their coverage and the canonical files. A record
+  file is read with its comments, so there it hides nothing from the rules. The target of a finding is the file.
 
-  A project that keeps its ledger elsewhere names the place in the option `paths`. One that moved its ADRs or
-  its decision files, with the options of `ledger/decisions`, names them in `decision-paths`: those files are read
-  without their comments, and a rule cannot read the options of another.
+  The rule reads the files `[plugins.ledger] options` names, `docs/ledger` and `docs/adr`. A project that keeps
+  its ledger elsewhere names the place in the option `paths`. One that moved its ADRs or its decision files, with
+  the options of `ledger/decisions`, sets `adr-directory` and `decision-paths`: a rule cannot read the options of
+  another.
 
   To turn it off, set its level (`decision` is needed only under `[decision-policy] require-decision`):
 
