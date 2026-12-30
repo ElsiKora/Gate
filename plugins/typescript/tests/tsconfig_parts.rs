@@ -136,7 +136,7 @@ fn a_split_that_covers_each_file_once_passes() {
         )],
     ];
     for edits in edits {
-        assert!(found(edits, OPTIONS).is_empty(), "{edits:?}");
+        assert_eq!(found(edits, OPTIONS), Vec::<String>::new(), "{edits:?}");
     }
 }
 
@@ -152,7 +152,7 @@ fn a_part_holds_the_allowed_keys_and_extends_the_project() {
         ]
     );
     let allowing = r#"{"project":"test/tsconfig.json","parts":"test/tsconfig","shared":["src"],"allowed-keys":["exclude","include","compilerOptions","references"]}"#;
-    assert!(found(&[(rest, Some(part))], allowing).is_empty());
+    assert_eq!(found(&[(rest, Some(part))], allowing), Vec::<String>::new());
 
     let base = ("test/base.json", Some(r#"{"extends":"./tsconfig.json"}"#));
     for (part, expected) in [
