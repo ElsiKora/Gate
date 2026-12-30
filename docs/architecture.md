@@ -206,7 +206,7 @@ world plugin {
   export check: func(request: types.check-request) -> result<types.check-result, types.plugin-error>;
   export generate: func(name: string, project: string, options: string, plugin-options: string)
       -> result<types.generate-result, types.plugin-error>;   // findings surface as
-                                                               // gate/sync#<generator>
+                                                               // gate/sync#<plugin>/<generator>
 }
 ```
 
@@ -339,7 +339,7 @@ tsconfig = "tsconfig.json"
 "ledger/record-status" = { options = { open = ["planned", "in progress"], closed = ["done", "dropped"] } }
 
 [generate]
-"agents/adapters" = { options = { rules = "docs/agents/rules", out = ".claude" } }
+"agents/adapters" = { options = { root = "docs/agents" } }
 
 [steps]
 lint = { run = "pnpm eslint ." }
@@ -388,10 +388,10 @@ all = ["lint", "unit"]
   There is no inline suppression comment: an exception is always an entry here, so every one has a
   reason, is listed by `gate list`, and is reported by `gate/exceptions` when unused or malformed.
 - Every section is validated: unknown keys, unknown rules, `[generate]` keys that name no generator of
-  their plugin, `extends` entries that name no preset of their plugin, options that fail the rule's
-  schema, `[plugins.<name>] options` that fail the schema the plugin declares (a missing required
-  option, an unknown one, a wrong type), and exceptions without a reason are configuration errors
-  that name the file and key, raised before anything runs, in every run, whatever `--rule`,
+  their plugin, `extends` entries that name no preset of their plugin, options that fail the
+  schema of their rule or generator, `[plugins.<name>] options` that fail the schema the plugin
+  declares (a missing required option, an unknown one, a wrong type), and exceptions without a reason
+  are configuration errors that name the file and key, raised before anything runs, in every run, whatever `--rule`,
   `--skip-rule` and the change selection leave to run.
 - A plugin option an enabled rule declares it reads (`NEEDS` in the SDK) missing from
   `[plugins.<name>] options` is a configuration error too, raised before anything runs, for the
@@ -468,9 +468,9 @@ all = ["lint", "unit"]
   `drift`, the produced paths that differ from it. A history rule tells a generated file from a
   hand-written one only through it; no rule keeps its own list of generated paths. It runs the generators on that commit's tree with that commit's
   configuration. When the commit's `gate.toml` is not a configuration of this core (every commit before
-  the repository adopted Gate, or one that fails validation, plugin options that break their plugin's
-  schema included), it uses the run's own configuration and generators for `produced` and
-  answers no `drift`: files another tool wrote cannot be judged by this core's generators, so on such
+  the repository adopted Gate, or one that fails validation, options of a plugin or a
+  generator that break its schema included), it uses the run's own configuration and generators for
+  `produced` and answers no `drift`: files another tool wrote cannot be judged by this core's generators, so on such
   a commit a history rule tells a generated file from a hand-written one by its path alone. That
   answer is cached under the commit id and a hash of what it takes from the run's configuration: the
   paths of the hooks and the workflow, and each `[generate]` entry with its project, its plugin's sha256,
@@ -481,8 +481,10 @@ all = ["lint", "unit"]
   commit never fails the call: it answers the paths it could not produce, and the answer is stored
   only when the error is lasting (the component does not load under this core, or the generator
   answers the same way on every run). A pinned plugin that cannot be fetched or does not match its
-  pin, a failure of git, and a passing failure (the machine, a time limit) fail the call as an
-  environment error rather than answer.
+  pin, a failure of git, a passing failure (the machine, a time limit) and a plugin that traps while it
+  describes itself fail the call as an environment error rather than answer. Such a trap comes back
+  on every run, and its error says so, but the core cannot tell it from a machine without memory, so
+  no answer is stored.
 - **Time limits count the plugin's own work.** A call's deadline and fuel bound the time and work
   spent in the plugin; time spent in host calls it makes (`git`, `sync-state`) does not count against
   it. Fuel is the limit that decides: it is the same on every machine, so running out of it is a
@@ -654,6 +656,7 @@ plugins/nestjs       NestJS services on the CRUD automator, including egress not
 plugins/frontend     React apps and libraries: one standard, with packs for Vite, TanStack Start, Next.js, libraries
 docs/                guides: getting started, configuration, writing a plugin, writing a rule
 scripts/             the release build of a component and the core's archive
+actions/             the release of a product's own plugin, as an action for its release job
 ```
 
 Plugins of one product live in that product's repository.
@@ -700,7 +703,9 @@ The first readers raised these points; each is settled:
   `[staged] whole-files = true` in the root file, the core refuses a commit where they can differ: a
   staged path that also differs in the working tree, an intent-to-add entry, or an index that is not
   the repository's own. A refusal is an error finding of the core rule `gate/whole-files`, exit code
-  1; `gate run` then runs no step. Off by default.
+  1; `gate run` then runs no step. `gate run` judges the index with `--staged`, with a step that takes
+  the staged files, and in every hook of a commit, which git marks by setting `GIT_INDEX_FILE`; there a
+  step may stage files on its own, and nothing else says so. Off by default.
 
 **Plugins**
 - **Local development of a plugin.** `gate check` and `gate sync` take `--plugin <name>=<path.wasm>`,
@@ -711,14 +716,18 @@ The first readers raised these points; each is settled:
   plugin on its own tree; the generated gate jobs pass `--no-overrides`, which refuses it. Only a
   plugin author needs a toolchain (Rust with the `wasm32-wasip2` target and `gate-sdk`); consumers never
   do.
-- **Releasing a product's plugin in one commit.** The release job builds the plugin (reproducibly),
-  runs `gate lock --set <name>=<release asset URL> --file <the build>`, which writes the build's
-  sha256 into the pin and admits the build into the blob cache under it, runs `gate check` on that
-  exact file before the asset exists, commits the lock in the release commit, tags it and uploads the
-  same file as the tag's asset. The pin moves in the release commit itself. A machine without the
-  blob downloads the asset and fails closed on a checksum mismatch; when the asset is not found, the
-  error says to publish it or to admit the build with `--file`. A refused or missing credential
-  keeps its own message, since the asset may be private.
+- **Releasing a product's plugin in one commit.** The composite action `actions/release-plugin` puts the
+  command `gate-release-plugin` on the `PATH` of the product's release job. The product runs it when its
+  version is known and its release commit is not made yet. The command builds the plugin (reproducibly, from an export
+  of the crate alone),
+  runs `gate lock --set <name>=<release asset URL> --file <the build>`, which writes the build's sha256
+  into the pin and admits the build into the blob cache under it, runs `gate check` on that exact file
+  before the asset exists, uploads the file as the asset of the plugin's tag and reads it back. The
+  product then commits `gate.toml` and `gate.lock` in its release commit, so `main` never pins an asset
+  that does not exist. It is an action and not a command of the core, since the core names neither
+  cargo nor the GitHub CLI. A machine without the blob downloads the asset and fails closed on a
+  checksum mismatch; when the asset is not found, the error says to publish it or to admit the build
+  with `--file`. A refused or missing credential keeps its own message, since the asset may be private.
 - **Private assets.** The launcher and the core fetch only the URLs written in `gate.lock`. For a private
   repository they authenticate with, in order, `$GATE_GITHUB_TOKEN`, `$GITHUB_TOKEN`, `gh auth token`.
   A missing or insufficient credential fails closed (exit 2) with a message naming the asset, the URL
@@ -747,12 +756,16 @@ The first readers raised these points; each is settled:
   checkout sets `persist-credentials: false`, with no setting to keep them: the jobs never push, and
   they read private plugin releases through `GATE_GITHUB_TOKEN`, not through git's credentials. The
   workflow has one `concurrency` group per workflow file and ref (`<workflow>@${{ github.ref }}`,
-  the file's path, so a workflow of another name never shares it), with `cancel-in-progress` true
+  the file's path, so a workflow of another name never shares it), unless `default-branch-runs` gives
+  each run of the default branch its own (below), with `cancel-in-progress` true
   for every ref but the repository's default branch
   (`${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}`): a
   superseded run of a pull request or of a pushed branch, `release/*` and every other long-lived
   branch included, stops, and a push to the default branch never cancels a running check of it; no
-  setting changes it.
+  setting changes that. GitHub drops a waiting run of a group when a newer one comes, so a quick push to
+  the default branch can go unjudged. `default-branch-runs = "every-push"` gives each run of that branch
+  a group of its own, by `github.run_id`. It is a choice, `"latest"` by default, because every run costs
+  its minutes.
 
 **Findings**
 - **Mandatory decisions on relaxations.** `[decision-policy] require-decision = true` makes a decision

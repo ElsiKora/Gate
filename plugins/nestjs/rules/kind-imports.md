@@ -21,7 +21,8 @@ carry no target, and are keyed by the specifier as written.
   declaration files included and folders named in `[languages.typescript] skip-folders` left out.
   A file without a syntax tree is skipped; `typescript/parse` reports it.
 - **Loads read:** `import … from`, `import "…"`, `export … from`, `export * from`, `export * as … from`
-  (type-only forms included), `import x = require("…")`, `import("…")` types, dynamic `import("…")`,
+  (type-only forms included), `import x = require("…")` with or without `export` before it,
+  `import("…")` types, dynamic `import("…")`, with options or a phase (`import.defer("…")`) too,
   `require("…")` with one string argument and, below the test root, the first string argument of
   each call in `mock-calls`.
 - **Resolution:** a relative specifier resolves from the importer's folder, an alias through

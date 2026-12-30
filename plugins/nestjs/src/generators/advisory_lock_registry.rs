@@ -84,7 +84,7 @@ impl Options {
         Ok(())
     }
 
-    /// Checks the two widths against their ranges: the core reads no generator's schema.
+    /// Checks the two widths against their ranges: core 0.3.8 and older do not check them.
     fn check_widths(&self) -> Result<()> {
         for (option, value, range, setting) in [
             ("print-width", self.print_width, 80..=1000, "printWidth"),

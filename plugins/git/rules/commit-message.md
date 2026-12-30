@@ -17,7 +17,7 @@ commit-msg = ["check --commit-message"]
 ```
 
 The hook passes the message file to `gate check --commit-message <file>`. A blank message, or one
-with only comment lines, is not checked.
+with only comment lines, is not checked. A pushed commit has no comment lines: see "A `#` line" below.
 
 A commit made without that hook (`git commit -n`, a cherry-pick, a rebase, an edit in a web
 interface) is checked when it is pushed: a `gate check --push` run, which the `pre-push` hook and
@@ -73,10 +73,14 @@ The usual `pre-push` hook, where main does not hold the pushed head yet, is not 
 
 ### How a message is read
 
-The message is read as `commitlint --edit` reads it:
+The message being written is read as `commitlint --edit` reads it, and the message of a pushed commit
+as `commitlint --from` reads it:
 
-- Lines starting with `#` are comments, and the line `# ------------------------ >8
-  ------------------------` (which `git commit --verbose` writes) ends the message.
+- In the message being written, lines starting with `#` are comments, and the line
+  `# ------------------------ >8 ------------------------` (which `git commit --verbose` writes) ends
+  the message. In a pushed commit both are text: see "A `#` line" below.
+- Lines starting with `gpg:` are dropped in both, as the parser drops them. So a message whose whole
+  text is `gpg: rotate the key` is not checked.
 - Merges (`Merge branch …`, `Merge pull request …`, `Merge <a> into <b>`, `Merge tag …`,
   `Merge remote-tracking branch …`, `Merged … in …`, `Merged PR …: …`, `Automatic merge…`,
   `Auto-merged … into …`), reverts (`Revert …`, `Reapply …`), `amend!`, `fixup!` and `squash!`
@@ -96,6 +100,32 @@ The message is read as `commitlint --edit` reads it:
   reference reads it. The lines after it are the body, until a line with an issue reference
   (`Closes #12`, `see #12`) or a `BREAKING CHANGE:` note, which starts the footer. See "Issue
   references in the body" below.
+
+### A `#` line
+
+By default git removes the lines that start with `#` from a message it opened in an editor. It keeps
+them in one given with `-m` or `-F`, or finished with `--no-edit`, and then they are part of the
+commit. The rule follows git:
+
+- In the message being written, such a line is a comment and is not read.
+- In a pushed commit it is text. As the first line it is the header, so `#12 Fix it` fails `type-empty`.
+  Below the header it counts for every body and footer check and for `prohibited-body-lines`. A line
+  such as `#12 had the same cause` is an issue reference and starts the footer; a Markdown heading
+  (`## Why`) is not one.
+
+The hook cannot tell whether git will remove a `#` line, since the message file looks the same. So
+`git commit -m '#12 Fix it'` passes the hook, and the push refuses the commit. Start the header with the
+type, and name the issue in the footer: `Refs: #12`.
+
+In both messages, git's own lines are left out and trailers are found:
+
+- **Git's own conflict block.** A merge, rebase or cherry-pick that stopped on a conflict and was
+  finished with `--no-edit` stores the line `# Conflicts:` and a `#<tab><path>` line for each file at the
+  end of the message, once more for each further conflict. With `commit.cleanup = scissors` git writes
+  the scissors line and three `#` lines above it. Git wrote all of this, so it is not judged. In a pushed
+  commit with other text below the block, the block is text.
+- **The trailer block.** Git skips `#` lines when it looks for trailers, in a stored commit too, so a
+  `#` line inside or after the block does not hide a trailer from `prohibited-trailers`.
 
 ### Issue references in the body
 
@@ -294,9 +324,10 @@ that is only a trailer block has no prose to end. A block with an issue referenc
 
 `prohibited-body-lines` refuses lines of the body, such as a note that a tool or an assistant wrote
 the message, which is no trailer and which `prohibited-trailers` therefore does not see. The body
-lines are the lines after the header that are not blank, found as above: comment lines, a trailing
-`Conflicts:` block and the scissors section are not part of the message, and the second line
-counts even when no blank line comes before it. The trailers of the trailer block and the indented
+lines are the lines after the header that are not blank, and the second line counts even when no
+blank line comes before it. A trailing `Conflicts:` or `# Conflicts:` block is not read. Comment lines
+and the scissors section are not part of the message being written; in a pushed commit they are body
+lines. The trailers of the trailer block and the indented
 lines that continue them are not body lines; a trailer is `prohibited-trailers`' to refuse, its
 continuation lines included. A block that git accepts under its quarter rule may also hold lines
 that are neither, such as prose above a `Signed-off-by`; those are body lines. Each pattern is
@@ -345,6 +376,8 @@ Its target, and its key, is the commit id.
 
 The rule gives the verdicts of `@commitlint/cli` 20.5.3 with that configuration, except:
 
+- Git's own `# Conflicts:` block at the end of a pushed commit's message is not judged. The reference
+  reads it as body, so its last path fails `body-full-stop` there.
 - The comment character is always `#`; the reference reads git's `core.commentChar`.
 - The default ignores read the header only. The reference matches `Merge pull request …`,
   `Merge branch …`, `Merge tag …` and `Merge … into …` at the start of any line, so one line of prose

@@ -81,7 +81,8 @@ const NEXT_APP: &[(&str, &str)] = &[
     ("src/shared/api/generated/model/user-dto.ts", "export {};\n"),
     ("src/shared/config/index.ts", "export {};\n"),
     ("src/shared/config/index.server.ts", "export {};\n"),
-    ("src/shared/config/env.ts", "export {};\n"),
+    ("src/shared/config/environment.ts", "export {};\n"),
+    ("src/shared/config/server-environment.ts", "export {};\n"),
     ("src/shared/i18n/index.ts", "export {};\n"),
     ("src/shared/i18n/messages/en.json", "{}"),
     ("src/shared/routes/index.ts", "export {};\n"),
@@ -114,6 +115,8 @@ const VITE_APP: &[(&str, &str)] = &[
     ),
     ("src/pages/home/index.ts", "export {};\n"),
     ("src/entities/invoice/index.ts", "export {};\n"),
+    ("src/shared/config/index.ts", "export {};\n"),
+    ("src/shared/config/environment.ts", "export {};\n"),
 ];
 
 /// A `TanStack` Start app laid out as the standard says, with every optional entry and module.
@@ -301,7 +304,7 @@ fn layout_reports_every_departure_once_at_its_folder() {
         ("src/app/router/index.ts", "export {};\n"),
         ("src/app/providers.tsx", "export {};\n"),
         ("src/shared/user/index.ts", "export {};\n"),
-        ("src/shared/config/env.ts", "export {};\n"),
+        ("src/shared/config/environment.ts", "export {};\n"),
         ("src/shared/assets/logo.svg", ""),
         ("src/shared/index.ts", "export {};\n"),
         ("src/router.tsx", "export {};\n"),

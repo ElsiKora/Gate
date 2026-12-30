@@ -10,9 +10,10 @@ use std::collections::BTreeMap;
 
 use gate_sdk::{CheckRequest, Finding, GitHost, Host, Location, RuleRun, TreeHost};
 
-/// A fixture tree: tracked paths and their contents.
+/// A fixture tree: tracked paths and their contents, and the change under review of a run on one.
 struct Fixture {
     files: BTreeMap<String, Vec<u8>>,
+    changed: Option<Vec<String>>,
 }
 
 impl TreeHost for Fixture {
@@ -29,7 +30,7 @@ impl TreeHost for Fixture {
     }
 
     fn changed(&self) -> Option<Vec<String>> {
-        None
+        self.changed.clone()
     }
 }
 
@@ -55,7 +56,19 @@ pub fn run_raw(
     plugin_options: &str,
     files: &[(&str, &str)],
 ) -> gate_sdk::Result<Vec<Finding>> {
+    run_on_change(name, options, plugin_options, files, None)
+}
+
+/// [`run_raw`] on the change that touches the paths `changed`; on the whole tree for `None`.
+pub fn run_on_change(
+    name: &str,
+    options: &str,
+    plugin_options: &str,
+    files: &[(&str, &str)],
+    changed: Option<&[&str]>,
+) -> gate_sdk::Result<Vec<Finding>> {
     let fixture = Fixture {
+        changed: changed.map(|paths| paths.iter().map(|path| (*path).to_owned()).collect()),
         files: files
             .iter()
             .chain((!files.iter().any(|(path, _)| *path == TSCONFIG.0)).then_some(&TSCONFIG))

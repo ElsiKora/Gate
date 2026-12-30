@@ -173,16 +173,21 @@ reference for every ported rule is the reference implementation, outside this re
 | T-145 | later frontend | The packs agree on `environment.ts`, `resolve.tsconfigPaths` and `?url` stylesheets | planned, after T-127 to T-135 | T-128, T-139 |
 | T-146 | later core | The core checks a generator's options against its schema, as it does a rule's; generator pages name the full finding id | planned, after T-127 to T-135 | T-133 |
 | T-147 | later ledger | The `ledger` rules read code fences as Markdown does: an indented fence, an inline span of three backticks | planned, after T-127 to T-135 | T-130 |
-| T-148 | later core | After a plugin's own fault the error does not advise running again | planned, after T-127 to T-135 | T-142 |
+| T-148 | later core | After a plugin's own fault the error does not advise running again | merged 2026-12-30 | T-142 |
 | T-149 | v0.3.8 | The release of the core and of `git`, `ledger`, `nestjs`, `node`, `typescript` and `frontend` | released 2026-12-30 (every asset matches its published checksum) | T-127 to T-135, T-141, T-142 |
-| T-150 | - | The test that runs an installed tool no longer meets "Text file busy" when other tests fork beside it | planned, after T-127 to T-135 | none |
+| T-150 | - | The test that runs an installed tool no longer meets "Text file busy" when other tests fork beside it | merged 2026-12-30 | none |
 | T-151 | - | Gate checks itself with the released 0.3.8: `[gate] version = "0.3.8"` and `git` at 0.3.2 | done (lock, sync and check exit 0; sync writes nothing) | T-149 |
 | T-152 | later ledger | `ledger/records` requires named fields of every implementation record, by its status, not only of paired ones | planned, second batch | none |
 | T-153 | later core | The staged index is judged in every hook run, also when a commit touches a nested project alone | planned, second batch | none |
-| T-154 | later typescript | `typescript/forbidden-calls` sees a call through a constant key of the same file | planned, second batch | none |
+| T-154 | later typescript | `typescript/forbidden-calls` sees a call through a constant key of the same file | merged 2026-12-30 | none |
 | T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue | planned, after the second batch | T-139, T-145 |
-| T-156 | later nestjs | `nestjs/migrations` keeps installed migrations unchanged: a list of files with their hashes | planned, second batch; before the consumers' first production deploy | none |
+| T-156 | later nestjs | `nestjs/migrations` keeps installed migrations unchanged: a list of files with their hashes | merged 2026-12-30 | none |
 | T-157 | later core | The history rules cost less on a cold cache, and the guide keeps them out of a job with a tight budget | planned, second batch | none |
+| T-158 | - | Tests of `gate` that write a script and run it no longer risk "Text file busy" | planned, after the second batch | T-146, T-148, T-153, T-157 |
+| T-159 | later core | A plugin that cannot be instantiated for lack of memory is not stored as broken | planned, after the second batch | T-146, T-148, T-157 |
+| T-160 | later ledger | A code fence that is never closed in a ledger file is reported | planned, after the second batch | T-147 |
+| T-161 | later markdown, nestjs, agents | The three plugins read code fences as Markdown does | planned, after the second batch | T-147 |
+| T-162 | later nestjs | An `order` of several keys in a database read is written as a list, so that sorting an object's keys cannot change it | planned, after the second batch | T-156 |
 
 ## Open after rc.1
 

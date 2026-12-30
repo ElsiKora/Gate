@@ -212,6 +212,12 @@ fn isolated(command: &mut Command) -> &mut Command {
         .env_remove("GATE_GITHUB_API_URL")
         .env_remove("GATE_GITHUB_TOKEN")
         .env_remove("GITHUB_TOKEN")
+        .env_remove("HTTP_PROXY")
+        .env_remove("HTTPS_PROXY")
+        .env_remove("ALL_PROXY")
+        .env_remove("http_proxy")
+        .env_remove("https_proxy")
+        .env_remove("all_proxy")
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -1384,20 +1390,100 @@ fn with_unloadable_other(repo: &Repo, toml: &str, lock: &str) -> (String, String
 /// Puts `bytes` in `repo`'s cache as a fetched and verified component and returns `toml` and
 /// `lock` with plugin `other` declared and pinned to it.
 fn with_other(repo: &Repo, bytes: &[u8], toml: &str, lock: &str) -> (String, String) {
-    let checksum = sha256(bytes);
+    cached(repo, bytes);
+    pinning_other(
+        "0.2.0",
+        "https://example.invalid/other.wasm",
+        &sha256(bytes),
+        toml,
+        lock,
+    )
+}
+
+/// Puts `bytes` in `repo`'s cache as a fetched and verified download.
+fn cached(repo: &Repo, bytes: &[u8]) {
     let blobs = repo.cache.path().join("blobs").join("sha256");
     std::fs::create_dir_all(&blobs).expect("cache");
-    std::fs::write(blobs.join(&checksum), bytes).expect("blob");
-    let other = "acme/rules:other@0.2.0";
+    std::fs::write(blobs.join(sha256(bytes)), bytes).expect("blob");
+}
+
+/// `toml` and `lock` with plugin `other` declared at `version` and pinned at `url` with `checksum`.
+fn pinning_other(
+    version: &str,
+    url: &str,
+    checksum: &str,
+    toml: &str,
+    lock: &str,
+) -> (String, String) {
+    let other = format!("acme/rules:other@{version}");
     (
         toml.replace(
             "[plugins]\n",
             &format!("[plugins]\nother = {{ source = \"{other}\" }}\n"),
         ),
-        format!(
-            "{lock}\n[plugins.\"{other}\"]\nurl = \"https://example.invalid/other.wasm\"\nsha256 = \"{checksum}\"\n"
-        ),
+        format!("{lock}\n[plugins.\"{other}\"]\nurl = \"{url}\"\nsha256 = \"{checksum}\"\n"),
     )
+}
+
+/// The probe built instead as a plugin `other` with the cargo feature `feature`.
+fn other(feature: &str) -> &'static (PathBuf, Vec<u8>) {
+    component_with("gate-runtime-probe", "gate_runtime_probe", feature)
+}
+
+/// The sentence that offers a build of one's own for `other`.
+const OWN_BUILD: &str = ". To use a build of your own, pass --plugin other=<path.wasm>";
+
+/// A repository whose last commit but one pins plugin `other` at `url` with `checksum` and is in
+/// sync, and whose rule asks for the sync state there. Its last commit declares the probe only, or
+/// with `declared` also a version of `other` that loads.
+fn asking_where_other_is_pinned(url: &str, checksum: &str, declared: bool) -> Repo {
+    let repo =
+        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
+    let adopted = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    let pinned = std::fs::read_to_string(repo.path().join("gate.lock")).expect("gate.lock");
+    let (toml, lock) = pinning_other("0.2.0", url, checksum, &adopted, &pinned);
+    repo.write("gate.toml", &toml);
+    repo.write("gate.lock", &lock);
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/a.md" = "a\n" }"#),
+    );
+    repo.write("apps/one/gen/a.md", "a\n");
+    repo.commit("a commit that pins other 0.2.0");
+    let (toml, lock) = if declared {
+        let (_, loads) = other("describe-recurses-deep");
+        cached(&repo, loads);
+        pinning_other(
+            "0.3.0",
+            "https://example.invalid/other-0.3.0.wasm",
+            &sha256(loads),
+            &adopted,
+            &pinned,
+        )
+    } else {
+        (adopted, pinned)
+    };
+    repo.write("gate.toml", &toml);
+    repo.write("gate.lock", &lock);
+    repo.commit("on without other 0.2.0");
+    repo
+}
+
+/// What `gate check` with the built probe says when it fails as an environment error, with nothing
+/// stored.
+fn unanswered(repo: &Repo) -> String {
+    let plugin = format!("probe={}", probe().0.display());
+    let output = repo.gate(&["check", "--plugin", &plugin]);
+    let message = text(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "{}{message}",
+        text(&output.stdout)
+    );
+    assert!(message.starts_with("gate: environment error:"), "{message}");
+    assert_eq!(stored_answers(repo), 0, "nothing is stored: {message}");
+    message
 }
 
 #[test]
@@ -1435,41 +1521,51 @@ fn a_pinned_component_that_does_not_load_under_this_core_answers_without_failing
 }
 
 #[test]
-fn a_component_whose_describe_fails_in_a_way_that_may_pass_fails_the_call() {
-    let repo =
-        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
-    let adopted = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
-    let pinned = std::fs::read_to_string(repo.path().join("gate.lock")).expect("gate.lock");
-    let (_, trapping) =
-        component_with("gate-runtime-probe", "gate_runtime_probe", "describe-traps");
-    let (toml, lock) = with_other(&repo, trapping, &adopted, &pinned);
-    repo.write("gate.toml", &toml);
-    repo.write("gate.lock", &lock);
-    repo.write(
-        "apps/one/gate.toml",
-        &writing(r#"files = { "gen/a.md" = "a\n" }"#),
-    );
-    repo.write("apps/one/gen/a.md", "a\n");
-    repo.commit("a plugin whose describe traps");
-    repo.write("gate.toml", &adopted);
-    repo.write("gate.lock", &pinned);
-    repo.commit("back to the probe only");
+fn a_pinned_plugin_that_traps_in_describe_fails_the_call_as_its_own_fault() {
+    for feature in ["describe-traps", "describe-recurses"] {
+        let (_, traps) = other(feature);
+        for declared in [false, true] {
+            let repo = asking_where_other_is_pinned(
+                "https://example.invalid/other.wasm",
+                &sha256(traps),
+                declared,
+            );
+            cached(&repo, traps);
+            let message = unanswered(&repo);
+            assert!(
+                message.contains(
+                    "plugin other, which this commit's gate.lock pins, fails while it describes itself ("
+                ),
+                "{feature}: {message}"
+            );
+            assert!(
+                message.contains(
+                    "it is the plugin's own fault and comes back on every run, unless this machine was out of memory: report it to the plugin's authors"
+                ),
+                "{feature}: {message}"
+            );
+            assert!(!message.contains("run again"), "{feature}: {message}");
+            assert_eq!(
+                message.contains(OWN_BUILD),
+                declared,
+                "--plugin takes a declared plugin only; {feature}: {message}"
+            );
+        }
+    }
+}
 
-    let plugin = format!("probe={}", probe().0.display());
-    let output = repo.gate(&["check", "--plugin", &plugin]);
-    assert_eq!(output.status.code(), Some(2), "{}", text(&output.stdout));
-    let message = text(&output.stderr);
-    assert!(message.starts_with("gate: environment error:"), "{message}");
-    assert!(
-        message.contains(
-            "plugin other, which this commit's gate.lock pins, did not load in a way that may pass"
-        ),
-        "{message}"
-    );
+#[test]
+fn a_build_of_ones_own_answers_for_a_pinned_plugin_that_traps() {
+    let (_, traps) = other("describe-traps");
+    let repo =
+        asking_where_other_is_pinned("https://example.invalid/other.wasm", &sha256(traps), true);
+    cached(&repo, traps);
+    let build = format!("other={}", other("describe-recurses-deep").0.display());
+    let (code, messages) = probe_check(&repo, &["--plugin", &build]);
+    assert_eq!(code, Some(1), "{messages:?}");
     assert_eq!(
-        stored_answers(&repo),
-        0,
-        "a trap may pass: nothing is stored, and the plugin is not marked unloadable"
+        messages,
+        ["sync-state HEAD~1: produced gen/a.md; drift none"]
     );
 }
 
@@ -1551,6 +1647,34 @@ fn a_commit_whose_plugin_options_fail_the_plugins_schema_falls_back_to_the_runs_
         ["sync-state HEAD~1: produced gen/a.md,gen/b.md; drift none"],
         "the run's configuration answers (gen/b.md, and gen/a.md under the glob it owns), not \
          the commit's own, which would answer gen/a.md alone"
+    );
+}
+
+#[test]
+fn a_commit_whose_generator_options_fail_their_schema_falls_back_to_the_runs_configuration() {
+    let repo =
+        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/a.md" = "a\n" }, copies = 4"#),
+    );
+    repo.write("apps/one/gen/a.md", "a\n");
+    repo.commit("more copies than the schema allows");
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/b.md" = "b\n" }"#),
+    );
+    repo.git(&["rm", "-q", "apps/one/gen/a.md"]);
+    repo.write("apps/one/gen/b.md", "b\n");
+    repo.commit("the run's configuration writes gen/b.md");
+
+    let (code, messages) = probe_check(&repo, &[]);
+    assert_eq!(code, Some(1), "{messages:?}");
+    assert_eq!(
+        messages,
+        ["sync-state HEAD~1: produced gen/a.md,gen/b.md; drift none"],
+        "the run's configuration answers for the whole commit, without drift: the generator does \
+         not run with four copies, which would answer gen/a.md as drift"
     );
 }
 
@@ -1653,42 +1777,73 @@ fn what_a_generator_reports_during_sync_fails_the_run_as_a_gate_sync_finding() {
 }
 
 #[test]
-fn a_plugin_the_commit_pins_and_cannot_fetch_fails_the_call_naming_it() {
-    let repo =
-        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
-    let adopted = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
-    let pinned = std::fs::read_to_string(repo.path().join("gate.lock")).expect("gate.lock");
-    let other = "acme/rules:other@0.2.0";
-    repo.write(
-        "gate.toml",
-        &adopted.replace(
-            "[plugins]\n",
-            &format!("[plugins]\nother = {{ source = \"{other}\" }}\n"),
-        ),
-    );
-    repo.write(
-        "gate.lock",
-        &format!(
-            "{pinned}\n[plugins.\"{other}\"]\nurl = \"http://127.0.0.1:9/other.wasm\"\nsha256 = \"{}\"\n",
-            "c".repeat(64)
-        ),
-    );
-    repo.commit("a valid configuration with a plugin that cannot be fetched");
-    repo.write("gate.toml", &adopted);
-    repo.write("gate.lock", &pinned);
-    repo.commit("back to the probe only");
+fn a_pinned_plugin_that_cannot_be_fetched_fails_the_call_until_the_download_is_there() {
+    let (_, loads) = other("describe-recurses-deep");
+    for declared in [false, true] {
+        let repo = asking_where_other_is_pinned(
+            "http://127.0.0.1:9/other.wasm",
+            &"c".repeat(64),
+            declared,
+        );
+        let message = unanswered(&repo);
+        for part in [
+            "git.sync-state at commit",
+            "a plugin this commit's gate.lock pins cannot be fetched or does not match its pin",
+            "plugin other = acme/rules:other@0.2.0",
+            "check the network",
+        ] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+        assert!(!message.contains("own fault"), "{message}");
+        assert!(!message.contains("run again"), "{message}");
+        assert_eq!(message.contains(OWN_BUILD), declared, "{message}");
+    }
 
-    let plugin = format!("probe={}", probe().0.display());
-    let output = repo.gate(&["check", "--plugin", &plugin]);
-    assert_eq!(output.status.code(), Some(2), "{}", text(&output.stdout));
-    let message = text(&output.stderr);
-    assert!(message.contains("git.sync-state at commit"), "{message}");
-    assert!(message.contains("cannot be fetched"), "{message}");
-    assert!(
-        message.contains(&format!("plugin other = {other}")),
-        "{message}"
+    let repo = asking_where_other_is_pinned("http://127.0.0.1:9/other.wasm", &sha256(loads), false);
+    unanswered(&repo);
+    cached(&repo, loads);
+    let (code, messages) = probe_check(&repo, &[]);
+    assert_eq!(code, Some(1), "{messages:?}");
+    assert_eq!(
+        messages,
+        ["sync-state HEAD~1: produced gen/a.md; drift none"],
+        "the failure passed with its cause"
     );
-    assert!(message.contains("--plugin <name>=<path.wasm>"), "{message}");
+}
+
+#[test]
+fn a_pinned_plugin_that_does_not_match_its_pin_is_not_to_be_fetched_again() {
+    let url = served_once(b"another file");
+    let repo = asking_where_other_is_pinned(&url, &"c".repeat(64), false);
+    let message = unanswered(&repo);
+    assert!(message.contains("checksum mismatch"), "{message}");
+    assert!(message.contains("Do not use the download"), "{message}");
+    assert!(!message.contains("run again"), "{message}");
+}
+
+/// The URL of a server on this machine that answers one request, whatever it asks, with `body`.
+fn served_once(body: &'static [u8]) -> String {
+    use std::io::{BufRead as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let address = listener.local_addr().expect("address");
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("a request");
+        let head = std::io::BufReader::new(stream.try_clone().expect("clone"));
+        // Read to the empty line that ends the request, so closing resets nothing.
+        for line in head.lines() {
+            if line.expect("the request").is_empty() {
+                break;
+            }
+        }
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .expect("the headers");
+        stream.write_all(body).expect("the body");
+    });
+    format!("http://{address}/other.wasm")
 }
 
 #[test]
@@ -4503,6 +4658,229 @@ fn a_generate_key_naming_no_generator_of_its_plugin_fails_every_command_before_a
             text(&output.stderr)
         );
     }
+}
+
+#[test]
+fn generator_options_failing_the_generators_schema_fail_every_command_before_anything_runs() {
+    let repo = Repo::empty();
+    let plugin = format!("probe={}", probe().0.display());
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nprobe = {{ source = \"acme/rules:probe@0.1.0\" }}\n\n[generate]\n\"probe/write\" = {{ options = {{ files = {{ \"gen/a.md\" = \"a\\n\" }}, copies = 4 }} }}\n"
+        ),
+    );
+    repo.commit("more copies than the schema allows");
+    for command in [&["check"][..], &["sync"], &["sync", "--check"]] {
+        let arguments: Vec<&str> = command
+            .iter()
+            .copied()
+            .chain(["--plugin", &plugin])
+            .collect();
+        assert_config_error(
+            &repo,
+            &arguments,
+            "gate.toml:8 [generate]: \"probe/write\" options: /copies: 4 is greater than the maximum of 3",
+        );
+    }
+    assert!(!repo.path().join("gen/a.md").exists(), "sync wrote nothing");
+}
+
+#[test]
+fn a_generators_options_are_checked_wherever_configuration_sets_them() {
+    // From a file, which the error names; the file is relative to the gate.toml that names it.
+    let repo = probe_repo(r#""probe/read" = "error""#);
+    let plugin = format!("probe={}", probe().0.display());
+    repo.write(
+        "apps/one/gate.toml",
+        "[project]\nname = \"one\"\n\n[generate]\n\"probe/write\" = { options-file = \"write.json\" }\n",
+    );
+    repo.write("apps/one/write.json", r#"{ "copies": 0 }"#);
+    repo.commit("options from a file");
+    assert_config_error(
+        &repo,
+        &["check", "--plugin", &plugin],
+        "apps/one/gate.toml:5 [generate]: \"probe/write\" options (from apps/one/write.json): /copies: 0 is less than the minimum of 1",
+    );
+
+    // From a profile of the root.
+    let repo = probe_repo(
+        "\"probe/read\" = \"error\"\n\n[profiles.generate]\n\"probe/write\" = { options = { copies = \"two\" } }",
+    );
+    repo.commit("options from a profile");
+    assert_config_error(
+        &repo,
+        &["check", "--plugin", &plugin],
+        "[[profiles]] generate: \"probe/write\" options: /copies: ",
+    );
+
+    // Both ends of the range pass, and the generator gets the value.
+    for copies in [1, 3] {
+        let repo = probe_repo(r#""probe/read" = "error""#);
+        repo.write(
+            "apps/one/gate.toml",
+            &writing(&format!(
+                "files = {{ \"gen/a.md\" = \"a\\n\" }}, copies = {copies}"
+            )),
+        );
+        repo.commit("a number of copies the schema allows");
+        let output = repo.gate(&["sync", "--plugin", &plugin]);
+        assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+        assert_eq!(
+            std::fs::read_to_string(repo.path().join("apps/one/gen/a.md")).expect("gen/a.md"),
+            "a\n".repeat(copies)
+        );
+    }
+}
+
+#[test]
+fn a_generate_entry_with_an_unknown_option_or_without_a_required_one_is_refused() {
+    let repo = Repo::empty();
+    let plugin = format!("ledger={}", ledger().0.display());
+    for (entry, parts) in [
+        (
+            r#""ledger/review-progress" = {}"#,
+            [
+                "gate.toml:8 [generate]: \"ledger/review-progress\" options: ",
+                "path is required; set it",
+            ],
+        ),
+        (
+            r#""ledger/decision-counts" = { options = { decision = "x" } }"#,
+            [
+                "gate.toml:8 [generate]: \"ledger/decision-counts\" options: ",
+                "unknown key decision; the keys are decisions",
+            ],
+        ),
+    ] {
+        repo.write(
+            "gate.toml",
+            &format!(
+                "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nledger = {{ source = \"acme/rules:ledger@0.1.0\" }}\n\n[generate]\n{entry}\n"
+            ),
+        );
+        repo.commit(entry);
+        for command in ["check", "sync"] {
+            for part in parts {
+                assert_config_error(&repo, &[command, "--plugin", &plugin], part);
+            }
+        }
+    }
+}
+
+/// The Markdown files below `directory` of this repository, by path.
+fn pages(directory: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(directory).expect("a directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            found.extend(pages(&path));
+        } else if path.extension().is_some_and(|extension| extension == "md") {
+            found.push(path);
+        }
+    }
+    found.sort();
+    found
+}
+
+/// The entries of each `[generate]` table in the text of a page, without the page's indentation:
+/// the lines from the table's header to an empty line or the end of the block.
+fn generate_examples(page: &str) -> Vec<String> {
+    let mut examples = Vec::new();
+    let mut lines = page.lines().map(str::trim);
+    while lines.any(|line| line == "[generate]") {
+        let entries: Vec<&str> = lines
+            .by_ref()
+            .take_while(|line| !line.is_empty() && !line.starts_with("```"))
+            .collect();
+        examples.push(entries.join("\n"));
+    }
+    examples
+}
+
+#[test]
+fn every_generate_example_of_the_pages_and_guides_loads() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut examples = Vec::new();
+    for directory in ["docs/guide", "plugins"] {
+        for page in pages(&root.join(directory)) {
+            let text = std::fs::read_to_string(&page).expect("a page");
+            for example in generate_examples(&text) {
+                examples.push((page.display().to_string(), example));
+            }
+        }
+    }
+    let architecture = std::fs::read_to_string(root.join("docs/architecture.md")).expect("a page");
+    for example in generate_examples(&architecture) {
+        examples.push(("docs/architecture.md".to_owned(), example));
+    }
+    // Every generator has an example, so a reader of the pages that finds none does not pass.
+    for generator in [
+        "agents/adapters",
+        "agents/agents-block",
+        "docs/layout",
+        "ledger/decision-counts",
+        "ledger/layout",
+        "ledger/review-progress",
+        "nestjs/advisory-lock-registry",
+    ] {
+        assert!(
+            examples
+                .iter()
+                .any(|(_, example)| example.contains(&format!("\"{generator}\" = "))),
+            "{generator} has no example"
+        );
+    }
+
+    let builds = [
+        ("agents", agents()),
+        ("docs", component("gate-plugin-docs", "docs")),
+        ("ledger", ledger()),
+        ("nestjs", component("gate-plugin-nestjs", "nestjs")),
+    ]
+    .map(|(name, built)| format!("{name}={}", built.0.display()));
+    let mut arguments = vec!["check"];
+    for build in &builds {
+        arguments.extend(["--plugin", build.as_str()]);
+    }
+    let repo = Repo::empty();
+    for (page, example) in &examples {
+        repo.write(
+            "gate.toml",
+            &format!(
+                "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nagents = {{ source = \"acme/rules:agents@0.1.0\" }}\ndocs = {{ source = \"acme/rules:docs@0.1.0\", options = {{ kind = \"service\" }} }}\nledger = {{ source = \"acme/rules:ledger@0.1.0\" }}\nnestjs = {{ source = \"acme/rules:nestjs@0.1.0\" }}\n\n[generate]\n{example}\n"
+            ),
+        );
+        // Two pages may hold the same example, and a commit needs a change.
+        repo.write("page.txt", &format!("{page}\n{example}\n"));
+        repo.commit("an example");
+        let output = repo.gate(&arguments);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{page}:\n{example}\n{}",
+            text(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn generator_options_are_checked_in_a_run_that_does_not_run_the_plugin() {
+    let repo = Repo::pinned(r#"{ marker = "FIXME" }"#);
+    repo.write(
+        "apps/spare/gate.toml",
+        "[project]\nname = \"spare\"\n\n[plugins]\nprobe = { source = \"acme/rules:probe@0.1.0\" }\n\n[generate]\n\"probe/write\" = { options = { copies = 4 } }\n",
+    );
+    repo.commit("project spare, which alone declares the probe");
+    let plugin = format!("probe={}", probe().0.display());
+    let expected = "\"probe/write\" options: /copies: 4 is greater than the maximum of 3";
+    assert_config_error(
+        &repo,
+        &["check", "--rule", "hello/*", "--plugin", &plugin],
+        expected,
+    );
+    stage_greeter_edit(&repo);
+    assert_config_error(&repo, &["check", "--staged", "--plugin", &plugin], expected);
 }
 
 #[test]

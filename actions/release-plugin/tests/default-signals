@@ -1,0 +1,5 @@
+#!/usr/bin/env perl
+# default-signals <argument>...: runs the shell PLAIN_SHELL names with the default action of HUP, INT and
+# TERM. A shell starts a command in the background with INT ignored, and a shell script cannot undo that.
+$SIG{$_} = "DEFAULT" for qw(HUP INT TERM);
+exec $ENV{PLAIN_SHELL}, @ARGV or die "cannot run $ENV{PLAIN_SHELL}: $!\n";

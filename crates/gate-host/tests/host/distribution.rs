@@ -321,6 +321,40 @@ fn a_checksum_mismatch_fails_closed_and_leaves_the_cache_as_it_was() {
     assert_eq!(files(cache_dir.path()), before, "the cache is as it was");
 }
 
+#[test]
+fn a_status_that_may_pass_says_to_try_again_and_any_other_to_look_at_the_url() {
+    let try_again = "try again later";
+    let look = "check the URL in gate.lock, or run gate lock again";
+    for (status, advice) in [
+        (408, try_again),
+        (429, try_again),
+        (500, try_again),
+        (503, try_again),
+        (400, look),
+        (404, look),
+        (410, look),
+    ] {
+        let server = Server::start();
+        server.route("/git.wasm", Route::status(status));
+        let cache_dir = tempfile::tempdir().expect("cache");
+        let url = server.url("/git.wasm");
+        let error = Fetcher::new(config(&server, None), Cache::at(cache_dir.path()))
+            .fetch(
+                "git.wasm",
+                &Pin {
+                    url: url.clone(),
+                    sha256: sum(&sha256(PLUGIN)),
+                },
+            )
+            .expect_err("no download");
+        assert_eq!(error.kind(), ErrorKind::Environment);
+        assert_eq!(
+            error.message(),
+            format!("cannot download git.wasm from {url}: HTTP {status}; {advice}")
+        );
+    }
+}
+
 /// A private repository on the fixture: the download URL refuses, the API answers with
 /// `Bearer good-credential` only, and the asset's API URL redirects to signed storage.
 fn private_release(server: &Server) {

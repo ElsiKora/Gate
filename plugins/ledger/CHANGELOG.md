@@ -8,6 +8,15 @@ none, because the public history starts at a fresh root at 0.1.0.
 The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<version>`.
 -->
 
+## Unreleased
+
+### Documentation
+
+- the pages of `ledger/decision-counts` and `ledger/review-progress` name their findings in
+  full, `gate/sync#ledger/decision-counts` and `gate/sync#ledger/review-progress`, as Gate prints them.
+  The example of `ledger/review-progress` has its options in `options = { ... }`; as it stood, Gate
+  refused it.
+
 ## [0.3.5](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.4...plugin-ledger-v0.3.5) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; ledger 0.3.5 needs core 0.3.4 or later, as

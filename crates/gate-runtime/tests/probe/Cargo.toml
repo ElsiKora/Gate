@@ -11,7 +11,7 @@ version.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
-# Builds instead a plugin `other` whose `describe` traps: a load failure that may pass.
+# Builds instead a plugin `other` whose `describe` traps, on every run.
 describe-traps = []
 # Builds instead a plugin `other` whose `describe` never ends: it runs out of fuel, on every run.
 describe-spins = []

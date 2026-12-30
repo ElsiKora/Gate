@@ -194,7 +194,8 @@ generators. `over_budget` does not change.
 
 ## Decisions of the lead (2026-12-30)
 
-- Part 1 is written on this branch. `SYNC_STATE_VERSION` is not raised here; T-146 raises it.
+- Part 1 is written on this branch. `SYNC_STATE_VERSION` is not raised here; T-146 raises it to 9, which
+  covers the new layout of the keys too, since no release had 9.
 - Part 2 becomes a task of its own, T-163, on a branch cut after the open `ledger` tasks are merged. It goes
   ahead if the second measurement shows that it takes at least a third off the cold time.
 - Part 3 is accepted.
@@ -223,7 +224,10 @@ Followed through `compute`, `state_in` and what they call:
 | the rule filter | `run_context`, for a check that can fail but changes no answer | none |
 | the core's version and the `--plugin` builds | every call | every key |
 
-The tree itself is the commit's, which its id names.
+The tree itself is the commit's, which its id names. A commit whose generator options are wrong is
+answered this way since T-146, like one whose `gate.lock` or rule options do not fit: it reads the same
+of the run, under the same key. Whether they are wrong follows from the commit and the `--plugin` builds,
+which are in every key.
 
 The guide and the rule's page say what a cold run costs and give the rule a job of its own.
 `git/no-ci-skip` may stay in the job with the budget: on the synthetic repository a cold call of it took
@@ -261,5 +265,6 @@ no input that is read and stands in no key: 0 M, 0 S and 4 N.
 
 ## Resume point
 
-2026-12-30: the fix round is written and not compiled yet. Next: its short run, the measurement of a
-cold run after the change, the numbers that decide T-163, then the full round.
+2026-12-30: the short run of `0c877ade` was green, and the second look is worked in. The branch holds
+`task/T-146-merge`, with which it goes through one full round. Next: that round, the measurement of a cold
+run after the change, and the numbers that decide T-163.

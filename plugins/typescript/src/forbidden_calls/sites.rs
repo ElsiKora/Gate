@@ -4,10 +4,10 @@ use gate_typescript::SourceFile;
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
     AssignmentTarget, AssignmentTargetMaybeDefault, AssignmentTargetProperty, BindingPattern,
-    ChainElement, Expression, JSXMemberExpressionObject, ObjectAssignmentTarget, ObjectPattern,
-    PropertyKey, TSTypeName,
+    ChainElement, Expression, IdentifierReference, JSXMemberExpressionObject,
+    ObjectAssignmentTarget, ObjectPattern, PropertyKey, TSTypeName, VariableDeclarationKind,
 };
-use gate_typescript::oxc_semantic::AstNodes;
+use gate_typescript::oxc_semantic::Semantic;
 use gate_typescript::oxc_span::{GetSpan, Span};
 use gate_typescript::oxc_syntax::node::NodeId;
 use gate_typescript::oxc_syntax::operator::UnaryOperator;
@@ -46,22 +46,25 @@ impl Site {
 
 /// Every site of `file`, in source order.
 pub(super) fn sites(file: &SourceFile<'_>) -> Vec<Site> {
-    let nodes = file.semantic().nodes();
+    let semantic = file.semantic();
+    let nodes = semantic.nodes();
     let mut sites = Vec::new();
 
     for node in nodes.iter() {
         match node.kind() {
             AstKind::ObjectPattern(pattern) => {
                 destructured(
+                    semantic,
                     pattern,
-                    pattern_receiver(nodes, node.id()).as_deref(),
+                    pattern_receiver(semantic, node.id()).as_deref(),
                     &mut sites,
                 );
             }
             AstKind::ObjectAssignmentTarget(target) => {
                 assigned(
+                    semantic,
                     target,
-                    pattern_receiver(nodes, node.id()).as_deref(),
+                    pattern_receiver(semantic, node.id()).as_deref(),
                     &mut sites,
                 );
             }
@@ -91,12 +94,12 @@ pub(super) fn sites(file: &SourceFile<'_>) -> Vec<Site> {
                 });
             }
             kind => {
-                let Some((object, member, offset)) = member(kind) else {
+                let Some((object, member, offset)) = member(semantic, kind) else {
                     continue;
                 };
-                if let Some(called) = usage(nodes, node.id()) {
+                if let Some(called) = usage(semantic, node.id()) {
                     sites.push(Site {
-                        receiver: receiver(object),
+                        receiver: receiver(semantic, object),
                         member,
                         called,
                         offset,
@@ -110,8 +113,12 @@ pub(super) fn sites(file: &SourceFile<'_>) -> Vec<Site> {
     sites
 }
 
-/// The object, the name and the name's offset of a member expression, static or by a literal key.
-fn member(kind: AstKind<'_>) -> Option<(&Expression<'_>, String, u32)> {
+/// The object, the name and the name's offset of a member expression, static or by a key that
+/// [`key_text`] reads.
+fn member<'a>(
+    semantic: &Semantic<'_>,
+    kind: AstKind<'a>,
+) -> Option<(&'a Expression<'a>, String, u32)> {
     match kind {
         AstKind::StaticMemberExpression(member) => Some((
             &member.object,
@@ -120,17 +127,52 @@ fn member(kind: AstKind<'_>) -> Option<(&Expression<'_>, String, u32)> {
         )),
         AstKind::ComputedMemberExpression(member) => Some((
             &member.object,
-            string_like(unwrap(&member.expression))?,
+            key_text(semantic, &member.expression)?,
             member.expression.span().start,
         )),
         _ => None,
     }
 }
 
+/// The name a computed key gives, through parentheses and assertions: the text of a literal, or of
+/// the constant of the file the key names; `None` for any other key.
+fn key_text(semantic: &Semantic<'_>, key: &Expression<'_>) -> Option<String> {
+    match unwrap(key) {
+        Expression::Identifier(identifier) => constant(semantic, identifier),
+        literal => string_like(literal),
+    }
+}
+
+/// The text of the `const` of the file that `identifier` names in its scope, when its initializer
+/// is a string literal. A type of the same name is a second declaration of the symbol.
+fn constant(semantic: &Semantic<'_>, identifier: &IdentifierReference<'_>) -> Option<String> {
+    let scoping = semantic.scoping();
+    let nodes = semantic.nodes();
+    let symbol = scoping
+        .get_reference(identifier.reference_id.get()?)
+        .symbol_id()?;
+
+    scoping.symbol_declarations(symbol).find_map(|declaration| {
+        let AstKind::VariableDeclarator(declarator) = nodes.kind(declaration) else {
+            return None;
+        };
+        let AstKind::VariableDeclaration(list) = nodes.parent_kind(declaration) else {
+            return None;
+        };
+        // A destructured name is declared by the declarator too, whose value is not its own.
+        let whole = matches!(declarator.id, BindingPattern::BindingIdentifier(_));
+        if list.kind != VariableDeclarationKind::Const || !whole {
+            return None;
+        }
+        string_like(unwrap(declarator.init.as_ref()?))
+    })
+}
+
 /// How the member expression `id` is used: `Some(true)` when it is called, itself or through
 /// `call`, `apply` or `bind`; `Some(false)` when its value is read; `None` when it is written,
 /// deleted, or read further, as data is. A type names a member without a member expression.
-fn usage(nodes: &AstNodes<'_>, id: NodeId) -> Option<bool> {
+fn usage(semantic: &Semantic<'_>, id: NodeId) -> Option<bool> {
+    let nodes = semantic.nodes();
     let mut child = id;
     // Through what leaves the value as it is.
     let parent = loop {
@@ -162,9 +204,9 @@ fn usage(nodes: &AstNodes<'_>, id: NodeId) -> Option<bool> {
     }
 
     match kind {
-        AstKind::StaticMemberExpression(_) => further(nodes, parent, kind),
+        AstKind::StaticMemberExpression(_) => further(semantic, parent, kind),
         AstKind::ComputedMemberExpression(member) if member.object.span() == span => {
-            further(nodes, parent, kind)
+            further(semantic, parent, kind)
         }
         AstKind::PrivateFieldExpression(_) => None,
         _ if written(kind, span) => None,
@@ -174,10 +216,10 @@ fn usage(nodes: &AstNodes<'_>, id: NodeId) -> Option<bool> {
 
 /// How a member is used whose own member `kind`, the node `id`, is taken: as that member is, when it
 /// calls or binds the function; otherwise the first member holds data, and not a function.
-fn further(nodes: &AstNodes<'_>, id: NodeId, kind: AstKind<'_>) -> Option<bool> {
-    let (_, name, _) = member(kind)?;
+fn further(semantic: &Semantic<'_>, id: NodeId, kind: AstKind<'_>) -> Option<bool> {
+    let (_, name, _) = member(semantic, kind)?;
     if ADAPTERS.contains(&name.as_str()) {
-        usage(nodes, id)
+        usage(semantic, id)
     } else {
         None
     }
@@ -200,7 +242,12 @@ fn written(parent: AstKind<'_>, span: Span) -> bool {
 }
 
 /// The members a declaration or a parameter takes out of `receiver` by destructuring.
-fn destructured(pattern: &ObjectPattern<'_>, receiver: Option<&str>, sites: &mut Vec<Site>) {
+fn destructured(
+    semantic: &Semantic<'_>,
+    pattern: &ObjectPattern<'_>,
+    receiver: Option<&str>,
+    sites: &mut Vec<Site>,
+) {
     for property in &pattern.properties {
         let value = match &property.value {
             BindingPattern::AssignmentPattern(with_default) => &with_default.left,
@@ -208,13 +255,18 @@ fn destructured(pattern: &ObjectPattern<'_>, receiver: Option<&str>, sites: &mut
         };
         // A pattern in the property's place reads the member further, as data.
         if matches!(value, BindingPattern::BindingIdentifier(_)) {
-            taken(&property.key, receiver, sites);
+            taken(semantic, &property.key, receiver, sites);
         }
     }
 }
 
 /// The members an assignment takes out of `receiver` by destructuring.
-fn assigned(target: &ObjectAssignmentTarget<'_>, receiver: Option<&str>, sites: &mut Vec<Site>) {
+fn assigned(
+    semantic: &Semantic<'_>,
+    target: &ObjectAssignmentTarget<'_>,
+    receiver: Option<&str>,
+    sites: &mut Vec<Site>,
+) {
     for property in &target.properties {
         match property {
             AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(property) => {
@@ -239,16 +291,21 @@ fn assigned(target: &ObjectAssignmentTarget<'_>, receiver: Option<&str>, sites: 
                     _ => false,
                 };
                 if !further {
-                    taken(&property.name, receiver, sites);
+                    taken(semantic, &property.name, receiver, sites);
                 }
             }
         }
     }
 }
 
-/// Adds the member `key` names, read out of `receiver`; nothing for a key that is not a literal.
-fn taken(key: &PropertyKey<'_>, receiver: Option<&str>, sites: &mut Vec<Site>) {
-    if let Some(member) = key_name(key) {
+/// Adds the member `key` names, read out of `receiver`; nothing for a key without a known name.
+fn taken(
+    semantic: &Semantic<'_>,
+    key: &PropertyKey<'_>,
+    receiver: Option<&str>,
+    sites: &mut Vec<Site>,
+) {
+    if let Some(member) = key_name(semantic, key) {
         sites.push(Site {
             receiver: receiver.map(str::to_owned),
             member,
@@ -258,18 +315,18 @@ fn taken(key: &PropertyKey<'_>, receiver: Option<&str>, sites: &mut Vec<Site>) {
     }
 }
 
-/// The name a pattern's key gives, through the parentheses and assertions of a computed one; `None`
-/// for a key that is not a literal.
-fn key_name(key: &PropertyKey<'_>) -> Option<String> {
+/// The name a pattern's key gives, a computed one as [`key_text`] reads it.
+fn key_name(semantic: &Semantic<'_>, key: &PropertyKey<'_>) -> Option<String> {
     match key.static_name() {
         Some(name) => Some(name.into_owned()),
-        None => string_like(unwrap(key.as_expression()?)),
+        None => key_text(semantic, key.as_expression()?),
     }
 }
 
 /// The name of what the object pattern `id` takes apart: the value of the declaration or the
 /// assignment, or the key that holds the pattern in an outer one. A parameter has none.
-fn pattern_receiver(nodes: &AstNodes<'_>, id: NodeId) -> Option<String> {
+fn pattern_receiver(semantic: &Semantic<'_>, id: NodeId) -> Option<String> {
+    let nodes = semantic.nodes();
     let mut parent = nodes.parent_id(id);
     while matches!(
         nodes.kind(parent),
@@ -279,34 +336,34 @@ fn pattern_receiver(nodes: &AstNodes<'_>, id: NodeId) -> Option<String> {
     }
 
     match nodes.kind(parent) {
-        AstKind::VariableDeclarator(declarator) => receiver(declarator.init.as_ref()?),
-        AstKind::AssignmentExpression(assignment) => receiver(&assignment.right),
-        AstKind::BindingProperty(property) => key_name(&property.key),
-        AstKind::AssignmentTargetPropertyProperty(property) => key_name(&property.name),
+        AstKind::VariableDeclarator(declarator) => receiver(semantic, declarator.init.as_ref()?),
+        AstKind::AssignmentExpression(assignment) => receiver(semantic, &assignment.right),
+        AstKind::BindingProperty(property) => key_name(semantic, &property.key),
+        AstKind::AssignmentTargetPropertyProperty(property) => key_name(semantic, &property.name),
         _ => None,
     }
 }
 
 /// The last name of `expression`: of a variable, a member, the function a call calls or the class
 /// `new` constructs, through parentheses, assertions, `await` and optional chaining.
-fn receiver(expression: &Expression<'_>) -> Option<String> {
+fn receiver(semantic: &Semantic<'_>, expression: &Expression<'_>) -> Option<String> {
     match unwrap(expression) {
         Expression::Identifier(identifier) => Some(identifier.name.to_string()),
         Expression::ThisExpression(_) => Some("this".to_owned()),
         Expression::Super(_) => Some("super".to_owned()),
         Expression::StaticMemberExpression(member) => Some(member.property.name.to_string()),
-        Expression::ComputedMemberExpression(member) => string_like(unwrap(&member.expression)),
+        Expression::ComputedMemberExpression(member) => key_text(semantic, &member.expression),
         Expression::PrivateFieldExpression(member) => Some(member.field.name.to_string()),
-        Expression::CallExpression(call) => receiver(&call.callee),
-        Expression::NewExpression(new) => receiver(&new.callee),
-        Expression::AwaitExpression(awaited) => receiver(&awaited.argument),
-        Expression::TSInstantiationExpression(inner) => receiver(&inner.expression),
+        Expression::CallExpression(call) => receiver(semantic, &call.callee),
+        Expression::NewExpression(new) => receiver(semantic, &new.callee),
+        Expression::AwaitExpression(awaited) => receiver(semantic, &awaited.argument),
+        Expression::TSInstantiationExpression(inner) => receiver(semantic, &inner.expression),
         Expression::ChainExpression(chain) => match &chain.expression {
-            ChainElement::CallExpression(call) => receiver(&call.callee),
-            ChainElement::TSNonNullExpression(inner) => receiver(&inner.expression),
+            ChainElement::CallExpression(call) => receiver(semantic, &call.callee),
+            ChainElement::TSNonNullExpression(inner) => receiver(semantic, &inner.expression),
             ChainElement::StaticMemberExpression(member) => Some(member.property.name.to_string()),
             ChainElement::ComputedMemberExpression(member) => {
-                string_like(unwrap(&member.expression))
+                key_text(semantic, &member.expression)
             }
             ChainElement::PrivateFieldExpression(member) => Some(member.field.name.to_string()),
         },

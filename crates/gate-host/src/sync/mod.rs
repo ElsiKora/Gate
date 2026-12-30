@@ -249,6 +249,8 @@ pub struct GeneratorEntry<'w> {
     pub generator: &'w PluginItem,
     /// Its options from configuration.
     pub options: Option<&'w serde_json::Value>,
+    /// The file those options were read from; `None` when they are inline or not set.
+    pub options_file: Option<&'w str>,
     /// Where configuration sets it, for messages.
     pub origin: String,
 }
@@ -263,6 +265,10 @@ pub fn generator_entries(workspace: &Workspace) -> Vec<GeneratorEntry<'_>> {
                 project,
                 generator,
                 options: entry.value.as_ref().map(|options| &options.value),
+                options_file: entry
+                    .value
+                    .as_ref()
+                    .and_then(|options| options.file.as_deref()),
                 origin: entry.origin.to_string(),
             });
         }

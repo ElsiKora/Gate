@@ -10,6 +10,31 @@ Each shared plugin keeps its own changelog next to its code.
 
 ## Unreleased
 
+`gate check` can newly exit 2 on a repository it passed before: when a `[generate]` entry has an
+unknown option, one of the wrong type, one outside the range its generator declares, or lacks a required
+one. Until now only `gate sync` and `gate sync --check`, which run the generator, reported most of
+these, and a value outside a declared range was reported only by a generator that checks the range
+itself. For Gate's own plugins, every table of options that `gate sync` accepted is still accepted.
+
+The answers about generated files at past commits are computed once more after the upgrade, so the
+first run of the history rules on a long history is slow.
+
+### Features
+
+- **host:** `[ci.github] default-branch-runs = "every-push"` gives each push to the default branch a run
+  of its own in the generated workflow. GitHub keeps one waiting run per `concurrency` group and drops the
+  older one, so of three quick pushes the second could go unjudged. The default, `"latest"`, is the
+  workflow as before, letter for letter: `gate sync` rewrites nothing after the update. After setting
+  the key, run `gate sync`: it rewrites the workflow's `group` line. With `"every-push"`, each push takes
+  the minutes of a full run, runs overlap, and so can a job that deploys; the configuration guide says
+  what to do with one.
+- **release-plugin:** the action `ElsiKora/Gate/actions/release-plugin` puts the command
+  `gate-release-plugin` on the `PATH` of a repository's release job. It releases the plugin a repository
+  keeps for itself: it builds the crate, runs `gate check` with the build, publishes it without ever
+  replacing a file, reads it back and moves the pin, which then goes into the repository's own release
+  commit. The guide has a page for it, "Releasing a product's plugin". `scripts/build-component.sh`
+  takes the directory of another Cargo workspace as an optional third argument.
+
 ### Bug Fixes
 
 - **host:** `--warn-after` and `--fail-after` no longer count the compiling of plugins that
@@ -24,6 +49,46 @@ Each shared plugin keeps its own changelog next to its code.
   for or the paths of the core's own files change. Before, any change of a `gate.toml`, an options file,
   the exceptions, the baseline or `gate.lock` did that. The answers are the same.
 - **cli:** `--timings` prints the line on loaded modules also when only `sync-state` loaded some.
+- **host:** the options of a `[generate]` entry are checked against the schema its generator declares, as
+  a rule's options are, before anything runs. The error is a configuration error that names the file,
+  the line and the option, for example
+  `gate.toml:8 [generate]: "nestjs/advisory-lock-registry" options: /tab-width: 9 is greater than the maximum of 8`.
+  A past commit whose generator options are wrong is now treated as one whose rule options are wrong: the
+  run's own configuration says which of its files are generated, and none counts as drift.
+  `git/main-history` can therefore report a file at such a commit that it did not report before (a
+  generated file whose generator the configuration no longer names), and no longer reports a generated
+  file that differed there; an exception for such a finding is then unused. A plugin whose generator
+  declares a schema that is not a JSON Schema does not load.
+- **host:** when a plugin that another commit's `gate.lock` pins traps while it describes itself, the
+  error no longer advises to run again. It says that the fault is the plugin's own, comes back on every
+  run and belongs to the plugin's authors. A download of such a plugin that fails, or does not match its
+  pin, no longer adds "run again with network access" to the advice of the download itself. Both errors
+  offer `--plugin <name>=<path.wasm>` only when the run's configuration declares the plugin, since the
+  option cannot help otherwise. The exit code stays 2, and what is stored does not change.
+- **host:** a download that a server answers with HTTP 408, 429 or a server error (5xx) says "try again
+  later" instead of "check the URL in gate.lock, or run gate lock again". This holds for every download
+  from a pinned URL, a run's own plugins included.
+- **host:** with `[staged] whole-files = true`, every `gate run` that a hook of a commit starts judges the
+  index before its first step, whatever its steps take and whatever the commit touches. A hook entry
+  `run <name>` without `--staged` judged nothing unless a step had `files = "staged"`, so a tool that
+  stages files itself could commit a partly staged file whole. With `--staged`, a step of a root project
+  was left out when the commit touched only a project nested in it. For a tool that stages files itself,
+  the guide now advises `pre-commit = ["check --staged", "run fix-staged", "check --staged"]`, with no
+  `--staged` on the step.
+
+  Newly refused, only where the key is set:
+  - a `gate run` without `--staged` in `pre-commit`, `pre-merge-commit`, `prepare-commit-msg` or
+    `commit-msg`, when the index is not whole files, also in a merge or a cherry-pick that moves a
+    submodule;
+  - the same in `post-commit`, where the commit is already made, for what is left in the index;
+  - a `gate run` that a tool inside a step calls after it edited staged files and before it staged them.
+    Write that inner call as `env -u GIT_INDEX_FILE bin/gate run <name>`.
+
+  A run with `--push` and a run by hand are as before.
+
+  Git marks such a hook by setting `GIT_INDEX_FILE`. `git hook run`, which git gui uses, does not, so a
+  `gate run` there judges the index only as by hand. `check --staged` first in the hook, or a step with
+  `files = "staged"` in front of the suite, judges it there too: keep it.
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 

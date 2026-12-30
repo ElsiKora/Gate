@@ -56,14 +56,11 @@ It holds what `react-vite` holds, with these differences:
   in their name, and a slice or a shared segment offers them through `index.server.ts`
   ([`frontend/server-boundary`](server-boundary.md)). Browser-only files may carry `.client`
   ([`frontend/file-names`](file-names.md)).
-- **Environment.** Two optional modules, `src/shared/config/environment.ts` for the browser and
-  `src/shared/config/server-environment.ts` for the server. The names differ from `env.ts` and
-  `server-env.ts` of the other packs on purpose: a common ESLint rule, `unicorn/name-replacements`,
-  refuses `env` in a file name ([`frontend/env-access`](env-access.md)).
-- **Smaller ones.** Vite's `resolve.tsconfigPaths: true` declares the alias
-  ([`frontend/import-alias`](import-alias.md)), a stylesheet may be imported with `?url`
-  ([`frontend/style-files`](style-files.md)), and a route's name may escape a dot,
-  `sitemap[.]xml.ts` ([`frontend/file-names`](file-names.md)).
+- **Environment.** Beside `src/shared/config/environment.ts`, which every app pack has for the browser, an
+  optional `src/shared/config/server-environment.ts` for the server, as in Next.js
+  ([`frontend/env-access`](env-access.md)).
+- **Route names.** A route's name may escape a dot, `sitemap[.]xml.ts`
+  ([`frontend/file-names`](file-names.md)).
 
 ## The tree
 
@@ -130,7 +127,7 @@ above.
 | [`frontend/api-boundary`](api-boundary.md) | only the shared `api` segment talks to the network |
 | [`frontend/env-access`](env-access.md) | one module reads the environment, by literal public keys |
 | [`frontend/literal-text`](literal-text.md) | user-visible text goes through the translation layer |
-| [`frontend/messages`](messages.md) | locales match, and the code uses only messages that exist |
+| [`frontend/messages`](messages.md) | locales match, the code uses only messages that exist, and no messages file goes unread |
 | [`frontend/asset-placement`](asset-placement.md) | imported assets sit in the `ui` segment of what shows them |
 | [`frontend/style-files`](style-files.md) | one global stylesheet place; CSS modules beside their component |
 | [`frontend/route-files`](route-files.md) | the route folder holds route files with their required exports |

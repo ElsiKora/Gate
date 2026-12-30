@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::hooks::LAUNCHER;
 use super::yaml::to_yaml;
-use crate::config::{Budget, CiGithub, CiJob, CiStep, NeedsWhen, RelativePath};
+use crate::config::{Budget, CiGithub, CiJob, CiStep, DefaultBranchRuns, NeedsWhen, RelativePath};
 use crate::error::{Error, Result};
 use crate::projects::Projects;
 
@@ -46,9 +46,17 @@ const TARGET_REF: &str =
 
 /// The concurrency group of a run of the workflow at `path`: the file's path, so no other workflow
 /// shares it whatever its display name, and the ref, so a pull request's runs
-/// (`refs/pull/<n>/merge`) and a branch's runs (`refs/heads/<name>`) each queue apart.
-fn concurrency_group(path: &str) -> String {
-    format!("{path}@${{{{ github.ref }}}}")
+/// (`refs/pull/<n>/merge`) and a branch's runs (`refs/heads/<name>`) each queue apart. GitHub keeps
+/// one waiting run per group and drops the older one, so with [`DefaultBranchRuns::EveryPush`] a run
+/// of the default branch gets a group of its own, by its run id, which a rerun keeps.
+fn concurrency_group(path: &str, runs: DefaultBranchRuns) -> String {
+    let group = match runs {
+        DefaultBranchRuns::Latest => "github.ref",
+        DefaultBranchRuns::EveryPush => {
+            "github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.run_id || github.ref"
+        }
+    };
+    format!("{path}@${{{{ {group} }}}}")
 }
 
 /// Whether a newer run of the group cancels the one in progress: for every ref but the default
@@ -178,7 +186,7 @@ pub fn workflow(
         },
         "permissions": {},
         "concurrency": {
-            "group": concurrency_group(github.workflow.as_str()),
+            "group": concurrency_group(github.workflow.as_str(), github.default_branch_runs),
             "cancel-in-progress": CANCEL_IN_PROGRESS,
         },
         "jobs": jobs,

@@ -17,7 +17,7 @@ The text between `<!-- gate:begin decision-counts -->` and `<!-- gate:end decisi
 cells, starts with `superseded`. The rest of the file is kept byte for byte.
 
 Nothing is written while `decisions` is not tracked. Markers that are missing, repeated or reversed
-are a finding of `gate/sync#decision-counts` at the first marker's line, and the file is left as it
+are a finding of `gate/sync#ledger/decision-counts` at the first marker's line, and the file is left as it
 is. The generator writes only `decisions`, so it owns no glob.
 
 ## Options
