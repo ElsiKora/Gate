@@ -514,6 +514,20 @@ The rules differ from the first consumer's own check in two places, neither of w
 order of the stories in a row to that of the file, and it writes a number in a story's name without a hyphen (`size2`), where
 Storybook writes `size-2`.
 
+## Step 3: the comparison
+
+Run on 2026-12-30 with the component of `17bacabf`, in the same way.
+
+- **The consumer that has checks of its own**, with its file of values, its file of meanings and its prefix: no finding on its
+  tree as it is, as its own checks have none. Of the 13 faults for colors and raw values that it plants in its own tests, one
+  to a file, all 13 are found, 10 as `literal` and 3 as `raw`.
+- **The other consumer**, with its theme files and one file of constants as `values`: 21 findings on 20 lines. The first
+  consumer's patterns, applied by a small separate reader, match the same 20 lines and one more, a color made from a variable
+  (`rgba(var(--…), 0.8)`), which the design leaves out. 4 of the 21 stand in a `mask`, and the page says what to write there.
+
+With the same component the tree of step 2 with its catalog moved to a nested project gives all 10 findings. The component of
+`eaf2a1f1` lost 2 of them.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
@@ -538,4 +552,5 @@ three nits, all taken in one fix round. A second look at the change left five sm
 too. Next: a short run, then main with step 1.
 
 2026-12-30: step 3 (norm 4) is written on `task/T-155-frontend-ui-kit-step-3`, cut from the tip of step 2 and with its fix
-rounds merged in, and waits for its first run on the farm. Then its comparison and its review.
+rounds merged in. The run of `17bacabf`: every test of the rule passes, and clippy stopped at one line of the stylesheet
+reader, which is mended. The comparison is above. Next: a clean run and the review.

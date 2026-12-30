@@ -54,7 +54,8 @@ or an attribute whose name ends in `color`, `colour`, `background`, `fill` or `s
 - Whether a name fits what it is used for, and whether two colors can be told apart.
 
 An HTML id of three, four, six or eight letters from `a` to `f`, or a number of as many digits, reads as a color in any other string:
-`querySelector("#add")`, `"ticket #1234"`. Give it an exception. So does a color that must be written out, such as the
+`querySelector("#add")`, `"ticket #1234"`. Give it an exception. In a `mask` only the opacity of a color shows, and it is reported there too; `currentcolor` says the same
+without a literal. An exception is also right for a color that must be written out, such as the
 `theme-color` of a page's `<meta>`, which takes no variable.
 
 Packs: all four.
