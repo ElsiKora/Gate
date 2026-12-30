@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: step 1 of three |
+| Status | in progress: step 1 released in `frontend` 0.4.2, steps 2 and 3 follow |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-155-frontend-ui-kit` |
 | Reviewer | an independent review session |
@@ -151,8 +151,9 @@ a control or a color is. What differs by pack:
   which reads imports.
 - **A part**: a folder directly in the kit that holds, at any depth, a `.tsx` file that is neither a test nor a
   story. So a folder of fonts or of helpers is no part, and needs no option to say so.
-- **The stories of a part**: the value exports of `<Part>/<Part>.stories.tsx` beside `default`, also
-  `export { Rest }`. Types and `__namedExportsOrder` are none. `export *` adds none, as in Storybook.
+- **The stories of a part**: what Storybook's index finds in `<Part>/<Part>.stories.tsx`: exported variables with a plain
+  name, exported functions and the names of `export { … }`, without `default` and `__namedExportsOrder`. A type, a class,
+  an enum, a destructured name and `export *` are none.
 - `[languages.typescript] skip-folders` holds for all of it but the pictures, which often lie in a skipped `test/`.
 
 ### Norm 1: `frontend/native-controls`
@@ -305,15 +306,16 @@ Every other file of the folder (a script, a list of settings, a `README.md`) is 
 **The folder in another project.** `test/` is often a project of its own, nested in the app's. The host drops a finding
 at a file that a nested project owns, so an unknown picture reported at itself would vanish without a word. Both
 aspects are therefore reported in the kit, at the part's stories file or the kit's folder, with the picture as target. The page
-also tells such an app to grant the folder, `reads = ["test/screens"]`: then a change of a picture alone selects the
-app's project.
+also tells such an app to grant the folder, `reads = ["apps/web/test/screens"]`, written from the repository root: then a
+change of a picture alone selects the app's project. The catalog, which may lie in a `docs/` with a project of its own, is
+treated the same way.
 
 ### Norm 8: `frontend/kit-stories`
 
 - `missing`: a part without `<Part>/<Part>.stories.tsx`.
 - `empty`: that file exports no story.
 - `place`: another `*.stories.tsx` in the kit. Norms 6 and 7 name a story by its part and its name, so a second file
-  could hide a story from both.
+  could hide a story from both. A part that has only such a file gives `missing` alone, whose help names the file.
 - `loose`: a `.tsx` component directly in the kit. It is in no folder, so norms 6, 7 and 8 would never ask about it.
 
 ### Nothing read
@@ -348,15 +350,16 @@ Every target is `<path>#<name>` unless the table says otherwise. `<kit>` is the 
 | `colors#raw` | `<path> reads the raw value --raw-red-500; only <meanings> reads it` | `<path>#--raw-red-500` |
 | `kit-imports#import` | `<path> imports react-i18next, and a part of the kit asks nobody` | `<path>#<specifier>` |
 | `kit-catalog#part` | `<kit>/button has no row in <catalog>` | the folder |
-| | `<catalog> has a row for carousel, which is no part of <kit>/`; `<catalog> has a second row for button` | `<catalog>#carousel` |
+| | `<catalog> has a row for carousel, which is no part of <kit>/: line 4`; `<catalog> has more than one row for button: lines 3, 5` | `<catalog>#carousel` |
 | `kit-catalog#story` | `<stories file> exports the story Rest, which the row of button in <catalog> does not name` | `<stories file>#Rest` |
-| | `<catalog> names the story Old of button, which <stories file> does not export` | `<catalog>#button:Old` |
+| | `<catalog>:3 names the story Old of button, which <stories file> does not export` | `<catalog>#button:Old` |
+| | `<catalog>:3 names stories of button, which has no button.stories.tsx` | `<catalog>#button` |
 | `story-pictures#missing` | `the story Rest of button has no picture <picture>` | the picture |
 | `story-pictures#unknown` | `<picture> shows no story: button has no story old`; `… <kit>/ has no part carousel`; `… sepia is no theme of the option themes`; `… a picture is <folder>/<theme>/<part>/<story>.png` | the picture |
 | `kit-stories#missing` | `<kit>/button has no button.stories.tsx` | the folder |
 | `kit-stories#empty` | `<path> exports no story` | the file |
-| `kit-stories#place` | `<path> is a second stories file of the part button`; `<path> is a stories file outside a part` | the file |
-| `kit-stories#loose` | `<path> is a component directly in the kit, so it has no story, row or picture` | the file |
+| `kit-stories#place` | `<path> is a second stories file of the part button`; `<path> is a stories file outside a part of the kit` | the file |
+| `kit-stories#loose` | `<path> is a component directly in the kit, so no rule asks for its stories` | the file |
 | `#input` | `kit names <kit>, which holds no file`; `kit names <kit>, which holds no part: a folder with a .tsx component`; `values names <glob>, which matches no file`; the others alike | the folder, the glob, or the option's name |
 
 Help lines, which the project reads as what to do:
@@ -379,7 +382,7 @@ Help lines, which the project reads as what to do:
 | a part imports the messages module by a wrong path form | `import-paths` reports the form | `kit-imports` reports the import: two faults |
 | two router or translation packages in `package.json` | `packages` | reads no import, no overlap |
 | a stylesheet in a wrong place | `style-files` | `colors` reads what a sheet holds, not where it is |
-| a story without its component | `colocated-files` | `kit-stories` holds the reverse |
+| a stories file without the file it is about | `colocated-files` | `kit-stories` holds the reverse. A part with stories needs both, `<Part>.tsx` and `<Part>.stories.tsx`, and the help of `missing` names the first when it is not there |
 | `<Button className="bg-[#fff]">` outside the kit | `kit-look#class` and `colors#literal` | both: another look, and a color without a name. In the kit only the second is a fault |
 
 ### What the rules cannot see
@@ -456,8 +459,9 @@ consumer's wider check of capital letters, as counts. Each step is a branch and 
 
 ## Step 1: the comparison
 
-Run on 2026-12-30 with the released core 0.3.9 and the component of `2992f91f`, `bin/gate check --plugin frontend=<path>
---format json`, on exports of the two consumers' trees outside this repository.
+Run on 2026-12-30 with the released core 0.3.9 and the component of `9f680ff1`, `bin/gate check --plugin frontend=<path>
+--format json`, on exports of the two consumers' trees outside this repository. The component of `2992f91f`, before
+the fix round, gives the same findings on them, each with the same target, message and line.
 
 **The consumer that has checks of its own.**
 
@@ -465,6 +469,9 @@ Run on 2026-12-30 with the released core 0.3.9 and the component of `2992f91f`, 
 - With each fault of norms 1, 2, 3 and 5 that it plants in its own tests, one to a file: 19 planted, 17 found, each by the rule
   of its norm. The two that are not found are an element with a capital letter that the file does not import; the
   same two with the import are found. The place it lets pass passes.
+
+- With the same faults and the alias moved to a `tsconfig.app.json` that the root file references, as a stock Vite app has
+  it: again 17. The component of `2992f91f` finds 11 there and none of the 6 classes, which was the review's major finding.
 
 **The consumer without checks for these norms.** 96 findings:
 
@@ -490,6 +497,23 @@ brackets (`[--columns:3]`), which norm 3 reports like any other property.
 **The family.** On the first tree, `"frontend/*" = "error"` without `kit` exits 2 and names the line to write. With the four
 rules off by name it runs the 21 other rules, and so does `frontend/recommended` without `kit`.
 
+## Step 2: the comparison
+
+Run on 2026-12-30 with the component of `eaf2a1f1`, in the same way. The first consumer's pictures lie in `test/`, which is a
+project of its own there, nested in the app's; so it is here.
+
+- **The consumer that has checks of its own**, with a catalog and the pictures of two themes: no finding on its tree as it
+  is, as its own checks have none. With six faults planted together, 10 findings, each the expected one: a part without
+  stories and without a row (2), a row without a part (1), a row that names a gone story in place of one that is there (2), a
+  new story without its name in the row and without its two pictures (3), a story with a picture in one theme only (1), a
+  picture without a story (1). The last lies in the nested project and is still reported, since the finding stands in the kit.
+- **The consumer that asked for norm 8**, `kit-stories` alone: 29 findings. 23 of its 27 parts have no stories file (`missing`),
+  which are all folders of the kit but the 4 that hold one, and 6 components stand directly in the kit (`loose`).
+
+The rules differ from the first consumer's own check in two places, neither of which its tree meets: its check also holds the
+order of the stories in a row to that of the file, and it writes a number in a story's name without a hyphen (`size2`), where
+Storybook writes `size-2`.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
@@ -505,5 +529,11 @@ same day the consumer extended its checks, and norms 4 and 7 were brought up to 
 2026-12-30: the design is approved. Step 1 (norms 1, 2, 3 and 5) is written on this branch with its tests and pages, on
 main with T-167 (`frontend` 0.4.1). The run of `2992f91f`: clippy and the `frontend` tests of `gate` exit 0; of the plugin's
 tests one old one failed, which ran the new rules without a kit and has one now. The comparison is above. The
-review of `2992f91f` had one major finding, five minor ones and six nits, all taken in one fix round. Next: the full round. Steps 2 and 3 get branches of their own from main, `-step-2` and
-`-step-3`.
+review of `2992f91f` had one major finding, five minor ones and six nits, all taken in one fix round. Next: the full round.
+
+2026-12-30: step 2 (norms 8, 6 and 7) is written on `task/T-155-frontend-ui-kit-step-2`, cut from the tip of step 1, with the
+fix round of step 1 merged in, and ran on the farm at `eaf2a1f1`: every test passes, and clippy stopped at one path in
+an old test, which is mended. The comparison is above. The review of `eaf2a1f1` had two major findings, five minor ones and
+three nits, all taken in one fix round. A second look at the change left five small points, taken
+too. Main with step 1, released as `frontend` 0.4.2, is merged in. Next: the full
+round. Step 3 (norm 4) is on `-step-3`.

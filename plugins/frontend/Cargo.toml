@@ -16,6 +16,7 @@ crate-type = ["cdylib", "rlib"]
 gate-sdk.workspace = true
 gate-typescript.workspace = true
 globset.workspace = true
+pulldown-cmark.workspace = true
 regex-automata.workspace = true
 
 [lints]

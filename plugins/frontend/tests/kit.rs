@@ -498,6 +498,14 @@ fn kit_look_reads_the_classes_an_expression_puts_together() {
         ("`${side}border mt-2`", vec![]),
         ("`mt-${open ? \"border\" : \"2\"}`", vec![]),
         ("`mt-${size(\"border\")}`", vec![]),
+        (
+            "`mt-2 ${size}${cn(\" flex\", \"bg-card\")}`",
+            vec!["bg-card"],
+        ),
+        (
+            "`mt-${cn([\"border\", \"shadow\"], { italic: open })}`",
+            vec!["italic", "shadow"],
+        ),
         ("\"mt-2 \" + side + \"border\"", vec![]),
         ("\"mt-\" + \"border\"", vec![]),
         ("styles[\"border\"]", vec![]),

@@ -74,7 +74,10 @@ options = { pack = "react-vite", kit = "src/shared/ui" }
 "frontend/native-controls" = "error"
 "frontend/kit-look" = "error"
 "frontend/kit-imports" = "error"
+"frontend/kit-stories" = "error"
 "frontend/kit-packages" = { level = "error", options = { packages = ["some-icons"] } }
+"frontend/kit-catalog" = { level = "error", options = { catalog = "src/shared/ui/catalog.md" } }
+"frontend/story-pictures" = { level = "error", options = { folder = "test/screens", themes = ["light", "dark"] } }
 ```
 
 - **The kit** is every file below the folder. **Outside** is every other `.ts` and `.tsx` file of `src/`, tests and
@@ -98,6 +101,9 @@ name:
 "frontend/kit-packages" = "off"
 "frontend/kit-look" = "off"
 "frontend/kit-imports" = "off"
+"frontend/kit-stories" = "off"
+"frontend/kit-catalog" = "off"
+"frontend/story-pictures" = "off"
 ```
 
 ## The tree
@@ -180,6 +186,9 @@ above.
 | [`frontend/kit-packages`](kit-packages.md) | only the kit imports the packages it is built on |
 | [`frontend/kit-look`](kit-look.md) | from outside, a part of the kit gets a place and no look |
 | [`frontend/kit-imports`](kit-imports.md) | a part of the kit imports no query library, router or messages |
+| [`frontend/kit-stories`](kit-stories.md) | every part of the kit has its stories in one file of its name |
+| [`frontend/kit-catalog`](kit-catalog.md) | the kit's catalog has one row for each part, which names its stories |
+| [`frontend/story-pictures`](story-pictures.md) | every story of the kit has its picture in each theme, and every picture its story |
 
 Every finding names its target as the path, or as `<path>#<name>` when it is about one name in a file
 (an import specifier, an export, a key), and an exception names that target.

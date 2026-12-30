@@ -583,6 +583,15 @@ const START_SPA_APP: &[(&str, &str)] = &[
         "src/shared/ui/button/button.tsx",
         "import { Star } from \"some-icons\";\nexport function Button({ className }: { className?: string }) {\n  return (\n    <button className={className}>\n      <Star />\n    </button>\n  );\n}\n",
     ),
+    (
+        "src/shared/ui/button/button.stories.tsx",
+        "import { Button } from \"./button\";\nexport default { component: Button };\nexport const Rest = {};\n",
+    ),
+    (
+        "src/shared/ui/catalog.md",
+        "| Part | For | Stories |\n| --- | --- | --- |\n| `button` | An act. | `Rest` |\n",
+    ),
+    ("test/screens/light/button/rest.png", ""),
 ];
 
 #[test]
@@ -590,10 +599,11 @@ fn a_start_app_in_spa_mode_passes_every_rule() {
     let info = gate_sdk::describe(&frontend::PLUGIN);
     assert!(!info.rules.is_empty(), "the plugin has rules");
     for rule in &info.rules {
-        let options = if rule.name == "kit-packages" {
-            r#"{ "packages": ["some-icons"] }"#
-        } else {
-            "{}"
+        let options = match rule.name.as_str() {
+            "kit-packages" => r#"{ "packages": ["some-icons"] }"#,
+            "kit-catalog" => r#"{ "catalog": "src/shared/ui/catalog.md" }"#,
+            "story-pictures" => r#"{ "folder": "test/screens", "themes": ["light"] }"#,
+            _ => "{}",
         };
         let found = run_raw(
             &rule.name,

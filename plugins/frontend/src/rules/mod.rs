@@ -11,9 +11,11 @@ pub mod hook_names;
 pub mod import_alias;
 pub mod import_direction;
 pub mod import_paths;
+pub mod kit_catalog;
 pub mod kit_imports;
 pub mod kit_look;
 pub mod kit_packages;
+pub mod kit_stories;
 pub mod layout;
 pub mod literal_text;
 pub mod messages;
@@ -23,6 +25,7 @@ pub mod route_config;
 pub mod route_files;
 pub mod server_boundary;
 pub mod state_placement;
+pub mod story_pictures;
 pub mod style_files;
 pub mod typescript_sources;
 
@@ -74,6 +77,16 @@ impl Found {
     #[must_use]
     pub fn line(mut self, line: u32) -> Self {
         self.line = Some(line);
+        self
+    }
+
+    /// The finding with the target `target` and the key `key`, for a finding about something else than
+    /// the file it stands at. The host drops a finding at a file of a nested project, so one about
+    /// such a file stands at a file of the project and names the other as its target.
+    #[must_use]
+    pub fn about(mut self, target: impl Into<String>, key: &str) -> Self {
+        self.target = target.into();
+        key.clone_into(&mut self.key);
         self
     }
 

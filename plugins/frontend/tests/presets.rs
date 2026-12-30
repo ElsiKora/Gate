@@ -34,6 +34,15 @@ const LEFT_OUT: &[(&str, &str)] = &[
         "kit-imports",
         "needs kit, which an app without a UI kit does not have",
     ),
+    (
+        "kit-stories",
+        "needs kit, which an app without a UI kit does not have",
+    ),
+    ("kit-catalog", "needs kit, and catalog has no default"),
+    (
+        "story-pictures",
+        "needs kit, and folder and themes have no default",
+    ),
 ];
 
 #[test]

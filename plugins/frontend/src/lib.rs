@@ -17,6 +17,7 @@ pub mod kit;
 pub mod options;
 pub mod rules;
 pub mod standard;
+pub mod stories;
 
 use self::options::PluginOptions;
 use self::rules::api_boundary::ApiBoundary;
@@ -30,9 +31,11 @@ use self::rules::hook_names::HookNames;
 use self::rules::import_alias::ImportAlias;
 use self::rules::import_direction::ImportDirection;
 use self::rules::import_paths::ImportPaths;
+use self::rules::kit_catalog::KitCatalog;
 use self::rules::kit_imports::KitImports;
 use self::rules::kit_look::KitLook;
 use self::rules::kit_packages::KitPackages;
+use self::rules::kit_stories::KitStories;
 use self::rules::layout::Layout;
 use self::rules::literal_text::LiteralText;
 use self::rules::messages::Messages;
@@ -42,6 +45,7 @@ use self::rules::route_config::RouteConfig;
 use self::rules::route_files::RouteFiles;
 use self::rules::server_boundary::ServerBoundary;
 use self::rules::state_placement::StatePlacement;
+use self::rules::story_pictures::StoryPictures;
 use self::rules::style_files::StyleFiles;
 use self::rules::typescript_sources::TypeScriptSources;
 
@@ -128,6 +132,9 @@ gate_sdk::plugin! {
         KitPackages,
         KitLook,
         KitImports,
+        KitStories,
+        KitCatalog,
+        StoryPictures,
     ],
     generators: [],
     presets: [

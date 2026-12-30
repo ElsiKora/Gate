@@ -3,6 +3,38 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+The new rules are in no preset, so a project that extends one gets nothing new. Of the rules that exist, `frontend/kit-look`
+can report a class it passed over before (Fixed, below).
+
+**A project that turns on the whole family** with `"frontend/*"` gets the new rules with the update, and the check
+stops with exit code 2 until it gives them their options: `frontend/kit-stories`, `frontend/kit-catalog` and `frontend/story-pictures` need
+the option `kit`, the last two also options of their own. A
+project that does not want them turns them off by name, beside the rules of 0.4.2 it has off already:
+
+```toml
+[rules]
+"frontend/*" = "error"
+"frontend/kit-stories" = "off"
+"frontend/kit-catalog" = "off"
+"frontend/story-pictures" = "off"
+```
+
+### Added
+
+- `frontend/kit-stories`: every part of the kit has `<Part>/<Part>.stories.tsx` with at least one story, no second stories
+  file, and no component stands directly in the kit.
+- `frontend/kit-catalog`: the kit's catalog, a Markdown table, has one row for each part, and the row names the part's
+  stories.
+- `frontend/story-pictures`: every story has a picture in each theme, `<folder>/<theme>/<part>/<story>.png`, and every
+  picture there belongs to a story.
+
+### Fixed
+
+- `frontend/kit-look`: after a computed piece of a template, only the first argument of a call is passed over, not all of
+  them. `` `mt-2 ${size}${cn(" flex", "bg-card")}` `` on a part reports `bg-card`.
+
 ## [0.4.2](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.1...plugin-frontend-v0.4.2) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.

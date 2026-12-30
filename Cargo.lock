@@ -910,6 +910,7 @@ dependencies = [
  "gate-sdk",
  "gate-typescript",
  "globset",
+ "pulldown-cmark",
  "regex-automata",
 ]
 
