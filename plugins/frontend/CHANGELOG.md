@@ -3,6 +3,35 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+**`frontend/messages` can report a project that changes nothing.** It passed without a word when it found
+no messages file, and when the messages folder held files it does not read. Now it reports both:
+
+| New finding | When | What to do |
+| --- | --- | --- |
+| `locale-keys`, `<folder>/ has no en.json, the base locale` | the folder holds no locale file, and it holds another file or code imports `react-i18next`, `i18next` or, in `nextjs`, `next-intl` | write the messages there; set `base-locale` when the app is written in another language; turn the rule off when the messages are not in the repository |
+| `unread` | the messages folder holds a folder, a file that is not `.json`, or a `.json` that is not an object | set `layout = "area-files"` for one file per locale and area; move anything else, a `README.md` or an `index.ts` too, out of the folder |
+
+They have the level of the rule: an error with `frontend/recommended`, a warning with `frontend/adoption`. A
+project whose folder holds only `<locale>.json` files, the base locale among them, gets neither, and so does an
+app without translations. No existing rule id, aspect, option, message, target or key changes.
+
+### Features
+
+- `frontend/messages` reads one file per locale and area, `<locale>/<area>.json`, with the new option
+  `layout = "area-files"`. With i18next an area is a namespace: the rule reads `t("home:title")`, the option
+  `ns`, the hook's namespace and the new options `default-area` and `fallback-areas`, i18next's `defaultNS` and
+  `fallbackNS`. With next-intl the files of a locale are one object, and the new aspect `duplicate` reports a
+  top-level key that two of them have. The [rule's page](rules/messages.md) says what stays unseen.
+
+### Bug Fixes
+
+- `frontend/messages` no longer passes when it reads no message: the two findings above.
+- `frontend/messages` no longer reports the keys of a call whose namespace or `keyPrefix` is a variable
+  (`useTranslations(name)`). It looked them up without the namespace, so they were false findings. Such calls
+  are now passed without a check.
+
 ## [0.3.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.3.2...plugin-frontend-v0.3.3) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.8.
