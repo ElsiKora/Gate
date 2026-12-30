@@ -513,3 +513,33 @@ fn a_custom_skip_list_replaces_the_default() {
     assert_eq!(missing(""), ["src/generated/module.ts"]);
     assert_eq!(missing(SKIP_GENERATED), ["src/node_modules/x/module.ts"]);
 }
+
+#[test]
+fn a_line_that_opens_no_fence_does_not_hide_the_table() {
+    let book = module("BookModule");
+    let table = entry("src/book/module.ts", "api/book.md");
+
+    for before in [
+        "```x``` is a span of code.\n\n",
+        "- ```\n  x\n  ```\n\n",
+        "- a\n\n  ```\n  x\n\n",
+    ] {
+        let registry = format!("# Modules\n\n{before}{HEADER}{table}");
+        assert_eq!(
+            check(
+                RULE,
+                "{}",
+                &[
+                    ("src/book/module.ts", book.as_str()),
+                    (REGISTRY, registry.as_str()),
+                    (
+                        "docs/modules/api/book.md",
+                        "## Source Map\n\n- `src/book/module.ts`\n"
+                    ),
+                ]
+            ),
+            [],
+            "{before}"
+        );
+    }
+}
