@@ -4335,23 +4335,133 @@ fn a_generators_options_are_checked_wherever_configuration_sets_them() {
 }
 
 #[test]
-fn a_generate_entry_without_options_lacks_the_options_its_generator_requires() {
+fn a_generate_entry_with_an_unknown_option_or_without_a_required_one_is_refused() {
     let repo = Repo::empty();
-    repo.write(
-        "gate.toml",
-        &format!(
-            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nledger = {{ source = \"acme/rules:ledger@0.1.0\" }}\n\n[generate]\n\"ledger/review-progress\" = {{}}\n"
-        ),
-    );
-    repo.commit("a generator without its required options");
     let plugin = format!("ledger={}", ledger().0.display());
-    for command in ["check", "sync"] {
-        for part in [
-            "gate.toml:8 [generate]: \"ledger/review-progress\" options: ",
-            "path is required; set it",
-        ] {
-            assert_config_error(&repo, &[command, "--plugin", &plugin], part);
+    for (entry, parts) in [
+        (
+            r#""ledger/review-progress" = {}"#,
+            [
+                "gate.toml:8 [generate]: \"ledger/review-progress\" options: ",
+                "path is required; set it",
+            ],
+        ),
+        (
+            r#""ledger/decision-counts" = { options = { decision = "x" } }"#,
+            [
+                "gate.toml:8 [generate]: \"ledger/decision-counts\" options: ",
+                "unknown key decision; the keys are decisions",
+            ],
+        ),
+    ] {
+        repo.write(
+            "gate.toml",
+            &format!(
+                "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nledger = {{ source = \"acme/rules:ledger@0.1.0\" }}\n\n[generate]\n{entry}\n"
+            ),
+        );
+        repo.commit(entry);
+        for command in ["check", "sync"] {
+            for part in parts {
+                assert_config_error(&repo, &[command, "--plugin", &plugin], part);
+            }
         }
+    }
+}
+
+/// The Markdown files below `directory` of this repository, by path.
+fn pages(directory: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(directory).expect("a directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            found.extend(pages(&path));
+        } else if path.extension().is_some_and(|extension| extension == "md") {
+            found.push(path);
+        }
+    }
+    found.sort();
+    found
+}
+
+/// The entries of each `[generate]` table in the text of a page, without the page's indentation:
+/// the lines from the table's header to an empty line or the end of the block.
+fn generate_examples(page: &str) -> Vec<String> {
+    let mut examples = Vec::new();
+    let mut lines = page.lines().map(str::trim);
+    while lines.any(|line| line == "[generate]") {
+        let entries: Vec<&str> = lines
+            .by_ref()
+            .take_while(|line| !line.is_empty() && !line.starts_with("```"))
+            .collect();
+        examples.push(entries.join("\n"));
+    }
+    examples
+}
+
+#[test]
+fn every_generate_example_of_the_pages_and_guides_loads() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut examples = Vec::new();
+    for directory in ["docs/guide", "plugins"] {
+        for page in pages(&root.join(directory)) {
+            let text = std::fs::read_to_string(&page).expect("a page");
+            for example in generate_examples(&text) {
+                examples.push((page.display().to_string(), example));
+            }
+        }
+    }
+    let architecture = std::fs::read_to_string(root.join("docs/architecture.md")).expect("a page");
+    for example in generate_examples(&architecture) {
+        examples.push(("docs/architecture.md".to_owned(), example));
+    }
+    // Every generator has an example, so a reader of the pages that finds none does not pass.
+    for generator in [
+        "agents/adapters",
+        "agents/agents-block",
+        "docs/layout",
+        "ledger/decision-counts",
+        "ledger/layout",
+        "ledger/review-progress",
+        "nestjs/advisory-lock-registry",
+    ] {
+        assert!(
+            examples
+                .iter()
+                .any(|(_, example)| example.contains(&format!("\"{generator}\" = "))),
+            "{generator} has no example"
+        );
+    }
+
+    let builds = [
+        ("agents", agents()),
+        ("docs", component("gate-plugin-docs", "docs")),
+        ("ledger", ledger()),
+        ("nestjs", component("gate-plugin-nestjs", "nestjs")),
+    ]
+    .map(|(name, built)| format!("{name}={}", built.0.display()));
+    let mut arguments = vec!["check"];
+    for build in &builds {
+        arguments.extend(["--plugin", build.as_str()]);
+    }
+    let repo = Repo::empty();
+    for (page, example) in &examples {
+        repo.write(
+            "gate.toml",
+            &format!(
+                "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\nagents = {{ source = \"acme/rules:agents@0.1.0\" }}\ndocs = {{ source = \"acme/rules:docs@0.1.0\", options = {{ kind = \"service\" }} }}\nledger = {{ source = \"acme/rules:ledger@0.1.0\" }}\nnestjs = {{ source = \"acme/rules:nestjs@0.1.0\" }}\n\n[generate]\n{example}\n"
+            ),
+        );
+        // Two pages may hold the same example, and a commit needs a change.
+        repo.write("page.txt", &format!("{page}\n{example}\n"));
+        repo.commit("an example");
+        let output = repo.gate(&arguments);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{page}:\n{example}\n{}",
+            text(&output.stderr)
+        );
     }
 }
 

@@ -14,6 +14,8 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
 
 - the pages of `ledger/decision-counts` and `ledger/review-progress` name their findings in
   full, `gate/sync#ledger/decision-counts` and `gate/sync#ledger/review-progress`, as Gate prints them.
+  The example of `ledger/review-progress` has its options in `options = { ... }`; as it stood, Gate
+  refused it.
 
 ## [0.3.5](https://github.com/ElsiKora/Gate/compare/plugin-ledger-v0.3.4...plugin-ledger-v0.3.5) (2026-12-30)
 

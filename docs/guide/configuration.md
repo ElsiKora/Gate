@@ -37,7 +37,7 @@ file, the key and what is expected, with exit code `2`:
 - a value of the wrong type;
 - a rule id that no configured plugin declares;
 - a project-scope rule in the root `[rules]` (the message points to `[[profiles]]`);
-- options that fail the rule's JSON Schema, including unknown option keys;
+- options that fail the JSON Schema of their rule, generator or plugin, including unknown option keys;
 - an exception without a `reason`, or without a `decision` when `[decision-policy]` requires one;
 - a rule entry that sets a level below its default without a `decision` when `[decision-policy]`
   requires one (checked when the plugins load, since presets come from plugins);

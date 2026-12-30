@@ -206,7 +206,7 @@ world plugin {
   export check: func(request: types.check-request) -> result<types.check-result, types.plugin-error>;
   export generate: func(name: string, project: string, options: string, plugin-options: string)
       -> result<types.generate-result, types.plugin-error>;   // findings surface as
-                                                               // gate/sync#<generator>
+                                                               // gate/sync#<plugin>/<generator>
 }
 ```
 
@@ -339,7 +339,7 @@ tsconfig = "tsconfig.json"
 "ledger/record-status" = { options = { open = ["planned", "in progress"], closed = ["done", "dropped"] } }
 
 [generate]
-"agents/adapters" = { options = { rules = "docs/agents/rules", out = ".claude" } }
+"agents/adapters" = { options = { root = "docs/agents" } }
 
 [steps]
 lint = { run = "pnpm eslint ." }

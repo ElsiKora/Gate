@@ -14,7 +14,7 @@ Each shared plugin keeps its own changelog next to its code.
 unknown option, one of the wrong type, one outside the range its generator declares, or lacks a required
 one. Until now only `gate sync` and `gate sync --check`, which run the generator, reported most of
 these, and a value outside a declared range was reported only by a generator that checks the range
-itself. For Gate's own plugins, whatever `gate sync` accepted is still accepted.
+itself. For Gate's own plugins, every table of options that `gate sync` accepted is still accepted.
 
 The answers about generated files at past commits are computed once more after the upgrade, so the
 first run of the history rules on a long history is slow.
@@ -26,8 +26,11 @@ first run of the history rules on a long history is slow.
   the line and the option, for example
   `gate.toml:8 [generate]: "nestjs/advisory-lock-registry" options: /tab-width: 9 is greater than the maximum of 8`.
   A past commit whose generator options are wrong is now treated as one whose rule options are wrong: the
-  run's own configuration says which of its files are generated, and none counts as drift. A plugin
-  whose generator declares a schema that is not a JSON Schema does not load.
+  run's own configuration says which of its files are generated, and none counts as drift.
+  `git/main-history` can therefore report a file at such a commit that it did not report before (a
+  generated file whose generator the configuration no longer names), and no longer reports a generated
+  file that differed there; an exception for such a finding is then unused. A plugin whose generator
+  declares a schema that is not a JSON Schema does not load.
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 

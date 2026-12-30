@@ -59,5 +59,5 @@ too.
 
 ```toml
 [generate]
-"ledger/review-progress" = { path = "docs/ledger/plans/roadmap.md", cross-cutting-kinds = ["RET"], zero-answer-kinds = ["PROCESS"] }
+"ledger/review-progress" = { options = { path = "docs/ledger/plans/roadmap.md", cross-cutting-kinds = ["RET"], zero-answer-kinds = ["PROCESS"] } }
 ```

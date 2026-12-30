@@ -346,8 +346,8 @@ pub struct GitAnswers {
 /// # Errors
 /// Fails when a plugin is declared with two sources, `gate.lock` pins no download of one, a
 /// pinned download cannot be fetched or does not hash to its pin, a build is not a valid plugin
-/// or is another plugin than its name says, or a rule declares an options schema that is not
-/// JSON.
+/// or is another plugin than its name says, or the plugin, a rule or a generator declares an
+/// options schema that is not a JSON Schema.
 pub(crate) fn load(
     workspace: &Workspace,
     lock: Option<&Lock>,
@@ -1665,7 +1665,8 @@ pub struct PluginGenerators<'w> {
     /// options or settings unusable, an environment error otherwise; sync-state reads this to
     /// decide whether an answer may be stored.
     passing: std::sync::atomic::AtomicBool,
-    /// What the generators reported while they ran, as `gate/sync#<generator>` findings.
+    /// What the generators reported while they ran, as `gate/sync#<plugin>/<generator>`
+    /// findings.
     findings: Mutex<Vec<Finding>>,
     /// How many generators ran and how many the result cache answered.
     generations: Arc<Generations>,
@@ -1761,8 +1762,8 @@ impl<'w> PluginGenerators<'w> {
         )
     }
 
-    /// What the generators that ran so far reported, as `gate/sync#<generator>` findings at level
-    /// error, sorted; taken, so a second call answers only what ran since.
+    /// What the generators that ran so far reported, as `gate/sync#<plugin>/<generator>` findings at
+    /// level error, sorted; taken, so a second call answers only what ran since.
     #[must_use]
     pub fn take_findings(&self) -> Vec<Finding> {
         let mut findings =

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: written, not run yet |
+| Status | in review: one fix round made, not run yet |
 | Release | a later core; the pages with their plugins |
 | Writer | a writer session on `task/T-146-generator-options-checked` |
 | Reviewer | an independent review session |
@@ -60,7 +60,7 @@ gate --test plugins generator_options_failing` exits 101, because `gate check` e
 
 ## What an existing user meets
 
-- **No value `gate sync` takes from Gate's own generators is refused.** The seven generators are
+- **Every table of options `gate sync` takes from Gate's own generators is still taken.** The seven generators are
   `agents/adapters`, `agents/agents-block`, `docs/layout`, `ledger/decision-counts`, `ledger/layout`,
   `ledger/review-progress` and `nestjs/advisory-lock-registry`. Only the last declares limits (`print-width`
   80 to 1000, `tab-width` 1 to 8), and it checks them itself. Its check stays: the plugin also runs in
@@ -74,10 +74,14 @@ gate --test plugins generator_options_failing` exits 101, because `gate check` e
 - **A commit in history** whose generator options are wrong is now answered as one with wrong rule
   options: its configuration is not valid, so the run's own configuration answers for the whole commit,
   and no drift is reported there. Until now only the paths of the failing generator were answered from
-  the run's configuration. `SYNC_STATE_VERSION` goes up by one, so no stored answer of before is used.
+  the run's configuration. `git/main-history` can therefore report a file at such a commit that it did
+  not report before (a generated file whose generator the configuration no longer names), and no longer
+  reports a generated file that differed there; an exception for such a finding is then unused. `SYNC_STATE_VERSION` goes up by one, so no stored answer of before is used.
 
 What stays unseen: whatever the schema cannot say and the generator checks itself, such as a path that
-leaves the project. That still fails only when the generator runs.
+leaves the project. That still fails only when the generator runs. So does a whole number written with a
+fraction, such as `tab-width = 2.0`: JSON Schema counts it as an integer, and the generator does not.
+Refusing it at the check would take a rule of its own for every number.
 
 ## Tests
 
@@ -85,7 +89,9 @@ leaves the project. That still fails only when the generator runs.
   - the test above, for `gate check`, `gate sync` and `gate sync --check`;
   - options from a file, which the error names; options from a `[[profiles]]` entry of the root; both ends
     of the range pass and reach the generator;
-  - an entry without options whose generator requires some (`ledger/review-progress`);
+  - an entry without options whose generator requires some (`ledger/review-progress`), and one with an
+    unknown option (`ledger/decision-counts`);
+  - every `[generate]` example in `docs/architecture.md`, the guides and the plugins' pages loads;
   - a run with `--rule`, and a `--staged` run, that do not run the plugin;
   - a past commit with wrong generator options is answered by the run's configuration, without drift.
 - `crates/gate-host`, a unit test: a generator schema that is not a JSON Schema breaks the plugin for good.
@@ -100,12 +106,15 @@ the key of the answer.
 
 ## Resume point
 
-2026-12-30: the lead said yes to the design, and the test failed on the old code as expected. The code,
-the tests, the pages and the changelogs are written; the change is not compiled or run yet. Next: a short
-run on the farm, then the review.
+2026-12-30: the lead said yes to the design, and the test failed on the old code as expected. The
+review of `fbd24a30` found nothing that must be fixed, three points that should be and eight small ones;
+all are taken in, except the comment below and a check for `2.0`. The change is not compiled or run yet.
+Next: the merge of T-148 through `main`, the short run, then the full round.
 
 - T-148 renames `LoadFailure.lasting` to `next_run`. Whichever branch merges second changes the one
   assertion of the new unit test here, to `assert_eq!(failure.next_run, NextRun::Same)`.
 - `SYNC_STATE_VERSION` is 9 here; T-157 may raise it too, and the lead settles the number at the merge.
-- Left as it is: a comment in `plugins/nestjs/src/generators/advisory_lock_registry.rs` says that the core
-  reads no generator's schema. It is true for the cores before this change, and the check it explains stays.
+- To be corrected here once T-156 is on `main`, else planned by the lead: a comment in
+  `plugins/nestjs/src/generators/advisory_lock_registry.rs` says that the core reads no generator's schema. The check it explains stays, for older cores.
+- `wit/gate.wit` still says `gate/sync#<generator>`; the file is left alone because its bytes may matter
+  for released plugins.
