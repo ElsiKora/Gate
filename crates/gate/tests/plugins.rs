@@ -806,8 +806,9 @@ fn a_generator_whose_output_sync_refuses_answers_its_paths_without_failing() {
     );
     assert_eq!(
         stored_answers(&repo),
-        2,
-        "a refused output is the configuration's: the answer is stored"
+        3,
+        "a refused output is the configuration's: the answer is stored, and the commit's entry and \
+         the configuration's lead to it"
     );
 }
 
@@ -831,7 +832,7 @@ fn a_run_dependent_answer_follows_the_files_the_runs_generators_read() {
         messages,
         ["sync-state HEAD~1: produced gen/a.md; drift gen/a.md"]
     );
-    assert_eq!(stored_answers(&repo), 2);
+    assert_eq!(stored_answers(&repo), 3);
 
     // The run's configuration is the same; the file its generator reads is not.
     repo.write("apps/one/gen.list", "gen/b.md\n");
@@ -843,9 +844,52 @@ fn a_run_dependent_answer_follows_the_files_the_runs_generators_read() {
     );
     assert_eq!(
         stored_answers(&repo),
-        3,
+        4,
         "a new answer under the new outputs"
     );
+}
+
+#[test]
+fn an_answer_no_generator_failed_for_does_not_run_the_runs_generators() {
+    let repo =
+        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
+    let adopted = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    repo.write(
+        "gate.toml",
+        concat!(
+            "[gate]\nversion = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\n\n[agents]\nrules = \"docs/rules\"\n"
+        ),
+    );
+    repo.write("apps/one/gen.list", "gen/a.md\n");
+    repo.commit("old format: the run's configuration answers");
+    repo.write("gate.toml", &adopted);
+    repo.write("apps/one/gate.toml", &writing(r#"list = "gen.list""#));
+    repo.commit("moved to Gate: it writes what gen.list names");
+
+    let expected = ["sync-state HEAD~1: produced gen/a.md; drift none"];
+    let (messages, ran, generated) = probe_generated(&repo);
+    assert_eq!(messages, expected);
+    assert_eq!(ran, ["one"]);
+    assert_eq!(
+        generated.as_deref(),
+        Some("1 ran, 0 from the cache"),
+        "on the commit's tree only"
+    );
+    assert_eq!(stored_answers(&repo), 2);
+
+    let (messages, ran, generated) = probe_generated(&repo);
+    assert_eq!(messages, expected);
+    assert!(ran.is_empty(), "{ran:?}");
+    assert_eq!(generated, None, "the stored answer needs no generator");
+
+    // What the run's generator writes on the run's tree is no part of the answer.
+    repo.write("apps/one/gen.list", "gen/b.md\n");
+    let (messages, _, generated) = probe_generated(&repo);
+    assert_eq!(messages, expected);
+    assert_eq!(generated, None);
+    assert_eq!(stored_answers(&repo), 2, "the same answer");
 }
 
 /// One `gate check --timings` with the built probe: its findings, sorted, the calls that ran,

@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Write as _;
+use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -3673,9 +3674,8 @@ struct RunContext {
     /// The paths each generator writes under the run's configuration, by project and generator,
     /// computed on first use.
     outputs: OnceLock<RunOutputs>,
-    /// The hash a run-dependent answer is stored under: the configuration's and the run outputs',
-    /// computed on first use.
-    key: OnceLock<Sha256Sum>,
+    /// The hash of the configuration and of `outputs`, computed on first use.
+    outputs_hash: OnceLock<Sha256Sum>,
 }
 
 /// The paths each generator writes under the run's configuration, on the run's tree.
@@ -3964,15 +3964,39 @@ const SYNC_STATE_VERSION: u32 = 8;
 
 /// The first byte of a stored answer that holds the paths.
 const ANSWER: u8 = b'p';
-/// The first byte of a commit's stored answer that depends on the run's configuration: the
-/// paths are stored under the key that adds that configuration's hash.
+/// The first byte of a stored answer that depends on more of the run than its key holds: under the
+/// commit's key, on the run's configuration, whose hash the next key adds; under that key, on the
+/// paths the run's generators write too, which the last key adds.
 const RUN_DEPENDENT: u8 = b'r';
 
-/// The sync state at a commit, whether the run's configuration took part in it, and whether it
-/// may be stored for good.
+/// What a key of a run-dependent answer adds: the hash of the run's configuration.
+const CONFIGURATION: &str = "configuration";
+/// What it adds for an answer that a failed generator took part in: the hash of the configuration
+/// and of the paths the run's generators write.
+const OUTPUTS: &str = "outputs";
+
+/// The cache key of a `sync-state` answer: the commit, the core's version, the `--plugin` `builds`,
+/// and what of the run the answer depends on ([`CONFIGURATION`] or [`OUTPUTS`], and its hash).
+fn answer_key(commit: &str, builds: &str, run: Option<(&str, &Sha256Sum)>) -> Sha256Sum {
+    let mut hasher = Sha256::new();
+    hasher.update(format!(
+        "{SYNC_STATE}\0{SYNC_STATE_VERSION}\0{}\0{commit}\0{builds}",
+        env!("CARGO_PKG_VERSION")
+    ));
+    if let Some((what, hash)) = run {
+        hasher.update(format!("{what}\0{}\0", hash.as_str()));
+    }
+    Sha256Sum::from_digest(&hasher.finalize())
+}
+
+/// The sync state at a commit, what of the run took part in it, and whether it may be stored for
+/// good.
 struct Computed {
     state: SyncState,
+    /// The run's configuration took part in it.
     uses_run: bool,
+    /// The paths the run's generators write took part in it: a generator failed at the commit.
+    uses_outputs: bool,
     /// False when a generator failed with an environment error (a passing failure) or the run
     /// outputs it used came from one: the answer holds for this run only.
     lasting: bool,
@@ -4205,29 +4229,19 @@ impl GitHistory {
     /// not produce. A commit without a `gate.toml` generates nothing.
     ///
     /// Answers are stored in the cache by commit, core version and `--plugin` builds; an answer
-    /// the run's configuration took part in is stored under the hash of that configuration and of
-    /// the run's generator outputs as well, and the commit's entry points there. An answer a
-    /// generator's environment error took part in is not stored.
+    /// the run's configuration took part in is stored under the hash of that configuration as well,
+    /// and one a failed generator took part in under the paths the run's generators write too; the
+    /// entry under the shorter key says so. Only that last kind runs the run's generators. An answer
+    /// a generator's environment error took part in is not stored.
     ///
     /// # Errors
     /// Fails when git cannot read the commit, a plugin the commit pins cannot be fetched or does
     /// not match its pin, or the run's own configuration or plugins fail.
     fn sync_state_at(&self, commit: &str) -> Result<SyncState> {
         let cache = Cache::from_env()?;
-        let own_key = self.state_key(commit, None);
-        match stored(&cache, &own_key)? {
-            Some((ANSWER, state)) => {
-                self.counted.stored.fetch_add(1, Ordering::Relaxed);
-                return Ok(state);
-            }
-            Some(_) => {
-                let run_key = self.state_key(commit, Some(self.run_key()?));
-                if let Some((_, state)) = stored(&cache, &run_key)? {
-                    self.counted.stored.fetch_add(1, Ordering::Relaxed);
-                    return Ok(state);
-                }
-            }
-            None => {}
+        if let Some(state) = self.stored_state(&cache, commit)? {
+            self.counted.stored.fetch_add(1, Ordering::Relaxed);
+            return Ok(state);
         }
 
         self.counted.computed.fetch_add(1, Ordering::Relaxed);
@@ -4235,21 +4249,42 @@ impl GitHistory {
         if !computed.lasting {
             return Ok(computed.state);
         }
+        let mut key = self.state_key(commit, None);
+        let further = |key: &Sha256Sum| {
+            self.writes
+                .note(store(&cache, key, RUN_DEPENDENT, &SyncState::default()));
+        };
         if computed.uses_run {
-            let run_key = self.state_key(commit, Some(self.run_key()?));
-            self.writes
-                .note(store(&cache, &run_key, ANSWER, &computed.state));
-            self.writes.note(store(
-                &cache,
-                &own_key,
-                RUN_DEPENDENT,
-                &SyncState::default(),
-            ));
-        } else {
-            self.writes
-                .note(store(&cache, &own_key, ANSWER, &computed.state));
+            further(&key);
+            let hash = &self.run_context()?.hash;
+            key = self.state_key(commit, Some((CONFIGURATION, hash)));
         }
+        if computed.uses_outputs {
+            further(&key);
+            key = self.state_key(commit, Some((OUTPUTS, self.outputs_hash()?)));
+        }
+        self.writes
+            .note(store(&cache, &key, ANSWER, &computed.state));
         Ok(computed.state)
+    }
+
+    /// The answer an earlier run stored for `commit`, when it still holds in this run.
+    fn stored_state(&self, cache: &Cache, commit: &str) -> Result<Option<SyncState>> {
+        let answered = |found: Option<(u8, SyncState)>| match found {
+            Some((ANSWER, state)) => ControlFlow::Break(Some(state)),
+            Some(_) => ControlFlow::Continue(()),
+            None => ControlFlow::Break(None),
+        };
+        if let ControlFlow::Break(state) = answered(stored(cache, &self.state_key(commit, None))?) {
+            return Ok(state);
+        }
+        let hash = &self.run_context()?.hash;
+        let key = self.state_key(commit, Some((CONFIGURATION, hash)));
+        if let ControlFlow::Break(state) = answered(stored(cache, &key)?) {
+            return Ok(state);
+        }
+        let key = self.state_key(commit, Some((OUTPUTS, self.outputs_hash()?)));
+        Ok(stored(cache, &key)?.map(|(_, state)| state))
     }
 
     /// [`GitHistory::sync_state_at`] without the cache.
@@ -4263,6 +4298,7 @@ impl GitHistory {
             return Ok(Computed {
                 state: SyncState::default(),
                 uses_run: false,
+                uses_outputs: false,
                 lasting: true,
             });
         }
@@ -4404,7 +4440,7 @@ impl GitHistory {
                     hash: configuration_hash(workspace)?,
                     loaded: Some(loaded),
                     outputs: OnceLock::new(),
-                    key: OnceLock::new(),
+                    outputs_hash: OnceLock::new(),
                 })
             })
             .as_ref()
@@ -4439,13 +4475,12 @@ impl GitHistory {
         }))
     }
 
-    /// The hash a run-dependent answer is stored under: the run configuration's, and the paths
-    /// each of its generators writes on the run's tree (they read the run's files, which the
-    /// configuration's hash does not cover).
-    fn run_key(&self) -> Result<&Sha256Sum> {
+    /// The hash of the run's configuration and of the paths each of its generators writes on the
+    /// run's tree (they read the run's files, which the configuration's hash does not cover).
+    fn outputs_hash(&self) -> Result<&Sha256Sum> {
         let context = self.run_context()?;
-        if let Some(key) = context.key.get() {
-            return Ok(key);
+        if let Some(hash) = context.outputs_hash.get() {
+            return Ok(hash);
         }
         let outputs = self.run_outputs()?;
         let mut hasher = Sha256::new();
@@ -4461,7 +4496,7 @@ impl GitHistory {
             }
         }
         Ok(context
-            .key
+            .outputs_hash
             .get_or_init(|| Sha256Sum::from_digest(&hasher.finalize())))
     }
 
@@ -4538,8 +4573,8 @@ impl GitHistory {
             .iter()
             .filter_map(|finding| finding.location.as_ref()?.path().map(str::to_owned))
             .collect();
-        let uses_run = !failed.is_empty();
-        if uses_run {
+        let uses_outputs = !failed.is_empty();
+        if uses_outputs {
             let run_outputs = self.run_outputs()?;
             transient |= run_outputs.transient;
             for key in &failed {
@@ -4567,20 +4602,15 @@ impl GitHistory {
                 produced: produced.into_iter().collect(),
                 drift: drift.into_iter().collect(),
             },
-            uses_run,
+            uses_run: uses_outputs,
+            uses_outputs,
             lasting: !transient,
         })
     }
 
-    /// The cache key of a `sync-state` answer: the commit, the core's version, the `--plugin`
-    /// builds, and for an answer the run's configuration took part in, [`GitHistory::run_key`].
-    fn state_key(&self, commit: &str, configuration: Option<&Sha256Sum>) -> Sha256Sum {
-        let mut hasher = Sha256::new();
-        hasher.update(format!(
-            "{SYNC_STATE}\0{SYNC_STATE_VERSION}\0{}\0{commit}\0",
-            env!("CARGO_PKG_VERSION")
-        ));
-        hasher.update(self.builds.get_or_init(|| {
+    /// [`answer_key`] for `commit` with this run's `--plugin` builds.
+    fn state_key(&self, commit: &str, run: Option<(&str, &Sha256Sum)>) -> Sha256Sum {
+        let builds = self.builds.get_or_init(|| {
             self.overrides
                 .iter()
                 .fold(String::new(), |mut builds, (name, (_, bytes))| {
@@ -4588,11 +4618,8 @@ impl GitHistory {
                     let _ = write!(builds, "{name}\0{}\0", sha256.as_str());
                     builds
                 })
-        }));
-        if let Some(configuration) = configuration {
-            hasher.update(format!("configuration\0{}\0", configuration.as_str()));
-        }
-        Sha256Sum::from_digest(&hasher.finalize())
+        });
+        answer_key(commit, builds, run)
     }
 }
 
@@ -5436,6 +5463,24 @@ mod tests {
             ),
             vec!["a table of first, second and third is not a string or an integer"]
         );
+    }
+
+    #[test]
+    fn a_sync_state_key_of_the_earlier_layout_is_no_key_of_this_one() {
+        let commit = "c".repeat(40);
+        let configuration = Sha256Sum::from_digest(&[1; 32]);
+        // Before, each run-dependent answer was stored under the configuration's hash and the
+        // outputs', here none, both under the name `configuration`.
+        let run = format!("{}\0", configuration.as_str());
+        let run = Sha256Sum::from_digest(&Sha256::digest(run.as_bytes()));
+        let earlier = answer_key(&commit, "", Some((CONFIGURATION, &run)));
+        let keys = [
+            answer_key(&commit, "", None),
+            answer_key(&commit, "", Some((CONFIGURATION, &configuration))),
+            answer_key(&commit, "", Some((OUTPUTS, &run))),
+        ];
+        assert!(!keys.contains(&earlier));
+        assert!(keys[0] != keys[1] && keys[1] != keys[2] && keys[0] != keys[2]);
     }
 
     #[test]

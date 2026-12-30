@@ -17,6 +17,10 @@ Each shared plugin keeps its own changelog next to its code.
   already said that compiling does not count, but only the run's own plugins were left out, so the
   first `git/main-history` run after a clone could fail on its budget. `--timings` counts these modules
   too, and says how many were loaded for `sync-state`.
+- **host:** a `git.sync-state` answer that follows the run's configuration no longer runs the run's
+  generators on the run's own tree, unless a generator failed at that commit. They ran only to look up
+  the stored answer, so even a run with every answer stored could wait for a slow generator. The answers
+  are the same; those stored by an earlier version are computed once more, as after any core upgrade.
 
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/v0.3.7...v0.3.8) (2026-12-30)
 

@@ -110,7 +110,7 @@ Where the 14,598 ms of the cold run go, over all 19 calls:
   write, so they run to build the key. Their stored result was gone, because the cold run's old commits
   overwrite it. A second warm run would find it, until a commit changes a record file.
 
-## Proposal (waiting for the lead's yes)
+## Proposal (accepted by the lead)
 
 | Part | Cold | Warm | Can an answer differ from one computed alone? |
 | --- | --- | --- | --- |
@@ -191,8 +191,22 @@ generators. `over_budget` does not change.
 - Tests, both without a clock: `Loads` adds the parts up, and a run whose `sync-state` compiles a plugin
   the run left out reports it in `--timings`.
 
+## Decisions of the lead (2026-12-30)
+
+- Part 1 is written on this branch. `SYNC_STATE_VERSION` is not raised here; T-146 raises it.
+- Part 2 becomes a task of its own, T-163, on a branch cut after the open `ledger` tasks are merged. It goes
+  ahead if the second measurement shows that it takes at least a third off the cold time.
+- Part 3 is accepted.
+- What is not proposed stays out, for the reasons given.
+
+As written, part 1 keeps an answer under one of three keys: the commit's; the commit's with the hash of
+the run's configuration; and, where a generator failed, with that hash and the paths the run's generators
+write. An entry under a shorter key says that the next one holds the answer. The two run-dependent keys
+have their own names, so no key of the earlier layout is read as one of them. Tests: a second run with a
+stored answer runs no generator, also after the run's outputs changed; a failed generator's answer still
+follows them; the earlier key is none of the new ones.
+
 ## Resume point
 
-2026-12-30: the budget part is written, its short run is queued. The first measurement and the proposal
-are in this file. Next: a second measurement for part 2, then the lead's yes. No other product code
-before.
+2026-12-30: the budget part and part 1 are written; part 1 is not compiled yet. Next: the texts of the
+guide and the rule's page, the numbers of the second measurement, then the review of the whole task.

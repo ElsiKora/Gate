@@ -472,7 +472,9 @@ all = ["lint", "unit"]
   schema included), it uses the run's own configuration and generators for `produced` and
   answers no `drift`: files another tool wrote cannot be judged by this core's generators, so on such
   a commit a history rule tells a generated file from a hand-written one by its path alone. That
-  answer is cached under the commit id and the run configuration's hash. A generator's error at a
+  answer is cached under the commit id and the run configuration's hash. One that a failed generator
+  took part in is cached under the paths the run's generators write on the run's tree too, since these
+  stand in for what it could not produce; only for such an answer do they run there. A generator's error at a
   commit never fails the call: it answers the paths it could not produce, and the answer is stored
   only when the error is lasting (the component does not load under this core, or the generator
   answers the same way on every run). A pinned plugin that cannot be fetched or does not match its
