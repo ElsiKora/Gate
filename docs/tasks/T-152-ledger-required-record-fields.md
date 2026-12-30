@@ -12,8 +12,8 @@
 ## Goal
 
 `ledger/records` requires `Status`, `Blocked by`, `Commit` and `Owning repository`, but only of paired
-records, those that a plan heading names. An implementation record without a plan heading may lose any
-of them, and every rule passes. A consumer met this: the replay of a branch dropped the last two lines
+records: those of the one plan that `[plugins.ledger] options` `parity` names. Any other implementation
+record may lose any of them, and every rule passes. A consumer met this: the replay of a branch dropped the last two lines
 of a neighbouring record, `Owning repository` and `Commit`, without a conflict, because two records
 ended alike. Of its 905 implementation records, 865 have a `Commit`.
 
