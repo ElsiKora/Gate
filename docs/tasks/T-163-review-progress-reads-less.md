@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | planned, if its measurement shows at least a third less |
+| Status | design written, waiting for the lead's yes |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-163-review-progress-reads-less` |
 | Reviewer | an independent review session |
@@ -28,6 +28,90 @@ files and the follow-ups in full, while its table needs the `Status` of the impl
 - One round on the farm exits 0 on the pushed tip, with the `ledger` component.
 - No tag is pushed. The lead releases.
 
+## The measurement (farm, 2026-12-30)
+
+T-157's synthetic repository, the core of main at `5213b133` with its timing lines, `gate check --rule
+git/main-history --timings --plugin ledger=<build>` with every plugin compiled and no stored answer, two
+rounds. Four builds of the component:
+
+| Build | What it is | Wall | `review-progress` in all, and its runs |
+| --- | --- | --- | --- |
+| `base` | main at `5213b133` | 15,830 and 15,790 ms | 12,574 and 13,019 ms, 20 runs |
+| `t147` | with T-147's reader | 15,921 and 16,857 ms | 13,140 and 14,037 ms, 20 runs |
+| `lean` | `t147`, reading the `Status` of the implementation records only | 6,436 and 6,778 ms | 3,959 and 4,085 ms, 20 runs |
+| `own` | `t147`, reading no record at all | 2,442 and 2,384 ms | 16 and 15 ms, 1 run |
+
+- **`own` is no candidate.** It was built to show what the generator costs without its records: the roadmap
+  and the decision index alone. It skips the step that looks up the queue, so it writes 0 in the four rows
+  of `I/V pairs`, and it cannot report the two problems of a queue row (a record that is missing, and one
+  without a status). It ran once: the commits do not change the roadmap, so its stored result answered the
+  others. Reading and parsing the records is therefore nearly all of the cost.
+- **What a repository gains.** `--plugin` gave the build to all 19 commits. In a real run a commit that pins
+  its own older `ledger` keeps that one. In the report's shape these are 4 of the 19. Counting the saving
+  on the other 15 only, from the times of each commit, the cold run falls from 15.8 s to 8.8 and 9.3 s: 44
+  and 41 % less, which is more than the third the task asks for.
+- **The same answers.** Without the line that names the build and its sha256, the output of all 12 checks
+  is the same, and so are the lines of `gate sync`. The generated roadmap was compared byte for byte for
+  `base`, `t147` and `lean`, and was the same; for `own` it was left out, since its counts are wrong.
+
+## Design (proposed)
+
+The generator reads the records the execution queue names, and of them the `Status`:
+
+- **An empty queue reads no record.** Nothing else in the generator looks at the implementation files.
+- **Otherwise it reads the implementation collection** (`implementation` and its same-stem directory), finds
+  the record lines as now, keeps the first definition of each id the queue names, and takes the status from
+  its section. It no longer reads the verification collection and the follow-ups, and no longer collects
+  the other fields.
+- **One reader.** `records.rs` gets a function that answers the status of the named records. It uses
+  `read_records`, the function the rules use, with the matches filtered to these ids and a field pattern
+  for `Status` alone. So a record, its section, its fenced code, the first of two definitions and the
+  leading backticked value are read by the same code as before. `Ledger::read` does not change.
+- `queue_pairs` takes the answer instead of a `Ledger`: an id that is absent is "no implementation record",
+  one without a value "no status". The texts, lines, order and keys of the problems stay.
+
+**Can a problem go unreported?** No. The generator reports what `parse` finds in the roadmap, the untracked
+roadmap or index, the block, and the two problems of a queue row. Only the last two need records, and
+only implementation records: `Execution I/V pairs` has always been counted by the implementation status.
+`Ledger::read` reports nothing about the files it reads, so not reading the verification files hides
+nothing.
+
+**What changes for a user.** The table and the problems are the same. A stored result of the generator now
+stays valid when only verification or follow-up files change, so `gate sync` and the history rules run it
+less often. No option, text or key changes.
+
+**Not proposed: stopping at the last named record.** The files could be read in order until every id is
+found. In the two real ledgers that configure the generator that is after 80 of 112 files (17,043 of 18,365
+KiB, 195 rows) and after all 7 files (66 rows), so it saves little.
+
+### Proof of the same table
+
+`cmprun.sh` of T-147 runs `gate sync --check` on seven exported ledgers. Two of them configure this generator,
+so on the other five it proves nothing about it. The comparison therefore has three parts, each with the
+released `ledger` 0.3.6 and the new component, outside this repository, as counts here:
+
+1. The two ledgers that configure it, as they are: `gate sync --check` finds nothing out of date, and the
+   written roadmap is the same byte for byte.
+2. All seven, with a made-up roadmap whose queue names every implementation record of the ledger and one that
+   does not exist: the same roadmap byte for byte, and the same problems with their lines. Two of the
+   seven have no such record, so they check the problem only.
+3. Ten earlier states of the larger of the two ledgers, spread over its history, as in part 1.
+
+### Tests
+
+- The existing tests of the generator pass unchanged.
+- The two problems of a queue row, a record defined twice with two statuses (the first counts), a `Status` in
+  fenced code, a second `Status` line, a status without backquotes, and a record in a file of the
+  same-stem directory: each row counted as `Ledger::read` would count it.
+- The read set: with a filled queue no verification or follow-up file is read, with an empty queue no
+  implementation file either.
+- The times before and after on the farm, with main and the new component.
+
+### Open questions for the lead
+
+None that block. The page gets one sentence: which files a filled queue reads.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from T-157's proposal. The measurement is queued.
+2026-12-30: the measurement and the design are written on `task/T-163-review-progress-reads-less`. No code
+yet: it waits for the lead's yes.
