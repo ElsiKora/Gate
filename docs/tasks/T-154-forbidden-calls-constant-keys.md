@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: the code waits for a short run |
+| Status | in review: the fix round is made, the farm run is next |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-154-forbidden-calls-constant-keys` |
 | Reviewer | an independent review session |
@@ -98,8 +98,8 @@ reports a call of a safe stand-in that only has the member's type.
 - `<n>` in the key `<receiver>.<member>#<n>` counts uses in source order. A new finding above an old one with
   the same name takes the old one's number, so a baseline shows one new finding for each new use, but it
   may show it at the later line.
-- A finding on `source[MANAGER].query()` moves from the target `<path>:query` to
-  `<path>:manager.query`, and its key likewise. A baseline entry or an exception for it has to be written again.
+- A finding whose receiver is read through a constant key, such as `source[MANAGER].query()`, moves from
+  the target `<path>:query` to `<path>:manager.query`, and its key likewise. A baseline entry or an exception for it has to be written again.
 
 The changelog says all three.
 
@@ -139,6 +139,21 @@ The design at `31b83042` was approved on 2026-12-30.
 Added by the lead: a test of the exact target and key of `source[MANAGER].query()` in an entry without
 `receivers`, and one that `db.query[KEY]` is no use of the member, for a constant and for an imported key.
 
+### The review of `7604229d`
+
+One M, two S and four N; the one fix round answers them.
+
+- M1: two names in one test were too alike for clippy; one is renamed.
+- S1: the changelog names every form whose receiver gets a name, and says which entries with `receivers`
+  report them now.
+- S2: the page says that a receiver's key without a known name leaves the receiver unnamed, and that a
+  function handed over bound or wrapped is a `#call`.
+- N1: a type in an inner scope and a namespace of types only are tested. N3: the page says that the strict
+  form misses no direct call whose member has a known name.
+- N2, a constant exported from another block of the same namespace, is left: the parser's scopes do not
+  join the blocks, and the case is very rare.
+- N4, the row of `docs/plan.md`, is the lead's.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `typescript` component.
@@ -146,6 +161,5 @@ Added by the lead: a test of the exact target and key of `source[MANAGER].query(
 
 ## Resume point
 
-2026-12-30: the code, the tests, the page and the changelog are written on
-`task/T-154-forbidden-calls-constant-keys`. Nothing is compiled yet. Next: a short run on the farm, then the
-review.
+2026-12-30: the review of `7604229d` is answered on `task/T-154-forbidden-calls-constant-keys`. Nothing is
+compiled yet. Next: the run on the farm.
