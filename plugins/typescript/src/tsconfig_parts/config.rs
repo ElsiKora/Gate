@@ -511,6 +511,7 @@ impl Source<'_> {
             }),
             check_js: self.switch(options, "checkJs")?,
             resolve_json_module: self.switch(options, "resolveJsonModule")?,
+            ..Settled::default()
         };
 
         let solution = given(&self.object, "references")
