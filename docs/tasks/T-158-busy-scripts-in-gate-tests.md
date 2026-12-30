@@ -68,8 +68,9 @@ runs: the page whose mode a test stages, and a cache directory made read-only.
 - **The full round on `9f2527c9`**, joined with T-167: fmt, clippy, `cargo deny`, the release build and every test of the
   workspace exit 0; tests passed 2040 failed 0 ignored 7.
 - **The independent review of `9497be85`**: merge, one minor point and one small one, both in this file and taken in.
-- The 50 repeated runs of each binary are still to come. They take hours, so the farm does them at night.
+- **50 repeated runs of each binary on `9497be85`**, on the farm, with eight test threads: `cli` in 182 s, `distribution` in 2,058 s and
+  `plugins` in 5,405 s (two jobs of 25). None of the 150 runs failed, and none met "Text file busy".
 
 ## Resume point
 
-2026-12-30: merged by the lead. The release is none: tests only. The repeated runs are recorded here when they are done.
+2026-12-30: merged by the lead. The release is none: tests only. The repeated runs passed the same day.
