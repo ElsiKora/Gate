@@ -11,8 +11,8 @@
 
 ## Goal
 
-`typescript/barrel-imports` reads static imports alone. A late `import("@/shared/brand/brands/a/logo")` and
-Vite's `import.meta.glob("../brands/*/brand.ts")` reach past a folder's barrel, and nothing says so. A folder
+`typescript/barrel-imports` reads static imports alone. A late `import("@/shared/themes/a/logo")` and
+Vite's `import.meta.glob("../themes/*/theme.ts")` reach past a folder's barrel, and nothing says so. A folder
 that is loaded late is mostly reached in just these ways.
 
 ## Scope

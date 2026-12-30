@@ -22,9 +22,9 @@ have them cannot say so, and a fault at the start of the work goes unseen.
 ## Scope
 
 1. `frontend/style-files` gets the option `theme-files`, a list of globs relative to the project root,
-   `[]` by default: `theme-files = ["src/shared/brand/brands/*/theme.css"]`. It takes the finding `global`
+   `[]` by default: `theme-files = ["src/shared/themes/*/theme.css"]`. It takes the finding `global`
    from the place of these files alone. Reported as before:
-   - another stylesheet beside a theme file (`.../brands/a/extra.css`);
+   - another stylesheet beside a theme file (`src/shared/themes/a/extra.css`);
    - a component's global stylesheet (`src/shared/ui/button/button.css`);
    - an import of any global stylesheet from outside the app layer, a theme file included;
    - a second global stylesheet that the code imports: the app's one global stylesheet imports the themes.

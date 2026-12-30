@@ -18,7 +18,7 @@ each must hold. A missing logo or a missing CSS variable shows only on the page 
 ## Scope
 
 1. Design first. Write the shape in this file and message the lead before any code. Cover:
-   - **The set.** A glob for the folders (`src/shared/brand/brands/*`) and what is compared: the paths of the
+   - **The set.** A glob for the folders (`src/shared/themes/*`) and what is compared: the paths of the
      files, the names of the CSS custom properties in a named file, the keys of a named JSON file.
    - **What is right.** The union of all folders, or one folder named as the model. Say which gives the finding
      a reader can act on, and that one fault gives one finding.
