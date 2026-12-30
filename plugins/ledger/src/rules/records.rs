@@ -56,8 +56,8 @@ pub struct RequiredFields {
     /// The names of the fields, as the record writes them before the colon.
     #[schemars(length(min = 1))]
     pub fields: Vec<String>,
-    /// The entry holds for a record whose status starts with one of these, compared as written;
-    /// absent, for every record.
+    /// The entry holds for a record whose status, the text inside its backticks, starts with one of
+    /// these, letter case included; absent, for every record.
     #[schemars(length(min = 1))]
     pub status_prefixes: Option<Vec<String>>,
 }
@@ -99,6 +99,13 @@ impl RequiredFields {
         {
             return Err(Error::config(format!(
                 "{OPTION} has an entry with empty status-prefixes; write the start of a status, or remove the key to require the fields of every record"
+            )));
+        }
+        if let Some(prefix) = self.status_prefixes.iter().flatten().find(|prefix| {
+            prefix.contains(['`', '\n']) || trim(prefix).chars().next() != prefix.chars().next()
+        }) {
+            return Err(Error::config(format!(
+                "{OPTION} has the status prefix {prefix:?}; write the start of the status without its backticks and without white space before it, such as \"completed\""
             )));
         }
         Ok(())

@@ -1106,8 +1106,10 @@ impl Analysis<'_, '_> {
     }
 
     /// Reports each field that `required-fields` asks of an implementation record with `status` and
-    /// that the record does not have exactly once and not empty. Left out is what `record-field`
-    /// reports: the fields a paired record must have, and a repeated or empty `Status` or `Blocked by`.
+    /// that the record does not have exactly once and not empty, and a required `Status` that names
+    /// no status, since the entries with `status-prefixes` then hold for nothing. Left out is what
+    /// `record-field` reports: the fields a paired record must have, and a repeated or empty `Status`
+    /// or `Blocked by`.
     fn required_fields(
         &mut self,
         fields: &Fields,
@@ -1118,6 +1120,7 @@ impl Analysis<'_, '_> {
         let tracking = self.tracking;
         let At { path, .. } = &entry.location;
         let id = &entry.id;
+        let mut judged: Vec<&str> = Vec::new();
 
         for name in tracking
             .required_fields
@@ -1128,22 +1131,28 @@ impl Analysis<'_, '_> {
             let names = same_field(name);
             let known = names[0];
 
-            if is_paired && PAIRED_FIELDS.contains(&known) {
+            if judged.contains(&known) || (is_paired && PAIRED_FIELDS.contains(&known)) {
                 continue;
             }
 
+            judged.push(known);
             let message = match values(fields, &names).as_slice() {
                 [] => format!(
-                    "{path} {id} has no {name} field; write \"  - {name}: <value>\" below the record's line"
+                    "{path} {id} has no {known} field; write \"  - {known}: <value>\" below the record's line"
                 ),
-                [value] if !value.is_empty() => continue,
+                [value] if !value.is_empty() => {
+                    if known != "Status" || status.is_some() {
+                        continue;
+                    }
+                    format!("{path} {id} Status must start with a non-empty backticked value")
+                }
                 _ if OPTIONAL_FIELDS.contains(&known) => continue,
-                _ => format!("{path} {id} must contain exactly one non-empty {name} field"),
+                _ => format!("{path} {id} must contain exactly one non-empty {known} field"),
             };
             self.findings.emit_targeted(
                 "required-field",
                 &entry.location,
-                format!("{id}/{name}#required"),
+                format!("{id}/{known}#required"),
                 format!("{path}:{id}"),
                 message,
             );

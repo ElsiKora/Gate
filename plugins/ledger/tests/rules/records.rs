@@ -239,6 +239,34 @@ fn a_paired_record_gets_no_second_finding_for_the_fields_it_must_have() {
     assert_eq!(required(&files), records(&files));
     assert_eq!(records(&files).len(), 1);
 
+    // Each of the five fields, missing from the paired record: with the option the run finds what it
+    // finds without it, and what the other record lacks.
+    let options = r#"{"required-fields":[{"fields":["Status","Blocked by","Verification items","Commit","Owning repository"]}]}"#;
+    for lines in [
+        "  - Status: `completed`\n".to_owned(),
+        "  - Blocked by: none\n  - Verification items: `V-ALPHA-ONE-001`\n".to_owned(),
+        format!("  - Commit: `{OID_A}`\n  - Owning repository: app\n"),
+    ] {
+        let lost = ledger().edit(IMPLEMENTATION, &lines, "");
+        let (asked, plain): (Vec<crate::Seen>, Vec<crate::Seen>) =
+            findings("records", options, PARITY, &lost)
+                .into_iter()
+                .partition(|(aspect, ..)| aspect == "required-field");
+        assert_eq!(plain, records(&lost), "{lines}");
+        assert!(
+            plain.iter().any(|(aspect, ..)| aspect == "record-field"),
+            "{lines}"
+        );
+        let asked: Vec<String> = asked.into_iter().map(|(.., message)| message).collect();
+        assert_eq!(asked.len(), 3, "{lines}: {asked:#?}");
+        assert!(
+            asked
+                .iter()
+                .all(|message| message.contains(" I-BASE-002 has no ")),
+            "{lines}: {asked:#?}"
+        );
+    }
+
     let options = r#"{"required-fields":[{"fields":["Scope"]}]}"#;
     assert_eq!(
         findings("records", options, PARITY, &ledger()),
@@ -258,7 +286,7 @@ fn required_field_goes_by_the_start_of_the_status() {
         ("`completed for the first release`", Some("Commit")),
         ("`planned`", None),
         ("`not completed`", None),
-        ("completed", None),
+        ("`Completed`", None),
     ] {
         let files = unpaired(&format!("  - Status: {status}\n{rest}"));
         assert_eq!(
@@ -274,6 +302,57 @@ fn required_field_goes_by_the_start_of_the_status() {
         required(&unpaired(rest)),
         [missing(IMPLEMENTATION, 9, "I-BASE-002", "Status")],
         "a record without a status meets the entries for every record"
+    );
+    let unreadable = unpaired(&format!("  - Status: completed\n{rest}"));
+    assert_eq!(
+        required(&unreadable),
+        [seen(
+            "required-field",
+            IMPLEMENTATION,
+            Some(9),
+            "docs/ledger/implementation-slices.md I-BASE-002 Status must start with a non-empty backticked value"
+        )],
+        "no entry with status-prefixes holds for it, so the status is reported"
+    );
+    assert_eq!(
+        keys("records", REQUIRED, PARITY, &unreadable)[0].3,
+        Some("I-BASE-002/Status#required".to_owned())
+    );
+}
+
+#[test]
+fn a_field_that_several_entries_name_is_reported_once() {
+    let options = r#"{"required-fields":[{"fields":["Commit","Owning repository"]},{"status-prefixes":["planned"],"fields":["Commit","Owning repositories"]}]}"#;
+    assert_eq!(
+        findings("records", options, PARITY, &ledger()),
+        [
+            missing(IMPLEMENTATION, 9, "I-BASE-002", "Commit"),
+            missing(IMPLEMENTATION, 9, "I-BASE-002", "Owning repository"),
+        ]
+    );
+}
+
+#[test]
+fn required_field_reads_the_record_alone_and_not_its_fenced_code() {
+    let files = unpaired(
+        "  - Status: `completed`\n  - Blocked by: none\n  - Owning repository: app\n\n  ```text\n  - Commit: an example\n  ```\n\n- `I-BASE-003`: Next work\n  - Status: `completed`\n  - Blocked by: none\n  - Owning repository: app\n  - Commit: pending\n",
+    );
+    assert_eq!(
+        required(&files),
+        [missing(IMPLEMENTATION, 9, "I-BASE-002", "Commit")],
+        "neither the fence nor the next record gives it a commit"
+    );
+}
+
+#[test]
+fn without_parity_a_record_of_any_prefix_needs_the_fields() {
+    let files = ledger().edit(IMPLEMENTATION, "  - Owning repository: app\n", "");
+    assert_eq!(
+        findings("records", REQUIRED, "", &files),
+        [
+            missing(IMPLEMENTATION, 3, "I-ALPHA-ONE-001", "Owning repository"),
+            missing(IMPLEMENTATION, 8, "I-BASE-002", "Owning repository"),
+        ]
     );
 }
 
@@ -295,15 +374,28 @@ fn required_field_an_empty_and_a_repeated_field() {
             "{lines}"
         );
     }
-    let repeated = unpaired(&format!(
-        "{kept}  - Blocked by: none\n  - Owning repository: app\n"
-    ));
+    for lines in [
+        "  - Status: `planned`\n  - Blocked by: none\n  - Blocked by: none\n",
+        "  - Status: `planned`\n  - Blocked by:\n",
+        "  - Status: `planned`\n  - Status: `planned`\n  - Blocked by: none\n",
+        "  - Status:\n  - Blocked by: none\n",
+    ] {
+        let files = unpaired(&format!("{lines}  - Owning repository: app\n"));
+        assert_eq!(records(&files).len(), 1, "{lines}");
+        assert_eq!(
+            required(&files),
+            records(&files),
+            "record-field reports it already: {lines}"
+        );
+    }
+
+    let options = r#"{"required-fields":[{"fields":["Verification items"]}]}"#;
+    let files = unpaired(&format!("{kept}  - Verification: the unit tests\n"));
     assert_eq!(
-        required(&repeated),
-        records(&repeated),
-        "record-field reports a repeated Blocked by"
+        findings("records", options, PARITY, &files),
+        [],
+        "Verification counts as Verification items"
     );
-    assert_eq!(records(&repeated).len(), 1);
 }
 
 #[test]
@@ -330,6 +422,18 @@ fn an_entry_of_required_fields_that_can_hold_for_no_record_is_an_error() {
         (
             r#"{"fields":[]}"#,
             "has an entry with empty fields; name the fields or remove the entry",
+        ),
+        (
+            r#"{"fields":[""]}"#,
+            r#"has the field name ""; write the name as it stands before the colon, such as "Commit""#,
+        ),
+        (
+            r#"{"fields":["Commit"],"status-prefixes":["`done`"]}"#,
+            r#"has the status prefix "`done`"; write the start of the status without its backticks and without white space before it, such as "completed""#,
+        ),
+        (
+            r#"{"fields":["Commit"],"status-prefixes":[" done"]}"#,
+            r#"has the status prefix " done"; write the start of the status without its backticks and without white space before it, such as "completed""#,
         ),
         (
             r#"{"fields":["Commit:"]}"#,

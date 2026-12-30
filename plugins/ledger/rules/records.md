@@ -61,28 +61,20 @@ options = { required-fields = [
 ] }
 ```
 
-- An entry holds for a record whose status starts with one of `status-prefixes`, compared as written, or
-  for every record when it has none. A record without a readable status meets only the entries without
-  `status-prefixes`, so require `Status` of every record.
+- An entry holds for a record whose status, the text inside the backticks, starts with one of
+  `status-prefixes`, letter case included, or for every record when it has none. A record without a
+  readable status meets only the entries without `status-prefixes`. So require `Status` of every
+  record: a missing status is then reported, and so is one that is not in backticks.
 - The record has the field exactly once and not empty. `Owning repositories` counts as
   `Owning repository`, and `Verification` as `Verification items`.
-- Any text is a value. `Commit: pending` counts, too.
+- Any text is a value. `Commit: pending` counts, too. A field inside fenced code does not count, and one
+  inside an HTML comment does, as [the plugin page](README.md#fenced-code) says.
 - What `record-field` reports already is not reported again: the five fields above on a paired record, and
   a repeated or empty `Status` or `Blocked by` on any record.
 - The target of a finding is `<path>:<identifier>`, with the file the record stands in, so an exception
   covers one record, all its fields included.
 
-A ledger with older records starts with a baseline. Set the option, and on a tree without other findings run:
-
-```bash
-bin/gate baseline write
-git add gate/baseline.json
-```
-
-The findings of that moment are held back, one entry for each record and field. A new record without
-its fields is reported, and so is an old one that loses another field. When an old record gets its field,
-the check asks for its entry to go, which `bin/gate baseline prune` does. For a record that stays as it is, write
-an exception:
+A ledger with older records starts in two steps. First write an exception for each record that stays as it is:
 
 ```toml
 [[exception]]
@@ -90,6 +82,17 @@ rule = "ledger/records#required-field"
 target = "docs/ledger/implementation-slices.md:I-API-001"
 reason = "the commit was lost before the ledger recorded commits"
 ```
+
+Then, on a tree without other findings, take the rest into a baseline:
+
+```bash
+bin/gate baseline write
+git add gate/baseline.json
+```
+
+It holds one entry for each record and field. A new record without its fields is reported, and so is an
+old one that loses another field. When an old record gets its field, or an exception later on, the check
+asks for its entry to go, and `bin/gate baseline prune` removes it.
 
 ## Options
 

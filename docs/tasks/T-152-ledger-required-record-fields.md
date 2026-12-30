@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | code written, waiting for the first run |
+| Status | reviewed; fix round done, waiting for the full round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-152-ledger-required-record-fields` |
 | Reviewer | an independent review session |
@@ -150,6 +150,21 @@ counts as a value.
 2. A new aspect `required-field` with the target `<path>:<id>`, and `record-field` untouched: yes?
 3. Old records through the baseline and exceptions, with no mechanism of their own: yes?
 
+### Changes after the review
+
+The independent review found nothing that must be fixed, four things that should be, and six small ones. All
+are fixed.
+
+- A required `Status` without backticks is reported under the same key. Until then such a record met only the
+  entries without `status-prefixes`, so its lost `Commit` was reported by nothing. In the five ledgers no
+  record has such a status.
+- A status prefix with backticks or with white space before it can hold for no record and is a
+  configuration error.
+- The page puts the exceptions before the baseline, since an exception takes the finding of a baseline entry.
+- Both spellings of one field are judged once, under the first one.
+- Tests for the cases the design lists and the first version left out, for a record between two others, for
+  fenced fields and for a ledger without `parity`.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `ledger` component.
@@ -164,3 +179,6 @@ counts as a value.
 
 2026-12-30: approved; the code, tests, page and changelog are written on top of T-140. Nothing is compiled
 yet. Next: a short run on the farm, then the review.
+
+2026-12-30, later: reviewed; the fix round is written, on top of T-140's. Next: the full round on the final
+tip.
