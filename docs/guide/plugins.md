@@ -485,10 +485,10 @@ In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin i
 `reads`, as `nestjs`, `cdk` and `typescript` are; see
 [configuration.md](configuration.md#languages).
 
-`frontend/recommended` sets every rule to `error` but the four about the app's own UI kit;
+`frontend/recommended` sets every rule to `error` but those about the app's own UI kit;
 `frontend/adoption` sets the same rules to `warning`, for an existing app moving to the standard. No preset
-turns on `frontend/native-controls`, `frontend/kit-packages`, `frontend/kit-look` and
-`frontend/kit-imports`: they need the option `kit`, the kit's folder, which an app without a kit does not
+turns on `frontend/native-controls`, `frontend/kit-packages`, `frontend/kit-look`, `frontend/kit-imports`,
+`frontend/kit-stories`, `frontend/kit-catalog` and `frontend/story-pictures`: they need the option `kit`, the kit's folder, which an app without a kit does not
 have. Set it and turn each on in `[rules]`. No preset can choose the framework, so a project that
 extends either preset sets `[plugins.frontend] options pack` first; without it the check stops with
 a configuration error that names the four packs. The plugin's page is
@@ -521,6 +521,9 @@ a configuration error that names the four packs. The plugin's page is
 | `frontend/kit-packages` | only the kit, and the files the project names, import the packages the kit is built on |
 | `frontend/kit-look` | from outside, a part of the kit gets no class of color, type, line, corner or shadow, and no element a `style` |
 | `frontend/kit-imports` | a part of the kit imports no query library, router or messages |
+| `frontend/kit-stories` | every part of the kit has `<Part>/<Part>.stories.tsx` with a story, and no component is without a folder |
+| `frontend/kit-catalog` | the kit's catalog, a Markdown table, has one row for each part, which names its stories |
+| `frontend/story-pictures` | every story of the kit has its picture in each theme, and every picture its story |
 
 ### `ci`
 

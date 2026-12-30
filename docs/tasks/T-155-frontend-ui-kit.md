@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: step 1 of three |
+| Status | in progress: step 1 in review, step 2 written |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-155-frontend-ui-kit` |
 | Reviewer | an independent review session |
@@ -313,7 +313,7 @@ app's project.
 - `missing`: a part without `<Part>/<Part>.stories.tsx`.
 - `empty`: that file exports no story.
 - `place`: another `*.stories.tsx` in the kit. Norms 6 and 7 name a story by its part and its name, so a second file
-  could hide a story from both.
+  could hide a story from both. A part that has only such a file gives `missing` alone, whose help names the file.
 - `loose`: a `.tsx` component directly in the kit. It is in no folder, so norms 6, 7 and 8 would never ask about it.
 
 ### Nothing read
@@ -505,5 +505,8 @@ same day the consumer extended its checks, and norms 4 and 7 were brought up to 
 2026-12-30: the design is approved. Step 1 (norms 1, 2, 3 and 5) is written on this branch with its tests and pages, on
 main with T-167 (`frontend` 0.4.1). The run of `2992f91f`: clippy and the `frontend` tests of `gate` exit 0; of the plugin's
 tests one old one failed, which ran the new rules without a kit and has one now. The comparison is above. Next: the
-fix round after the review, then the full round. Steps 2 and 3 get branches of their own from main, `-step-2` and
-`-step-3`.
+fix round after the review, then the full round.
+
+2026-12-30: step 2 (norms 8, 6 and 7) is written on `task/T-155-frontend-ui-kit-step-2`, cut from the tip of step 1, and
+waits for its first run on the farm. Main comes in once step 1 is merged; then the comparison of these three rules and the
+review. Step 3 (norm 4) gets `-step-3`.

@@ -9,8 +9,8 @@ No finding or message of an existing rule changes. The new rules are in no prese
 nothing new.
 
 **A project that turns on the whole family** with `"frontend/*"` gets the new rules with the update, and the check
-stops with exit code 2: they need the option `kit`, and `frontend/kit-packages` its option `packages`. A project without a UI
-kit turns them off by name:
+stops with exit code 2: they need the option `kit`, and `frontend/kit-packages`, `frontend/kit-catalog` and
+`frontend/story-pictures` options of their own. A project without a UI kit turns them off by name:
 
 ```toml
 [rules]
@@ -19,10 +19,13 @@ kit turns them off by name:
 "frontend/kit-packages" = "off"
 "frontend/kit-look" = "off"
 "frontend/kit-imports" = "off"
+"frontend/kit-stories" = "off"
+"frontend/kit-catalog" = "off"
+"frontend/story-pictures" = "off"
 ```
 
 One with a kit names its folder, `options = { pack = "react-vite", kit = "src/shared/ui" }` under `[plugins.frontend]`,
-and gives `frontend/kit-packages` its `packages`.
+and gives the three rules their options.
 
 ### Added
 
@@ -35,6 +38,12 @@ and gives `frontend/kit-packages` its `packages`.
   shadow, ring, type or filter, no forced class and no property in brackets; and no element gets a `style`.
 - `frontend/kit-imports`: a part of the kit imports no query library, no router and no messages. The API client stays
   `frontend/api-boundary`'s to report.
+- `frontend/kit-stories`: every part of the kit has `<Part>/<Part>.stories.tsx` with at least one story, no second stories
+  file, and no component stands directly in the kit.
+- `frontend/kit-catalog`: the kit's catalog, a Markdown table, has one row for each part, and the row names the part's
+  stories.
+- `frontend/story-pictures`: every story has a picture in each theme, `<folder>/<theme>/<part>/<story>.png`, and every
+  picture there belongs to a story.
 
 ## [0.4.1](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.0...plugin-frontend-v0.4.1) (2026-12-30)
 
