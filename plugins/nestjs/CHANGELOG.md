@@ -5,7 +5,8 @@ a rule id, aspect, option or finding message that changes is a breaking change.
 
 ## Unreleased
 
-No existing rule id, aspect, option or finding message changes, and no preset turns the new rule on.
+One existing rule, `nestjs/module-registry`, can report a table that it found before, see Bug Fixes. No rule id,
+aspect, option or finding message changes, and no preset turns the new rule on.
 
 ### Features
 
@@ -17,6 +18,20 @@ No existing rule id, aspect, option or finding message changes, and no preset tu
   and let a function of the project build the object; the rule's page has one to copy. The option `roots`
   names the folders to read, and `read-methods` adds methods of the project. Turn the rule on by name:
   `"nestjs/typeorm-read-order" = "error"`.
+
+### Bug Fixes
+
+- `nestjs/module-registry` no longer misses the table below a line that only looks like a code fence. It now
+  reads the fences of the registry page with a Markdown parser, as GitHub does. The scanner it had took such a line for a
+  fence that never closes: a line that starts with an inline span of three backticks, the closing line of a
+  fence that opens on a list marker's line, and a fence left open in a list item, although it ends with the
+  item. A closing marker indented with its list item was not seen.
+
+A registry page can also get a new finding: when its table stands below a fence that opens in a list item and closes
+with an unindented marker, which opens a fence of its own in Markdown, or below a comment that starts in a line of text
+and holds a fence. So can a page with an example right below an HTML tag such as `<details>`, where a fence needs a blank
+line before it. The example is raw HTML: a table in it is read now, and when it has a blank line, the HTML ends there
+and its closing marker opens a fence that hides the table below.
 
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.6...plugin-nestjs-v0.3.7) (2026-12-30)
 

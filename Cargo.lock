@@ -822,6 +822,7 @@ dependencies = [
 name = "gate-agents-format"
 version = "0.3.9"
 dependencies = [
+ "gate-markdown",
  "pulldown-cmark",
  "regex",
  "yaml-rust2",
@@ -846,6 +847,13 @@ dependencies = [
  "toml",
  "ureq",
  "yaml-rust2",
+]
+
+[[package]]
+name = "gate-markdown"
+version = "0.3.9"
+dependencies = [
+ "pulldown-cmark",
 ]
 
 [[package]]
@@ -931,6 +939,7 @@ dependencies = [
 name = "gate-plugin-ledger"
 version = "0.3.6"
 dependencies = [
+ "gate-markdown",
  "gate-sdk",
  "pulldown-cmark",
  "regex",
@@ -941,6 +950,7 @@ dependencies = [
 name = "gate-plugin-markdown"
 version = "0.3.1"
 dependencies = [
+ "gate-markdown",
  "gate-sdk",
  "pulldown-cmark",
  "regex",
@@ -951,6 +961,7 @@ dependencies = [
 name = "gate-plugin-nestjs"
 version = "0.3.7"
 dependencies = [
+ "gate-markdown",
  "gate-sdk",
  "gate-typescript",
  "globset",

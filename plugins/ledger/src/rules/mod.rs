@@ -1,6 +1,7 @@
 //! The rules of the ledger plugin.
 
 pub mod blockers;
+pub mod closed_blocks;
 pub mod closing_notes;
 pub mod config_decisions;
 pub mod decisions;

@@ -13,6 +13,7 @@ name = "ledger"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+gate-markdown.workspace = true
 gate-sdk.workspace = true
 pulldown-cmark.workspace = true
 regex.workspace = true

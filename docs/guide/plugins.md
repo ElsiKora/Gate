@@ -284,6 +284,7 @@ by repository path: its project-scope rules (`ledger/records` here) read the rec
 | `ledger/records` | records keep their fields, counterparts, commits, dependencies and closure evidence |
 | `ledger/record-status` | a paired plan record, its implementation and its verification share one status, from `allowed` when set |
 | `ledger/blockers` | a planned record names no closed blocker, and a started record no blocker |
+| `ledger/closed-blocks` | every code fence and comment in a ledger file is closed, so none hides the records below it |
 | `ledger/closing-notes` | a temporary difference whose closer is closed carries a dated closing note |
 | `ledger/reuses` | every open implementation record names the shared mechanisms it reuses |
 | `ledger/roadmap-rows` | every roadmap row names its implementation record or is marked as not built, and leaves the state to the record |
@@ -291,7 +292,7 @@ by repository path: its project-scope rules (`ledger/records` here) read the rec
 | `ledger/config-decisions` | the decision a rule entry or an exception names, in any `gate.toml` or `gate.exceptions.toml` of the workspace, is an accepted decision of the index; repository scope; whether every one needs a decision is `[decision-policy] require-decision` |
 
 Presets: `ledger/recommended` turns on `decisions`, `manifest`, `records`, `blockers`,
-`exception-owners` and `config-decisions` at `error`, and
+`closed-blocks`, `exception-owners` and `config-decisions` at `error`, and
 `ledger/adoption` the same at `warning`. Both leave out `closing-notes`, `reuses`, `roadmap-rows` and
 `record-status`, which need the project's `field`, `catalog` and `path` and the plugin option `parity`. A
 root that is not a project takes only the two repository-scope rules, `config-decisions` and

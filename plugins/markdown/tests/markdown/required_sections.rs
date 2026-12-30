@@ -90,3 +90,42 @@ fn an_entry_needs_both_keys() {
         "{error}"
     );
 }
+
+/// The sections of `docs/areas/a.md` that are missing when the page holds `text`.
+fn missing(text: &str) -> Vec<String> {
+    let fixture = Fixture::new(&[("docs/areas/a.md", text)]);
+    let findings = fixture
+        .check(
+            "required-sections",
+            r#"{"sections": [{"path": "docs/areas/a\\.md", "sections": ["Purpose", "Links"]}]}"#,
+        )
+        .expect("runs");
+    findings
+        .iter()
+        .filter_map(|finding| finding.key.clone())
+        .collect()
+}
+
+#[test]
+fn a_line_that_opens_no_fence_hides_no_section() {
+    for text in [
+        "```x``` is a span of code.\n\n## Purpose\n## Links\n",
+        "- ```\n  x\n  ```\n\n## Purpose\n## Links\n",
+        "- a\n\n  ```\n  x\n\n## Purpose\n## Links\n",
+    ] {
+        assert_eq!(missing(text), Vec::<String>::new(), "{text}");
+    }
+}
+
+#[test]
+fn a_fence_hides_a_section_wherever_it_opens() {
+    // The unindented marker ends the item and opens a fence of its own.
+    let text = "- a\n\n  ```\n  x\n```\n\n## Purpose\n\n```\n\n## Links\n";
+    assert_eq!(missing(text), ["Purpose"]);
+
+    // The HTML ends at the blank line in the example, so the marker below it opens a fence.
+    let text = "<details>\n```\nx\n\ny\n```\n</details>\n\n## Purpose\n## Links\n";
+    assert_eq!(missing(text), ["Purpose", "Links"]);
+    let text = "<details>\n\n```\nx\n\ny\n```\n\n</details>\n\n## Purpose\n## Links\n";
+    assert_eq!(missing(text), Vec::<String>::new());
+}

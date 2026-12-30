@@ -4031,6 +4031,7 @@ fn ledger_rules_on_a_project_without_a_ledger_fail_naming_every_file_they_read()
             "\"ledger/decisions\" = \"error\"\n",
             "\"ledger/records\" = \"error\"\n",
             "\"ledger/blockers\" = \"error\"\n",
+            "\"ledger/closed-blocks\" = \"error\"\n",
             "\"ledger/closing-notes\" = { level = \"error\", options = { field = \"`TEMPORARY_DELTA` records\" } }\n",
             "\"ledger/reuses\" = { level = \"error\", options = { catalog = \"docs/reference/mechanisms.md\" } }\n",
             "\"ledger/exception-owners\" = \"error\"\n",
@@ -4046,6 +4047,7 @@ fn ledger_rules_on_a_project_without_a_ledger_fail_naming_every_file_they_read()
         ("docs/adr/decision-coverage.md", "decisions"),
         ("docs/ledger/implementation-slices.md", "records"),
         ("docs/ledger/implementation-slices.md", "blockers"),
+        ("docs/ledger/implementation-slices.md", "closed-blocks"),
         ("docs/ledger/implementation-slices.md", "closing-notes"),
         ("docs/ledger/implementation-slices.md", "reuses"),
         ("docs/reference/mechanisms.md", "reuses"),
@@ -4058,7 +4060,7 @@ fn ledger_rules_on_a_project_without_a_ledger_fail_naming_every_file_they_read()
             "{path} for ledger/{rule}: {said}"
         );
     }
-    assert_eq!(said.matches("#input]").count(), 9, "{said}");
+    assert_eq!(said.matches("#input]").count(), 10, "{said}");
     assert!(!said.contains("ledger/exception-"), "{said}");
     assert!(!said.contains("ledger/config-decisions"), "{said}");
 }
@@ -4140,6 +4142,31 @@ fn an_exception_for_one_unlisted_decision_covers_that_decision_alone() {
         "{said}"
     );
     assert!(!said.contains("D-ONE-001 has an entry"), "{said}");
+}
+
+#[test]
+fn a_fence_left_open_in_a_ledger_file_is_one_finding_an_exception_covers() {
+    let repo = doc_repo("ledger", "\"ledger/closed-blocks\" = \"error\"\n", "");
+    repo.write(
+        "docs/ledger/follow-ups.md",
+        "# Follow-ups\n\n```text\nan example\n\n- `F-ONE`: Status `done`; it landed\n",
+    );
+    repo.commit("a follow-up below a fence that is never closed");
+    let (code, said) = doc_run(&repo, "ledger", &ledger().0, &["check"]);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.contains("error[ledger/closed-blocks#fence] docs/ledger/follow-ups.md:3"),
+        "{said}"
+    );
+    assert_eq!(said.matches("error[").count(), 1, "{said}");
+
+    repo.write(
+        "gate.exceptions.toml",
+        "[[exception]]\nrule = \"ledger/closed-blocks#fence\"\ntarget = \"docs/ledger/follow-ups.md\"\nreason = \"the example is rewritten next\"\n",
+    );
+    repo.commit("except the file");
+    let (code, said) = doc_run(&repo, "ledger", &ledger().0, &["check"]);
+    assert_eq!(code, Some(0), "{said}");
 }
 
 #[test]
@@ -11078,6 +11105,7 @@ fn standard_config(preset: &str, level: &str) -> String {
         "decisions",
         "records",
         "blockers",
+        "closed-blocks",
         "exception-owners",
         "config-decisions",
     ]

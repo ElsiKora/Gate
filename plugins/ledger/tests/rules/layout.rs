@@ -208,6 +208,7 @@ fn a_tracked_manifest_gets_each_canonical_file_it_lists_seeded_with_a_title() {
 fn every_rule(files: &Files) -> Vec<(&'static str, Vec<Seen>)> {
     [
         ("blockers", ""),
+        ("closed-blocks", ""),
         ("closing-notes", r#"{"field":"`TEMPORARY_DELTA` records"}"#),
         ("config-decisions", ""),
         ("decisions", ""),
@@ -232,6 +233,7 @@ fn the_seeded_ledger_asks_only_for_what_the_project_writes() {
         every_rule(&files),
         [
             ("blockers", vec![]),
+            ("closed-blocks", vec![]),
             ("closing-notes", vec![]),
             ("config-decisions", vec![]),
             (
