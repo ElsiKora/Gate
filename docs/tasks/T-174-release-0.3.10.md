@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | done: released 2026-12-30 |
 | Release | core 0.3.10; `agents` 0.3.2, `frontend` 0.4.2, `ledger` 0.3.7, `markdown` 0.3.2, `nestjs` 0.3.8, `repository` 0.3.2, `typescript` 0.3.5 |
 | Writer | the lead |
 | Reviewer | an independent review session |
@@ -33,6 +33,12 @@ Steps 2 and 3 of T-155 are not in it. They follow in a later `frontend`.
   family `nestjs/*` turns the new rule on) and six smaller ones. All are taken in.
 - `scripts/release-check.sh 0.3.10`, with `--keep` for each plugin, exits 0: 147 places agree.
 
+## Released
+
+The tags stand on `fed67259`, whose two workflows on `main` passed. All eight release runs succeeded. Each downloaded
+asset matches its published checksum, and the seven components equal the farm's build of `a9c2d53e` byte for byte.
+`v0.3.10` is the latest release.
+
 ## Resume point
 
-2026-12-30: merged. Next: the workflows on `main`, the eight tags, the check of every asset.
+2026-12-30: done.

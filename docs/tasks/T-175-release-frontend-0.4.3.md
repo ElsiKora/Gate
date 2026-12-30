@@ -20,6 +20,13 @@ The core and the other twelve plugins keep their versions.
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
 - The workflows on `main` pass, the tag is pushed, and the published component matches its checksum.
 
+## Results
+
+- **The round on `bead46ba`**, on the farm (2026-12-30): fmt, clippy, `cargo deny`, the release build, the `frontend` component
+  and every test of the workspace exit 0; tests passed 2246 failed 0 ignored 7. After it only documents, `gate.toml` and
+  `gate.lock` changed.
+- `scripts/release-check.sh 0.3.10`, with `--keep` for each plugin, exits 0: 147 places agree.
+
 ## Resume point
 
-2026-12-30: the branch joins steps 2 and 3 and moves the version.
+2026-12-30: merged. Next: the workflows on `main`, the tag, the check of the asset.

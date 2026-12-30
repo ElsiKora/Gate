@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: step 1 released in `frontend` 0.4.2, steps 2 and 3 follow |
+| Status | done: steps 1 to 3 released in `frontend` 0.4.2 and 0.4.3 (2026-12-30) |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-155-frontend-ui-kit` |
 | Reviewer | an independent review session |
@@ -519,7 +519,7 @@ Storybook writes `size-2`.
 
 ## Step 3: the comparison
 
-Run on 2026-12-30 with the component of `7ddc6689`, after the review's fix round, in the same way. The component of `17bacabf`
+Run on 2026-12-30 with the component of `5596db32`, after the review's fix round, in the same way. The component of `17bacabf`
 gives the same findings, each with the same target, message and line.
 
 - **The consumer that has checks of its own**, with its file of values, its file of meanings and its prefix: no finding on its
@@ -539,27 +539,15 @@ With the component of `17bacabf` the tree of step 2 with its catalog moved to a 
   consumer's own checks, or the difference is explained. The comparison runs outside this repository.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The full round on `bead46ba`**, with all three steps (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release build,
+  the `frontend` component and every test of the workspace exit 0; tests passed 2246 failed 0 ignored 7.
+- **Three independent reviews**, one for each step, with a second look at each fix round. They found one major point in step 1,
+  two in step 2 and one in step 3. All are taken in, with the smaller ones.
+- The comparisons above were repeated with the component of `5596db32`, all but that of `kit-stories` with the second consumer;
+  no count changed.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's written norms and their working checks. The
-same day the consumer extended its checks, and norms 4 and 7 were brought up to them. Norm 8 came from the second consumer, also that day.
-
-2026-12-30: the design is approved. Step 1 (norms 1, 2, 3 and 5) is written on this branch with its tests and pages, on
-main with T-167 (`frontend` 0.4.1). The run of `2992f91f`: clippy and the `frontend` tests of `gate` exit 0; of the plugin's
-tests one old one failed, which ran the new rules without a kit and has one now. The comparison is above. The
-review of `2992f91f` had one major finding, five minor ones and six nits, all taken in one fix round. Next: the full round.
-
-2026-12-30: step 2 (norms 8, 6 and 7) is written on `task/T-155-frontend-ui-kit-step-2`, cut from the tip of step 1, with the
-fix round of step 1 merged in, and ran on the farm at `eaf2a1f1`: every test passes, and clippy stopped at one path in
-an old test, which is mended. The comparison is above. The review of `eaf2a1f1` had two major findings, five minor ones and
-three nits, all taken in one fix round. A second look at the change left five small points, taken
-too. Main with step 1, released as `frontend` 0.4.2, is merged in. Next: the full round.
-
-2026-12-30: step 3 (norm 4) is written on `task/T-155-frontend-ui-kit-step-3`, cut from the tip of step 2, with its fix rounds
-and main merged in. The run of `17bacabf`: every test of the rule passes, and clippy stopped at one line of the stylesheet
-reader, which is mended. The comparison is above. The lead accepted three choices beyond the design: the first argument of a
-color function decides, `raw` covers a declaration too, and `.sass` is named as unread. The review of `fd81e525` had one major
-finding, seven minor ones and seven nits, all taken in one fix round. The run of `7ddc6689`: clippy stopped at one name, and
-one test did not expect the head of `@function`; both are mended. `kit-look` names the right line of a text with a line break
-that is written out. A second look at the change left four points, taken too. Next: a clean run, and the comparison once
-more with its component.
+2026-12-30: done.
