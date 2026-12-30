@@ -366,7 +366,7 @@ fn a_key_that_is_no_literal_constant_of_the_file_passes() {
         "for (const KEY of ['query']) x[KEY]();",
         // An enum's member, an object's property, and a parameter typed by the literal.
         "enum Key { Query = 'query' }\nx[Key.Query]();",
-        "const KEYS = { query: 'query' } as const;\nx[KEYS.query]();",
+        "const KEYS = { run: 'query' } as const;\nx[KEYS.run]();",
         "const run = (key: 'query') => x[key]();",
         // Another value.
         "const KEY = 'page';\nx[KEY]();",
@@ -425,7 +425,11 @@ fn a_constant_names_the_receiver_too() {
         "const MANAGER = 'manager';\n(source?.[MANAGER]).query();",
     ] {
         for options in [ANY, NAMED] {
-            assert_eq!(names(source, options), [expected.clone()], "{source}");
+            assert_eq!(
+                names(source, options),
+                std::slice::from_ref(&expected),
+                "{source}"
+            );
         }
     }
     // Without a constant the receiver has no name.
@@ -437,7 +441,7 @@ fn a_constant_names_the_receiver_too() {
             "query#1".to_owned()
         )]
     );
-    assert!(names(variable, NAMED).is_empty());
+    assert_eq!(names(variable, NAMED), Vec::<(String, String)>::new());
 
     assert_eq!(
         found(
