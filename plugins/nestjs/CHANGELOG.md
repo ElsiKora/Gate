@@ -14,7 +14,8 @@ the rules that follow an import to its file did not follow the alias. An update 
   such an alias. The rules are `barrel-exports`, `raw-config-access`, `controller-owners`, `automator-metadata`,
   `field-inventory`, `notification-egress`, `process-clock`, `entity-descriptions`, `native-functions`,
   `native-repository`, `typeorm-read-order`, `typeorm-lock-owner` and the wrapper rules. A rule that reads
-  `layout.path-aliases` alone is not affected.
+  `layout.path-aliases` alone is not affected. A baseline entry or an exception for a finding
+  that goes is then reported as matching nothing: run `bin/gate baseline prune`, and remove the exception.
 
 In every project whose tsconfig has `references`, also one with the alias in the tsconfig itself, an update can also bring:
 
@@ -31,10 +32,16 @@ tsconfig answers for which file.
 `nestjs/entity-descriptions`, `nestjs/module-registry`, `nestjs/owner-boundaries`, `nestjs/raw-config-access` and
 `nestjs/runtime-factory` follow a name taken from `await import("x", { with: … })` or `await (import("x"))`.
 
-**Three rules can also find less:** `nestjs/runtime-factory` when a start file takes the factory from an import with
-options, `nestjs/raw-config-access` for a name taken from `await import.source("x")`, and `stale-owner` of
-`nestjs/notification-egress` for what only such an import uses. A baseline entry for such a finding is then stale: run
-`bin/gate baseline prune`.
+**Some rules can also find less:** `nestjs/runtime-factory` and `nestjs/module-registry` when a file takes the factory or
+the module decorator from an import with options, the five rules that follow a name for one taken from
+`await import.source("x")`, and `stale-owner` of `nestjs/notification-egress` for what only such an import uses. A baseline
+entry or an exception for a finding that goes is then reported as matching nothing: run `bin/gate baseline prune`, and
+remove the exception.
+
+**In a project that only profiles of the root describe**, seven rules no longer place a finding about inline options at a
+`gate.toml` that is not there; it has no location now. A baseline entry for such a finding is stale, and the finding is
+reported again. Before you run `bin/gate baseline prune` there, read the last entry of Bug Fixes: you need the list that it
+prints.
 
 No rule id, aspect, option, finding message or key changes.
 
@@ -54,7 +61,7 @@ No rule id, aspect, option, finding message or key changes.
   `nestjs/typeorm-lock-owner`. A baseline entry matches on the path, so in such a project an entry for one of these
   findings is stale and the finding is reported again. Then, in this order: run `bin/gate baseline prune`, which prints
   the entries it removes; run `bin/gate check` and pair each reported finding with a removed entry by rule, aspect and
-  message; fix a finding that pairs with none, or make it an exception, since it is new; and only when every one that is
+  message; fix a finding that pairs with none, since it is new (an exception would need a `gate.toml` in that project); and only when every one that is
   left pairs, run `bin/gate baseline write`, which accepts every finding it sees. A project with a `gate.toml` of its own
   sees no change. One thing stays wrong there: inline options that come from a profile of
   the root are still placed at the project's own file, because the host does not say where they came from. ([69376c6](https://github.com/ElsiKora/Gate/commit/69376c6621d8ef8b987f37abce957c264c40e91e))

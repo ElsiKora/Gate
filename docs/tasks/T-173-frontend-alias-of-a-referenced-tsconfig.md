@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed, waits for the full round |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | later `frontend` and `typescript`; `nestjs` and `cdk` with their next release |
 | Writer | a writer session on `task/T-173-frontend-alias-of-a-referenced-tsconfig` |
 | Reviewer | an independent review session |
@@ -160,15 +160,17 @@ it, and behind the references 0.3.5 reports nothing and the mend the same `#deep
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `6cabb83a`**: clippy exits 0, and 894 tests pass, none fails.
+- **The cost, measured again** with the component of `6cabb83a`, seven runs each on 6,000 modules, median time of the plugin: without references
+  337 ms before and 334 ms after; behind two references 304 ms before, when no alias was followed, and 391 ms after. The one
+  fault of that tree is found after, and not before.
+- **The independent review of `73f3de61`**: fix first, one major point (`include` that a reference inherits was read from the wrong
+  folder), six minor and three small ones. All are taken in, and so are the two points of the second look.
+- **The full round on `0b0b38bd`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2291 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from the review of T-155.
-
-2026-12-30: the lead agreed to the design. The code (`resolver.rs`), the tests, the guide, the pages and the four
-changelogs are on `task/T-173-frontend-alias-of-a-referenced-tsconfig`. The short run of `73f3de61` passed every test.
-
-2026-12-30: the review found one major, six minors and three nits, and no input where an answer of today changes. All are
-fixed but the row in `docs/plan.md`, which is the lead's: the lists a reference inherits, `exclude` of a folder by a
-wildcard, the order of `alias_targets`, a granted reference outside the project, the changelogs and the help of
-`import-paths#alias`. The run of `6cabb83a` passed, and the second
-look left two nits, both taken. Next: the joined full round.
+2026-12-30: merged by the lead. The release is `frontend` 0.4.4, `typescript` 0.3.6, `nestjs` 0.3.9 and `cdk` 0.3.3 (T-178).

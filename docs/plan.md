@@ -197,8 +197,8 @@ reference for every ported rule is the reference implementation, outside this re
 | T-169 | later repository | Sibling folders hold the same files, CSS variables and keys, or a required list | merged 2026-12-30 | T-168 |
 | T-170 | later typescript | `barrel-imports` reads `import()` and `import.meta.glob` | merged 2026-12-30 | - |
 | T-171 | frontend 0.4.1 | The release of `frontend` with the named theme files and the required messages | released 2026-12-30 (the asset matches its published checksum) | T-158, T-167 |
-| T-172 | nestjs 0.3.9 | `import()` with options or a phase is read as the import it is by the four rules that skip it today; a finding names no `gate.toml` that is not there | merged 2026-12-30 | - |
-| T-173 | frontend 0.4.4, typescript 0.3.6 | The rules of `frontend`, `typescript`, `nestjs` and `cdk` follow an alias that stands in a referenced tsconfig, as in a stock Vite app | merged 2026-12-30 | T-155 |
+| T-172 | cdk 0.3.3, frontend 0.4.4, nestjs 0.3.9 | `import()` with options or a phase is read as the import it is by the four rules that skip it today; a finding names no `gate.toml` that is not there | merged 2026-12-30 | - |
+| T-173 | cdk 0.3.3, frontend 0.4.4, nestjs 0.3.9, typescript 0.3.6 | The rules of `frontend`, `typescript`, `nestjs` and `cdk` follow an alias that stands in a referenced tsconfig, as in a stock Vite app | merged 2026-12-30 | T-155 |
 | T-174 | v0.3.10 | The release of the core and of `agents`, `frontend`, `ledger`, `markdown`, `nestjs`, `repository` and `typescript` | released 2026-12-30 (every asset matches its published checksum) | T-155 (step 1), T-159 to T-162, T-166, T-168 to T-170 |
 | T-175 | frontend 0.4.3 | The release of `frontend` with the other two steps of the UI-kit rules | released 2026-12-30 (the asset matches its published checksum) | T-155 |
 | T-176 | - | Gate checks itself with the released 0.3.10 | done (lock, sync and check exit 0) | T-174 |

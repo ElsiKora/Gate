@@ -28,7 +28,7 @@ tsconfig answers for which file.
 `await (import("x"))`; see Bug Fixes.
 
 **In a project that has `frontend/kit-look` on**, the classes of a tagged template, `` <Button className={tw`bg-card`}> ``, are
-read; it passed them over before. The new options of the UI-kit rules are off until a project sets them.
+read; it passed them over before. The new options, those of `frontend/colors` too, are off until a project sets them.
 
 No existing rule id, aspect, option or finding message changes.
 

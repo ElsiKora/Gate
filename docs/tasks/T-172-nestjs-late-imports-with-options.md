@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in work: code written, waits for a short run |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later `nestjs` |
 | Writer | a writer session on `task/T-172-nestjs-late-imports-with-options` |
 | Reviewer | an independent review session |
@@ -116,8 +116,14 @@ since the host does not say where they came from.
 - One round on the farm exits 0 on the pushed tip, with the `nestjs` component.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `fec47f41`**: clippy exits 0, and 1,001 tests pass, none fails.
+- **The independent review of `cfdbccd8`**: merge; no fault in the code, four minor points and three small ones, most of them in the
+  changelog. All are taken in but one for the core: a finding without a location does not show its project in the text output.
+- **The full round on `0b0b38bd`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2291 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: the first farm run of `cfdbccd8` was green but for one older expectation of the bindings' test, corrected
-since. The review of the same commit says merge, without a fault in the code; its points on the changelog, the pages,
-this file and the missing tests are taken. Next: main merged in when T-173 is there, then a second run.
+2026-12-30: merged by the lead. The release is `nestjs` 0.3.9 (T-178).

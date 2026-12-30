@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: written, in review |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-177-frontend-stricter-kit-rules` |
 | Reviewer | an independent review session |
@@ -283,11 +283,14 @@ a glob that covers the same file; and an option that is off costs no second walk
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `2488b0bc`**: clippy exits 0, and every test of the plugin and the `frontend` tests of `gate` pass.
+- **The independent review of `5946a70f`**: fix first, one major point (CSS in a tagged template was read as classes), six minor and two small
+  ones. All are taken in, and so are two of the three small points of the second look; the third is named on the page.
+- **The full round on `0b0b38bd`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2291 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's measured comparison.
-
-2026-12-30: the design is approved, and the code, its tests and its pages are written. The first run, at
-`5946a70f`, is green: clippy, every test, the component; the counts with it are above. The review of
-`5946a70f` had one major finding, six minor ones and two nits, all taken in one fix round. The run of
-`2488b0bc` is green, and a second look at the change left two nits, taken too. Next: a quick run; the lead joins it with T-173.
+2026-12-30: merged by the lead. The release is `frontend` 0.4.4 (T-178).

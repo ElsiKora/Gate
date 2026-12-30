@@ -21,6 +21,14 @@ uses the module resolver or the readers of `import()` that changed. `node` got a
 - An independent review compares the changelogs with the merged tasks.
 - The workflows on `main` pass, the four tags are pushed, and every published asset matches its checksum.
 
+## Results
+
+- **The round on `0b0b38bd`**, on the farm (2026-12-30): fmt, clippy, `cargo deny`, the release build, the components of all 13
+  plugins and every test of the workspace exit 0; tests passed 2291 failed 0 ignored 7. After it only documents changed.
+- **The independent review**: no fault in the joined code, one point in the texts that must be fixed (what the update brings to a
+  project that only profiles describe) and six smaller ones. All are taken in.
+- `scripts/release-check.sh 0.3.10`, with `--keep` for each plugin, exits 0: 147 places agree.
+
 ## Resume point
 
-2026-12-30: the versions and changelogs are moved.
+2026-12-30: merged. Next: the workflows on `main`, the four tags, the check of every asset.

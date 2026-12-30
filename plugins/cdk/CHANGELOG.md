@@ -11,7 +11,8 @@ In a project whose alias stands only in a tsconfig that the configured one refer
 the rules that follow an import to its file did not follow the alias. An update can bring:
 
 - **New findings**, and findings that go: `cdk/stack-names#id`, for one, reported an id whose naming function is imported
-  by such an alias.
+  by such an alias. A baseline entry or an exception for a finding
+  that goes is then reported as matching nothing: run `bin/gate baseline prune`, and remove the exception.
 
 In every project whose tsconfig has `references`, also one with the alias in the tsconfig itself, an update can also bring:
 
