@@ -241,25 +241,28 @@ aspect `raw` has nothing to hold. `raw-prefix` starts with `--`.
 **Literal, in every stylesheet and code file of the app, the kit included, but the files of values:**
 
 - `#` with 3, 4, 6 or 8 hexadecimal digits;
-- the functions `rgb`, `rgba`, `hsl`, `hsla`, `hwb`, `lab`, `lch`, `oklab`, `oklch` and `color`, unless the first argument is
-  `var(…)` or `from var(…)`: such a color is made from a named one and holds no value of its own;
+- the functions `rgb`, `rgba`, `hsl`, `hsla`, `hwb`, `lab`, `lch`, `oklab`, `oklch` and `color` whose first argument is a value: a
+  number, a color space of `color()`, or `from` a literal color. A color made from a variable (`hsl(var(--main))`,
+  `rgba($main, 0.5)`) has a name, and "a color(s)" in a text is no color;
 - the 148 color names of CSS. `transparent`, `currentcolor` and the system colors are none.
 
-**In a stylesheet** the values of declarations are read, those of custom properties, `@theme` blocks and `@apply`
-included, also in nested rules, `.scss` and `.less`. Comments, selectors, strings, `url(…)` and the conditions of
-`@media` and `@supports` are not. A color name does not count in a property whose words the author makes up:
-`animation*`, `container*`, `counter-*`, `font*`, `grid*`, `transition*`, `will-change`, names of timelines, anchors and
-view transitions.
+**In a stylesheet** the values of declarations are read, those of custom properties and `@theme` blocks included, also in
+nested rules, in `.css`, `.scss` and `.less`; further `@apply`, `@value` of CSS modules, the at-rules of SCSS that hold values,
+as a statement and as the head of a block, and the arguments of a mixin of Less. Comments, selectors, strings, `url(…)` and
+the conditions of `@media` and `@supports` are not. `.sass` is not read, since its indented syntax has no braces. A color name
+does not count in a property whose words the author makes up: `animation*`, `container*`, `counter-*`, `font*`, `grid*`,
+`transition*`, `will-change`, names of timelines, anchors and view transitions. In an at-rule it counts inside parentheses and
+brackets.
 
-**In code** the first two forms are read in every string and template, but for `href`, `to`, `hash` and `id`, where `#add` is
-a place on a page, and in `url(#…)`. A name counts only where it is a color:
+**In code** the first two forms are read in every string and template. In `href`, `to`, `hash` and `id`, where `#add` is a place on
+a page, at the end of an address and in `url(#…)` a `#…` is none. A name counts only where it is a color:
 
-- as the value of a property whose name ends in `color`, `colour`, `background`, `fill` or `stroke`;
-- in an attribute of an element with such a name (`color`, `fill`, `stroke`, `stopColor`);
-- in both, also inside a choice (`a ? "red" : b`, `a ?? "red"`).
+- as the value of a property, an attribute or a field whose name ends in `color`, `colour`, `background`, `fill` or `stroke`
+  (`stopColor`), as the default of such a destructured property, and as what is assigned to such a member;
+- in each also inside a choice (`a ? "red" : b`, `a ?? "red"`).
 
 **Raw:** a name with the prefix anywhere in a stylesheet or in a text of the code (`bg-(--raw-red-500)`), but in the
-files of values and of meanings.
+files of values and of meanings. It counts where it is declared as well as where it is read.
 
 ### Norm 5: `frontend/kit-imports`
 
@@ -347,7 +350,7 @@ Every target is `<path>#<name>` unless the table says otherwise. `<kit>` is the 
 | `kit-look#class` | `<path> gives the part Button the class bg-card, a look (ground)`; `…, which is forced`; `…, a property in brackets` | `<path>#Button:bg-card` |
 | `kit-look#style` | `<path> gives the element div a style of its own` | `<path>#div:style` |
 | `colors#literal` | `<path> writes the color #ff0000; literal colors stand in <values>` | `<path>#<color as written>` |
-| `colors#raw` | `<path> reads the raw value --raw-red-500; only <meanings> reads it` | `<path>#--raw-red-500` |
+| `colors#raw` | `<path> names the raw value --raw-red-500, which only <meanings> reads` | `<path>#--raw-red-500` |
 | `kit-imports#import` | `<path> imports react-i18next, and a part of the kit asks nobody` | `<path>#<specifier>` |
 | `kit-catalog#part` | `<kit>/button has no row in <catalog>` | the folder |
 | | `<catalog> has a row for carousel, which is no part of <kit>/: line 4`; `<catalog> has more than one row for button: lines 3, 5` | `<catalog>#carousel` |
@@ -514,6 +517,21 @@ The rules differ from the first consumer's own check in two places, neither of w
 order of the stories in a row to that of the file, and it writes a number in a story's name without a hyphen (`size2`), where
 Storybook writes `size-2`.
 
+## Step 3: the comparison
+
+Run on 2026-12-30 with the component of `7ddc6689`, after the review's fix round, in the same way. The component of `17bacabf`
+gives the same findings, each with the same target, message and line.
+
+- **The consumer that has checks of its own**, with its file of values, its file of meanings and its prefix: no finding on its
+  tree as it is, as its own checks have none. Of the 13 faults for colors and raw values that it plants in its own tests, one
+  to a file, all 13 are found, 10 as `literal` and 3 as `raw`.
+- **The other consumer**, with its theme files and one file of constants as `values`: 21 findings on 20 lines. The first
+  consumer's patterns, applied by a small separate reader, match the same 20 lines and one more, a color made from a variable
+  (`rgba(var(--…), 0.8)`), which the design leaves out. 4 of the 21 stand in a `mask`, and the page says what to write there.
+
+With the component of `17bacabf` the tree of step 2 with its catalog moved to a nested project gives all 10 findings. The component of
+`eaf2a1f1` lost 2 of them.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
@@ -535,5 +553,13 @@ review of `2992f91f` had one major finding, five minor ones and six nits, all ta
 fix round of step 1 merged in, and ran on the farm at `eaf2a1f1`: every test passes, and clippy stopped at one path in
 an old test, which is mended. The comparison is above. The review of `eaf2a1f1` had two major findings, five minor ones and
 three nits, all taken in one fix round. A second look at the change left five small points, taken
-too. Main with step 1, released as `frontend` 0.4.2, is merged in. Next: the full
-round. Step 3 (norm 4) is on `-step-3`.
+too. Main with step 1, released as `frontend` 0.4.2, is merged in. Next: the full round.
+
+2026-12-30: step 3 (norm 4) is written on `task/T-155-frontend-ui-kit-step-3`, cut from the tip of step 2, with its fix rounds
+and main merged in. The run of `17bacabf`: every test of the rule passes, and clippy stopped at one line of the stylesheet
+reader, which is mended. The comparison is above. The lead accepted three choices beyond the design: the first argument of a
+color function decides, `raw` covers a declaration too, and `.sass` is named as unread. The review of `fd81e525` had one major
+finding, seven minor ones and seven nits, all taken in one fix round. The run of `7ddc6689`: clippy stopped at one name, and
+one test did not expect the head of `@function`; both are mended. `kit-look` names the right line of a text with a line break
+that is written out. A second look at the change left four points, taken too. Next: a clean run, and the comparison once
+more with its component.

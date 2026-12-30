@@ -22,6 +22,10 @@ app links its global stylesheet from the root route that way,
 `import globals from "@/app/styles/globals.css?url"`. `?inline` and `?raw` give the text of a stylesheet, and
 such an import is not read; nor is one with a further query, `?url&no-inline`.
 
+A stylesheet whose address a plugin of the build gives, and that the page links by that address, is not seen as an
+import: no code names the file. So the rule says nothing about how many themes such a page links, and a test of the
+project has to hold that it links one.
+
 Which styling tool a project uses is `frontend/packages`'s concern, not this rule's.
 
 Packs: all four.

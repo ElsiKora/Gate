@@ -491,7 +491,8 @@ In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin i
 `frontend/adoption` sets the same rules to `warning`, for an existing app moving to the standard. No preset
 turns on `frontend/native-controls`, `frontend/kit-packages`, `frontend/kit-look`, `frontend/kit-imports`,
 `frontend/kit-stories`, `frontend/kit-catalog` and `frontend/story-pictures`: they need the option `kit`, the kit's folder, which an app without a kit does not
-have. Set it and turn each on in `[rules]`. No preset can choose the framework, so a project that
+have. Set it and turn each on in `[rules]`. `frontend/colors` is in none either: its option `values`, the files that hold the
+literal colors, has no default. No preset can choose the framework, so a project that
 extends either preset sets `[plugins.frontend] options pack` first; without it the check stops with
 a configuration error that names the four packs. The plugin's page is
 [plugins/frontend/rules/README.md](../../plugins/frontend/rules/README.md); each rule's page is beside it.
@@ -526,6 +527,7 @@ a configuration error that names the four packs. The plugin's page is
 | `frontend/kit-stories` | every part of the kit has `<Part>/<Part>.stories.tsx` with a story, and no component is without a folder |
 | `frontend/kit-catalog` | the kit's catalog, a Markdown table, has one row for each part, which names its stories |
 | `frontend/story-pictures` | every story of the kit has its picture in each theme, and every picture its story |
+| `frontend/colors` | literal colors, in stylesheets and in code, stand in the files of values alone, and raw values are read by the files of meanings |
 
 ### `ci`
 

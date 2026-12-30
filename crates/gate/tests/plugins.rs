@@ -6752,9 +6752,46 @@ fn the_family_of_frontend_asks_for_the_kit_its_rules_need() {
     );
 
     let output = check(
-        "\"frontend/native-controls\" = \"off\"\n\"frontend/kit-packages\" = \"off\"\n\"frontend/kit-look\" = \"off\"\n\"frontend/kit-imports\" = \"off\"\n\"frontend/kit-stories\" = \"off\"\n\"frontend/kit-catalog\" = \"off\"\n\"frontend/story-pictures\" = \"off\"\n",
+        "\"frontend/native-controls\" = \"off\"\n\"frontend/kit-packages\" = \"off\"\n\"frontend/kit-look\" = \"off\"\n\"frontend/kit-imports\" = \"off\"\n\"frontend/kit-stories\" = \"off\"\n\"frontend/kit-catalog\" = \"off\"\n\"frontend/story-pictures\" = \"off\"\n\"frontend/colors\" = \"off\"\n",
     );
     assert_ne!(output.status.code(), Some(2), "{}", text(&output.stderr));
+}
+
+/// `frontend/colors` through the built component: a stylesheet, a mixin call and the code are read, the
+/// file of values is not, and the finding names the line and the way out.
+#[test]
+fn a_literal_color_outside_the_file_of_values_is_reported() {
+    let (path, _) = frontend();
+    let repo = Repo::empty();
+    repo.write("src/app/styles/palette.css", ":root { --main: #111111; }\n");
+    repo.write(
+        "src/app/styles/page.scss",
+        "a {\n  color: hsl(var(--main) / 50%);\n  @include tone(#222222) { margin: 0; }\n}\n",
+    );
+    repo.write(
+        "src/shared/ui/dot.tsx",
+        "export const dot = <circle fill=\"red\" />;\n",
+    );
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins.frontend]\nsource = \"acme/rules:frontend@0.3.0\"\noptions = {{ pack = \"react-vite\" }}\n\n[rules]\n\"frontend/colors\" = {{ level = \"error\", options = {{ values = [\"src/app/styles/palette.css\"] }} }}\n"
+        ),
+    );
+    repo.commit("configure");
+    let plugin = format!("frontend={}", path.display());
+
+    let output = repo.gate(&["check", "--plugin", &plugin]);
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output.stderr));
+    let said = text(&output.stdout);
+    for line in [
+        "error[frontend/colors#literal] src/app/styles/page.scss:3:1: src/app/styles/page.scss writes the color #222222; literal colors stand in src/app/styles/palette.css",
+        "error[frontend/colors#literal] src/shared/ui/dot.tsx:1:1: src/shared/ui/dot.tsx writes the color red; literal colors stand in src/app/styles/palette.css",
+        "help: give the value a name in src/app/styles/palette.css and use the name",
+        "2 errors",
+    ] {
+        assert!(said.contains(line), "{line}\n{said}");
+    }
 }
 
 #[test]

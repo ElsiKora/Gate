@@ -91,8 +91,9 @@ options = { pack = "react-vite", kit = "src/shared/ui" }
 kit that is on without `kit` stops the check with a configuration error that names the line to write. A `kit` that
 holds no file or no part is a finding of each of these rules (`input`), so none passes because it read nothing.
 
-A project that turns on the whole family with `"frontend/*"` turns these rules on too. Without a kit it turns them off by
-name:
+A project that turns on the whole family with `"frontend/*"` turns these rules on too, and
+[`frontend/colors`](colors.md), whose option `values` has no default. Without a kit and a file of values it turns them
+off by name:
 
 ```toml
 [rules]
@@ -104,6 +105,7 @@ name:
 "frontend/kit-stories" = "off"
 "frontend/kit-catalog" = "off"
 "frontend/story-pictures" = "off"
+"frontend/colors" = "off"
 ```
 
 ## The tree
@@ -142,7 +144,7 @@ Set `pack` first: no preset can choose the framework, so a project that extends 
 above.
 
 - `frontend/recommended`: every rule at `error` but those about [the UI kit](#the-ui-kit), which need the option
-  `kit`. For a project that meets the standard.
+  `kit`, and [`frontend/colors`](colors.md), which needs `values`. For a project that meets the standard.
 - `frontend/adoption`: the same rules at `warning`. For an existing project moving to the standard, so it
   sees every departure without a failing gate. A Vite app still on React Router, or a Next.js app with
   client route files, starts here.
@@ -189,6 +191,7 @@ above.
 | [`frontend/kit-stories`](kit-stories.md) | every part of the kit has its stories in one file of its name |
 | [`frontend/kit-catalog`](kit-catalog.md) | the kit's catalog has one row for each part, which names its stories |
 | [`frontend/story-pictures`](story-pictures.md) | every story of the kit has its picture in each theme, and every picture its story |
+| [`frontend/colors`](colors.md) | literal colors stand in the files of values alone, and raw values are read by the files of meanings |
 
 Every finding names its target as the path, or as `<path>#<name>` when it is about one name in a file
 (an import specifier, an export, a key), and an exception names that target.

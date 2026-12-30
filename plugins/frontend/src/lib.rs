@@ -11,11 +11,13 @@
 //! call through [`PLUGIN`].
 
 pub mod code;
+pub mod colors;
 pub mod config;
 pub mod elements;
 pub mod kit;
 pub mod options;
 pub mod rules;
+pub mod sheets;
 pub mod standard;
 pub mod stories;
 
@@ -24,6 +26,7 @@ use self::rules::api_boundary::ApiBoundary;
 use self::rules::asset_placement::AssetPlacement;
 use self::rules::client_boundary::ClientBoundary;
 use self::rules::colocated_files::ColocatedFiles;
+use self::rules::colors::Colors;
 use self::rules::component_names::ComponentNames;
 use self::rules::env_access::EnvAccess;
 use self::rules::file_names::FileNames;
@@ -135,6 +138,7 @@ gate_sdk::plugin! {
         KitStories,
         KitCatalog,
         StoryPictures,
+        Colors,
     ],
     generators: [],
     presets: [

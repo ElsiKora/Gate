@@ -11,6 +11,7 @@ use gate_typescript::oxc_ast::ast::{
     Expression, IdentifierReference, ImportOrExportKind, ModuleExportName, Statement,
     TSModuleReference,
 };
+use gate_typescript::oxc_span::Span;
 use gate_typescript::value::string_like;
 use gate_typescript::{SourceFile, TypeScript};
 
@@ -488,6 +489,19 @@ fn binding_names(pattern: &BindingPattern<'_>, add: &mut dyn FnMut(&str)) {
         }
         BindingPattern::AssignmentPattern(assignment) => binding_names(&assignment.left, add),
     }
+}
+
+/// The one-based line of the byte `at` of `text`, the value of the string or template piece at `span`
+/// of `file`. A line break moves it on when the source has one there; one that is written out as `\n`
+/// does not.
+#[must_use]
+pub fn line_within(file: &SourceFile<'_>, span: Span, text: &str, at: usize) -> u32 {
+    let above = if file.text(span).contains('\n') {
+        text[..at].matches('\n').count()
+    } else {
+        0
+    };
+    file.line(span.start) + u32::try_from(above).unwrap_or(u32::MAX)
 }
 
 /// Whether `file` starts with the directive `directive` (`"use client"`).
