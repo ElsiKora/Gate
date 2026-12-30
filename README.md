@@ -464,6 +464,7 @@ same way as these: see [writing a plugin](docs/guide/writing-a-plugin.md).
 | [Monorepo](docs/guide/monorepo.md) | Projects, ownership, change selection, dependents |
 | [Plugins](docs/guide/plugins.md) | The shared plugins and their rules |
 | [Writing a plugin](docs/guide/writing-a-plugin.md) | Build, test, release and pin a plugin |
+| [Releasing a product's plugin](docs/guide/releasing-a-product-plugin.md) | Build, check, publish and pin a repository's own plugin inside its release |
 | [Writing a rule](docs/guide/writing-a-rule.md) | Options, reading files and history, findings, fixtures |
 
 ## 🛣 Roadmap

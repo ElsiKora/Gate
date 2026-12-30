@@ -651,6 +651,7 @@ plugins/nestjs       NestJS services on the CRUD automator, including egress not
 plugins/frontend     React apps and libraries: one standard, with packs for Vite, TanStack Start, Next.js, libraries
 docs/                guides: getting started, configuration, writing a plugin, writing a rule
 scripts/             the release build of a component and the core's archive
+actions/             the release of a product's own plugin, as an action for its release job
 ```
 
 Plugins of one product live in that product's repository.
@@ -710,14 +711,18 @@ The first readers raised these points; each is settled:
   plugin on its own tree; the generated gate jobs pass `--no-overrides`, which refuses it. Only a
   plugin author needs a toolchain (Rust with the `wasm32-wasip2` target and `gate-sdk`); consumers never
   do.
-- **Releasing a product's plugin in one commit.** The release job builds the plugin (reproducibly),
-  runs `gate lock --set <name>=<release asset URL> --file <the build>`, which writes the build's
-  sha256 into the pin and admits the build into the blob cache under it, runs `gate check` on that
-  exact file before the asset exists, commits the lock in the release commit, tags it and uploads the
-  same file as the tag's asset. The pin moves in the release commit itself. A machine without the
-  blob downloads the asset and fails closed on a checksum mismatch; when the asset is not found, the
-  error says to publish it or to admit the build with `--file`. A refused or missing credential
-  keeps its own message, since the asset may be private.
+- **Releasing a product's plugin in one commit.** The composite action `actions/release-plugin` puts the
+  command `gate-release-plugin` on the `PATH` of the product's release job. The product runs it when its
+  version is known and its release commit is not made yet. The command builds the plugin (reproducibly, from an export
+  of the crate alone),
+  runs `gate lock --set <name>=<release asset URL> --file <the build>`, which writes the build's sha256
+  into the pin and admits the build into the blob cache under it, runs `gate check` on that exact file
+  before the asset exists, uploads the file as the asset of the plugin's tag and reads it back. The
+  product then commits `gate.toml` and `gate.lock` in its release commit, so `main` never pins an asset
+  that does not exist. It is an action and not a command of the core, since the core names neither
+  cargo nor the GitHub CLI. A machine without the blob downloads the asset and fails closed on a
+  checksum mismatch; when the asset is not found, the error says to publish it or to admit the build
+  with `--file`. A refused or missing credential keeps its own message, since the asset may be private.
 - **Private assets.** The launcher and the core fetch only the URLs written in `gate.lock`. For a private
   repository they authenticate with, in order, `$GATE_GITHUB_TOKEN`, `$GITHUB_TOKEN`, `gh auth token`.
   A missing or insufficient credential fails closed (exit 2) with a message naming the asset, the URL

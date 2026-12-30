@@ -1,0 +1,62 @@
+#!/bin/sh
+# Stands in for cargo: `metadata` describes the crate in the current directory, `build` writes a module
+# that holds the crate's source and the dep-info file beside it. The environment it got is kept in
+# ../state, since the command must hand it over clean. Files there change what it does: `outside` names a
+# manifest outside the crate, `libraries` the cdylibs, `reads` a file the build reads, `rewrites` one it
+# appends to, both from the crate's directory, `keeps-path` makes a module that holds its directory,
+# `no-dep-info` a build without that file, and `version-ignored` makes a crate that does not read
+# the version while a dependency does.
+set -eu
+state=$(cd "$(dirname "$0")/../state" && pwd -P)
+here=$(pwd -P)
+case $1 in
+  metadata)
+    # The build script calls it as well, later.
+    env >> "$state/metadata-env"
+    case " $* " in
+      *" --locked "*) ;;
+      *) echo "the stand-in for cargo wants --locked" >&2; exit 1 ;;
+    esac
+    outside=null
+    libraries=gate_plugin_sample
+    [ ! -f "$state/libraries" ] || libraries=$(cat "$state/libraries")
+    [ ! -f "$state/outside" ] || outside=$(jq -R '{ name: "other", source: null, manifest_path: ., targets: [] }' "$state/outside")
+    jq -n --arg here "$here" --arg libraries "$libraries" --arg target "${CARGO_TARGET_DIR:-$here/target}" --argjson outside "$outside" '{
+      workspace_root: $here,
+      target_directory: $target,
+      packages: ([
+        { name: "gate-plugin-sample", source: null, manifest_path: ($here + "/Cargo.toml"),
+          targets: ($libraries | split(" ") | map({ name: ., kind: ["cdylib"] })) },
+        { name: "gate-sdk", source: "git+https://example.invalid/sdk", manifest_path: "/elsewhere/Cargo.toml",
+          targets: [{ name: "gate_sdk", kind: ["lib"] }] }
+      ] + [$outside | select(. != null)])
+    }'
+    ;;
+  build)
+    echo "cargo $*" >> "$state/calls"
+    env > "$state/build-env"
+    out=$CARGO_TARGET_DIR/wasm32-wasip2/release
+    mkdir -p "$out/deps"
+    pwd -P > "$state/built-in"
+    {
+      echo "version $GATE_PLUGIN_VERSION"
+      cat src/lib.rs
+      [ ! -f "$state/keeps-path" ] || pwd -P
+      [ ! -f "$state/reads" ] || cat "$(cat "$state/reads")"
+    } > "$out/gate_plugin_sample.wasm"
+    [ ! -f "$state/rewrites" ] || echo "# generated" >> "$(cat "$state/rewrites")"
+    own=$GATE_PLUGIN_VERSION
+    other=
+    if [ -f "$state/version-ignored" ]; then
+      own=$GATE_PLUGIN_VERSION-other
+      other=$GATE_PLUGIN_VERSION
+    fi
+    echo "# env-dep:GATE_PLUGIN_VERSION=$own" > "$out/deps/gate_plugin_sample.d"
+    echo "# env-dep:GATE_PLUGIN_VERSION=$other" > "$out/deps/gate_sdk-0123.d"
+    [ ! -f "$state/no-dep-info" ] || rm -r "$out/deps"
+    ;;
+  *)
+    echo "the stand-in for cargo does not know: $*" >&2
+    exit 1
+    ;;
+esac

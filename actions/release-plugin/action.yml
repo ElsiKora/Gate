@@ -1,0 +1,12 @@
+# Puts the command gate-release-plugin on the PATH of the job. A product's release job uses this action
+# once and runs the command when its version is known and its release commit is not made yet. The
+# action uses no other action and the command runs only files of this repository, so the commit id in
+# the caller's `uses:` pins the whole procedure.
+name: Install gate-release-plugin
+description: Puts the command on the PATH that builds, checks, publishes and pins a product's own Gate plugin
+runs:
+  using: composite
+  steps:
+    - name: Put gate-release-plugin on the PATH
+      shell: sh
+      run: echo "$GITHUB_ACTION_PATH/bin" >> "$GITHUB_PATH"
