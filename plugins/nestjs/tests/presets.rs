@@ -44,6 +44,10 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("raw-config-access", "`raw-imports` has no default"),
     ("runtime-factory", "`contracts` has no default"),
     ("typeorm-lock-owner", "`owner` has no default"),
+    (
+        "typeorm-read-order",
+        "its finding asks for a function the project writes itself",
+    ),
 ];
 
 #[test]

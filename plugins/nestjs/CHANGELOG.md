@@ -3,6 +3,21 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+No existing rule id, aspect, option or finding message changes, and no preset turns the new rule on.
+
+### Features
+
+- `nestjs/typeorm-read-order`, a new rule: the order of a database read does not hang on the order of
+  object keys. `TypeORM` sorts by the first key of `order` first, so a lint fix that sorts the keys of an
+  object changes the read. An `order` with two columns or more in one object is a finding in `find`,
+  `findAndCount`, `findOne`, `findOneOrFail`, `get`, `getList`, `getMany` and `setFindOptions`, and so is
+  such an object given to a query builder's `orderBy`. Write the order as a list of steps with one key each
+  and let a function of the project build the object; the rule's page has one to copy. The option `roots`
+  names the folders to read, and `read-methods` adds methods of the project. Turn the rule on by name:
+  `"nestjs/typeorm-read-order" = "error"`.
+
 ## [0.3.7](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.6...plugin-nestjs-v0.3.7) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.9.
