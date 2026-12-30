@@ -3,6 +3,28 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+In a project whose root `tsconfig.json` holds `references` alone and whose alias stands in a referenced tsconfig,
+the rules that follow an import to its file did not follow the alias. An update can bring:
+
+- **New findings**, and findings that go: `nestjs/typeorm-lock-owner`, for one, reported a lock whose owner is imported by
+  such an alias. The rules are `barrel-exports`, `raw-config-access`, `controller-owners`, `automator-metadata`,
+  `field-inventory`, `notification-egress`, `process-clock`, `entity-descriptions`, `native-functions`,
+  `native-repository`, `typeorm-read-order`, `typeorm-lock-owner` and the wrapper rules. A rule that reads
+  `layout.path-aliases` alone is not affected.
+- A base that a referenced tsconfig `extends` and that the plugin cannot read is a finding, as it is for the
+  configured tsconfig: grant it with `reads`, as the help says.
+- A referenced tsconfig that is not valid JSON stops the run with an error that names it, once an import asks for it.
+
+A project whose `tsconfig.json` has no `references`, or whose `[languages.typescript] tsconfig` names the tsconfig with
+the alias, gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
+tsconfig answers for which file.
+
+### Bug Fixes
+
+- The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open.
+
 ## [0.3.8](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.7...plugin-nestjs-v0.3.8) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.

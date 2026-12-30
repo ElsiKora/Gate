@@ -261,7 +261,7 @@ impl GlobCall {
         } else if pattern.starts_with("**") {
             vec![pattern]
         } else {
-            let mut targets = typescript.alias_targets(&pattern)?;
+            let mut targets = typescript.alias_targets(importer, &pattern)?;
             // A `baseUrl` maps the alias of another tool too; a folder that the pattern writes out and
             // that is there tells it from a path below the `baseUrl`.
             if !targets.named {

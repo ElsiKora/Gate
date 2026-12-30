@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design ready, waits for the lead's yes |
+| Status | written, waits for the short run |
 | Release | later `frontend` and `typescript`; `nestjs` and `cdk` with their next release |
 | Writer | a writer session on `task/T-173-frontend-alias-of-a-referenced-tsconfig` |
 | Reviewer | an independent review session |
@@ -117,13 +117,23 @@ Rules: the two files of a stock Vite app, with one fault for each aspect named a
 `import-paths` and `server-boundary` in `frontend`; a static import, a late import, a glob and `export *` in
 `typescript/barrel-imports`. Each fails before the mend. The same trees with `@/*` in `tsconfig.json` give the same findings.
 
-### Questions for the lead
+### Cost
 
-1. The mend in the resolver, with the configured tsconfig first.
-2. Step 3, for files that no reference names. Without it a test that `exclude` leaves out stays unseen.
-3. The findings about an unreadable base of a reference: yes, or only for the configured tsconfig as today?
-4. The release: `frontend` and `typescript` need it. `nestjs` and `cdk` get it with their next release, and their changelogs
-   name it then.
+- Without a readable reference nothing is read or walked: the configured tsconfig is parsed once more for its `references`.
+- With references, the tsconfigs are read once for each plugin's call. Which of them answers is worked out once for each
+  importing file that has an import left open, by the patterns of the references.
+- An import of a package goes on to the references, since `node_modules` is not tracked. There it is compared with the keys
+  of `paths` and nothing is looked up; with a `baseUrl`, the few names of a file or a folder below it are.
+
+A script outside this repository measures `typescript/barrel-imports` on 6,000 modules with six imports each, three of
+them packages, with the alias at the root and behind two references. The numbers follow with the run.
+
+### Decided by the lead, 2026-12-30
+
+1. The mend in the resolver, the configured tsconfig first.
+2. Step 3, for a file that no reference names.
+3. An unreadable base of a reference is a finding, and a reference that is not JSON an error; the changelogs name both.
+4. `frontend` and `typescript` are released first, `nestjs` with T-172, `cdk` with its next release.
 
 ## Done when
 
@@ -134,5 +144,6 @@ Rules: the two files of a stock Vite app, with one fault for each aspect named a
 
 2026-12-30: planned by the lead, from the review of T-155.
 
-2026-12-30: the writer wrote the design above on `task/T-173-frontend-alias-of-a-referenced-tsconfig`. No code yet: it waits
-for the lead's yes.
+2026-12-30: the lead agreed to the design. The code (`resolver.rs`), the tests, the guide, the pages and the four
+changelogs are on `task/T-173-frontend-alias-of-a-referenced-tsconfig`, not compiled yet. Next: the short run on the
+farm with the measurement of the cost, then the review.

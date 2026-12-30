@@ -3,6 +3,25 @@
 The plugin is versioned on its own; its source is `ElsiKora/Gate:cdk@<version>`. A rule id, aspect,
 option or finding message that changes is a breaking change.
 
+## Unreleased
+
+In a project whose root `tsconfig.json` holds `references` alone and whose alias stands in a referenced tsconfig,
+the rules that follow an import to its file did not follow the alias. An update can bring:
+
+- **New findings**, and findings that go: `cdk/stack-names#id`, for one, reported an id whose naming function is imported
+  by such an alias.
+- A base that a referenced tsconfig `extends` and that the plugin cannot read is a finding, as it is for the
+  configured tsconfig: grant it with `reads`, as the help says.
+- A referenced tsconfig that is not valid JSON stops the run with an error that names it, once an import asks for it.
+
+A project whose `tsconfig.json` has no `references`, or whose `[languages.typescript] tsconfig` names the tsconfig with
+the alias, gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
+tsconfig answers for which file.
+
+### Bug Fixes
+
+- The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open.
+
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-cdk-v0.3.1...plugin-cdk-v0.3.2) (2026-12-15)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.7.

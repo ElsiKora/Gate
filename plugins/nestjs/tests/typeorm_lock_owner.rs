@@ -910,6 +910,24 @@ export async function readBook(repository: Repository<BookEntity>): Promise<void
         findings(&[("tsconfig.json", tsconfig), ("src/book/reader.ts", reader)]),
         []
     );
+    // The same with the alias in a tsconfig that the root one references.
+    let solution = r#"{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }"#;
+    assert_eq!(
+        findings(&[
+            ("tsconfig.json", solution),
+            ("tsconfig.app.json", tsconfig),
+            ("src/book/reader.ts", reader),
+        ]),
+        []
+    );
+    assert_ne!(
+        findings(&[
+            ("tsconfig.json", solution),
+            ("tsconfig.app.json", "{}"),
+            ("src/book/reader.ts", reader),
+        ]),
+        []
+    );
 }
 
 #[test]

@@ -899,3 +899,41 @@ fn the_source_of_a_module_is_judged_by_its_path_alone() {
         ["deep-path:1 import(../themes/acme/theme)"]
     );
 }
+
+#[test]
+fn an_alias_in_a_referenced_tsconfig_is_followed_like_one_at_the_root() {
+    let alias = "{ \"compilerOptions\": { \"paths\": { \"@/*\": [\"./src/*\"] } }, \"include\": [\"src\"] }\n";
+    let sources = [
+        (
+            "src/accounts/index.ts",
+            "export * from '@/accounts/user';\n",
+        ),
+        ("src/accounts/user.ts", "export const user = 1;\n"),
+        (
+            "src/app/load.ts",
+            "import { user } from '@/accounts/user';\n\
+             import { gone } from '../accounts';\n\
+             export const late = () => import('@/accounts/user');\n\
+             export const many = import.meta.glob('@/*/user.ts');\n",
+        ),
+    ];
+    let with = |configs: &[(&'static str, &'static str)]| {
+        let files: Vec<(&str, &str)> = configs.iter().chain(&sources).copied().collect();
+        found(&files, LATE)
+    };
+    let root = with(&[("tsconfig.json", alias)]);
+    assert_eq!(root.len(), 4, "{root:?}");
+    assert!(root[1].starts_with("not-exported "), "{root:?}");
+    let stock = with(&[
+        (
+            "tsconfig.json",
+            "{ \"files\": [], \"references\": [{ \"path\": \"./tsconfig.app.json\" }, { \"path\": \"./tsconfig.node.json\" }] }\n",
+        ),
+        ("tsconfig.app.json", alias),
+        (
+            "tsconfig.node.json",
+            "{ \"include\": [\"vite.config.ts\"] }\n",
+        ),
+    ]);
+    assert_eq!(stock, root);
+}

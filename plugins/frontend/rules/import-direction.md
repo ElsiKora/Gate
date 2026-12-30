@@ -6,8 +6,8 @@ Layers import only layers below them, and slices no slice of their own layer.
 
 Layers that point one way keep a slice replaceable: `app` > `pages` > `widgets` > `features` >
 `entities` > `shared`. For every import, re-export, `import()` and `import("…")` type of a `.ts` or
-`.tsx` file in a layer (type-only imports included), the specifier is resolved with the tsconfig
-`paths`; an import of a package, or one that does not resolve to a tracked file, is not read. The
+`.tsx` file in a layer (type-only imports included), the specifier is resolved with the `paths` of the tsconfig
+and of its `references`; an import of a package, or one that does not resolve to a tracked file, is not read. The
 root `app/` of a Next.js app is above every layer and is not read.
 
 - `layer`: the target is in a higher layer than the importer. `shared` therefore imports no other

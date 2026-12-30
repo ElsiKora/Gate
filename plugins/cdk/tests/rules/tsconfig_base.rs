@@ -111,3 +111,24 @@ fn the_base_finding_moves_to_the_next_rule_when_the_first_rule_does_not_run() {
     assert_eq!(without_first.len(), 1, "{without_first:?}");
     assert_ne!(&without_first[0], first, "{without_first:?}");
 }
+
+#[test]
+fn an_alias_that_stands_in_a_referenced_tsconfig_leads_to_the_naming_functions() {
+    let solution = r#"{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }"#;
+    let aliased = app()
+        .edit(super::DEPLOYMENT, "\"../naming\"", "\"@lib/naming\"")
+        .with("tsconfig.json", solution);
+    let stack_ids = |options: &str| {
+        let files = aliased.clone().with(
+            "tsconfig.app.json",
+            &format!(r#"{{ "compilerOptions": {{ {options} }}, "include": ["bin", "lib"] }}"#),
+        );
+        super::check("stack-names", &files)
+    };
+
+    assert_eq!(stack_ids(r#""paths": { "@lib/*": ["./lib/*"] }"#), []);
+    // Without the alias the function comes from nowhere, and the id is no call of one.
+    let unknown = stack_ids(r#""strict": true"#);
+    assert_eq!(unknown.len(), 1, "{unknown:?}");
+    assert_eq!(unknown[0].0, "id");
+}
