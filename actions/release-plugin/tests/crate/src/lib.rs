@@ -9,18 +9,21 @@ const VERSION: &str = match option_env!("GATE_PLUGIN_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
-/// Reports each file of the project that holds a tab.
+/// Reports each Markdown file of the project that holds a tab.
 #[derive(Debug, Default)]
 pub struct NoTabs;
 
 impl Rule for NoTabs {
     type Options = gate_sdk::NoOptions;
     const NAME: &'static str = "no-tabs";
-    const TITLE: &'static str = "No file holds a tab";
+    const TITLE: &'static str = "No Markdown file holds a tab";
 
     fn check(&self, run: &mut Run<'_, gate_sdk::NoOptions>) -> gate_sdk::Result<()> {
         let tree = run.tree();
         for path in tree.paths() {
+            if !path.ends_with(".md") {
+                continue;
+            }
             let Some(text) = tree.text(&path) else {
                 continue;
             };

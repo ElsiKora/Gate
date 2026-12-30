@@ -1,0 +1,102 @@
+# The tests of actions/release-plugin, the procedure that releases a product's own plugin. Nothing here
+# can publish: every job has a read-only token and no secret. Three proofs that need nothing from each
+# other: the scenarios with stand-ins for every tool; the whole procedure with a real build, the
+# released core and a stand-in for gh alone; and a dry run that calls the action as a product does,
+# with the real gh.
+name: Release plugin dry run
+
+on:
+  push:
+    branches:
+      - main
+      - "task/**"
+    paths:
+      - actions/release-plugin/**
+      - scripts/build-component.sh
+      - .github/workflows/release-plugin-dry-run.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-plugin-dry-run-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/task/') }}
+
+jobs:
+  scenarios:
+    name: Scenarios
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the scripts
+        run: >-
+          shellcheck scripts/build-component.sh actions/release-plugin/bin/* actions/release-plugin/tests/*.sh
+          actions/release-plugin/tests/bin/*
+
+      - name: Run the scenarios
+        run: actions/release-plugin/tests/run.sh
+
+  whole:
+    name: Whole run, ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - release
+          - refuse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the procedure with a real build and a stand-in for gh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PART: ${{ matrix.part }}
+        run: actions/release-plugin/tests/whole.sh "$PART"
+
+  dry-run:
+    name: Dry run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install gate-release-plugin
+        uses: ./actions/release-plugin
+
+      - name: Make the synthetic product
+        run: actions/release-plugin/tests/product.sh "$RUNNER_TEMP/product" "$GITHUB_REPOSITORY"
+
+      - name: Run the procedure as a dry run
+        id: release
+        working-directory: ${{ runner.temp }}/product
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: gate-release-plugin --plugin sample --crate gate/plugins/sample --version 0.1.0 --dry-run
+
+      - name: Check that it released nothing and left no change
+        working-directory: ${{ runner.temp }}/product
+        env:
+          RELEASED: ${{ steps.release.outputs.released }}
+        run: |
+          test "$RELEASED" = false
+          git status --porcelain
+          test -z "$(git status --porcelain)"
