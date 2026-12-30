@@ -420,6 +420,24 @@ fn the_targets_of_an_alias_come_in_the_order_an_import_asks() {
         ),
         [vec![one("src/*.ts", true)], vec![one("src/*.ts", false)]]
     );
+
+    // The configured tsconfig is asked first, and its `baseUrl` does not speak against the
+    // reference's for a file that neither names.
+    let root = (
+        "tsconfig.json",
+        r#"{ "files": [], "compilerOptions": { "baseUrl": "." }, "references": [{ "path": "./tsconfig.app.json" }] }"#,
+    );
+    let app = (
+        "tsconfig.app.json",
+        r#"{ "compilerOptions": { "baseUrl": "./src" }, "include": ["src"] }"#,
+    );
+    assert_eq!(
+        targets(&[root, app], &[("tools/run.ts", "themes/*/theme.ts")]),
+        [vec![
+            one("themes/*/theme.ts", false),
+            one("src/themes/*/theme.ts", false),
+        ]]
+    );
 }
 
 #[test]

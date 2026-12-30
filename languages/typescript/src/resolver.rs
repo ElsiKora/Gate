@@ -319,7 +319,7 @@ impl Resolver {
 
     /// The referenced tsconfigs that answer for `importer`: the first that names it, none when only
     /// the configured one does, and every one whose folder holds it when none names it (a test
-    /// that `exclude` leaves out).
+    /// that `exclude` leaves out). The configured one is never among them: it is asked before.
     fn answering(&self, importer: &str, specifier: &str) -> Result<Rc<[Arc<TsConfig>]>> {
         let Some(references) = &self.references else {
             return Ok(Rc::from([]));
@@ -337,7 +337,10 @@ impl Resolver {
                 Some(config) if config.path() == Path::new(SOLUTION) => config
                     .references_resolved
                     .iter()
-                    .filter(|reference| file.starts_with(reference.directory()))
+                    .filter(|reference| {
+                        file.starts_with(reference.directory())
+                            && self.config_file.as_deref() != Some(reference.path())
+                    })
                     .cloned()
                     .collect(),
                 Some(config) => vec![config],
