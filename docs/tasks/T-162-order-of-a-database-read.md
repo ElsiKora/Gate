@@ -32,9 +32,6 @@ What no rule can tell is whether the written order is the right one.
      objects for the order of a relation, a computed key, and `orderBy({ ... })` of a query builder.
    - **The way out.** The form the finding asks for, and how the function that builds the object is not
      reported itself. Say whether the project names that function in an option.
-   - **The other half.** Whether the lint rule can leave `order` objects alone through its own options. That
-     belongs in a lint configuration and not in this plugin, but the page should say what it does and does
-     not solve.
    - Measured read-only on real services, with counts only recorded here.
 2. After the lead's yes, implement it. Fixtures: each form above, a pass with one key, a pass with the list,
    and an `order` that is no read.
@@ -47,4 +44,5 @@ What no rule can tell is whether the written order is the right one.
 
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's proposal.
+2026-12-30: planned by the lead, from a consumer's proposal. The consumer keeps its lint rule as it is, so
+the function that builds the object is the way.

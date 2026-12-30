@@ -12,11 +12,12 @@ Each shared plugin keeps its own changelog next to its code.
 
 The plugin interface stays `gate:plugin@0.3.0`. With `[staged] whole-files = true`, every
 `gate run` that a commit's hook starts judges the index; generator options are checked before anything
-runs; a warm run of `git/main-history` runs no generator; and a repository can release its own plugin with
-an action of this one.
+runs; a warm run of `git/main-history` runs no generator, unless one failed at a past commit; and a
+repository can release its own plugin with an action of this one.
 Five plugins are released with it: `frontend` at 0.4.0, `git` at 0.3.3, `ledger` at 0.3.6, `nestjs` at
 0.3.7 and `typescript` at 0.3.4. The other eight have not changed and keep their versions.
-Every 0.3 plugin release still loads in core 0.3.9; `ledger` must be 0.3.3 or later, as with core 0.3.4.
+Every 0.3 plugin release still loads in core 0.3.9, and so does `frontend` 0.4.0, which is built for the
+same interface; `ledger` must be 0.3.3 or later, as with core 0.3.4.
 
 To upgrade, set `[gate] version = "0.3.9"`, move the pins of those of the five plugins that you use, and
 run `gate lock`. Read their changelogs first: each can report what it passed before, and `frontend`

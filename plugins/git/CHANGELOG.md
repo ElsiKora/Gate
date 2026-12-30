@@ -23,7 +23,7 @@ passed before; the message being written is judged as before.
   - a message whose first line starts with `#`: that line is the header, and fails `type-empty`;
   - a `#` line in the body that is too long, is the last line without a full stop, stands directly
     below the header, or matches `prohibited-body-lines`, and a `#` line in the footer that is too long;
-  - text below a stored scissors line, which every body and footer check now reads.
+  - text below a stored scissors line, which every body and footer check but `prohibited-trailers` now reads.
 
   Commits that main already holds are not judged again, but for a push of main without a base and a
   commit an exception names. **The commits of an open pull request are judged again in its next CI

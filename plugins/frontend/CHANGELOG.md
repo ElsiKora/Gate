@@ -57,7 +57,8 @@ no messages file, an empty one, or files in the messages folder that it does not
 They have the level of the rule: an error with `frontend/recommended`, a warning with `frontend/adoption`. A
 project whose folder holds only `<locale>.json` files, each an object and the base locale's with a message, gets
 none of them, nor does an app without translations. When the base locale is there in the other layout,
-`<folder>/en/`, only `unread` is reported. What the rule already reported keeps its message, target and key.
+`<folder>/en/`, only `unread` is reported. What the rule already reported keeps its message,
+target and key, except for a call with a `keyPrefix` of its own, below.
 
 ### Features
 
@@ -86,7 +87,12 @@ none of them, nor does an app without translations. When the base locale is ther
     under any prefix, so a mistyped key is still found;
   - the call's own `keyPrefix`, and options after a default text (`t("title", "Title", { count })`), which it did
     not read;
-  - the keys asked of a base file whose JSON is not an object: the file alone is reported.
+  - the keys asked of a base file whose JSON is not an object: the file alone is reported. Another locale's file
+    of that kind also gets one `unread` finding, in place of one `locale-keys` finding for each message.
+
+  Reading the call's own `keyPrefix` can also give a new `unknown-key` finding: `t("title", { keyPrefix: "form" })`
+  asks for `form.title`, and passed before when the base locale had only `title`. Such a finding now names the key
+  with the call's prefix, not the hook's, so an exception or a baseline entry for it has to be written again.
 
 ## [0.3.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.3.2...plugin-frontend-v0.3.3) (2026-12-30)
 

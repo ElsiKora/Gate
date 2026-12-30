@@ -444,7 +444,7 @@ check to require in branch protection.
 | `docs` | One documentation layout per kind of project; generates the index pages a layout requires | `docs/recommended`, `docs/adoption` |
 | `frontend` | React apps and libraries on one standard: layout, names, imports, API calls, environment, text, assets; packs for Vite, TanStack Start, Next.js and libraries | `frontend/recommended`, `frontend/adoption` |
 | `git` | Commit messages, branch names, the history of main and CI-skip directives | `git/recommended`, `git/adoption` |
-| `ledger` | Decision ledger records, statuses, blockers and closers, and the decisions and owners exceptions cite | `ledger/recommended`, `ledger/adoption` |
+| `ledger` | Decision ledger records, statuses, blockers and closers, roadmap rows, and the decisions and owners exceptions cite | `ledger/recommended`, `ledger/adoption` |
 | `markdown` | Documentation front matter, local links and required sections | `markdown/recommended`, `markdown/adoption` |
 | `nestjs` | NestJS services built on [NestJS-Crud-Automator](https://github.com/ElsiKora/NestJS-Crud-Automator) | `nestjs/recommended`, `nestjs/adoption` |
 | `node` | One Node toolchain per kind of project: pnpm, the Node version, exact dependencies, Prettier, ESLint, manifest fields, scripts, the TypeScript base, the peers a lockfile installs | `node/recommended`, `node/adoption` |
