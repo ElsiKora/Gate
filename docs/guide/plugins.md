@@ -500,7 +500,7 @@ a configuration error that names the four packs. The plugin's page is
 | `frontend/api-boundary` | only `shared/api` talks to the network; only `api` segments import it |
 | `frontend/env-access` | one module reads the environment, by literal public keys |
 | `frontend/literal-text` | no literal user-visible text in JSX |
-| `frontend/messages` | every locale has the same messages, none empty; the code uses only existing keys |
+| `frontend/messages` | every locale has the same messages, none empty; the code uses only existing keys; the messages folder holds nothing the rule does not read |
 | `frontend/asset-placement` | imported assets sit in the `ui` segment of what shows them |
 | `frontend/style-files` | global styles in one place; CSS modules beside their component |
 | `frontend/route-files` | the route folder holds route files with their required exports |

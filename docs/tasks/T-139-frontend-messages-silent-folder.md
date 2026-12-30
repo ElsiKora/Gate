@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waits for the lead |
+| Status | written, waits for its first run on the farm |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-139-frontend-messages-silent-folder` |
 | Reviewer | an independent review session |
@@ -187,7 +187,7 @@ Locale and area names stay under `frontend/file-names`: `pt-br`, for a folder as
 
 ### Tests
 
-In `plugins/frontend/tests/code.rs`, synthetic trees:
+In `plugins/frontend/tests/messages.rs`, synthetic trees:
 
 1. `locale-files` with base and one more locale: no finding (the existing tests stay as they are).
 2. No folder, code imports `react-i18next`: one finding, text and help. The same for `i18next` alone, for
@@ -209,7 +209,15 @@ In `plugins/frontend/tests/code.rs`, synthetic trees:
 14. A namespace and a `keyPrefix` in a variable: no finding, in both layouts; `undefined`: read.
 15. `default-area` under `locale-files`, and in `nextjs`: a configuration error; an unknown `layout` too.
 
-### Questions for the lead
+### Agreed
+
+By the lead, on 2026-12-30: yes to the design and to the proposal in each question below. Added to the
+tests: the help names the first importer in path order, whatever order the files are read in, and a run on a
+change that touches neither the messages nor an importer gives the result of a run on the whole tree. Added to
+the page: what a next-intl project does that names its namespaces like its files, and that a call with a
+variable namespace is passed without a check.
+
+The questions were:
 
 1. The sign that an app translates is the import of the pack's library, and there is no "required"
    option. Agreed?
@@ -229,5 +237,5 @@ In `plugins/frontend/tests/code.rs`, synthetic trees:
 
 ## Resume point
 
-2026-12-30: the design is above, with five questions for the lead. No product code is written. Next:
-the lead's answers, then the code in `plugins/frontend/src/rules/messages.rs`.
+2026-12-30: the rule, its tests, page and changelog entry are written and pushed. Nothing has been compiled
+yet. Next: a short run on the farm (clippy and the tests of `gate-plugin-frontend`), then the review.
