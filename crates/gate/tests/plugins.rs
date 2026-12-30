@@ -10055,6 +10055,67 @@ fn the_example_of_the_folder_words_page_loads_and_finds_a_word_outside_its_folde
     assert_eq!(code, Some(1));
 }
 
+#[test]
+fn the_example_of_the_sibling_folders_page_loads_and_finds_what_one_folder_lacks() {
+    let page = include_str!("../../../plugins/repository/rules/sibling-folders.md");
+    let example = page
+        .split("```toml\n")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .expect("the page's example");
+    let repo = Repo::empty();
+    let docker = "acme/rules:docker@0.3.0";
+    let repository = "acme/rules:repository@0.3.0";
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\ndocker = {{ source = \"{docker}\" }}\nrepository = {{ source = \"{repository}\" }}\n\n{example}"
+        ),
+    );
+    repo.write(
+        "gate.lock",
+        &(lock(
+            docker,
+            "https://example.invalid/docker.wasm",
+            &"b".repeat(64),
+        ) + &lock_entry(repository, "https://example.invalid/repository.wasm")),
+    );
+    let themes = "src/shared/themes";
+    for (path, contents) in [
+        ("a/index.ts", "export {};\n"),
+        ("a/logo.svg", "<svg/>\n"),
+        ("a/images/winter.png", "winter\n"),
+        ("a/images/summer.png", "summer\n"),
+        (
+            "a/theme.css",
+            ":root { --accent: red; --banner-top: 1px }\n",
+        ),
+        (
+            "a/words.json",
+            "{ \"home\": { \"title\": \"A\" }, \"notice\": { \"text\": \"A\" } }\n",
+        ),
+        ("b/logo.png", "logo\n"),
+        ("b/theme.css", ":root { color: var(--accent) }\n"),
+        ("b/words.json", "{ \"home\": {} }\n"),
+        ("tools/size.ts", "export {};\n"),
+    ] {
+        repo.write(&format!("{themes}/{path}"), contents);
+    }
+    repo.commit("the example of the page");
+
+    let (code, findings) = hygiene_check(&repo);
+    assert_eq!(
+        findings,
+        [
+            "repository/sibling-folders#css src/shared/themes/b/theme.css:0",
+            "repository/sibling-folders#file src/shared/themes/b:0",
+            "repository/sibling-folders#json src/shared/themes/b/words.json:0",
+            "repository/sibling-folders#required src/shared/themes/b:0",
+        ]
+    );
+    assert_eq!(code, Some(1));
+}
+
 /// The ci plugin built from this tree.
 fn ci_component() -> &'static (PathBuf, Vec<u8>) {
     component("gate-plugin-ci", "ci")

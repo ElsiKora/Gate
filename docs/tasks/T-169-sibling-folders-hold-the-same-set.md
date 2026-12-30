@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design approved, code in work |
+| Status | code written, waits for the short run |
 | Release | a later `repository`, with T-168 |
 | Writer | a writer session on `task/T-169-sibling-folders-hold-the-same-set` |
 | Reviewer | an independent review session |
@@ -50,7 +50,7 @@ level = "error"
 
 [[rules."repository/sibling-folders".options.sets]]
 folders = ["src/shared/themes/*"]
-except = ["src/shared/themes/lib"]
+except = ["src/shared/themes/tools"]
 required = ["index.ts", "logo.*"]
 files = ["**"]
 css = ["theme.css"]
@@ -172,4 +172,5 @@ The union, with the finding on the smaller side. An entry of `optional` that not
 ## Resume point
 
 2026-12-30: planned by the lead, from a consumer's request. The lead approved the design the same day, with four
-points for the text, which are in it. The code is in work. The branch is cut from the tip of T-168, whose files it touches.
+points for the text, which are in it. The rule, its tests, its page and the end-to-end test are written and
+wait for the short run on the farm. The branch is cut from the tip of T-168, whose files it touches.

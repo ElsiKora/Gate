@@ -1,6 +1,6 @@
 [package]
 name = "gate-plugin-repository"
-description = "The repository plugin of Gate: no secret and no large file is tracked, and a word stands only in its own folder, whatever the language"
+description = "The repository plugin of Gate: no secret and no large file is tracked, a word stands only in its own folder, and sibling folders hold the same set, whatever the language"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true

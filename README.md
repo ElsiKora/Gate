@@ -448,7 +448,7 @@ check to require in branch protection.
 | `markdown` | Documentation front matter, local links and required sections | `markdown/recommended`, `markdown/adoption` |
 | `nestjs` | NestJS services built on [NestJS-Crud-Automator](https://github.com/ElsiKora/NestJS-Crud-Automator) | `nestjs/recommended`, `nestjs/adoption` |
 | `node` | One Node toolchain per kind of project: pnpm, the Node version, exact dependencies, Prettier, ESLint, manifest fields, scripts, the TypeScript base, the peers a lockfile installs | `node/recommended`, `node/adoption` |
-| `repository` | What no repository should track: secrets in tracked files, large files; and words that stand only in their own folder | `repository/recommended`, `repository/adoption` |
+| `repository` | What no repository should track: secrets in tracked files, large files; words that stand only in their own folder, and folders side by side that hold the same set | `repository/recommended`, `repository/adoption` |
 | `typescript` | Every tracked TypeScript and JavaScript source parses, imports go through barrels, string variants are enums, members a project forbids below a path are not called, a type check split into parts covers each file once. Also the language library other plugins link. | `typescript/recommended`, `typescript/adoption` |
 
 A rule that no preset turns on is turned on by itself in `[rules]`.

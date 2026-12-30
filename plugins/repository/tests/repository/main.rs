@@ -3,6 +3,7 @@
 mod folder_words;
 mod large_files;
 mod presets;
+mod sibling_folders;
 mod tracked_secrets;
 
 use std::cell::Cell;
@@ -138,7 +139,15 @@ pub(crate) fn texts(findings: &[Finding]) -> String {
 fn every_rule_reads_the_repository() {
     let info = gate_sdk::describe(&repository::PLUGIN);
     let names: Vec<&str> = info.rules.iter().map(|rule| rule.name.as_str()).collect();
-    assert_eq!(names, ["tracked-secrets", "large-files", "folder-words"]);
+    assert_eq!(
+        names,
+        [
+            "tracked-secrets",
+            "large-files",
+            "folder-words",
+            "sibling-folders"
+        ]
+    );
     assert!(
         info.rules
             .iter()
@@ -196,12 +205,12 @@ fn each_preset_enables_the_rules_that_need_no_option_at_its_level() {
             .filter(|level| !level.contains('#'))
             .map(|level| level.split(' ').next().unwrap_or(""))
             .collect();
-        // `folder-words` has no meaning without the project's own folders.
+        // These two have no meaning without the project's own folders.
         let declared: Vec<&str> = info
             .rules
             .iter()
             .map(|rule| rule.name.as_str())
-            .filter(|rule| *rule != "folder-words")
+            .filter(|rule| !["folder-words", "sibling-folders"].contains(rule))
             .collect();
         assert_eq!(rules, declared);
     }

@@ -10,11 +10,9 @@ use gate_sdk::serde::Deserialize;
 use gate_sdk::{Error, Location, Result, Rule, Run, Scope, Tree};
 use globset::escape;
 
-use crate::paths::{Tracked, glob, held, last, steps};
+use crate::found::{Found, kept_folders, report};
+use crate::paths::{NAME, Tracked, glob, held, last, steps};
 use crate::words::{Words, is_binary, letters};
-
-/// What stands for a folder's name in an entry of `places`.
-const NAME: &str = "<name>";
 
 /// A folder name with fewer letters and digits is not looked for.
 const SHORTEST: usize = 3;
@@ -118,54 +116,23 @@ impl Rule for FolderWords {
             return Ok(());
         }
         let found = check(&run.tree(), run.options())?;
-        for finding in found {
-            run.report()
-                .finding(finding.aspect, finding.location, finding.message)
-                .target(finding.target)
-                .help(finding.help)
-                .key(finding.key);
-        }
+        report(run.report(), found);
         Ok(())
     }
 }
 
-/// One finding before it is reported.
-struct Found {
-    aspect: &'static str,
-    location: Option<Location>,
-    message: String,
-    target: String,
-    help: String,
-    key: String,
-}
-
-impl Found {
-    /// The entry `entry` of `option` does nothing: `why`, after "which" or "and".
-    fn unmatched(option: &str, entry: &str, why: &str) -> Self {
-        let target = format!("{option}:{entry}");
-        Self {
-            aspect: "unmatched",
-            location: None,
-            message: format!("{option} names {entry}, {why}"),
-            target: target.clone(),
-            help: "fix the entry, or remove it".to_owned(),
-            key: target,
-        }
-    }
-
-    /// The folder `folder`, whose name is too short to look for.
-    fn short(folder: &str) -> Self {
-        let name = last(folder);
-        Self {
-            aspect: "short",
-            location: Some(Location::file(folder)),
-            message: format!("{folder} has a name too short to look for"),
-            target: folder.to_owned(),
-            help: format!(
-                "write the words that only this folder uses: words = {{ {name} = [\"{name}.example\"] }}"
-            ),
-            key: name.to_owned(),
-        }
+/// The folder `folder`, whose name is too short to look for.
+fn short(folder: &str) -> Found {
+    let name = last(folder);
+    Found {
+        aspect: "short",
+        location: Some(Location::file(folder)),
+        message: format!("{folder} has a name too short to look for"),
+        target: folder.to_owned(),
+        help: format!(
+            "write the words that only this folder uses: words = {{ {name} = [\"{name}.example\"] }}"
+        ),
+        key: name.to_owned(),
     }
 }
 
@@ -265,7 +232,7 @@ fn search<'p>(
     found: &mut Vec<Found>,
 ) -> Result<Search<'p>> {
     let mut folders: BTreeMap<String, BTreeSet<&'p str>> = BTreeMap::new();
-    for folder in kept_folders(options, tracked, found)? {
+    for folder in kept_folders(&options.folders, &options.except, tracked, found)? {
         folders
             .entry(last(folder).to_owned())
             .or_default()
@@ -300,7 +267,7 @@ fn search<'p>(
                 words.extend(written.iter().map(|word| (word.clone(), owners.len())));
             }
             None if letters(&name) < SHORTEST => {
-                found.extend(own.iter().map(|folder| Found::short(folder)));
+                found.extend(own.iter().map(|folder| short(folder)));
                 continue;
             }
             None => words.push((name.clone(), owners.len())),
@@ -321,45 +288,6 @@ fn search<'p>(
         owners,
         words: Words::new(words)?,
     })
-}
-
-/// The folders `folders` matches, without those of `except`.
-fn kept_folders<'p>(
-    options: &Options,
-    tracked: &Tracked<'p>,
-    found: &mut Vec<Found>,
-) -> Result<BTreeSet<&'p str>> {
-    let mut kept = BTreeSet::new();
-    for entry in &options.folders {
-        let matched = tracked.folders(&glob("folders", entry)?);
-        if matched.is_empty() {
-            found.push(Found::unmatched(
-                "folders",
-                entry,
-                "which matches no folder",
-            ));
-        }
-        kept.extend(matched);
-    }
-    let mut left_out = BTreeSet::new();
-    for entry in &options.except {
-        let glob = glob("except", entry)?;
-        let matched: Vec<&str> = kept
-            .iter()
-            .copied()
-            .filter(|folder| glob.is_match(folder))
-            .collect();
-        if matched.is_empty() {
-            found.push(Found::unmatched(
-                "except",
-                entry,
-                "which matches no folder that folders matches",
-            ));
-        }
-        left_out.extend(matched);
-    }
-    kept.retain(|folder| !left_out.contains(folder));
-    Ok(kept)
 }
 
 /// The entries of `roots`.

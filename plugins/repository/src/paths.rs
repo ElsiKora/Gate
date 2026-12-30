@@ -7,6 +7,9 @@ use std::collections::{BTreeSet, HashSet};
 use gate_sdk::{Error, Result};
 use globset::{GlobBuilder, GlobMatcher};
 
+/// What stands for a folder's name in an entry of an option.
+pub(crate) const NAME: &str = "<name>";
+
 /// The tracked files and the folders that hold them.
 pub(crate) struct Tracked<'p> {
     files: &'p [String],
@@ -48,20 +51,37 @@ impl<'p> Tracked<'p> {
 /// # Errors
 /// When it does not parse.
 pub(crate) fn glob(option: &str, written: &str) -> Result<GlobMatcher> {
+    built(option, written, true)
+}
+
+/// The glob `written` of the option `option` over names, not paths: `*` matches anything.
+///
+/// # Errors
+/// When it does not parse.
+pub(crate) fn name_glob(option: &str, written: &str) -> Result<GlobMatcher> {
+    built(option, written, false)
+}
+
+fn built(option: &str, written: &str, paths: bool) -> Result<GlobMatcher> {
     GlobBuilder::new(written)
-        .literal_separator(true)
+        .literal_separator(paths)
         .build()
         .map(|glob| glob.compile_matcher())
         .map_err(|error| {
             Error::config(format!(
-                "{option} glob {written:?} is not valid: {error}; write a glob relative to the repository root, such as \"src/shared/themes/*\""
+                "{option} glob {written:?} is not valid: {error}; write a glob such as \"src/shared/themes/*\""
             ))
         })
 }
 
 /// `path` from the outermost folder to itself: `a`, `a/b` and `a/b/c` for `a/b/c`.
 pub(crate) fn steps(path: &str) -> impl Iterator<Item = &str> {
-    path.match_indices('/')
+    steps_by(path, '/')
+}
+
+/// [`steps`] of a path whose parts `separator` joins.
+pub(crate) fn steps_by(path: &str, separator: char) -> impl Iterator<Item = &str> {
+    path.match_indices(separator)
         .map(|(at, _)| &path[..at])
         .chain((!path.is_empty()).then_some(path))
 }
