@@ -191,7 +191,7 @@ skip-folders = [".git", "node_modules", "/build", "/coverage", "/dist"]
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `tsconfig` | `"tsconfig.json"` | The tsconfig whose `paths` the module resolver reads, relative to the project root. |
+| `tsconfig` | `"tsconfig.json"` | The tsconfig whose `paths` the module resolver reads, relative to the project root, and whose `references` it follows. |
 | `skip-folders` | `[".git", "node_modules", "/build", "/coverage", "/dist"]` | The folders a source walk skips. |
 
 `skip-folders` entries match folders the way `.gitignore` does. An entry without `/` names a folder at
@@ -201,7 +201,21 @@ leading or inner, names that folder from the project root: `/build` skips `build
 `/` changes nothing. So with the default, a source folder named `build` below `src` is read. Setting
 the key replaces the whole list. A rule page says when one of its walks skips no folder.
 
-The module resolver reads the `extends` chain of `tsconfig` through the plugin's own files, each base
+The root `tsconfig.json` of a stock Vite app holds `references` alone, and its alias stands in
+`tsconfig.app.json`. The module resolver follows such references, those of a reference too:
+
+1. `tsconfig` answers first. An import that its `paths` or `baseUrl` resolve stays with that answer.
+2. An import that is not relative and that it leaves open is asked of the first reference whose
+   `files`, `include` and `exclude` name the importing file. When `tsconfig` alone names the file, no
+   reference is asked.
+3. A file that none of them names, such as a test that `exclude` leaves out, gets the answer of the
+   references whose folder holds it, when all that have one give the same file.
+
+So a solution file whose own `paths` contradict those of its reference keeps its own, where the
+TypeScript compiler takes the reference's. A reference that is missing or outside the project is left
+out. One that is not JSON stops the run with an error that names it, once an import asks for it.
+
+The module resolver reads the `extends` chain of `tsconfig`, and of each reference, through the plugin's own files, each base
 by its path from the project root. A base outside the project, such as `../../tsconfig.base.json`
 in a monorepo, is read only when it is tracked and granted to each plugin that resolves imports
 (`nestjs`, `cdk`, `frontend`, `typescript`), with `reads` written from the repository root:

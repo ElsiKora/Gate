@@ -209,9 +209,14 @@ impl<'a> TypeScript<'a> {
     /// settings name explicitly must be tracked. A base of its `extends` chain that cannot be read
     /// is left out of the chain and listed by [`TypeScript::unreadable_bases`].
     ///
+    /// An import that is not relative and that this tsconfig leaves open is resolved with the
+    /// `paths` and the `baseUrl` of the tsconfig among its `references` whose `files`, `include` and
+    /// `exclude` name `importer`. For a file none of them names, those whose folder holds it answer
+    /// when all that have an answer give the same file.
+    ///
     /// # Errors
-    /// Fails when the tsconfig or a `package.json` on the way cannot be read, or when a
-    /// configured non-default tsconfig is not tracked.
+    /// Fails when the tsconfig, a reference the import asks or a `package.json` on the way cannot be
+    /// read, or when a configured non-default tsconfig is not tracked.
     pub fn resolve(&self, importer: &str, specifier: &str) -> Result<Option<String>> {
         let key = (importer.to_owned(), specifier.to_owned());
         if let Some(known) = self.resolved.borrow().get(&key) {
@@ -223,16 +228,17 @@ impl<'a> TypeScript<'a> {
         Ok(resolved)
     }
 
-    /// The project paths a specifier that is not relative stands for by the `paths` and the
-    /// `baseUrl` of the tsconfig [`TypeScript::resolve`] reads, whether or not a file is there: what
-    /// a glob pattern with an alias in front (`@/themes/*/theme.ts`) is matched as. Empty when
-    /// nothing maps it, and without the paths that leave the project. A `baseUrl` maps every
-    /// specifier, one of another tool's aliases too, which [`AliasTargets::named`] tells apart.
+    /// The project paths a specifier that is not relative stands for in `importer` by the `paths`
+    /// and the `baseUrl` of the tsconfigs [`TypeScript::resolve`] asks, in its order, whether or not
+    /// a file is there: what a glob pattern with an alias in front (`@/themes/*/theme.ts`) is
+    /// matched as. Empty when nothing maps it, and without the paths that leave the project. A
+    /// `baseUrl` maps every specifier, one of another tool's aliases too, which
+    /// [`AliasTargets::named`] tells apart.
     ///
     /// # Errors
     /// As [`TypeScript::resolve`].
-    pub fn alias_targets(&self, specifier: &str) -> Result<AliasTargets> {
-        self.resolver()?.alias_targets(specifier)
+    pub fn alias_targets(&self, importer: &str, specifier: &str) -> Result<Vec<AliasTargets>> {
+        self.resolver()?.alias_targets(importer, specifier)
     }
 
     /// The module resolver, made on the first use.
@@ -261,11 +267,11 @@ impl<'a> TypeScript<'a> {
             .ok_or_else(|| Error::new("the module resolver is unavailable"))
     }
 
-    /// The tsconfig bases of the configured tsconfig's `extends` chain that the source could not
-    /// read: not tracked, not granted, outside the repository, named by an absolute path or an
-    /// empty string, or a `#` entry whose target cannot be read. Each was left out of the chain,
-    /// so the `paths` and `baseUrl` it sets were not applied. Empty until the first
-    /// [`TypeScript::resolve`].
+    /// The tsconfig bases that the source could not read, of the `extends` chain of the configured
+    /// tsconfig and of each tsconfig its `references` lead to: not tracked, not granted, outside
+    /// the repository, named by an absolute path or an empty string, or a `#` entry whose target
+    /// cannot be read. Each was left out of the chain, so the `paths` and `baseUrl` it sets were
+    /// not applied. Empty until the first [`TypeScript::resolve`].
     #[must_use]
     pub fn unreadable_bases(&self) -> &[UnreadableBase] {
         self.resolver.get().map_or(&[][..], Resolver::unreadable)

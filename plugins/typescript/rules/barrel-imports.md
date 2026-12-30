@@ -19,7 +19,8 @@ re-exports:
   `export * as name from "x"`.
 
 It resolves each specifier the way the plugin resolves modules: relative paths and the `paths` of
-the tsconfig `[languages.typescript] tsconfig` names. A specifier that does not resolve to a tracked
+the tsconfig `[languages.typescript] tsconfig` names, and of its `references`
+([how](../../../docs/guide/configuration.md#languages)). A specifier that does not resolve to a tracked
 file (a package) is not checked. Then it takes the outermost folder that holds the imported file and
 a barrel, but not the importer:
 
@@ -84,7 +85,7 @@ name them in `exempt`, which then covers their static imports too.
 
 - a computed path, such as `import(name)` or a template with `${}`, and a glob whose patterns or options are not
   written out;
-- a glob alias that only Vite's configuration knows, not the tsconfig, and a pattern with `(`, `|` or a range such
+- a glob alias that only Vite's configuration knows, not a tsconfig, and a pattern with `(`, `|` or a range such
   as `{1..3}`. When a pattern with `!` is one of these, the whole call is not judged;
 - Vite's own `root`: `/` always starts at the project root;
 - names taken from the result later: `(await import("x")).theme`, `.then(({ theme }) => …)`,

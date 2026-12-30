@@ -260,8 +260,8 @@ fn part(
     let Some(module) = module_of(file, root) else {
         return Ok(false);
     };
-    // The resolver reads the one tsconfig of the settings, which in a Vite app may only name the one
-    // that has the alias; the path as written then tells the folder.
+    // An alias that no tsconfig has, only Vite's configuration, resolves to nothing; the path as
+    // written then tells the folder.
     Ok(project
         .resolve(path, &module)?
         .or_else(|| joined(path, &module))

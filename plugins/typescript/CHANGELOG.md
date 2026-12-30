@@ -2,6 +2,27 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:typescript@<version>`.
 
+## Unreleased
+
+In a project whose alias stands only in a tsconfig that the configured one references, as in
+a stock Vite app, `typescript/barrel-imports` was silent about every import by the alias. An update can bring:
+
+- **New findings** of `typescript/barrel-imports`, `#deep-path` and `#not-exported`, for static imports and, with
+  `late-imports`, for late ones. Their texts, targets and keys are those of every other such finding.
+
+In every project whose tsconfig has `references`, also one with the alias in the tsconfig itself, an update can also bring:
+
+- **A finding about a base** that a referenced tsconfig `extends` and that the plugin cannot read, as for the
+  configured tsconfig. Grant it with `reads`, as the help says.
+- **An error that stops the run** when a referenced tsconfig is not valid JSON. It names the file, once an import asks for it.
+
+A project whose tsconfig has no `references` gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
+tsconfig answers for which file.
+
+### Bug Fixes
+
+- The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open.
+
 ## [0.3.5](https://github.com/ElsiKora/Gate/compare/plugin-typescript-v0.3.4...plugin-typescript-v0.3.5) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.

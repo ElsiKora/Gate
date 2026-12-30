@@ -3,6 +3,31 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+In a project whose alias stands only in a tsconfig that the configured one references, as in
+a stock Vite app, four rules were silent about every import by the alias. An update can bring:
+
+- **New findings** of `frontend/import-direction`, `frontend/api-boundary#client-import`, `frontend/import-paths` (`public-api`,
+  `absolute-inside` and `alias`) and `frontend/server-boundary#server-import`. `frontend/kit-look` and
+  `frontend/kit-imports` saw the alias `@/` before, and now see any other, such as `~/`. Their texts, targets and keys are those of
+  every other such finding.
+
+In every project whose tsconfig has `references`, also one with the alias in the tsconfig itself, an update can also bring:
+
+- **A finding about a base** that a referenced tsconfig `extends` and that the plugin cannot read, as for the
+  configured tsconfig. Grant it with `reads`, as the help says.
+- **An error that stops the run** when a referenced tsconfig is not valid JSON. It names the file, once an import asks for it.
+
+A project whose tsconfig has no `references` gets the same findings as before. The [guide](../../docs/guide/configuration.md#languages) says which
+tsconfig answers for which file.
+
+### Bug Fixes
+
+- The module resolver follows the `references` of the tsconfig, for an import that the tsconfig itself leaves open.
+- The help of `frontend/import-paths#alias` says to remove the alias from the tsconfig that declares it, no longer from
+  `tsconfig.json`. A help is no part of a finding's key, so exceptions and baselines hold.
+
 ## [0.4.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.2...plugin-frontend-v0.4.3) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.

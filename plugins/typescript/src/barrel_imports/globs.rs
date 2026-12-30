@@ -261,21 +261,27 @@ impl GlobCall {
         } else if pattern.starts_with("**") {
             vec![pattern]
         } else {
-            let mut targets = typescript.alias_targets(&pattern)?;
             // A `baseUrl` maps the alias of another tool too; a folder that the pattern writes out and
             // that is there tells it from a path below the `baseUrl`.
-            if !targets.named {
-                let written = !fixed_folder(&pattern).is_empty();
-                targets.paths.retain(|glob| {
-                    written
-                        && typescript
-                            .source()
-                            .paths_with_prefix(&fixed_folder(glob))
-                            .next()
-                            .is_some()
-                });
-            }
-            targets.paths
+            let written = !fixed_folder(&pattern).is_empty();
+            let there = |glob: &String| {
+                written
+                    && typescript
+                        .source()
+                        .paths_with_prefix(&fixed_folder(glob))
+                        .next()
+                        .is_some()
+            };
+            typescript
+                .alias_targets(importer, &pattern)?
+                .into_iter()
+                .find_map(|mut targets| {
+                    if !targets.named {
+                        targets.paths.retain(there);
+                    }
+                    (!targets.paths.is_empty()).then_some(targets.paths)
+                })
+                .unwrap_or_default()
         };
 
         Ok(globs
