@@ -249,6 +249,16 @@ The independent review of `46f29560` found 1 M, 3 S and 6 N. This is the one fix
 - **N4 to N6, fixed:** the question about the parent, this file's status and times, the changelog of
   `git`.
 
+The reviewer went through the new key once more on `0c877ade`, before reading the table above, and found
+no input that is read and stands in no key: 0 M, 0 S and 4 N.
+
+- **N1, N2, fixed:** the guide says that a commit whose `gate.lock` or plugin options do not fit follows
+  the run's configuration too, and the architecture leaves `git/main-history` to CI like the guide.
+- **N3, left:** when two calls compile the same pins at the same moment, both compile times are left out
+  of the budget. It needs two rules that ask `sync-state` at once in a first run, and never fails one.
+- **N4, fixed:** one test changes the plugin's options, its `reads`, the workflow's path and a project's
+  root under the same name, and expects one more stored answer for each.
+
 ## Resume point
 
 2026-12-30: the fix round is written and not compiled yet. Next: its short run, the measurement of a

@@ -543,8 +543,8 @@ all = ["lint", "unit"]
   and CI-job `check` entries, with single rule ids (an entry holds no shell syntax, `*` included).
   There is no history switch: a history rule is turned off by its level, and its git answers are
   cached by commit id. A hook that must not pay for the history rules leaves them out by name,
-  `check --staged --skip-rule git/main-history --skip-rule git/no-ci-skip`, and the pre-push hook
-  and CI still run them.
+  `check --staged --skip-rule git/main-history --skip-rule git/no-ci-skip`, and the pre-push hook or
+  CI still runs them: under a tight budget the pre-push hook leaves `git/main-history` to CI.
 
 ## 10. Generated files
 

@@ -898,8 +898,10 @@ fn an_answer_with_a_missing_entry_is_computed_again() {
     }
 }
 
-#[test]
-fn a_project_that_comes_or_goes_changes_the_answer_of_the_runs_configuration() {
+/// A repository whose first commit is in a configuration format this core does not read, and the
+/// `gate.toml` it then holds, not committed yet: `probe/git` asks `sync-state` at `HEAD~1`, and each
+/// directory under `apps`, a project without a `gate.toml`, generates `gen/a.md` by a profile.
+fn generating_in_every_app() -> (Repo, String) {
     let repo = Repo::empty();
     let source = "acme/rules:probe@0.1.0";
     repo.write(
@@ -912,11 +914,8 @@ fn a_project_that_comes_or_goes_changes_the_answer_of_the_runs_configuration() {
     );
     repo.write("gate.toml", "[agents]\nrules = \"docs/rules\"\n");
     repo.commit("old format: the run's configuration answers");
-    // Every directory under apps is a project without a gate.toml, whose profile generates.
-    repo.write(
-        "gate.toml",
-        &format!(
-            r#"[gate]
+    let adopted = format!(
+        r#"[gate]
 version = "{VERSION}"
 
 [workspace]
@@ -937,8 +936,14 @@ projects = ["apps/*"]
 [profiles.generate]
 "probe/write" = {{ options = {{ files = {{ "gen/a.md" = "a\n" }} }} }}
 "#
-        ),
     );
+    repo.write("gate.toml", &adopted);
+    (repo, adopted)
+}
+
+#[test]
+fn a_project_that_comes_or_goes_changes_the_answer_of_the_runs_configuration() {
+    let (repo, _) = generating_in_every_app();
     repo.write("apps/one/a.txt", "one\n");
     repo.write("apps/two/a.txt", "two\n");
     repo.commit("moved to Gate");
@@ -960,6 +965,63 @@ projects = ["apps/*"]
         [produced("apps/one/gen/a.md,apps/three/gen/a.md")],
         "another came"
     );
+}
+
+#[test]
+fn what_a_generator_call_or_the_cores_files_depend_on_is_in_the_key_of_the_runs_configuration() {
+    let (repo, adopted) = generating_in_every_app();
+    repo.write("apps/one/package.json", "{ \"name\": \"one\" }\n");
+    repo.commit("moved to Gate");
+    probe_check(&repo, &[]);
+    let mut stored = 2;
+    assert_eq!(
+        stored_answers(&repo),
+        stored,
+        "the commit's entry and the answer"
+    );
+
+    let plugin = |more: &str| {
+        let source = "source = \"acme/rules:probe@0.1.0\"";
+        let changed = adopted.replace(source, &format!("{source}, {more}"));
+        assert_ne!(changed, adopted);
+        changed
+    };
+    let action = "a".repeat(40);
+    let workflow = |name: &str| {
+        format!(
+            "{adopted}\n[ci.github]\nworkflow = \".github/workflows/{name}.yml\"\ncheckout = \"actions/checkout@{action}\"\n\n[ci.github.jobs.lint]\nname = \"Lint\"\ntimeout-minutes = 10\nrun = [\"check\"]\n"
+        )
+    };
+    for (what, configuration) in [
+        (
+            "the plugin's options",
+            plugin("options = { label = \"other\" }"),
+        ),
+        ("the plugin's reads", plugin("reads = [\"docs\"]")),
+        ("a workflow", workflow("one")),
+        ("the workflow's path", workflow("two")),
+    ] {
+        repo.write("gate.toml", &configuration);
+        probe_check(&repo, &[]);
+        stored += 1;
+        assert_eq!(stored_answers(&repo), stored, "{what}");
+    }
+    repo.write("gate.toml", &adopted);
+    probe_check(&repo, &[]);
+    assert_eq!(
+        stored_answers(&repo),
+        stored,
+        "the first answer is still stored"
+    );
+
+    // The project keeps its name, which its package.json gives.
+    repo.git(&["mv", "apps/one", "apps/moved"]);
+    let (_, messages) = probe_check(&repo, &[]);
+    assert_eq!(
+        messages,
+        ["sync-state HEAD~1: produced apps/moved/gen/a.md; drift none"]
+    );
+    assert_eq!(stored_answers(&repo), stored + 1, "the project's root");
 }
 
 #[test]

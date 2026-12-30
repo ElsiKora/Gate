@@ -839,9 +839,10 @@ with:
 
 How long a stored answer holds depends on the commit:
 
-- A commit whose own `gate.toml` this core reads is computed once per core version.
-- For a commit whose `gate.toml` this core does not read, such as one from before the move to Gate, the
-  run's own generators run on its tree. It is computed again when one of these changes: a `[generate]`
+- A commit whose own configuration this core accepts is computed once per core version: its `gate.toml`,
+  `gate.lock` and plugin options fit together.
+- For any other commit, such as one from before the move to Gate or one whose `gate.lock` does not match
+  its `gate.toml`, the run's own generators run on its tree. It is computed again when one of these changes: a `[generate]`
   entry or its options, the pin, options or `reads` of a plugin that such an entry names, the projects
   the entries run for, or the paths of the hooks and the workflow. Other changes to the configuration,
   such as an exception or the pin of another plugin, keep the answer.
