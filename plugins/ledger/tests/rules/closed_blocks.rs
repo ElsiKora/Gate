@@ -195,7 +195,7 @@ fn a_path_must_be_in_normal_form() {
                 &ledger()
             ),
             format!(
-                "ledger/closed-blocks option {option} \"docs/ledger/\" is not in normal form; write \"docs/ledger\""
+                "rule closed-blocks: ledger/closed-blocks option {option} \"docs/ledger/\" is not in normal form; write \"docs/ledger\""
             )
         );
     }
