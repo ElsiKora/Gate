@@ -4,6 +4,9 @@
 /// The folders a wildcard of `include` never enters.
 const PACKAGE_FOLDERS: [&str; 3] = ["node_modules", "bower_components", "jspm_packages"];
 
+/// The end of a name that `*` does not match in a file of `include`.
+const MINIFIED: &str = ".min.js";
+
 /// One component of a pattern.
 #[derive(Debug)]
 enum Component {
@@ -55,72 +58,60 @@ impl Pattern {
     pub(super) fn includes(&self, file: &[&str]) -> bool {
         // The compiler gives a pattern that ends in `**` no meaning.
         !matches!(self.components.last(), Some(Component::Folders))
-            && includes(&self.components, file)
+            && self.reach(file, true).last() == Some(&true)
     }
 
     /// Whether the pattern, as an `exclude`, names the file whose path has the components `file`,
     /// or a folder above it.
     pub(super) fn excludes(&self, file: &[&str]) -> bool {
-        excludes(&self.components, file)
+        self.reach(file, false).contains(&true)
     }
-}
 
-fn includes(components: &[Component], names: &[&str]) -> bool {
-    let Some((component, rest)) = components.split_first() else {
-        return names.is_empty();
-    };
-    if matches!(component, Component::Folders) {
-        return includes(rest, names)
-            || names.split_first().is_some_and(|(name, below)| {
-                !name.starts_with('.')
-                    && !PACKAGE_FOLDERS.contains(name)
-                    && includes(components, below)
-            });
-    }
-    let Some((name, below)) = names.split_first() else {
-        return false;
-    };
-    let named = match component {
-        Component::Folders => false,
-        Component::Name(expected) => expected == name,
-        Component::Wildcard(pattern) => {
-            let characters: Vec<char> = name.chars().collect();
-            let place = if below.is_empty() {
-                Place::File
-            } else {
-                Place::Folder
-            };
-            !PACKAGE_FOLDERS.contains(name) && wildcard(pattern, &characters, place, true)
+    /// For each number of leading components of `file`, whether the whole pattern matches them.
+    fn reach(&self, file: &[&str], included: bool) -> Vec<bool> {
+        let mut reached = vec![false; file.len() + 1];
+        reached[0] = true;
+        for component in &self.components {
+            if matches!(component, Component::Folders) {
+                for (index, name) in file.iter().enumerate() {
+                    let closed =
+                        included && (name.starts_with('.') || PACKAGE_FOLDERS.contains(name));
+                    if reached[index] && !closed {
+                        reached[index + 1] = true;
+                    }
+                }
+                continue;
+            }
+            // From the end, so that the component takes one name and not a row of them.
+            for (index, name) in file.iter().enumerate().rev() {
+                let place = match (included, index + 1 == file.len()) {
+                    (false, _) => Place::Excluded,
+                    (true, true) => Place::File,
+                    (true, false) => Place::Folder,
+                };
+                reached[index + 1] = reached[index] && component.matches(name, place);
+            }
+            reached[0] = false;
         }
-    };
-    named && includes(rest, below)
-}
-
-fn excludes(components: &[Component], names: &[&str]) -> bool {
-    let Some((component, rest)) = components.split_first() else {
-        return true;
-    };
-    if matches!(component, Component::Folders) {
-        return excludes(rest, names)
-            || names
-                .split_first()
-                .is_some_and(|(_, below)| excludes(components, below));
+        reached
     }
-    let Some((name, below)) = names.split_first() else {
-        return false;
-    };
-    let named = match component {
-        Component::Folders => false,
-        Component::Name(expected) => expected == name,
-        Component::Wildcard(pattern) => {
-            let characters: Vec<char> = name.chars().collect();
-            wildcard(pattern, &characters, Place::Excluded, true)
-        }
-    };
-    named && excludes(rest, below)
 }
 
-/// Where a name with wildcards stands, which decides what they match.
+impl Component {
+    /// Whether the component, which is not `**`, matches `name` at `place`.
+    fn matches(&self, name: &str, place: Place) -> bool {
+        match self {
+            Self::Folders => false,
+            Self::Name(expected) => expected == name,
+            Self::Wildcard(pattern) => {
+                (place == Place::Excluded || !PACKAGE_FOLDERS.contains(&name))
+                    && wildcard(pattern, name, place)
+            }
+        }
+    }
+}
+
+/// Where a name stands, which decides what a wildcard matches in it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Place {
     /// The last name of an included path.
@@ -131,40 +122,36 @@ enum Place {
     Excluded,
 }
 
-/// Whether `pattern` matches the whole of `name`. In an `include`, a wildcard that is `leading`
-/// does not match a first `.`, and `*` does not match the `.` of a file's last `.min.js`.
-fn wildcard(pattern: &[char], name: &[char], place: Place, leading: bool) -> bool {
-    let Some((first, rest)) = pattern.split_first() else {
-        return name.is_empty();
+/// Whether `pattern` matches the whole of `name`. In an `include`, a wildcard at the start does not
+/// match a first `.`, and `*` does not match the `.` of a file's last `.min.js`.
+fn wildcard(pattern: &[char], name: &str, place: Place) -> bool {
+    let characters: Vec<char> = name.chars().collect();
+    let minified = (place == Place::File && name.ends_with(MINIFIED))
+        .then(|| characters.len() - MINIFIED.len());
+    let hidden = |step: usize, index: usize, found: char| {
+        place != Place::Excluded && step == 0 && index == 0 && found == '.'
     };
-    let hidden = |name: &[char]| {
-        leading && place != Place::Excluded && name.first().is_some_and(|first| *first == '.')
-    };
-    match first {
-        '*' => {
-            let mut left = name;
-            loop {
-                if wildcard(rest, left, place, false) {
-                    return true;
+    // For each number of leading characters, whether the pattern so far matches them.
+    let mut reached = vec![false; characters.len() + 1];
+    reached[0] = true;
+    for (step, expected) in pattern.iter().enumerate() {
+        if *expected == '*' {
+            for (index, found) in characters.iter().enumerate() {
+                if reached[index] && minified != Some(index) && !hidden(step, index, *found) {
+                    reached[index + 1] = true;
                 }
-                let minified = place == Place::File && left.iter().copied().eq(".min.js".chars());
-                if minified || (left.len() == name.len() && hidden(left)) {
-                    return false;
-                }
-                let Some((_, below)) = left.split_first() else {
-                    return false;
-                };
-                left = below;
             }
+            continue;
         }
-        '?' => {
-            !hidden(name)
-                && name
-                    .split_first()
-                    .is_some_and(|(_, below)| wildcard(rest, below, place, false))
+        for (index, found) in characters.iter().enumerate().rev() {
+            reached[index + 1] = reached[index]
+                && if *expected == '?' {
+                    !hidden(step, index, *found)
+                } else {
+                    found == expected
+                };
         }
-        expected => name
-            .split_first()
-            .is_some_and(|(found, below)| found == expected && wildcard(rest, below, place, false)),
+        reached[0] = false;
     }
+    reached.last() == Some(&true)
 }

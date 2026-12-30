@@ -222,5 +222,80 @@
       "text.json": "refused",
       "missing-file.json": "refused"
     }
+  },
+  {
+    "name": "a path above the repository, which the compiler follows back into it and the plugin cannot",
+    "files": ["src/a.ts", "test/unit/b.ts", "test/x/unit/c.ts"],
+    "configs": {
+      "tsconfig.json": "{\"include\": [\"src\", \"test\"]}",
+      "tsconfig/unit.json": "{\"extends\": \"../tsconfig.json\", \"include\": [\"../test/unit\"]}",
+      "tsconfig/rest.json": "{\"extends\": \"../tsconfig.json\", \"exclude\": [\"../../**/unit\"]}",
+      "whole.json": "{\"include\": [\"../**/*\"]}",
+      "by-name.json": "{\"include\": [\"../clone/src\"]}",
+      "files.json": "{\"files\": [\"../clone/src/a.ts\"]}",
+      "out-above.json": "{\"include\": [\"src\"], \"compilerOptions\": {\"outDir\": \"..\"}}",
+      "out-beside.json": "{\"include\": [\"src\"], \"compilerOptions\": {\"outDir\": \"../dist\"}}"
+    },
+    "expect": {
+      "tsconfig.json": ["src/a.ts", "test/unit/b.ts", "test/x/unit/c.ts"],
+      "tsconfig/unit.json": ["test/unit/b.ts"],
+      "tsconfig/rest.json": {"unknown": ["src/a.ts"]},
+      "whole.json": {"unknown": ["src/a.ts", "test/unit/b.ts", "test/x/unit/c.ts"]},
+      "by-name.json": {"unknown": ["src/a.ts"]},
+      "files.json": {"unknown": ["src/a.ts"]},
+      "out-above.json": "refused",
+      "out-beside.json": ["src/a.ts"]
+    }
+  },
+  {
+    "name": "an empty files is refused in the tsconfig that is run and not in a base",
+    "files": ["src/a.ts"],
+    "configs": {
+      "tsconfig.base.json": "{\"files\": [], \"compilerOptions\": {\"strict\": true}}",
+      "tsconfig.json": "{\"extends\": \"./tsconfig.base.json\", \"include\": [\"src\"]}"
+    },
+    "expect": {
+      "tsconfig.base.json": "refused",
+      "tsconfig.json": ["src/a.ts"]
+    }
+  },
+  {
+    "name": "a key that is written twice: the options are merged, and of the rest the last one stays",
+    "files": ["src/a.ts", "src/b.js", "lib/c.ts"],
+    "configs": {
+      "options.json": "{\"compilerOptions\":{\"allowJs\":true},\"include\":[\"src\"],\"compilerOptions\":{\"strict\":true}}",
+      "options-back.json": "{\"compilerOptions\":{\"allowJs\":true},\"include\":[\"src\"],\"compilerOptions\":{\"allowJs\":false}}",
+      "options-null.json": "{\"compilerOptions\":{\"allowJs\":true},\"include\":[\"src\"],\"compilerOptions\":null}",
+      "include.json": "{\"include\":[\"src\"],\"include\":[\"lib\"]}"
+    },
+    "expect": {
+      "options.json": ["src/a.ts", "src/b.js"],
+      "options-back.json": ["src/a.ts"],
+      "options-null.json": ["src/a.ts", "src/b.js"],
+      "include.json": ["lib/c.ts"]
+    }
+  },
+  {
+    "name": "an empty output folder is the folder of its tsconfig",
+    "files": ["src/a.ts", "test/b.ts"],
+    "configs": {
+      "test/tsconfig.json": "{\"compilerOptions\": {\"outDir\": \"\"}, \"include\": [\"../src\", \".\"]}"
+    },
+    "expect": {
+      "test/tsconfig.json": ["src/a.ts"]
+    }
+  },
+  {
+    "name": "an empty entry of a base, and ${configDir} in other letters",
+    "files": ["src/a.ts", "shared/b.ts"],
+    "configs": {
+      "shared/base.json": "{\"include\": [\"\"]}",
+      "child.json": "{\"extends\": \"./shared/base.json\"}",
+      "letters.json": "{\"include\": [\"${CONFIGDIR}/src\", \"shared\"]}"
+    },
+    "expect": {
+      "child.json": {"unknown": ["shared/b.ts"]},
+      "letters.json": {"unknown": ["shared/b.ts"]}
+    }
   }
 ]

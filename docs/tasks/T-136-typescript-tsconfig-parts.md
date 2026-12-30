@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: the code waits for a short run |
+| Status | in review: the fix round is made, the farm run is next |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-136-typescript-tsconfig-parts` |
 | Reviewer | an independent review session |
@@ -224,12 +224,32 @@ Settled while writing:
 The table: `node compare.mjs plugins/typescript/tests/tsconfig_parts/cases.json <typescript 6.0.3> <typescript
 7.0.2>`, a script outside this repository that writes each case to disk and runs
 `tsc --listFilesOnly --noLib --noEmit -p <tsconfig>`. On 2026-12-30 it printed `68 the same, 0 different` for each
-version and exited 0. The rule's side of the table is the unit test `the_list_is_the_one_tsc_gives`.
+version and exited 0; with the trees of the review, `85 the same, 0 different`. The rule's side of the table is the unit test `the_list_is_the_one_tsc_gives`.
 
 A real tree, an export of a consumer whose test project is split into four parts:
 `tsc --listFilesOnly --noLib --noResolve -p <tsconfig>` gave 6,329 files for the project and 4,974, 4,715, 4,710 and
 4,875 for the parts, the same lists with 6.0.3 and 7.0.2 (`cmp`). The rule's lists are compared once the
 farm has built the component.
+
+### The review of `1ef97e7d`
+
+Three M, three S and six N; the one fix round answers them. The trees of M2, M3, S1, N1 and N2 are in the
+table, and `tsc` 6.0.3 and 7.0.2 were held against them before the rule changed; both do what the review read
+in the sources.
+
+- M1: the matcher no longer calls itself, so the two names are gone. The new one agrees with the regular
+  expressions of TypeScript 6.0.3 on 600,000 random pairs of a pattern and a path (a port of it, run outside
+  this repository). It also answers N4 for patterns.
+- M2: an entry of `include`, `exclude` or `files` that leads above the repository is `config`, and so is an
+  output folder that may hold the repository. An output folder beside it, `../dist`, is allowed.
+- M3: an empty `files` is refused only in the tsconfig that is run.
+- S1: two `compilerOptions` are merged, as both versions do.
+- S2, decided by the lead: neither `include` nor `files` after a package base is `config`.
+- S3: a project that is not there is one finding.
+- N1: an empty `outDir` is the folder of its tsconfig. N2: an empty entry and `${configDir}` in other letters
+  are `config`; for an empty `include` of the tsconfig that is run, the two versions differ. N3: the page says it.
+  N5: a shared folder below another one is a configuration error. N6: the two tests look for the whole error.
+- Left of N4: a base that one `extends` names twice is read twice. A chain is a few files deep.
 
 ## Done when
 
@@ -240,6 +260,5 @@ farm has built the component.
 
 ## Resume point
 
-2026-12-30: the code, the tests, the page, the guide, the README and the changelog are written on
-`task/T-136-typescript-tsconfig-parts`, on top of T-154's fix round. Nothing is compiled yet. Next: a short
-run on the farm, the comparison of the rule's lists on the real tree, then the review.
+2026-12-30: the review of `1ef97e7d` is answered on `task/T-136-typescript-tsconfig-parts`. Nothing is compiled
+yet. Next: the run on the farm with the component, then the comparison of the rule's lists on the real tree.

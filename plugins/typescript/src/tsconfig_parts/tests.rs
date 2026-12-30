@@ -9,7 +9,8 @@ use gate_sdk::{Tree, TreeHost, serde_json};
 use super::config::{Fault, Paths, Reader};
 use super::listed;
 
-/// The table: trees, their tsconfigs, and the files `tsc` lists for each or `"refused"`.
+/// The table: trees, their tsconfigs, and the files `tsc` lists for each, in order, or `"refused"`.
+/// Under `unknown` stand the files of a list that `tsc` can know and the rule cannot.
 const CASES: &str = include_str!("../../tests/tsconfig_parts/cases.json");
 
 #[derive(Deserialize)]
@@ -81,23 +82,26 @@ fn the_list_is_the_one_tsc_gives() {
         }
         files.0.extend(case.configs.clone());
         for (path, expected) in &case.expect {
-            let expected: Option<BTreeSet<String>> = expected.as_array().map(|files| {
-                files
-                    .iter()
-                    .map(|file| file.as_str().expect("a path").to_owned())
-                    .collect()
+            // Of a path above the repository the rule knows no list, and `tsc` has one.
+            let above = expected.get("unknown");
+            let list: Option<Vec<String>> = above.or(Some(expected)).and_then(|list| {
+                let list = list.as_array()?.iter();
+                Some(
+                    list.map(|file| file.as_str().expect("a path").to_owned())
+                        .collect(),
+                )
             });
-            // The project's place in the repository changes no list.
             for project in ["", "apps/api"] {
-                let found = files.named(project, path);
-                if found
-                    .as_ref()
-                    .ok()
-                    .map(|files| files.iter().cloned().collect::<BTreeSet<_>>())
-                    != expected
-                {
+                let found = files.named(project, path).map_err(|fault| fault.message);
+                let right = match (&found, above) {
+                    // Below another folder of the repository the same path may lead into it.
+                    (Err(_), Some(_)) => true,
+                    (Ok(_), Some(_)) if project.is_empty() => false,
+                    (found, _) => found.as_ref().ok() == list.as_ref(),
+                };
+                if !right {
                     wrong.push(format!(
-                        "{}: {path} in {project:?}\n  tsc  {expected:?}\n  rule {found:?}",
+                        "{}: {path} in {project:?}\n  tsc  {expected}\n  rule {found:?}",
                         case.name
                     ));
                 }
@@ -167,6 +171,87 @@ fn an_option_nothing_settles_matters_only_when_the_list_depends_on_it() {
             ("src/b.json", "")
         ]),
         Err("resolveJsonModule".to_owned())
+    );
+}
+
+#[test]
+fn a_package_that_may_say_which_files_are_meant_leaves_the_list_open() {
+    for (extends, rest, expected) in [
+        (r#""@acme/tsconfig""#, "", Err("include")),
+        (r#"["./own.json","@acme/tsconfig"]"#, "", Err("include")),
+        // What comes after the package settles it.
+        (r#"["@acme/tsconfig","./own.json"]"#, "", Ok("src/a.ts")),
+        (
+            r#""@acme/tsconfig""#,
+            r#","include":["src"]"#,
+            Ok("src/a.ts"),
+        ),
+        (r#""@acme/tsconfig""#, r#","files":["b.ts"]"#, Ok("b.ts")),
+    ] {
+        let tsconfig = format!(r#"{{"extends":{extends}{rest}}}"#);
+        let found = Files::new(&[
+            ("own.json", r#"{"include":["src"]}"#),
+            ("tsconfig.json", tsconfig.as_str()),
+            ("src/a.ts", ""),
+            ("b.ts", ""),
+        ])
+        .named("", "tsconfig.json")
+        .map_err(|fault| fault.key);
+        assert_eq!(
+            found,
+            expected
+                .map(|file| vec![file.to_owned()])
+                .map_err(str::to_owned),
+            "{tsconfig}"
+        );
+    }
+}
+
+#[test]
+fn a_path_whose_place_is_not_known_is_never_left_out_in_silence() {
+    for (text, message) in [
+        (
+            r#"{"include":["src","../**/*"]}"#,
+            "tsconfig.json holds \"../**/*\" in include, which leads above the repository, whose place the plugin does not know",
+        ),
+        (
+            r#"{"include":["src"],"exclude":["../**/unit"]}"#,
+            "tsconfig.json holds \"../**/unit\" in exclude, which leads above the repository, whose place the plugin does not know",
+        ),
+        (
+            r#"{"files":["../clone/src/a.ts"]}"#,
+            "tsconfig.json holds \"../clone/src/a.ts\" in files, which leads above the repository, whose place the plugin does not know",
+        ),
+        (
+            r#"{"include":["src"],"compilerOptions":{"outDir":".."}}"#,
+            "tsconfig.json holds \"..\" in outDir, which is excluded and may hold the whole repository",
+        ),
+        (
+            r#"{"include":["","src"]}"#,
+            "tsconfig.json holds \"\" in include, an empty entry, which versions of tsc read differently",
+        ),
+        (
+            r#"{"include":["${CONFIGDIR}/src","src"]}"#,
+            "tsconfig.json holds \"${CONFIGDIR}/src\" in include, where tsc does not replace the folder, which it knows as ${configDir}",
+        ),
+    ] {
+        let fault = Files::new(&[("tsconfig.json", text), ("src/a.ts", "")])
+            .named("", "tsconfig.json")
+            .expect_err(text);
+        assert_eq!(fault.message, message);
+    }
+
+    // With an exclude, the output folder excludes nothing.
+    assert_eq!(
+        Files::new(&[
+            (
+                "tsconfig.json",
+                r#"{"include":["src"],"exclude":[],"compilerOptions":{"outDir":".."}}"#
+            ),
+            ("src/a.ts", "")
+        ])
+        .named("", "tsconfig.json"),
+        Ok(vec!["src/a.ts".to_owned()])
     );
 }
 

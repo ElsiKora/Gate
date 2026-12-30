@@ -58,18 +58,30 @@ A base outside the project, such as `../../tsconfig.base.json`, is read when the
   `files` counts as one, because TypeScript 6 and 7 read it differently;
 - an `extends` that names no file the plugin can read, an absolute path, a `#` name of `package.json`, or a
   file that leads back to it;
-- a pattern `tsc` refuses: an `include` that ends in `**`, or `..` after `**`; and an absolute path;
+- a pattern `tsc` refuses: an `include` that ends in `**`, or `..` after `**`;
+- an entry whose place the plugin does not know: an absolute path, one that leads above the repository,
+  such as `../../**/unit` with one `../` too many, and an `outDir` or `declarationDir` above the
+  repository, which `tsc` excludes with all of it;
+- an empty entry, and `${configDir}` in other letters, which `tsc` does not replace;
 - an entry of `files` that is not tracked;
 - a tsconfig that names no tracked file;
-- `allowJs` or `resolveJsonModule` that nothing settles, when the list depends on it: a package such as
-  `@tsconfig/node24` is not in the tree and may set the first, and the default of the second depends on the
-  version of TypeScript. Set the option in the project's tsconfig.
+- neither `include` nor `files` after a base that is a package, such as `@tsconfig/node24`. The plugin does
+  not read a package, which may name the files. Write `include` in the project's tsconfig;
+- `allowJs` or `resolveJsonModule` that nothing settles, when the list depends on it: a package may set the
+  first, and the default of the second depends on the version of TypeScript. Set the option in the
+  project's tsconfig.
 
 ## What the rule does not see
 
 - **Files that are not tracked**, such as generated sources. A `tsc` that finds them on disk checks them.
 - **What a file imports.** `tsc` also checks the files a listed file imports. So a file can still be
   checked in two parts, and a file in no part is checked after all when a listed file imports it.
+- **The `exclude`, `outDir` and `declarationDir` of a package** that a tsconfig extends, and its `files`
+  or `include` when the tsconfig gives the other one. Write them in the project's tsconfig.
+- **An output folder beside the repository**, such as `../dist`, or an absolute one. The rule takes it to
+  hold no file of the repository.
+- **A clone in a folder with a dot in its name**, such as `my.app`: `tsc` does not read `"include": ["."]` at
+  its root as a folder, and the rule does.
 - **Files of a nested project.** A finding on such a file is
   [that project's](../../../docs/guide/monorepo.md#-which-project-owns-a-path), so it is not reported here.
 - **A file system that ignores case**, where `tsc` finds `src` by `SRC`. The rule compares names exactly.
@@ -85,8 +97,8 @@ A base outside the project, such as `../../tsconfig.base.json`, is read when the
 | `allowed-keys` | array of string | `["include", "exclude"]` | The top-level keys a part may hold beside `extends`. |
 
 Paths are relative to the project root, without `./` in front and without `/` at the end. A path of
-another form, an entry listed twice, `extends` in `allowed-keys` and a `project` that lies in the folder
-`parts` are configuration errors.
+another form, an entry listed twice, a shared folder below another one, `extends` in `allowed-keys` and a
+`project` that lies in the folder `parts` are configuration errors.
 
 ```toml
 [rules."typescript/tsconfig-parts"]

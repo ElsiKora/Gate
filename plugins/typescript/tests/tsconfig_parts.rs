@@ -354,18 +354,23 @@ fn a_list_that_is_not_known_is_reported_and_nothing_is_compared() {
     }
 
     // What a part itself holds is still judged.
+    let found = found(
+        &[
+            (project, Some("no JSON")),
+            (rest, Some(r#"{"extends":"../tsconfig.json","files":[]}"#)),
+        ],
+        OPTIONS,
+    );
+    let [json, files] = found.as_slice() else {
+        panic!("two findings: {found:?}");
+    };
+    assert!(
+        json.starts_with("config test/tsconfig.json test/tsconfig.json json: test/tsconfig.json is no JSON object with comments: "),
+        "{json}"
+    );
     assert_eq!(
-        found(
-            &[
-                (project, Some("[]")),
-                (rest, Some(r#"{"extends":"../tsconfig.json","files":[]}"#))
-            ],
-            OPTIONS
-        ),
-        [
-            "config test/tsconfig.json test/tsconfig.json json: test/tsconfig.json is no JSON object with comments: the value is not an object",
-            "part-keys test/tsconfig/rest.json test/tsconfig/rest.json:files files: test/tsconfig/rest.json holds the key files; a part holds only extends, include, exclude",
-        ]
+        files,
+        "part-keys test/tsconfig/rest.json test/tsconfig/rest.json:files files: test/tsconfig/rest.json holds the key files; a part holds only extends, include, exclude"
     );
 }
 
@@ -406,6 +411,16 @@ fn a_project_or_a_folder_that_is_not_there_is_reported_where_the_options_are() {
 }
 
 #[test]
+fn a_project_that_is_not_there_is_one_finding_and_not_one_for_each_part() {
+    assert_eq!(
+        found(&[("test/tsconfig.json", None)], OPTIONS),
+        [
+            "config gate.toml test/tsconfig.json test/tsconfig.json: project names test/tsconfig.json, which is not tracked"
+        ]
+    );
+}
+
+#[test]
 fn a_run_on_a_change_judges_the_whole_split() {
     let edits = [(
         "test/tsconfig/rest.json",
@@ -432,8 +447,11 @@ fn a_run_on_a_change_judges_the_whole_split() {
 #[test]
 fn a_mistake_in_the_options_stops_the_run() {
     for (options, expected) in [
-        ("{}", "parts"),
-        (r#"{"parts":"test/tsconfig","part":"x"}"#, "part"),
+        ("{}", "missing field `parts`"),
+        (
+            r#"{"parts":"test/tsconfig","part":"x"}"#,
+            "unknown field `part`",
+        ),
         (r#"{"parts":""}"#, "parts names \"\""),
         (r#"{"parts":"./parts"}"#, "parts names \"./parts\""),
         (r#"{"parts":"parts/"}"#, "parts names \"parts/\""),
@@ -450,6 +468,10 @@ fn a_mistake_in_the_options_stops_the_run() {
         (
             r#"{"parts":"parts","shared":["src","src"]}"#,
             "shared names \"src\" twice",
+        ),
+        (
+            r#"{"parts":"parts","shared":["src/gen","src"]}"#,
+            "shared names \"src/gen\", which lies below \"src\"",
         ),
         (
             r#"{"parts":"parts","project":"parts/all.json"}"#,

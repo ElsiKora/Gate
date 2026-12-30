@@ -273,6 +273,10 @@ fn part(
             help: format!("extend {project}, by its path from the part, and nothing else"),
         });
     }
+    // A project that is not there is one finding, and not one more for each part that extends it.
+    if !reader.tree.contains(project) {
+        return Ok(Files::new());
+    }
     // What a part leaves open, the project it extends has to settle.
     let owner = if extends_project { project } else { path };
     listed(reader, &config, path, owner, tracked)
@@ -417,6 +421,13 @@ fn validate(options: &Options) -> Result<()> {
     path("parts", &options.parts, "test/tsconfig")?;
     for folder in &options.shared {
         path("shared", folder, "src")?;
+    }
+    for folder in &options.shared {
+        if let Some(above) = options.shared.iter().find(|above| is_below(folder, above)) {
+            return Err(Error::config(format!(
+                "shared names {folder:?}, which lies below {above:?}; list only {above:?}"
+            )));
+        }
     }
     if folder_of(&options.project) == options.parts {
         return Err(Error::config(format!(

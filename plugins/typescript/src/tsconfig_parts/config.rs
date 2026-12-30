@@ -1,7 +1,10 @@
 //! A tsconfig and its `extends` chain, read from the tracked files the way the TypeScript compiler
 //! reads them: which patterns and which options settle its list of files.
 
+use std::fmt;
+
 use gate_sdk::Tree;
+use gate_sdk::serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 use gate_sdk::serde_json::{Map, Value, from_slice};
 
 /// The UTF-8 byte order mark a tsconfig may start with.
@@ -70,19 +73,25 @@ impl<'p> Paths<'p> {
 }
 
 /// `target`, read from the folder `folder` of the repository, with `.` and `..` applied; `None` when
-/// it leaves the repository.
+/// it leads above the repository.
 fn join(folder: &str, target: &str) -> Option<String> {
-    let mut names: Vec<&str> = Vec::new();
+    let (above, names) = walk(folder, target);
+    (!above).then(|| names.join("/"))
+}
+
+/// Whether `target`, read from the folder `folder` of the repository, leads above the repository,
+/// and the names below the highest folder it leads to.
+fn walk<'t>(folder: &'t str, target: &'t str) -> (bool, Vec<&'t str>) {
+    let mut above = false;
+    let mut names = Vec::new();
     for name in folder.split('/').chain(target.split('/')) {
         match name {
             "" | "." => {}
-            ".." => {
-                names.pop()?;
-            }
+            ".." => above |= names.pop().is_none(),
             name => names.push(name),
         }
     }
-    Some(names.join("/"))
+    (above, names)
 }
 
 /// The folder of `path`; empty for a file at the root.
@@ -112,17 +121,34 @@ impl Entry {
         is_absolute(&self.text)
     }
 
-    /// The repository path the entry names in the list of the tsconfig `run`; `None` when it leaves
-    /// the repository.
+    /// Whether the entry starts with `${configDir}` in other letters, which the compiler takes for
+    /// the name and does not replace.
+    pub(super) fn misspells_folder(&self) -> bool {
+        self.text.get(..CONFIG_FOLDER.len()).is_some_and(|start| {
+            start != CONFIG_FOLDER && start.eq_ignore_ascii_case(CONFIG_FOLDER)
+        })
+    }
+
+    /// The repository path the entry names in the list of the tsconfig `run`; `None` when it is
+    /// absolute or leads above the repository.
     pub(super) fn path(&self, run: &str) -> Option<String> {
-        if self.is_absolute() {
-            return None;
-        }
-        match self.text.get(..CONFIG_FOLDER.len()) {
-            Some(prefix) if prefix.eq_ignore_ascii_case(CONFIG_FOLDER) => {
-                join(folder_of(run), &self.text[CONFIG_FOLDER.len()..])
-            }
-            _ => join(folder_of(&self.written_in), &self.text),
+        let (folder, text) = self.place(run);
+        (!self.is_absolute()).then(|| join(folder, text)).flatten()
+    }
+
+    /// Whether the entry, a folder, may hold the repository: it is one above it, or a wildcard above
+    /// it.
+    pub(super) fn may_hold_repository(&self, run: &str) -> bool {
+        let (folder, text) = self.place(run);
+        let (above, names) = walk(folder, text);
+        above && (names.is_empty() || names.iter().any(|name| name.contains(['*', '?'])))
+    }
+
+    /// The folder the entry is read from in the list of the tsconfig `run`, and its text there.
+    fn place<'e>(&'e self, run: &'e str) -> (&'e str, &'e str) {
+        match self.text.strip_prefix(CONFIG_FOLDER) {
+            Some(text) => (folder_of(run), text),
+            None => (folder_of(&self.written_in), self.text.as_str()),
         }
     }
 }
@@ -135,14 +161,14 @@ pub(super) enum Setting {
     Unset,
     /// It is set.
     Set(bool),
-    /// A package the chain extends, which is not in the tree, may set it.
+    /// A package the chain extends, which the plugin does not read, may set it.
     Unknown,
 }
 
 /// A folder the compiler writes to, as a chain leaves it.
 #[derive(Clone, Debug)]
 enum Output {
-    /// `null` or an empty text, which takes back what the tsconfig extends.
+    /// `null`, which takes back what the tsconfig extends.
     Nowhere,
     Folder(Entry),
 }
@@ -159,12 +185,15 @@ pub(super) struct Settled {
     allow_js: Option<Setting>,
     check_js: Option<Setting>,
     resolve_json_module: Option<Setting>,
+    /// Whether the chain extends a package, which the plugin does not read.
+    package: bool,
 }
 
 impl Settled {
-    /// What a package that is not in the tree settles: nothing but doubt about the options.
+    /// What a package, which the plugin does not read, settles: nothing but doubt.
     fn package() -> Self {
         Self {
+            package: true,
             allow_js: Some(Setting::Unknown),
             check_js: Some(Setting::Unknown),
             resolve_json_module: Some(Setting::Unknown),
@@ -179,6 +208,12 @@ impl Settled {
                 *place = value;
             }
         }
+        if other.package {
+            // The package may replace the lists of the bases before it.
+            self.package = true;
+            self.include = None;
+            self.files = None;
+        }
         set(&mut self.include, other.include);
         set(&mut self.exclude, other.exclude);
         set(&mut self.files, other.files);
@@ -189,14 +224,23 @@ impl Settled {
         set(&mut self.resolve_json_module, other.resolve_json_module);
     }
 
-    /// The folders the compiler writes to, which are excluded when no `exclude` is given.
-    pub(super) fn outputs(&self) -> impl Iterator<Item = &Entry> {
-        [&self.out_dir, &self.declaration_dir]
-            .into_iter()
-            .filter_map(|output| match output {
-                Some(Output::Folder(folder)) => Some(folder),
-                Some(Output::Nowhere) | None => None,
-            })
+    /// The options that name the folders the compiler writes to, which are excluded when no
+    /// `exclude` is given, each with its folder.
+    pub(super) fn outputs(&self) -> impl Iterator<Item = (&'static str, &Entry)> {
+        [
+            ("outDir", &self.out_dir),
+            ("declarationDir", &self.declaration_dir),
+        ]
+        .into_iter()
+        .filter_map(|(option, output)| match output {
+            Some(Output::Folder(folder)) => Some((option, folder)),
+            Some(Output::Nowhere) | None => None,
+        })
+    }
+
+    /// Whether a package the chain extends may say which files are meant, and nothing after it does.
+    pub(super) fn is_open(&self) -> bool {
+        self.package && self.include.is_none() && self.files.is_none()
     }
 
     /// Whether JavaScript files are in the list; `None` when the chain does not settle it.
@@ -227,7 +271,7 @@ impl Settled {
 enum Base {
     /// A tracked file, by its repository path.
     File(String),
-    /// A package that is not in the tree.
+    /// A package, which the plugin does not read.
     Package,
 }
 
@@ -242,6 +286,8 @@ pub(super) struct Config {
     pub(super) keys: Vec<String>,
     /// The entries of `extends`.
     pub(super) extends: Vec<String>,
+    /// What the compiler refuses in a tsconfig it runs, and not in a base.
+    pub(super) refused: Option<Fault>,
     own: Settled,
 }
 
@@ -283,9 +329,12 @@ impl Reader<'_> {
         source.config()
     }
 
-    /// Whether the entry `extends` of `config` names the tracked file at the project path `path`.
+    /// Whether the entry `extends` of `config` names the project path `path`, tracked or not.
     pub(super) fn names(&self, config: &Config, extends: &str, path: &str) -> bool {
-        matches!(self.base(config, extends), Ok(Base::File(file)) if file == self.paths.in_repository(path))
+        let wanted = self.paths.in_repository(path);
+        is_relative(extends)
+            && join(folder_of(&config.path), extends)
+                .is_some_and(|found| found == wanted || format!("{found}.json") == wanted)
     }
 
     /// What settles the list of files of `config`, over its whole chain.
@@ -330,7 +379,7 @@ impl Reader<'_> {
 
     /// What the entry `extends` of `config` names.
     fn base(&self, config: &Config, extends: &str) -> Result<Base, Fault> {
-        if !(extends.starts_with("./") || extends.starts_with("../")) {
+        if !is_relative(extends) {
             let (what, help) = if extends.is_empty() {
                 ("which names nothing", "name the base, or remove the entry")
             } else if is_absolute(extends) {
@@ -450,21 +499,21 @@ impl Source<'_> {
         let solution = given(&self.object, "references")
             .and_then(Value::as_array)
             .is_some_and(|references| !references.is_empty());
-        if own.files.as_ref().is_some_and(Vec::is_empty)
+        let empty_files = own.files.as_ref().is_some_and(Vec::is_empty)
             && !solution
-            && !self.object.contains_key("extends")
-        {
-            return Err(self.fault(
-                "files",
-                "holds an empty files, which tsc refuses",
-                "name the files, or remove the key",
-            ));
-        }
+            && !self.object.contains_key("extends");
         Ok(Config {
             path: self.path.to_owned(),
             site: self.site.to_owned(),
             keys: self.object.keys().cloned().collect(),
             extends: self.extends()?,
+            refused: empty_files.then(|| {
+                self.fault(
+                    "files",
+                    "holds an empty files, which tsc refuses",
+                    "name the files, or remove the key",
+                )
+            }),
             own,
         })
     }
@@ -514,7 +563,6 @@ impl Source<'_> {
         match options.get(name) {
             None => Ok(None),
             Some(Value::Null) => Ok(Some(Output::Nowhere)),
-            Some(Value::String(folder)) if folder.is_empty() => Ok(Some(Output::Nowhere)),
             Some(Value::String(folder)) => Ok(Some(Output::Folder(self.entry(folder)))),
             Some(_) => Err(self.mistyped(name, "a string")),
         }
@@ -547,6 +595,11 @@ impl Source<'_> {
     }
 }
 
+/// Whether an entry of `extends` is a path from the tsconfig's folder.
+fn is_relative(extends: &str) -> bool {
+    extends.starts_with("./") || extends.starts_with("../")
+}
+
 /// Whether `path` ends in `.extension`, compared with regard to case, as the compiler does.
 fn has_extension(path: &str, extension: &str) -> bool {
     std::path::Path::new(path)
@@ -568,9 +621,47 @@ fn object(mut bytes: Vec<u8>) -> Result<Map<String, Value>, String> {
     if bytes.iter().all(u8::is_ascii_whitespace) {
         return Ok(Map::new());
     }
-    match from_slice(&bytes) {
-        Ok(Value::Object(object)) => Ok(object),
-        Ok(_) => Err("the value is not an object".to_owned()),
-        Err(error) => Err(error.to_string()),
+    from_slice(&bytes)
+        .map(|TopLevel(object)| object)
+        .map_err(|error| error.to_string())
+}
+
+/// The top-level object of a tsconfig. The compiler sets the options of every `compilerOptions` it
+/// meets, one after the other; of any other key that is written twice, the last one stays.
+struct TopLevel(Map<String, Value>);
+
+impl<'de> Deserialize<'de> for TopLevel {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(Keys)
+    }
+}
+
+/// Reads a [`TopLevel`].
+struct Keys;
+
+impl<'de> Visitor<'de> for Keys {
+    type Value = TopLevel;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<TopLevel, A::Error> {
+        let mut object = Map::new();
+        while let Some((key, value)) = entries.next_entry::<String, Value>()? {
+            let again = key == "compilerOptions" && object.get(&key).is_some_and(Value::is_object);
+            match value {
+                Value::Null if again => {}
+                Value::Object(more) if again => {
+                    if let Some(Value::Object(options)) = object.get_mut(&key) {
+                        options.extend(more);
+                    }
+                }
+                value => {
+                    object.insert(key, value);
+                }
+            }
+        }
+        Ok(TopLevel(object))
     }
 }

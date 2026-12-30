@@ -35,27 +35,39 @@ pub(super) fn files(
     owner: &str,
     tracked: &BTreeSet<String>,
 ) -> Result<Files, Fault> {
+    if let Some(fault) = &config.refused {
+        return Err(fault.clone());
+    }
     let settled = reader.settle(config)?;
+    if settled.is_open() {
+        return Err(unsettled(
+            owner,
+            "include",
+            "it extends a package, which the plugin does not read and which may set it",
+            format!("write include in {owner}"),
+        ));
+    }
     let list = List::new(reader, &settled, &config.path, tracked)?;
-    let unsettled = |option: &str, why: &str| Fault {
-        site: Some(owner.to_owned()),
-        target: owner.to_owned(),
-        key: option.to_owned(),
-        message: format!("{owner} does not settle {option}, on which its files depend: {why}"),
-        help: format!("set {option} in the compilerOptions of {owner}"),
+    let option = |name: &str, why: &str| {
+        unsettled(
+            owner,
+            name,
+            why,
+            format!("set {name} in the compilerOptions of {owner}"),
+        )
     };
 
     let javascript = settled.javascript();
     let json = settled.json();
     let files = list.files(javascript.unwrap_or(false), json.unwrap_or(false));
     if javascript.is_none() && list.files(true, json.unwrap_or(false)) != files {
-        return Err(unsettled(
+        return Err(option(
             "allowJs",
-            "it extends a package, which is not in the tree and may set it",
+            "it extends a package, which the plugin does not read and which may set it",
         ));
     }
     if json.is_none() && list.files(javascript.unwrap_or(false), true) != files {
-        return Err(unsettled(
+        return Err(option(
             "resolveJsonModule",
             "its default depends on the version of TypeScript",
         ));
@@ -64,6 +76,17 @@ pub(super) fn files(
         .iter()
         .map(|path| reader.paths.in_project(path))
         .collect())
+}
+
+/// The fault that nothing settles `name` for the tsconfig `owner`, which has to.
+fn unsettled(owner: &str, name: &str, why: &str, help: String) -> Fault {
+    Fault {
+        site: Some(owner.to_owned()),
+        target: owner.to_owned(),
+        key: name.to_owned(),
+        message: format!("{owner} does not settle {name}, on which its files depend: {why}"),
+        help,
+    }
 }
 
 /// The patterns of one tsconfig over the tracked files.
@@ -86,41 +109,7 @@ impl<'l> List<'l> {
         run: &str,
         tracked: &'l BTreeSet<String>,
     ) -> Result<Self, Fault> {
-        for entry in settled.include.iter().flatten() {
-            if ends_in_folders(&entry.text) {
-                return Err(reader.refused(
-                    "include",
-                    entry,
-                    "which tsc refuses: a pattern cannot end in **",
-                    "write **/* for every file below the folder",
-                ));
-            }
-        }
-        for (name, entries) in [
-            ("files", &settled.files),
-            ("include", &settled.include),
-            ("exclude", &settled.exclude),
-        ] {
-            for entry in entries.iter().flatten() {
-                if entry.is_absolute() {
-                    return Err(reader.refused(
-                        name,
-                        entry,
-                        "an absolute path, which the plugin never reads",
-                        "write the path relative to the tsconfig",
-                    ));
-                }
-                if name != "files" && leaves_folders(&entry.text) {
-                    return Err(reader.refused(
-                        name,
-                        entry,
-                        "which tsc refuses: .. cannot follow **",
-                        "write the path without .. after **",
-                    ));
-                }
-            }
-        }
-
+        check(reader, settled, run)?;
         let mut literal = BTreeSet::new();
         for entry in settled.files.iter().flatten() {
             // A file outside the project is in no list, tracked or not.
@@ -153,7 +142,7 @@ impl<'l> List<'l> {
         );
         let exclude = match &settled.exclude {
             Some(exclude) => patterns(exclude.iter(), run),
-            None => patterns(settled.outputs(), run),
+            None => patterns(settled.outputs().map(|(_, folder)| folder), run),
         };
         Ok(Self {
             literal,
@@ -223,11 +212,76 @@ impl<'l> List<'l> {
     }
 }
 
+/// A fault for the first entry of `settled` that the compiler refuses, or whose files cannot be known.
+fn check(reader: &Reader<'_>, settled: &Settled, run: &str) -> Result<(), Fault> {
+    for (name, entries) in [
+        ("files", &settled.files),
+        ("include", &settled.include),
+        ("exclude", &settled.exclude),
+    ] {
+        for entry in entries.iter().flatten() {
+            if let Some((what, help)) = reason(name, entry, run) {
+                return Err(reader.refused(name, entry, what, help));
+            }
+        }
+    }
+    if settled.exclude.is_none() {
+        for (option, folder) in settled.outputs() {
+            if folder.may_hold_repository(run) {
+                return Err(reader.refused(
+                    option,
+                    folder,
+                    "which is excluded and may hold the whole repository",
+                    "write to a folder inside the repository, or write exclude",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What is wrong with `entry` of the list `name`, and what to do; `None` when it is right.
+fn reason(name: &str, entry: &Entry, run: &str) -> Option<(&'static str, &'static str)> {
+    let pattern = name != "files";
+    if entry.text.is_empty() {
+        Some((
+            "an empty entry, which versions of tsc read differently",
+            "name the folder that is meant, or remove the entry",
+        ))
+    } else if entry.is_absolute() {
+        Some((
+            "an absolute path, which the plugin never reads",
+            "write the path relative to the tsconfig",
+        ))
+    } else if entry.misspells_folder() {
+        Some((
+            "where tsc does not replace the folder, which it knows as ${configDir}",
+            "write ${configDir} in these letters",
+        ))
+    } else if name == "include" && ends_in_folders(&entry.text) {
+        Some((
+            "which tsc refuses: a pattern cannot end in **",
+            "write **/* for every file below the folder",
+        ))
+    } else if pattern && leaves_folders(&entry.text) {
+        Some((
+            "which tsc refuses: .. cannot follow **",
+            "write the path without .. after **",
+        ))
+    } else if entry.path(run).is_none() {
+        Some((
+            "which leads above the repository, whose place the plugin does not know",
+            "name what is meant by a path inside the repository",
+        ))
+    } else {
+        None
+    }
+}
+
 /// The patterns `entries` give for the tsconfig at the repository path `run`.
 fn patterns<'e>(entries: impl Iterator<Item = &'e Entry>, run: &str) -> Vec<Pattern> {
     entries
-        .filter(|entry| !entry.text.is_empty())
-        // A pattern that leaves the repository finds nothing in it.
+        // Only an output folder beside the repository, or an absolute one, has no path here.
         .filter_map(|entry| entry.path(run))
         .map(|path| Pattern::new(&path))
         .collect()
