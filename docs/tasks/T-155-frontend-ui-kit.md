@@ -40,6 +40,9 @@ that is not in it.
    `<pictures>/<theme>/<part>/<story>.png`, with the story's name in kebab case (`FoundByName` is
    `found-by-name.png`). A missing picture and a picture without a story are both reported. Comparing
    the pictures with the page stays the work of the project's own tests.
+8. **Every part has a story.** Each folder of the kit holds `<Part>/<Part>.stories.tsx` with at least one
+   story, a named export beside `default`. `frontend/colocated-files` holds the reverse: a story has its file.
+   The norm needs no catalogue, so a project can turn it on without norm 6.
 
 | Norm | Right | Wrong |
 | --- | --- | --- |
@@ -50,6 +53,7 @@ that is not in it.
 | 5 | a word passed as a property | `useTranslation()` in a part |
 | 6 | a row for each part with its stories | a folder without a row |
 | 7 | `dark/button/rest.png` and `light/button/rest.png` for the story `Rest` | only one of the two |
+| 8 | `button/button.stories.tsx` with `export const Rest` | no such file, or one with `export default` alone |
 
 ## Scope
 
@@ -86,4 +90,4 @@ and a project's own list of packages.
 ## Resume point
 
 2026-12-30: planned by the lead, from a consumer's written norms and their working checks. The
-same day the consumer extended its checks, and norms 4 and 7 were brought up to them.
+same day the consumer extended its checks, and norms 4 and 7 were brought up to them. Norm 8 came from the second consumer, also that day.

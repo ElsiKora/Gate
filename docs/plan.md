@@ -180,7 +180,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-152 | later ledger | `ledger/records` requires named fields of every implementation record, by its status, not only of paired ones | merged 2026-12-30 | none |
 | T-153 | later core | The staged index is judged in every hook run, also when a commit touches a nested project alone | merged 2026-12-30 | none |
 | T-154 | later typescript | `typescript/forbidden-calls` sees a call through a constant key of the same file | merged 2026-12-30 | none |
-| T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue | planned, after the second batch | T-139, T-145 |
+| T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue and with a story | planned, after the second batch | T-139, T-145 |
 | T-156 | later nestjs | `nestjs/migrations` keeps installed migrations unchanged: a list of files with their hashes | merged 2026-12-30 | none |
 | T-157 | later core | The history rules cost less on a cold cache, and the guide keeps them out of a job with a tight budget | merged 2026-12-30 | none |
 | T-158 | - | Tests of `gate` that write a script and run it no longer risk "Text file busy" | planned, after the second batch | T-146, T-148, T-153, T-157 |
@@ -191,6 +191,11 @@ reference for every ported rule is the reference implementation, outside this re
 | T-163 | later ledger | `ledger/review-progress` reads only the statuses its table needs, for a faster cold run of the history rules | merged 2026-12-30 | T-138, T-157 |
 | T-164 | v0.3.9 | The release of the core and of `frontend`, `git`, `ledger`, `nestjs` and `typescript` | released 2026-12-30 (every asset matches its published checksum) | T-136 to T-140, T-143 to T-148, T-150, T-152 to T-154, T-156, T-157 |
 | T-165 | - | Gate checks itself with the released 0.3.9, and every push to its main has a run of its own | done (lock, sync and check exit 0) | T-164 |
+| T-166 | later core | A `gate` without a credential inside a step says why, and a job entry takes `<plugin>/*` | planned, third batch | - |
+| T-167 | later frontend | `style-files` takes named theme files; `messages` can be required | planned, third batch | - |
+| T-168 | - | A word, such as the name of a brand, stands only in its own folder | planned, third batch | - |
+| T-169 | - | Sibling folders hold the same files, CSS variables and keys, or a required list | planned, third batch | T-168 |
+| T-170 | later typescript | `barrel-imports` reads `import()` and `import.meta.glob` | planned, third batch | - |
 
 ## Open after rc.1
 
