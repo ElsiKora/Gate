@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design written, waiting for the lead's yes |
+| Status | code written, waiting for the first run |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-140-ledger-decisions-not-indexed` |
 | Reviewer | an independent review session |
@@ -30,7 +30,7 @@ carried such a decision through six commits before another check found it by cha
    that no row names; a mention that is no entry; a passing tree.
 3. Update the rule page and the changelog.
 
-## Design (waiting for the lead)
+## Design (approved by the lead, 2026-12-30)
 
 ### Files
 
@@ -119,7 +119,11 @@ to a map both checks share, so each file is parsed once. `entry.rs` stays as it 
 - An exception by target covers one decision of a file, in `crates/gate/tests/plugins.rs` beside the test
   T-130 added.
 
-### Questions for the lead
+### The lead's answers
+
+Yes to all three. The page names the price of the second and the way out: give the decision a status line.
+
+### The questions were
 
 1. The option `decision-directory` with the default `docs/ledger/decisions`: yes?
 2. Only entries with a status line count: yes? The writer recommends it, because a finding is then
@@ -138,3 +142,6 @@ to a map both checks share, so each file is parsed once. `entry.rs` stays as it 
 
 2026-12-30: the design above is written on `task/T-140-ledger-decisions-not-indexed`, a branch cut from
 `task/T-147-ledger-code-fences`. No product code before the lead's yes.
+
+2026-12-30: approved; the code, tests, page and changelog are written on top of T-147. Nothing is compiled
+yet. Next: a short run on the farm, then the review.

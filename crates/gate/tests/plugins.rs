@@ -3680,6 +3680,29 @@ fn an_exception_for_the_body_status_of_one_decision_covers_that_decision_alone()
 }
 
 #[test]
+fn an_exception_for_one_unlisted_decision_covers_that_decision_alone() {
+    let repo = doc_repo("ledger", "\"ledger/decisions\" = \"error\"\n", "");
+    repo.write("docs/ledger/decision-index.md", "# Decisions\n");
+    repo.write("docs/adr/decision-coverage.md", "# Coverage\n");
+    repo.write(
+        "docs/ledger/decisions/api.md",
+        "- `D-ONE-001`: One.\n  - Status: `accepted`.\n- `D-TWO-001`: Two.\n  - Status: `accepted`.\n",
+    );
+    repo.write(
+        "gate.exceptions.toml",
+        "[[exception]]\nrule = \"ledger/decisions#decision-unlisted\"\ntarget = \"docs/ledger/decisions/api.md:D-ONE-001\"\nreason = \"its row waits for the review\"\n",
+    );
+    repo.commit("two decisions without a row, one of them excepted");
+    let (code, said) = doc_run(&repo, "ledger", &ledger().0, &["check"]);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.contains("error[ledger/decisions#decision-unlisted] docs/ledger/decisions/api.md:3"),
+        "{said}"
+    );
+    assert!(!said.contains("D-ONE-001 has an entry"), "{said}");
+}
+
+#[test]
 fn an_input_level_of_off_turns_off_the_input_findings_of_that_rule_only() {
     let repo = doc_repo(
         "ledger",

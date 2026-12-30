@@ -6,6 +6,8 @@ const INDEX: &str = "docs/ledger/decision-index.md";
 const COVERAGE: &str = "docs/adr/decision-coverage.md";
 const ADR: &str = "docs/adr/0001-one.md";
 const BODY: &str = "docs/ledger/decisions/one.md";
+/// A decisions file that no row of the index names.
+const OTHER: &str = "docs/ledger/decisions/area/other.md";
 
 const ADR_TEXT: &str = "# 0001 One\n\
                         \n\
@@ -103,6 +105,17 @@ fn differs(id: &str, line: u32, written: &str, indexed: &str) -> crate::Seen {
         Some(line),
         &format!(
             "{id} is {written} in its entry and {indexed} in {INDEX}; write the same status in both"
+        ),
+    )
+}
+
+fn unlisted(id: &str, path: &str, line: u32) -> crate::Seen {
+    seen(
+        "decision-unlisted",
+        path,
+        Some(line),
+        &format!(
+            "{id} has an entry here and no row in {INDEX}; add its row there and in {COVERAGE}, or remove the entry"
         ),
     )
 }
@@ -508,6 +521,120 @@ fn decision_body_status_reads_the_index_and_leaves_what_other_aspects_report() {
         aspects(&invalid),
         ["decision-status", "decision-status"],
         "an index status that is none of the statuses"
+    );
+}
+
+#[test]
+fn decision_unlisted_an_entry_without_a_row_in_any_decision_file() {
+    let files = tree()
+        .with(
+            BODY,
+            "- `D-ONE-001`: one\n  - Status: `accepted`.\n- `D-TWO-001`: two\n  - Status: `proposed`.\n",
+        )
+        .with(
+            OTHER,
+            "# Others\n\n- `D-SIX-001`: six\n\n## D-TWO-001\n\n- Status: rejected\n\n## D-SIX-001\n\n- Status: settled\n\n## `D-SIX-001`\n\n- Status: accepted\n",
+        );
+    assert_eq!(
+        decisions(&files),
+        [
+            unlisted("D-TWO-001", OTHER, 5),
+            unlisted("D-SIX-001", OTHER, 9),
+            unlisted("D-TWO-001", BODY, 3),
+        ],
+        "one finding for each identifier and file, at its first entry with a status line"
+    );
+    let keyed = |path: &str, line: u32, key: &str| {
+        (
+            "decision-unlisted".to_owned(),
+            path.to_owned(),
+            Some(line),
+            Some(key.to_owned()),
+        )
+    };
+    assert_eq!(
+        keys("decisions", "", "", &files),
+        [
+            keyed(OTHER, 5, "D-TWO-001#unlisted"),
+            keyed(OTHER, 9, "D-SIX-001#unlisted"),
+            keyed(BODY, 3, "D-TWO-001#unlisted"),
+        ]
+    );
+    assert_eq!(
+        targets("decisions", &files),
+        [
+            Some(format!("{OTHER}:D-TWO-001")),
+            Some(format!("{OTHER}:D-SIX-001")),
+            Some(format!("{BODY}:D-TWO-001")),
+        ]
+    );
+}
+
+#[test]
+fn a_mention_an_example_and_a_listed_decision_are_not_unlisted() {
+    for text in [
+        "- `D-TWO-001`: a related decision\n",
+        "## D-TWO-001\n\nText.\n\n### State\n\n- Status: accepted\n",
+        "```markdown\n- `D-TWO-001`: two\n  - Status: `accepted`.\n```\n",
+        "<!--\n- `D-TWO-001`: two\n  - Status: `accepted`.\n-->\n",
+        "- `D-ONE-001`: one\n  - Status: `proposed`.\n",
+    ] {
+        assert_eq!(decisions(&tree().with(OTHER, text)), [], "{text}");
+    }
+}
+
+#[test]
+fn decision_unlisted_leaves_what_other_aspects_report() {
+    let entry = "- `D-TWO-001`: two\n  - Status: `accepted`.\n";
+    let aspects = |files: &Files| -> Vec<String> {
+        decisions(files)
+            .into_iter()
+            .map(|(aspect, ..)| aspect)
+            .collect()
+    };
+    let three_cells = "| `D-ONE-001` | `accepted` | One | `decisions/one.md` |\n| `D-TWO-001` | `accepted` | `decisions/area/other.md` |\n";
+    assert_eq!(
+        aspects(&tree().with(OTHER, entry).with(INDEX, three_cells)),
+        ["record-shape"],
+        "a malformed row of the index"
+    );
+    let covered = "| `D-ONE-001` | `accepted` | `0001-one.md` | `decisions/one.md` |\n| `D-TWO-001` | `accepted` | `0001-one.md` | `decisions/area/other.md` |\n";
+    assert_eq!(
+        aspects(&tree().with(OTHER, entry).with(COVERAGE, covered)),
+        ["decision-coverage"],
+        "a decision that only the coverage lists"
+    );
+}
+
+#[test]
+fn the_decision_directory_is_an_option_and_canonical_files_are_read_outside_it() {
+    let entry = "- `D-TWO-001`: two\n  - Status: `accepted`.\n";
+    let elsewhere = "docs/choices/two.md";
+    let files = tree().with(elsewhere, entry);
+    assert_eq!(decisions(&files), [], "outside the default directory");
+    let options = r#"{"decision-directory":"docs/choices"}"#;
+    assert_eq!(
+        findings("decisions", options, "", &files),
+        [unlisted("D-TWO-001", elsewhere, 1)]
+    );
+
+    let canonical = tree().with(
+        BODY,
+        &format!("- `D-ONE-001`: one\n  - Status: `accepted`.\n{entry}"),
+    );
+    assert_eq!(
+        findings("decisions", options, "", &canonical),
+        [unlisted("D-TWO-001", BODY, 3)],
+        "a canonical file, and a directory without files"
+    );
+    assert_eq!(
+        error(
+            "decisions",
+            r#"{"decision-directory":"docs/choices/"}"#,
+            "",
+            &files
+        ),
+        r#"rule decisions: ledger/decisions option decision-directory "docs/choices/" is not in normal form; write "docs/choices""#
     );
 }
 
