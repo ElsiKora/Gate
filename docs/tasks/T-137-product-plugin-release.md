@@ -365,6 +365,18 @@ The second run, [52704636160](https://github.com/ElsiKora/Gate/actions/runs/5270
 the dry run and both parts of the whole run passed, and so did the step with the scenarios. The run is
 red only for the `shellcheck` advice.
 
+The run after the fix round,
+[52707895153](https://github.com/ElsiKora/Gate/actions/runs/52707895153) at `059f046e`: every job passed.
+
+- **The dry run on the synthetic crate**, which "Done when" asks for: the action called as a product
+  calls it, the real `gh`, a read-only token.
+- The whole run: the same commit built in two directories of different depth, the second below a
+  `.cargo/config.toml` of the checkout, gave the same sha256. It is also the one of the first run, which
+  still built in the checkout.
+- A real crate with an `include_str!` of a file outside did not build, and nothing was published.
+- The real build passed the check of the dep-info line, so rustc notes a read by `option_env!`.
+- The scenarios, 68 passed, and `shellcheck`.
+
 ## Found while writing the page
 
 After a release that failed behind the publication, semantic-release computes the same version again. If
@@ -374,5 +386,5 @@ unpinned release. The page describes both, with the command that shows that noth
 
 ## Resume point
 
-2026-12-30: the fix round is on `task/T-137-product-plugin-release`. Open: a run of the workflow with every job
-green, to be linked above, and the reviewer's second reading of the command. The lead merges.
+2026-12-30: the fix round is on `task/T-137-product-plugin-release` and its run is green. Open: the reviewer's
+second reading of the command, then the lead merges.
