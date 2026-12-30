@@ -68,11 +68,12 @@ These start like a look and are a place: `border-collapse`, `border-separate`, `
   `pick({ wide: "bg-card" })`. Only the keys are read there.
 - A class of a CSS module: `<Button className={styles.wide}>`.
 - A part that comes through a module outside the kit which exports it again, through a call such as `memo(Button)` or
-  `lazy(() => import("…"))`, or as one side of a choice (`createElement(open ? Button : Card)`).
+  `lazy(() => import("…"))`, or as one side of a choice: `createElement(open ? Button : Card, { style: {} })` gives no
+  finding at all, not even for the `style`.
 - A class in a tagged template, `` tw`bg-card` ``.
 - A kit that is a package of the workspace: `kit` is a folder of the app.
 - Height, padding and gaps, which change how a part looks and are no class of the list. A project that wants them
-  reported writes `looks = ["h-*", "p-*", "px-*", "py-*", "gap-*"]`.
+  reported names each of them, such as `looks = ["h-*", "min-h-*", "p-*", "px-*", "pt-*", "gap-*"]`.
 
 Packs: all four.
 

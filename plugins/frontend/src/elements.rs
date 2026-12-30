@@ -467,18 +467,18 @@ impl Reader {
                 }
             }
             Expression::ArrayExpression(list) => {
-                for item in &list.elements {
+                for (index, item) in list.elements.iter().enumerate() {
                     if let Some(item) = item.as_expression() {
-                        self.expression(item, cut);
+                        self.expression(item, cut && index == 0);
                     }
                 }
             }
             Expression::ObjectExpression(object) => {
-                for property in &object.properties {
+                for (index, property) in object.properties.iter().enumerate() {
                     if let ObjectPropertyKind::ObjectProperty(property) = property
                         && let Some(key) = property.key.static_name()
                     {
-                        self.push(&key, property.span.start, cut);
+                        self.push(&key, property.span.start, cut && index == 0);
                     }
                 }
             }
@@ -507,7 +507,8 @@ impl Reader {
     }
 
     /// The arguments of a call, whatever it calls, and what it is called on: the list of
-    /// `[…].join(" ")`, the classes of `look("…")()`.
+    /// `[…].join(" ")`, the classes of `look("…")()`. A helper puts a space between its arguments, so
+    /// only the first can touch what stands before the call; so it is with a list and an object.
     fn call(&mut self, call: &CallExpression<'_>, cut: bool) {
         match unwrap(&call.callee) {
             Expression::StaticMemberExpression(member) => {
@@ -518,9 +519,9 @@ impl Reader {
             }
             _ => {}
         }
-        for argument in &call.arguments {
+        for (index, argument) in call.arguments.iter().enumerate() {
             if let Some(argument) = argument.as_expression() {
-                self.expression(argument, cut);
+                self.expression(argument, cut && index == 0);
             }
         }
     }

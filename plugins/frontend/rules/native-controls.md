@@ -31,6 +31,7 @@ read.
 
 - A tag in a variable or a property: `const Tag = "button"`, `<Card as="button">`.
 - `styled.button`, and HTML in a string.
+- An element whose name is a choice between two components: `createElement(open ? Button : Card, { role: "button" })`.
 - A role that is computed, that a template cuts (`` `tab${rest}` ``) or that comes in a variable, and one in properties that are spread (`{...given}`).
 
 Packs: all four.
