@@ -480,7 +480,7 @@ extends = ["frontend/recommended"]
 
 [plugins]
 typescript = { source = "ElsiKora/Gate:typescript@0.3.5", reads = ["tsconfig.base.json"] }
-frontend = { source = "ElsiKora/Gate:frontend@0.4.2", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
+frontend = { source = "ElsiKora/Gate:frontend@0.4.3", options = { pack = "nextjs" }, reads = ["tsconfig.base.json"] }
 ```
 
 In a monorepo the app's `tsconfig.json` extends the root's base, so the plugin is granted it with

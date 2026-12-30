@@ -3,7 +3,9 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.4.3](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.2...plugin-frontend-v0.4.3) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
 
 The new rules are in no preset, so a project that extends one gets nothing new. Of the rules that exist, `frontend/kit-look`
 can report a class it passed over before (Bug Fixes, below).
@@ -25,20 +27,20 @@ project that does not want them turns them off by name, beside the rules of 0.4.
 ### Features
 
 - `frontend/kit-stories`: every part of the kit has `<Part>/<Part>.stories.tsx` with at least one story, no second stories
-  file, and no component stands directly in the kit.
+  file, and no component stands directly in the kit. ([a767085](https://github.com/ElsiKora/Gate/commit/a767085f1430b66bc1ed3881d0726f5bd4376529))
 - `frontend/kit-catalog`: the kit's catalog, a Markdown table, has one row for each part, and the row names the part's
-  stories.
+  stories. ([a767085](https://github.com/ElsiKora/Gate/commit/a767085f1430b66bc1ed3881d0726f5bd4376529))
 - `frontend/story-pictures`: every story has a picture in each theme, `<folder>/<theme>/<part>/<story>.png`, and every
-  picture there belongs to a story.
+  picture there belongs to a story. ([a767085](https://github.com/ElsiKora/Gate/commit/a767085f1430b66bc1ed3881d0726f5bd4376529))
 - `frontend/colors`: a literal color, in a stylesheet or in code, stands in the files of `values` alone, and a raw value, a
-  custom property that starts with `raw-prefix`, is read by the files of `meanings` alone. It needs no kit.
+  custom property that starts with `raw-prefix`, is read by the files of `meanings` alone. It needs no kit. ([29da27b](https://github.com/ElsiKora/Gate/commit/29da27b28e67f5f12f666536819807b29fb2bc75))
 
 ### Bug Fixes
 
 - `frontend/kit-look`: after a computed piece of a template, only the first argument of a call is passed over, not all of
-  them. `` `mt-2 ${size}${cn(" flex", "bg-card")}` `` on a part reports `bg-card`.
+  them. `` `mt-2 ${size}${cn(" flex", "bg-card")}` `` on a part reports `bg-card`. ([a767085](https://github.com/ElsiKora/Gate/commit/a767085f1430b66bc1ed3881d0726f5bd4376529))
 - `frontend/kit-look`: a class behind a line break that is written out, `"mt-2\nbg-card"`, is reported at the line of its
-  text and not one further down.
+  text and not one further down. ([29da27b](https://github.com/ElsiKora/Gate/commit/29da27b28e67f5f12f666536819807b29fb2bc75))
 
 ## [0.4.2](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.1...plugin-frontend-v0.4.2) (2026-12-30)
 

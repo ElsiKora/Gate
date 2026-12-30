@@ -180,7 +180,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-152 | later ledger | `ledger/records` requires named fields of every implementation record, by its status, not only of paired ones | merged 2026-12-30 | none |
 | T-153 | later core | The staged index is judged in every hook run, also when a commit touches a nested project alone | merged 2026-12-30 | none |
 | T-154 | later typescript | `typescript/forbidden-calls` sees a call through a constant key of the same file | merged 2026-12-30 | none |
-| T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue and with a story | step 1 of three merged 2026-12-30, the others in progress | T-139, T-145 |
+| T-155 | later frontend | Rules that hold an app to its UI kit: no control by hand, no other look, colours in one file, a kit that asks nobody, every part in the catalogue and with a story | merged 2026-12-30 | T-139, T-145 |
 | T-156 | later nestjs | `nestjs/migrations` keeps installed migrations unchanged: a list of files with their hashes | merged 2026-12-30 | none |
 | T-157 | later core | The history rules cost less on a cold cache, and the guide keeps them out of a job with a tight budget | merged 2026-12-30 | none |
 | T-158 | - | Tests of `gate` that write a script and run it no longer risk "Text file busy" | merged 2026-12-30 | T-146, T-148, T-153, T-157 |
@@ -200,6 +200,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-172 | later nestjs | `import()` with options or a phase is read as the import it is by the four rules that skip it today; a finding names no `gate.toml` that is not there | planned | - |
 | T-173 | later frontend | `import-direction` and `api-boundary` follow an alias that stands in a referenced tsconfig, as in a stock Vite app | planned | T-155 |
 | T-174 | v0.3.10 | The release of the core and of `agents`, `frontend`, `ledger`, `markdown`, `nestjs`, `repository` and `typescript` | in progress | T-155 (step 1), T-159 to T-162, T-166, T-168 to T-170 |
+| T-175 | frontend 0.4.3 | The release of `frontend` with the other two steps of the UI-kit rules | in progress | T-155 |
 
 ## Open after rc.1
 
