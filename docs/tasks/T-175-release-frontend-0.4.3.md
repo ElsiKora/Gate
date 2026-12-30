@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | done: released 2026-12-30 |
 | Release | `frontend` 0.4.3 |
 | Writer | the lead |
 | Reviewer | the reviews of T-155; the lead checks the version move with `scripts/release-check.sh` |
@@ -27,6 +27,11 @@ The core and the other twelve plugins keep their versions.
   `gate.lock` changed.
 - `scripts/release-check.sh 0.3.10`, with `--keep` for each plugin, exits 0: 147 places agree.
 
+## Released
+
+The tag `plugin-frontend-v0.4.3` stands on `f9f1dcfc`, whose two workflows on `main` passed. The downloaded asset matches its
+published checksum and equals the farm's build of `bead46ba` byte for byte.
+
 ## Resume point
 
-2026-12-30: merged. Next: the workflows on `main`, the tag, the check of the asset.
+2026-12-30: done.
