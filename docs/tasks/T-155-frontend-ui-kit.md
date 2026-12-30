@@ -350,7 +350,7 @@ Every target is `<path>#<name>` unless the table says otherwise. `<kit>` is the 
 | `colors#raw` | `<path> reads the raw value --raw-red-500; only <meanings> reads it` | `<path>#--raw-red-500` |
 | `kit-imports#import` | `<path> imports react-i18next, and a part of the kit asks nobody` | `<path>#<specifier>` |
 | `kit-catalog#part` | `<kit>/button has no row in <catalog>` | the folder |
-| | `<catalog>:4 is a row for carousel, which is no part of <kit>/`; `<catalog>:5 is a second row for button` | `<catalog>#carousel` |
+| | `<catalog> has a row for carousel, which is no part of <kit>/: line 4`; `<catalog> has more than one row for button: lines 3, 5` | `<catalog>#carousel` |
 | `kit-catalog#story` | `<stories file> exports the story Rest, which the row of button in <catalog> does not name` | `<stories file>#Rest` |
 | | `<catalog>:3 names the story Old of button, which <stories file> does not export` | `<catalog>#button:Old` |
 | | `<catalog>:3 names stories of button, which has no button.stories.tsx` | `<catalog>#button` |
@@ -534,5 +534,5 @@ review of `2992f91f` had one major finding, five minor ones and six nits, all ta
 2026-12-30: step 2 (norms 8, 6 and 7) is written on `task/T-155-frontend-ui-kit-step-2`, cut from the tip of step 1, with the
 fix round of step 1 merged in, and ran on the farm at `eaf2a1f1`: every test passes, and clippy stopped at one path in
 an old test, which is mended. The comparison is above. The review of `eaf2a1f1` had two major findings, five minor ones and
-three nits, all taken in one fix round. Next: a short run and a second look at the change, then main with step 1. Step 3
-(norm 4) is on `-step-3`.
+three nits, all taken in one fix round. A second look at the change left five small points, taken
+too. Next: a short run, then main with step 1. Step 3 (norm 4) is on `-step-3`.

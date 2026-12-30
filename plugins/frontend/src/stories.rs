@@ -2,7 +2,6 @@
 //! name Storybook writes into a story's address.
 
 use gate_typescript::SourceFile;
-use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
     BindingPattern, Declaration, ImportOrExportKind, ModuleExportName, Statement,
 };
@@ -143,7 +142,8 @@ fn stories(file: &SourceFile<'_>) -> Vec<Story> {
     found
 }
 
-/// Whether the local name an `export { name }` exports is a type of `file`.
+/// Whether the local name an `export { name }` exports is a type alone: declared as one, or imported
+/// as one. A name that is a type and a value is a value.
 fn local_type(file: &SourceFile<'_>, local: &ModuleExportName<'_>) -> bool {
     let ModuleExportName::IdentifierReference(name) = local else {
         return false;
@@ -152,20 +152,16 @@ fn local_type(file: &SourceFile<'_>, local: &ModuleExportName<'_>) -> bool {
     name.reference_id
         .get()
         .and_then(|reference| semantic.scoping().get_reference(reference).symbol_id())
-        .is_some_and(|symbol| {
-            matches!(
-                semantic.symbol_declaration(symbol).kind(),
-                AstKind::TSTypeAliasDeclaration(_) | AstKind::TSInterfaceDeclaration(_)
-            )
-        })
+        .is_some_and(|symbol| !semantic.scoping().symbol_flags(symbol).is_value())
 }
 
-/// Whether `path` is a stories file: `<name>.stories.tsx`, or `.ts`. A test of one,
-/// `<name>.stories.test.tsx`, is none.
+/// Whether `path` is a stories file: its name ends in `.stories.tsx` or `.stories.ts`, as in
+/// `button.stories.tsx` and `button.mobile.stories.tsx`. A test of one, `button.stories.test.tsx`, is
+/// none.
 #[must_use]
 pub fn stories_file(path: &str) -> bool {
     let name = FileName::new(name_of(path));
-    matches!(name.extension, "ts" | "tsx") && name.dotted == ["stories"]
+    matches!(name.extension, "ts" | "tsx") && name.dotted.last() == Some(&"stories")
 }
 
 /// The name of the story `name` as Storybook writes it into the story's address: lowercase words
@@ -226,6 +222,9 @@ mod tests {
     fn a_stories_file_is_known_by_its_name() {
         assert!(stories_file("src/shared/ui/button/button.stories.tsx"));
         assert!(stories_file("src/shared/ui/button/button.stories.ts"));
+        assert!(stories_file(
+            "src/shared/ui/button/button.mobile.stories.tsx"
+        ));
         assert!(!stories_file("src/shared/ui/button/button.tsx"));
         assert!(!stories_file("src/shared/ui/button/stories.tsx"));
         assert!(!stories_file("src/shared/ui/button/button.stories.md"));

@@ -1,7 +1,7 @@
 //! `frontend/kit-catalog`: the catalog of the UI kit has one row for each part, and the row names the
 //! part's stories: no part and no story without its row, and no row without them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use gate_sdk::schemars::JsonSchema;
 use gate_sdk::serde::Deserialize;
@@ -156,35 +156,52 @@ fn read(text: &str) -> Vec<Row> {
     rows
 }
 
+/// The lines `lines` as a message names them: `line 4`, `lines 4, 9`.
+fn lines_of(lines: &[u32]) -> String {
+    let numbers: Vec<String> = lines.iter().map(u32::to_string).collect();
+    let word = if numbers.len() == 1 { "line" } else { "lines" };
+    format!("{word} {}", numbers.join(", "))
+}
+
 /// The differences between the kit and the catalog. Each finding stands in the kit: the catalog may
 /// lie in another project, such as `docs/`, and a finding there is dropped.
 fn check(kit: &Kit, catalog: &str, parts: &[Part], rows: &[Row]) -> Vec<Found> {
     let mut found = Vec::new();
-    let mut seen = BTreeSet::new();
+    // The lines of the rows of each part the catalog names.
+    let mut named: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
+    for row in rows {
+        named.entry(&row.part).or_default().push(row.line);
+    }
 
-    for Row { part, line, .. } in rows {
-        let (place, message, help) = if kit.parts.contains(part) {
-            if seen.insert(part.as_str()) {
-                continue;
-            }
-            (
-                format!("{}/{part}", kit.folder),
-                format!("{catalog}:{line} is a second row for {part}"),
-                "keep one row for each part",
-            )
-        } else {
-            (
-                kit.folder.clone(),
-                format!(
-                    "{catalog}:{line} is a row for {part}, which is no part of {}/",
-                    kit.folder
-                ),
-                "delete the row, or write the name of the part's folder in it",
-            )
-        };
-        found.push(
-            Found::at("part", &place, message, help).about(format!("{catalog}#{part}"), part),
-        );
+    for (part, lines) in named {
+        let target = format!("{catalog}#{part}");
+        let several = lines.len() > 1;
+        let lines = lines_of(&lines);
+        if !kit.parts.contains(part) {
+            found.push(
+                Found::at(
+                    "part",
+                    &kit.folder,
+                    format!(
+                        "{catalog} has a row for {part}, which is no part of {}/: {lines}",
+                        kit.folder
+                    ),
+                    "delete the row, or write the name of the part's folder in it",
+                )
+                .about(target, part),
+            );
+        } else if several {
+            // A key of its own: the part's folder is also where a missing row is reported.
+            found.push(
+                Found::at(
+                    "part",
+                    &format!("{}/{part}", kit.folder),
+                    format!("{catalog} has more than one row for {part}: {lines}"),
+                    "keep one row for each part",
+                )
+                .about(target, &format!("row:{part}")),
+            );
+        }
     }
 
     for part in parts {
