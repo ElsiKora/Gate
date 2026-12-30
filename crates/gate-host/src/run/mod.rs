@@ -38,9 +38,10 @@ pub struct RunRequest {
     /// Given to every step on its standard input: what `gate run --stdin` read (the refs of
     /// `pre-push`). Without it, a step's standard input is empty.
     pub input: Option<Vec<u8>>,
-    /// Git started the run for a commit: it sets `GIT_INDEX_FILE` for every hook of a commit, to the
-    /// repository's own index too, and for no other hook. `[staged] whole-files` then judges the
-    /// index whatever the run takes.
+    /// Git started the run for a commit: `git commit` sets `GIT_INDEX_FILE` for every hook it runs, to
+    /// the repository's own index too, and no other hook that `[hooks]` can name gets it.
+    /// `[staged] whole-files` then judges the index whatever the run takes. `git hook run`, which git
+    /// gui uses, does not set it, so such a run is as by hand.
     pub commit_hook: bool,
 }
 

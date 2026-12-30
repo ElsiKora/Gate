@@ -4223,8 +4223,9 @@ fn a_submodule_is_compared_by_its_commit() {
     assert_eq!(refusals(&repo), Vec::<String>::new());
 }
 
-#[test]
-fn a_whole_file_merge_that_moves_a_submodule_says_how_to_keep_the_merged_commit() {
+/// A repository on `main` with the submodule `vendor`, whose branch `bump` moves the submodule; the
+/// submodule's upstream, which must outlive the repository's use of it; and the commit `bump` names.
+fn with_a_submodule_to_bump() -> (Repo, tempfile::TempDir, String) {
     let upstream = tempfile::tempdir().expect("upstream");
     git_in(upstream.path(), &["init", "-q", "-b", "main"]);
     std::fs::write(upstream.path().join("file.txt"), "one\n").expect("write");
@@ -4254,6 +4255,12 @@ fn a_whole_file_merge_that_moves_a_submodule_says_how_to_keep_the_merged_commit(
     repo.git(&["switch", "-q", "main"]);
     repo.git(&["submodule", "--quiet", "update", "--", "vendor"]);
     assert_ne!(git_in(repo.path(), &["rev-parse", "HEAD:vendor"]), bumped);
+    (repo, upstream, bumped)
+}
+
+#[test]
+fn a_whole_file_merge_that_moves_a_submodule_says_how_to_keep_the_merged_commit() {
+    let (repo, _upstream, bumped) = with_a_submodule_to_bump();
 
     // The merge stages the other branch's commit and leaves the submodule's checkout as it was. With
     // this setting git submodule update does nothing unless it is told to check out.
@@ -4687,18 +4694,119 @@ staged = ["index", "fix"]
 }
 
 #[test]
-fn every_hook_of_a_commit_judges_a_run_and_a_pushed_range_is_not_judged() {
-    let repo = with_root(WHOLE_FILES);
-    git_hook(&repo, "commit-msg", "run all");
-    repo.write("docs/guide.md", "# Staged\n");
-    repo.git(&["add", "docs/guide.md"]);
-    repo.write("docs/guide.md", "# Edited again\n");
-    let (committed, text) = git_commit(&repo, repo.path(), &[]);
-    assert!(!committed, "{text}");
+fn the_hooks_of_a_commit_judge_a_run_until_the_commit_is_made() {
+    for (hook, arguments, refused) in [
+        ("commit-msg", [].as_slice(), Some("partly-staged")),
+        (
+            "prepare-commit-msg",
+            ["-a", "--no-verify"].as_slice(),
+            Some("temporary-index"),
+        ),
+        // The commit is made, so nothing of it is staged any more.
+        ("post-commit", ["--no-verify"].as_slice(), None),
+    ] {
+        let repo = with_root(WHOLE_FILES);
+        git_hook(&repo, hook, "run all");
+        repo.write("docs/guide.md", "# Staged\n");
+        repo.git(&["add", "docs/guide.md"]);
+        repo.write("docs/guide.md", "# Edited again\n");
+
+        let (committed, text) = git_commit(&repo, repo.path(), arguments);
+        assert_eq!(committed, refused.is_none(), "{hook}: {text}");
+        if let Some(aspect) = refused {
+            assert!(
+                text.contains(&format!("error[gate/whole-files#{aspect}]")),
+                "{hook}: {text}"
+            );
+            assert!(
+                text.contains("gate run all (tree): refused, no step ran"),
+                "{hook}: {text}"
+            );
+        }
+        assert_eq!(
+            repo.path().join("ran.txt").exists(),
+            refused.is_none(),
+            "{hook}: {text}"
+        );
+    }
+}
+
+#[test]
+fn a_merge_that_moves_a_submodule_is_refused_by_a_run_in_pre_merge_commit() {
+    let (repo, _upstream, _) = with_a_submodule_to_bump();
+    let head = git_in(repo.path(), &["rev-parse", "HEAD"]);
+    git_hook(&repo, "pre-merge-commit", "run all");
+
+    let output = isolated(
+        Command::new("git")
+            .arg("-C")
+            .arg(repo.path())
+            .args(["merge", "--no-ff", "-m", "merge", "bump"])
+            .env("GATE_CACHE_DIR", repo.cache.path()),
+    )
+    .output()
+    .expect("git");
+    let text = format!("{}{}", stdout(&output), stderr(&output));
+    assert!(!output.status.success(), "{text}");
+    assert!(
+        text.contains("error[gate/whole-files#partly-staged] vendor: "),
+        "{text}"
+    );
     assert!(
         text.contains("gate run all (tree): refused, no step ran"),
         "{text}"
     );
+    assert!(!repo.path().join("ran.txt").exists());
+    assert_eq!(git_in(repo.path(), &["rev-parse", "HEAD"]), head);
+}
+
+#[test]
+fn a_check_before_a_tool_that_stages_files_refuses_when_git_does_not_mark_the_hook() {
+    let repo = nested_in_a_root_project("[steps]\nfix = { run = \"touch ran.txt; git add -A\" }\n");
+    launcher(&repo);
+    repo.commit("launcher");
+    // The hook the guide advises.
+    repo.write(
+        ".git/hooks/pre-commit",
+        "#!/bin/sh\nset -e\nbin/gate check --staged --hook\nbin/gate run fix -- \"$@\"\nbin/gate check --staged --hook\n",
+    );
+    executable(&repo, ".git/hooks/pre-commit");
+    partly_stage_the_nested_file(&repo);
+    let index = || git_in(repo.path(), &["ls-files", "--stage"]);
+    let before = index();
+
+    // As git gui starts it: git sets no GIT_INDEX_FILE.
+    let output = isolated(
+        Command::new("git")
+            .arg("-C")
+            .arg(repo.path())
+            .args(["hook", "run", "pre-commit"])
+            .env("GATE_CACHE_DIR", repo.cache.path()),
+    )
+    .output()
+    .expect("git");
+    let text = format!("{}{}", stdout(&output), stderr(&output));
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("error[gate/whole-files#partly-staged] apps/web/index.ts: "),
+        "{text}"
+    );
+    assert!(!repo.path().join("ran.txt").exists());
+    assert_eq!(index(), before);
+
+    // Staged whole, the step runs between the two checks and the commit holds what it staged.
+    repo.git(&["add", "apps/web/index.ts"]);
+    let (committed, text) = git_commit(&repo, repo.path(), &[]);
+    assert!(committed, "{text}");
+    git_in(repo.path(), &["cat-file", "-e", "HEAD:ran.txt"]);
+}
+
+#[test]
+fn a_run_is_judged_by_the_index_variable_of_a_hook_but_a_pushed_range_is_not() {
+    let repo = with_root(WHOLE_FILES);
+    repo.write("docs/guide.md", "# Staged\n");
+    repo.git(&["add", "docs/guide.md"]);
+    repo.write("docs/guide.md", "# Edited again\n");
 
     // The same index, by hand and with what git sets for the hooks of a commit.
     let hook = [("GIT_INDEX_FILE", ".git/index")];
