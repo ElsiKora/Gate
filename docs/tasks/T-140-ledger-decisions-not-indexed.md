@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed; fix round done, waiting for the full round |
+| Status | reviewed; waiting for the full round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-140-ledger-decisions-not-indexed` |
 | Reviewer | an independent review session |
@@ -144,6 +144,11 @@ All are fixed except the row in `docs/plan.md`, which is the lead's.
   entries as before.
 - The page names what stays unseen and how to turn the check off, and the changelog counts exactly.
 
+### Results of the short run
+
+The run on `fb474af2` is in the task file of T-147. The component reports no `decision-unlisted` on the seven
+trees. Clippy refused the field `rows` of the struct `Rows`; it is now `by_id`.
+
 ## Done when
 
 - One round on the farm exits 0 on the pushed tip for fmt, clippy, test, deny, the release build and
@@ -162,3 +167,6 @@ yet. Next: a short run on the farm, then the review.
 
 2026-12-30, later: reviewed; the fix round is written, on top of T-147's. Next: the full round on the final
 tip.
+
+2026-12-30, last: the short run and the comparison are done, see the results above. Next: the full round on the top
+of the stack, together with other finished tasks; then the lead merges.

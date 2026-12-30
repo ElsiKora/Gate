@@ -141,8 +141,8 @@ impl Rule<crate::LedgerCall> for Decisions {
             }
 
             for id in ids {
-                let (Some(indexed), Some(covered)) = (index.rows.get(id), coverage.rows.get(id)) else {
-                    let missing = if index.rows.contains_key(id) {
+                let (Some(indexed), Some(covered)) = (index.by_id.get(id), coverage.by_id.get(id)) else {
+                    let missing = if index.by_id.contains_key(id) {
                         coverage_path
                     } else {
                         index_path
@@ -274,7 +274,7 @@ fn check_entries(
     paths.extend(
         tables
             .index
-            .rows
+            .by_id
             .values()
             .map(|row| join(&[&options.ledger_root, &row.canonical])),
     );
@@ -307,9 +307,9 @@ fn unlisted(files: &BTreeMap<String, Found>, tables: &Tables<'_>, findings: &mut
         let mut missing: Vec<(u32, &str)> = found
             .iter()
             .filter(|(id, _)| {
-                !index.rows.contains_key(*id)
+                !index.by_id.contains_key(*id)
                     && !index.malformed.contains(*id)
-                    && !coverage.rows.contains_key(*id)
+                    && !coverage.by_id.contains_key(*id)
             })
             .filter_map(|(id, entries)| {
                 let entry = entries
@@ -346,7 +346,7 @@ fn body_statuses(
     const ASPECT: &str = "decision-body-status";
     let index_path = tables.index_path;
 
-    for (id, row) in &tables.index.rows {
+    for (id, row) in &tables.index.by_id {
         let path = join(&[&options.ledger_root, &row.canonical]);
         let Some(found) = files.get(&path) else {
             continue;
@@ -539,7 +539,7 @@ struct Row {
 /// Rows by identifier, with the first-seen order of the identifiers.
 #[derive(Debug, Default)]
 struct Rows {
-    rows: BTreeMap<String, Row>,
+    by_id: BTreeMap<String, Row>,
     order: Vec<String>,
     /// The identifiers of the malformed rows.
     malformed: BTreeSet<String>,
@@ -588,7 +588,7 @@ impl Reader<'_> {
                 );
             }
 
-            if rows.rows.contains_key(&id) {
+            if rows.by_id.contains_key(&id) {
                 findings.emit_keyed(
                     "record-unique",
                     &location,
@@ -599,7 +599,7 @@ impl Reader<'_> {
                 rows.order.push(id.clone());
             }
 
-            rows.rows.insert(
+            rows.by_id.insert(
                 id,
                 Row {
                     status: row.status,
