@@ -107,8 +107,8 @@ Where the 14,598 ms of the cold run go, over all 19 calls:
   record file.
 - The warm run is not free: 1,179 of its 1,621 ms are `ledger/review-progress` on the head's tree. An
   answer under the run's configuration is stored under a key that holds the paths the run's generators
-  write, so they run to build the key. Their stored result is lost each time, because the old commits
-  overwrite it.
+  write, so they run to build the key. Their stored result was gone, because the cold run's old commits
+  overwrite it. A second warm run would find it, until a commit changes a record file.
 
 ## Proposal (waiting for the lead's yes)
 
