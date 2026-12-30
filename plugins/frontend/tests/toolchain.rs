@@ -558,7 +558,11 @@ const START_SPA_APP: &[(&str, &str)] = &[
         "src/app/route-tree.gen.ts",
         "import { Route as rootRouteImport } from './routes/__root'\nimport { Route as IndexRouteImport } from './routes/index'\nexport const routeTree = rootRouteImport._addFileChildren({ IndexRoute: IndexRouteImport })\nimport type { getRouter } from '../router.tsx'\n",
     ),
-    ("src/app/styles/globals.css", ""),
+    (
+        "src/app/styles/globals.css",
+        "@import \"./palette.css\";\nbody { color: var(--main); }\n",
+    ),
+    ("src/app/styles/palette.css", ":root { --main: #111; }\n"),
     (
         "src/app/routes/__root.tsx",
         "import { HeadContent, Outlet, Scripts, createRootRoute } from \"@tanstack/react-router\";\nimport globals from \"@/app/styles/globals.css?url\";\nexport const Route = createRootRoute({\n  head: () => ({ links: [{ rel: \"stylesheet\", href: globals }] }),\n  component: () => <html lang=\"en\"><head><HeadContent /></head><body><Outlet /><Scripts /></body></html>,\n});\n",
@@ -602,6 +606,7 @@ fn a_start_app_in_spa_mode_passes_every_rule() {
         let options = match rule.name.as_str() {
             "kit-packages" => r#"{ "packages": ["some-icons"] }"#,
             "kit-catalog" => r#"{ "catalog": "src/shared/ui/catalog.md" }"#,
+            "colors" => r#"{ "values": ["src/app/styles/palette.css"] }"#,
             "story-pictures" => r#"{ "folder": "test/screens", "themes": ["light"] }"#,
             _ => "{}",
         };

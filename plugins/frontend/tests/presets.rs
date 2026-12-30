@@ -43,6 +43,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
         "story-pictures",
         "needs kit, and folder and themes have no default",
     ),
+    ("colors", "values has no default"),
 ];
 
 #[test]

@@ -5,9 +5,9 @@ use gate_typescript::SourceFile;
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
     Argument, ArrowFunctionBody, CallExpression, ChainElement, Expression, IdentifierReference,
-    JSXAttributeItem, JSXAttributeName, JSXAttributeValue, JSXElementName, JSXMemberExpression,
-    JSXMemberExpressionObject, JSXOpeningElement, ObjectPropertyKind, Statement, TemplateLiteral,
-    VariableDeclarationKind,
+    JSXAttribute, JSXAttributeItem, JSXAttributeName, JSXAttributeValue, JSXElementName,
+    JSXMemberExpression, JSXMemberExpressionObject, JSXOpeningElement, ObjectPropertyKind,
+    Statement, TemplateLiteral, VariableDeclarationKind,
 };
 use gate_typescript::oxc_syntax::operator::{BinaryOperator, LogicalOperator};
 use gate_typescript::oxc_syntax::symbol::SymbolId;
@@ -120,20 +120,10 @@ fn drawn<'a>(element: &'a JSXOpeningElement<'a>) -> Option<Element<'a>> {
             let JSXAttributeName::Identifier(name) = &attribute.name else {
                 return None;
             };
-            let value = match &attribute.value {
-                Some(JSXAttributeValue::StringLiteral(literal)) => {
-                    Value::Text(literal.value.as_str(), literal.span.start)
-                }
-                Some(JSXAttributeValue::ExpressionContainer(container)) => container
-                    .expression
-                    .as_expression()
-                    .map_or(Value::None, Value::Expression),
-                _ => Value::None,
-            };
             Some(Attribute {
                 name: name.name.as_str().to_owned(),
                 start: attribute.span.start,
-                value,
+                value: attribute_value(attribute),
             })
         })
         .collect();
@@ -143,6 +133,21 @@ fn drawn<'a>(element: &'a JSXOpeningElement<'a>) -> Option<Element<'a>> {
         start: element.span.start,
         attributes,
     })
+}
+
+/// The value of a JSX attribute.
+#[must_use]
+pub fn attribute_value<'a>(attribute: &'a JSXAttribute<'a>) -> Value<'a> {
+    match &attribute.value {
+        Some(JSXAttributeValue::StringLiteral(literal)) => {
+            Value::Text(literal.value.as_str(), literal.span.start)
+        }
+        Some(JSXAttributeValue::ExpressionContainer(container)) => container
+            .expression
+            .as_expression()
+            .map_or(Value::None, Value::Expression),
+        _ => Value::None,
+    }
 }
 
 /// The name of a member tag as written, and what stands before its first dot.

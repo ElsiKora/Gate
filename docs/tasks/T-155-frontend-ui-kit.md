@@ -345,7 +345,7 @@ Every target is `<path>#<name>` unless the table says otherwise. `<kit>` is the 
 | `kit-look#class` | `<path> gives the part Button the class bg-card, a look (ground)`; `…, which is forced`; `…, a property in brackets` | `<path>#Button:bg-card` |
 | `kit-look#style` | `<path> gives the element div a style of its own` | `<path>#div:style` |
 | `colors#literal` | `<path> writes the color #ff0000; literal colors stand in <values>` | `<path>#<color as written>` |
-| `colors#raw` | `<path> reads the raw value --raw-red-500; only <meanings> reads it` | `<path>#--raw-red-500` |
+| `colors#raw` | `<path> names the raw value --raw-red-500, which only <meanings> reads` | `<path>#--raw-red-500` |
 | `kit-imports#import` | `<path> imports react-i18next, and a part of the kit asks nobody` | `<path>#<specifier>` |
 | `kit-catalog#part` | `<kit>/button has no row in <catalog>` | the folder |
 | | `<catalog> has a row for carousel, which is no part of <kit>/`; `<catalog> has a second row for button` | `<catalog>#carousel` |
@@ -530,4 +530,7 @@ review of `2992f91f` had one major finding, five minor ones and six nits, all ta
 
 2026-12-30: step 2 (norms 8, 6 and 7) is written on `task/T-155-frontend-ui-kit-step-2`, cut from the tip of step 1, with the
 fix round of step 1 merged in, and ran on the farm at `eaf2a1f1`: every test passes, and clippy stopped at one path in
-an old test, which is mended. The comparison is above. Main comes in once step 1 is merged; then the review. Step 3 (norm 4) gets `-step-3`.
+an old test, which is mended. The comparison is above. Main comes in once step 1 is merged; then the review.
+
+2026-12-30: step 3 (norm 4) is written on `task/T-155-frontend-ui-kit-step-3`, cut from the tip of step 2, and waits for its
+first run on the farm. Then its comparison and its review.

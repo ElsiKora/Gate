@@ -9,8 +9,9 @@ No finding or message of an existing rule changes. The new rules are in no prese
 nothing new.
 
 **A project that turns on the whole family** with `"frontend/*"` gets the new rules with the update, and the check
-stops with exit code 2: they need the option `kit`, and `frontend/kit-packages`, `frontend/kit-catalog` and
-`frontend/story-pictures` options of their own. A project without a UI kit turns them off by name:
+stops with exit code 2: all but `frontend/colors` need the option `kit`, and `frontend/kit-packages`,
+`frontend/kit-catalog`, `frontend/story-pictures` and `frontend/colors` options of their own. A project without a UI
+kit and a file of colors turns them off by name:
 
 ```toml
 [rules]
@@ -22,14 +23,15 @@ stops with exit code 2: they need the option `kit`, and `frontend/kit-packages`,
 "frontend/kit-stories" = "off"
 "frontend/kit-catalog" = "off"
 "frontend/story-pictures" = "off"
+"frontend/colors" = "off"
 ```
 
 One with a kit names its folder, `options = { pack = "react-vite", kit = "src/shared/ui" }` under `[plugins.frontend]`,
-and gives the three rules their options.
+and gives the four rules their options.
 
 ### Added
 
-- The option `kit`: the folder of the app's own UI kit. Only the rules below read it. A folder that holds no file, or no
+- The option `kit`: the folder of the app's own UI kit. The rules below read it, all but `frontend/colors`. A folder that holds no file, or no
   part, is a finding of each of them.
 - `frontend/native-controls`: outside the kit no native control (`button`, `input`, `table` and nine more), neither as an
   element nor through `createElement`, and no control's `role` on another element.
@@ -44,6 +46,8 @@ and gives the three rules their options.
   stories.
 - `frontend/story-pictures`: every story has a picture in each theme, `<folder>/<theme>/<part>/<story>.png`, and every
   picture there belongs to a story.
+- `frontend/colors`: a literal color, in a stylesheet or in code, stands in the files of `values` alone, and a raw value, a
+  custom property that starts with `raw-prefix`, is read by the files of `meanings` alone. It needs no kit.
 
 ## [0.4.1](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.0...plugin-frontend-v0.4.1) (2026-12-30)
 

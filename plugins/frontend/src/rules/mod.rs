@@ -4,6 +4,7 @@ pub mod api_boundary;
 pub mod asset_placement;
 pub mod client_boundary;
 pub mod colocated_files;
+pub mod colors;
 pub mod component_names;
 pub mod env_access;
 pub mod file_names;

@@ -6717,7 +6717,7 @@ fn the_family_of_frontend_asks_for_the_kit_its_rules_need() {
     );
 
     let output = check(
-        "\"frontend/native-controls\" = \"off\"\n\"frontend/kit-packages\" = \"off\"\n\"frontend/kit-look\" = \"off\"\n\"frontend/kit-imports\" = \"off\"\n\"frontend/kit-stories\" = \"off\"\n\"frontend/kit-catalog\" = \"off\"\n\"frontend/story-pictures\" = \"off\"\n",
+        "\"frontend/native-controls\" = \"off\"\n\"frontend/kit-packages\" = \"off\"\n\"frontend/kit-look\" = \"off\"\n\"frontend/kit-imports\" = \"off\"\n\"frontend/kit-stories\" = \"off\"\n\"frontend/kit-catalog\" = \"off\"\n\"frontend/story-pictures\" = \"off\"\n\"frontend/colors\" = \"off\"\n",
     );
     assert_ne!(output.status.code(), Some(2), "{}", text(&output.stderr));
 }
