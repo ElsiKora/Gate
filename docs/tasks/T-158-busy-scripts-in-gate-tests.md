@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waiting for a run on the farm |
+| Status | reviewed; the 50 runs of each test binary are still to come |
 | Release | none: tests only |
 | Writer | a writer session on `task/T-158-busy-scripts-in-gate-tests` |
 | Reviewer | an independent review session |
@@ -39,9 +39,13 @@ printf %s "$2" >"$1" && chmod 755 "$1"
   forked child can inherit, and `cat` would then wait for that child. The largest text is the launcher.
 - The three files use this one helper. `cli.rs` has `Repo::script` for a path of the repository.
 
-Every script that a test of `cli.rs`, `plugins.rs` or `distribution.rs` makes executable goes through it, those that no
-child runs included (the launcher that `gate doctor` only reads, the core of the test archive), so that
-there is one way to write one.
+Every script that a test of `cli.rs`, `plugins.rs` or `distribution.rs` makes executable goes through it,
+those that no child runs included (a launcher that `gate doctor` only reads, the core of the test
+archive), so that there is one way to write one.
+
+The test's process still writes a few scripts itself, and none of them can be busy: a shell reads the file
+(`sh bin/gate`), only `gate doctor` reads it, or the launcher replaces it by a rename before it runs (the
+core a test tampers with).
 
 Added since T-150 listed the places, or not named there:
 
@@ -60,4 +64,6 @@ runs: the page whose mode a test stages, and a cache directory made read-only.
 ## Resume point
 
 2026-12-30: planned by the lead, from T-150.
-2026-12-30: the helper is written and every place uses it. Not compiled yet: the lead sends the run.
+2026-12-30: the helper is written and every place uses it. At `9497be85` the short run on the farm is green,
+as the lead reports it: clippy, and 100 tests of `cli`, 40 of `distribution` and 224 of `plugins`. The
+review says merge. Still to come: the full round, and 50 runs of each of the three binaries.
