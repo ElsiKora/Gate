@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed, fix round written, waiting for its runs on the farm |
+| Status | reviewed, measured and compared; waiting for the full round |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-163-review-progress-reads-less` |
 | Reviewer | an independent review session |
@@ -73,10 +73,9 @@ The generator reads the records the execution queue names, and of them the `Stat
 **Can a problem go unreported?** No. The generator reports what `parse` finds in the roadmap, the untracked
 roadmap or index, the block, and the two problems of a queue row. Only the last two need records, and
 only implementation records: `Execution I/V pairs` has always been counted by the implementation status.
-One failure
-goes away: a verification or follow-up file that cannot be read stopped the generator, and with an empty
-queue an implementation file did too. The table does not depend on them, so it is written now. A rule that
-reads the file still fails.
+One failure goes away: a verification or follow-up file that cannot be read stopped the generator, and with
+an empty queue an implementation file did too. The table does not depend on them, so it is written now. A
+rule that reads the file still fails.
 
 **What changes for a user.** The table and the problems are the same. A stored result of the generator now
 stays valid when only verification or follow-up files change, so `gate sync` and the history rules run it
@@ -115,9 +114,10 @@ The page says which files a filled queue reads. The changelog says that a commit
 ## The comparison (2026-12-30)
 
 `gate sync` of the released core 0.3.8, the component of the release round of 0.3.6 against the one of
-`7b4ca826`. The managed block was emptied first in the real roadmaps, and added to the three oldest states,
-which had none, so that every table is written. In all 19 inputs the roadmap is the same byte for byte, and
-so is the output, problems and lines included:
+`7b4ca826`, and again against the one of `31b08a49`, after the review. Both gave the same result. The
+managed block was emptied first in the real roadmaps, and added to the three oldest states, which had none,
+so that every table is written. In all 19 inputs the roadmap is the same byte for byte, and so is the
+output, problems and lines included:
 
 | Part | Inputs | Queue rows | Problems |
 | --- | --- | --- | --- |
@@ -127,6 +127,21 @@ so is the output, problems and lines included:
 
 A record that exists without a status occurs in none of the made-up queues; the tests cover it.
 
+## Before and after (farm, 2026-12-30)
+
+T-157's synthetic repository, core 0.3.9, `gate check --rule git/main-history --timings` with every plugin
+compiled and no stored answer. Only the head's `gate.lock` pins the component, so the 4 commits with their own
+pins keep the older `ledger` they name. Before is main at `c509e953`, whose component is the one of the release
+round of 0.3.6; after is `31b08a49`. Three rounds, in turn, all with the same findings:
+
+| Round | Before, wall | After, wall | Less |
+| --- | --- | --- | --- |
+| 1 | 15,486 ms | 9,223 ms | 40.4 % |
+| 2 | 15,331 ms | 9,111 ms | 40.6 % |
+| 3 | 16,068 ms | 9,172 ms | 42.9 % |
+
+The queue test of this branch also passes on the source of `c509e953`: its expected values are the old ones.
+
 ## The review's findings and what became of them
 
 The independent review of `7b4ca826` found 0 M, 3 S and 5 N. This is the one fix round.
@@ -135,14 +150,13 @@ The independent review of `7b4ca826` found 0 M, 3 S and 5 N. This is the one fix
   read.
 - **S2, fixed:** the reader uses the rules' own field pattern. The one for `Status` alone read a lone carriage
   return differently.
-- **S3, fixed:** the changelog names no time until the component that ships is measured.
+- **S3, fixed:** the changelog gives the time of the component that ships, measured as above.
 - **N1 to N3, N5, fixed:** two exact phrases in the changelog; the test notes listed directories too, and has
   Windows line ends, a record named by two rows, one that ends without a line end and a lone carriage return.
-  It is also run once on the old source, which shows that its expected values are the old ones.
+  It was also run once on the old source.
 - **N4, left:** `docs/plan.md` is the lead's.
 
 ## Resume point
 
-2026-12-30: the fix round is written on `task/T-163-review-progress-reads-less` and not compiled yet. Next: its
-short run with the component, the comparison once more, the times before and after with the shipped
-component, then the full round.
+2026-12-30: the fix round, its short run, the comparison and the times are done. Next: the full round with the
+`ledger` component on the final tip. The lead merges.

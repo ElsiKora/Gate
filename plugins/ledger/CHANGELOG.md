@@ -12,12 +12,14 @@ The ledger plugin is versioned on its own; its releases are `plugin-ledger-v<ver
 
 ### Performance
 
-- Of the ledger's records, `ledger/review-progress` reads only the implementation records the execution queue
-  names. It parsed every implementation record, verification record and follow-up. The table, the problems it
-  reports and its options are the same. This shortens above all a run of `git/main-history` without stored
-  answers, which runs the generator at many commits. Its stored result also stays valid when only
-  verification records or follow-ups change. A verification or follow-up file that cannot be read no longer
-  stops it, nor does an implementation file when the queue is empty.
+- Of the ledger's records, `ledger/review-progress` reads only the implementation records the execution
+  queue names. It parsed every implementation record, verification record and follow-up. The table, the
+  problems it reports and its options are the same. This shortens above all a run of `git/main-history`
+  without stored answers, which runs the generator at many commits: by 40 to 43 % in three rounds on a
+  synthetic repository with 44 MiB of documents, where 4 of the 19 commits asked about pin an older
+  `ledger`. Its stored result also stays valid when only verification records or follow-ups change. A
+  verification or follow-up file that cannot be read no longer stops it, nor does an implementation file
+  when the queue is empty.
 
   A commit that pins an older `ledger` in its own `gate.lock` keeps the speed of that version, so a history
   with many of those gains less.
