@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design approved, code in work |
+| Status | code written, waits for the short run |
 | Release | a later `repository` |
 | Writer | a writer session on `task/T-168-words-in-their-own-folder` |
 | Reviewer | an independent review session |
@@ -167,5 +167,6 @@ that do not count, and one file that uses a common word takes an exception.
 
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's request. The lead approved the design the same day; the code is
-in work on the branch.
+2026-12-30: planned by the lead, from a consumer's request. The lead approved the design the same day; the
+rule, its tests, its page and the end-to-end test are written and wait for the short run on the farm. The first
+version of the design had other example names; they were replaced by invented ones on the lead's word.

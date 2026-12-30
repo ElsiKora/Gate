@@ -9996,6 +9996,65 @@ fn a_file_a_filter_stores_as_a_pointer_has_the_pointers_size_in_every_mode() {
     assert_eq!(code, Some(1));
 }
 
+#[test]
+fn the_example_of_the_folder_words_page_loads_and_finds_a_word_outside_its_folder() {
+    let page = include_str!("../../../plugins/repository/rules/folder-words.md");
+    let example = page
+        .split("```toml\n")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .expect("the page's example");
+    let repo = Repo::empty();
+    let docker = "acme/rules:docker@0.3.0";
+    let repository = "acme/rules:repository@0.3.0";
+    repo.write(
+        "gate.toml",
+        &format!(
+            "[gate]\nversion = \"{VERSION}\"\n\n[plugins]\ndocker = {{ source = \"{docker}\" }}\nrepository = {{ source = \"{repository}\" }}\n\n{example}"
+        ),
+    );
+    repo.write(
+        "gate.lock",
+        &(lock(
+            docker,
+            "https://example.invalid/docker.wasm",
+            &"b".repeat(64),
+        ) + &lock_entry(repository, "https://example.invalid/repository.wasm")),
+    );
+    for (path, contents) in [
+        (
+            "src/shared/themes/acme/index.ts",
+            "export const name = \"Acme\";\n",
+        ),
+        (
+            "src/shared/themes/one/index.ts",
+            "export const name = \"One Shop\";\n",
+        ),
+        (
+            "src/shared/themes/tools/index.ts",
+            "export const tools = 1;\n",
+        ),
+        ("src/app/themes/acme.css", ".acme {}\n"),
+        ("src/generated/all.ts", "export const all = [\"acme\"];\n"),
+        ("src/shared/ui/footer.tsx", "// one line\n\n<p>Acme</p>;\n"),
+        ("src/shared/ui/header.tsx", "<p>one of the tools</p>;\n"),
+    ] {
+        repo.write(path, contents);
+    }
+    repo.commit("the example of the page");
+
+    // A run over one other changed file judges the whole tree, so every entry still matches.
+    let only_the_footer = ["repository/folder-words#text src/shared/ui/footer.tsx:3"];
+    let (code, findings) = hygiene_check(&repo);
+    assert_eq!(findings, only_the_footer);
+    assert_eq!(code, Some(1));
+    repo.write("src/shared/ui/header.tsx", "<p>one of the new tools</p>;\n");
+    repo.git(&["add", "src/shared/ui/header.tsx"]);
+    let (code, findings) = hygiene_check_with(&repo, &["--staged"]);
+    assert_eq!(findings, only_the_footer);
+    assert_eq!(code, Some(1));
+}
+
 /// The ci plugin built from this tree.
 fn ci_component() -> &'static (PathBuf, Vec<u8>) {
     component("gate-plugin-ci", "ci")

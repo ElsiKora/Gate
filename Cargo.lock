@@ -974,6 +974,7 @@ name = "gate-plugin-repository"
 version = "0.3.1"
 dependencies = [
  "gate-sdk",
+ "globset",
  "regex",
  "serde_json",
  "sha2 0.11.1",

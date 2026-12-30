@@ -589,7 +589,7 @@ Both docker rules are project-scope: in a monorepo, put `extends = ["docker/reco
 
 ### `repository`
 
-What no repository should track, whatever its languages.
+What no repository should track, whatever its languages, and the words that belong to one folder.
 
 ```toml
 # the root gate.toml of a single project
@@ -600,10 +600,11 @@ repository = { source = "ElsiKora/Gate:repository@0.3.1" }
 extends = ["repository/recommended"]
 ```
 
-`repository/recommended` sets both rules to `error` and `large-files#large` to `warning`: a file over
-1 MiB is a warning, one over 5 MiB (`huge`) an error. Both rules are repository-scope: they run once
-over the whole repository and are configured in the root file only; a profile or a project file
-cannot turn them on. A monorepo root, which is not a project, extends the preset in `[workspace]`
+`repository/recommended` sets `tracked-secrets` and `large-files` to `error` and `large-files#large` to
+`warning`: a file over 1 MiB is a warning, one over 5 MiB (`huge`) an error. No preset has `folder-words`,
+which has no meaning without the project's own folders; the root `[rules]` turns it on with its options.
+Every rule is repository-scope: it runs once over the whole repository and is configured in the root file
+only; a profile or a project file cannot turn it on. A monorepo root, which is not a project, extends the preset in `[workspace]`
 ([configuration.md](configuration.md#workspace)):
 
 ```toml
@@ -620,6 +621,7 @@ repository = { source = "ElsiKora/Gate:repository@0.3.1" }
 | --- | --- |
 | [`repository/tracked-secrets`](../../plugins/repository/rules/tracked-secrets.md) | no environment file, key file, private key, token of a published shape or literal `.npmrc` credential is tracked; findings never hold the value |
 | [`repository/large-files`](../../plugins/repository/rules/large-files.md) | no file over 1 MiB is tracked unless `extra` declares it with its job; over 5 MiB is `huge` |
+| [`repository/folder-words`](../../plugins/repository/rules/folder-words.md) | the name of a brand, a tenant or a customer, taken from its folder's name, stands in no other file's text or name |
 
 ## 🎛 Presets
 
