@@ -61,9 +61,10 @@ none of them, nor does an app without translations. When the base locale is ther
 - `frontend/import-alias` passes Vite's own `resolve.tsconfigPaths: true` in every app pack, no longer in
   `tanstack-start` alone. Its help names that option first.
 - `frontend/style-files` reads a stylesheet imported with `?url` in every pack.
-- `frontend/env-access`: in a `nextjs` app the help of `outside` named the browser's module for every key. For a
-  key without `NEXT_PUBLIC_` it now names `server-environment.ts`, and the prefix as the other way out; for a read
-  whose key it does not see, both modules.
+- `frontend/env-access`: in a `nextjs` app the help of `outside` named the browser's module for every key. It
+  now goes by the key, in brackets or destructured too: one without `NEXT_PUBLIC_` belongs in
+  `server-environment.ts`, or takes the prefix, but only if its value may be public. For a read whose key it does
+  not see the help names both modules.
 - `frontend/messages` reads one file per locale and area, `<locale>/<area>.json`, with the new option
   `layout = "area-files"`. With i18next an area is a namespace: the rule reads `t("home:title")`, the option
   `ns`, the hook's namespace and the new options `default-area` and `fallback-areas`, i18next's `defaultNS` and

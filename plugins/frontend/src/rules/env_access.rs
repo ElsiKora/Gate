@@ -7,8 +7,9 @@ use gate_sdk::{NoOptions, Rule, Run};
 use gate_typescript::SourceFile;
 use gate_typescript::call::TypeScriptCall;
 use gate_typescript::oxc_ast::AstKind;
-use gate_typescript::oxc_ast::ast::{Expression, Statement};
-use gate_typescript::oxc_span::GetSpan;
+use gate_typescript::oxc_ast::ast::{BindingPattern, Expression, Statement};
+use gate_typescript::oxc_span::{GetSpan, Span};
+use gate_typescript::value::string_like;
 
 use crate::code::{Project, is_global};
 use crate::options::{PACK, Pack};
@@ -116,11 +117,15 @@ impl Syntax {
     }
 }
 
-/// One read of the environment: its syntax, its line, and its key when it is a literal member.
+/// One read of the environment.
 struct Read {
     syntax: Syntax,
     line: u32,
+    /// Its key when it is a literal member, the one form a bundler replaces.
     key: Option<String>,
+    /// The keys it names in any form: a member, a literal in brackets, or what it destructures; empty
+    /// when the source does not show them.
+    named: Vec<String>,
 }
 
 /// The environment modules of `pack`, the one the browser loads first.
@@ -187,17 +192,18 @@ fn outside(pack: Pack, path: &str, read: &Read) -> Found {
     let paths: Vec<&str> = modules.iter().map(|module| module.path).collect();
     let message = format!("{path} reads {text} outside {}", paths.join(" and "));
 
-    // Where both modules read with one syntax, the key decides between them; a key without the public
-    // prefix may be the server's, or a public one that lacks its prefix.
+    // Where both modules read with one syntax, the keys decide between them. A key without the public
+    // prefix may lack it by mistake, but only a value that may be public takes it.
     let prefix = public_prefix(pack);
-    let help = match (same.as_slice(), read.key.as_deref()) {
-        ([browser, server], None) => format!(
+    let public_keys = read.named.iter().filter(|key| public(pack, key)).count();
+    let help = match same.as_slice() {
+        [browser, server] if public_keys == 0 && !read.named.is_empty() => format!(
+            "read the key in {} and import the typed value in server code; only if the value may be public, name the key {prefix}<KEY> and read it in {}",
+            server.path, browser.path
+        ),
+        [browser, server] if public_keys < read.named.len() || read.named.is_empty() => format!(
             "read each key by its name, a {prefix}<KEY> in {} and any other in {}, and import the typed value from there",
             browser.path, server.path
-        ),
-        ([browser, server], Some(key)) if !public(pack, key) => format!(
-            "read the key in {} and import the typed value in server code, or name a key the browser needs {prefix}<KEY> and read it in {}",
-            server.path, browser.path
         ),
         _ => format!(
             "read the key in {} and import the typed value from there",
@@ -332,18 +338,53 @@ fn reads(file: &SourceFile<'_>) -> Vec<Read> {
             }
             _ => continue,
         };
-        let key = match nodes.parent_kind(node.id()) {
+        let parent = nodes.parent_kind(node.id());
+        let key = match parent {
             AstKind::StaticMemberExpression(outer) if outer.object.span() == member.span => {
                 Some(outer.property.name.as_str().to_owned())
             }
             _ => None,
         };
+        let named = key
+            .as_ref()
+            .map_or_else(|| named(parent, member.span), |key| vec![key.clone()]);
         found.push(Read {
             syntax,
             line: file.line(member.span.start),
             key,
+            named,
         });
     }
 
     found
+}
+
+/// The keys `parent` takes from the environment read at `env` other than by a literal member: a
+/// literal in brackets, or the names of an object pattern without a rest. Empty for any other form.
+fn named(parent: AstKind<'_>, env: Span) -> Vec<String> {
+    match parent {
+        AstKind::ComputedMemberExpression(outer) if outer.object.span() == env => {
+            string_like(&outer.expression).into_iter().collect()
+        }
+        AstKind::VariableDeclarator(declarator)
+            if declarator
+                .init
+                .as_ref()
+                .is_some_and(|init| init.span() == env) =>
+        {
+            let BindingPattern::ObjectPattern(pattern) = &declarator.id else {
+                return Vec::new();
+            };
+            if pattern.rest.is_some() {
+                return Vec::new();
+            }
+            pattern
+                .properties
+                .iter()
+                .map(|property| property.key.static_name().map(|name| name.to_string()))
+                .collect::<Option<_>>()
+                .unwrap_or_default()
+        }
+        _ => Vec::new(),
+    }
 }

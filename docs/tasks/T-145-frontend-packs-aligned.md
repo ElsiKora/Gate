@@ -55,8 +55,9 @@ is no transition: the old names are files like any other, and a read in them is 
 help of that finding name the pack's modules. The changelog starts with "Breaking" and the exact names.
 
 In `nextjs` both modules read `process.env`, and the help named the browser's for every key. For a key without the
-public prefix it now names the server's, and the prefix as the other way out, since browser code cannot import
-the server's module. For a read whose key the rule does not see it names both.
+public prefix it now names the server's. Browser code cannot import that module, so the help also names the
+prefix, with its condition: only if the value may be public. The key counts in brackets and in an object pattern
+too. For a read of keys of both kinds, or whose key the rule does not see, the help names both modules.
 
 ### 3. `resolve.tsconfigPaths: true`
 
@@ -124,4 +125,5 @@ is reported as `outside`, and no module can take the read. It was so before.
 ## Resume point
 
 2026-12-30: the fix rounds of T-139 and of this task are written and pushed; T-139's branch is merged in. Nothing
-of them has been compiled yet. Next: the full round on the farm on this tip.
+of them has been compiled yet. Next: one full round
+on the farm on this tip, with the `frontend` component; the lead merges both tasks from it.

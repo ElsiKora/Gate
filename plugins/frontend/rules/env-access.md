@@ -60,7 +60,8 @@ module, export it typed, and import the value elsewhere. In Next.js, read server
 
 In Next.js and TanStack Start, re-export the server's values from `src/shared/config/index.server.ts` and import
 them in server code as `@/shared/config/index.server`; browser code that imports them does not build. A key that
-browser code needs has the public prefix, and is read in `environment.ts`.
+browser code needs has the public prefix, and is read in `environment.ts`. The prefix publishes the value: give it
+only to a key whose value every visitor may see.
 
 Where the server of a TanStack Start app runs on an edge runtime, `process.env` is filled per request, so export functions:
 

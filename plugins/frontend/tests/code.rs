@@ -768,7 +768,7 @@ fn env_access_takes_env_ts_for_any_other_file() {
         support::helps("env-access", NEXT, &next),
         [
             "read the key in src/shared/config/environment.ts and import the typed value from there",
-            "read the key in src/shared/config/server-environment.ts and import the typed value in server code, or name a key the browser needs NEXT_PUBLIC_<KEY> and read it in src/shared/config/environment.ts",
+            "read the key in src/shared/config/server-environment.ts and import the typed value in server code; only if the value may be public, name the key NEXT_PUBLIC_<KEY> and read it in src/shared/config/environment.ts",
         ]
     );
 }
@@ -778,20 +778,35 @@ fn env_access_sends_a_next_js_read_to_the_module_of_its_key() {
     let store = "src/entities/user/model/store.ts";
     let public =
         "read the key in src/shared/config/environment.ts and import the typed value from there";
+    let secret = "read the key in src/shared/config/server-environment.ts and import the typed value in server code; only if the value may be public, name the key NEXT_PUBLIC_<KEY> and read it in src/shared/config/environment.ts";
     let by_name = "read each key by its name, a NEXT_PUBLIC_<KEY> in src/shared/config/environment.ts and any other in src/shared/config/server-environment.ts, and import the typed value from there";
     for (text, help) in [
         ("export const mode = process.env.NODE_ENV;\n", public),
         ("export const url = import.meta.env.VITE_URL;\n", public),
-        // The rule does not see which key these read.
-        ("const { DATABASE_URL } = process.env;\n", by_name),
+        ("export const token = process.env.API_TOKEN;\n", secret),
+        // The key decides in every form that shows it.
+        ("const { DATABASE_URL } = process.env;\n", secret),
         (
-            "export const token = process.env[\"API_TOKEN\"];\n",
+            "const { DATABASE_URL: url = \"\", API_TOKEN } = process.env;\n",
+            secret,
+        ),
+        ("export const token = process.env[\"API_TOKEN\"];\n", secret),
+        ("const { NEXT_PUBLIC_API_URL } = process.env;\n", public),
+        (
+            "export const url = process.env[\"NEXT_PUBLIC_API_URL\"];\n",
+            public,
+        ),
+        // Keys of both modules, or keys the rule does not see.
+        (
+            "const { NEXT_PUBLIC_API_URL, API_TOKEN } = process.env;\n",
             by_name,
         ),
+        ("const { API_TOKEN, ...rest } = process.env;\n", by_name),
         (
             "export const read = (key: string) => process.env[key];\n",
             by_name,
         ),
+        ("export const all = process.env;\n", by_name),
     ] {
         assert_eq!(
             support::helps("env-access", NEXT, &[(store, text)]),
