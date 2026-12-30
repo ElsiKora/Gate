@@ -188,6 +188,8 @@ reference for every ported rule is the reference implementation, outside this re
 | T-160 | later ledger | A code fence that is never closed in a ledger file is reported | planned, after the second batch | T-147 |
 | T-161 | later markdown, nestjs, agents | The three plugins read code fences as Markdown does | planned, after the second batch | T-147 |
 | T-162 | later nestjs | An `order` of several keys in a database read is written as a list, so that sorting an object's keys cannot change it | planned, after the second batch | T-156 |
+| T-163 | later ledger | `ledger/review-progress` reads only the statuses its table needs, for a faster cold run of the history rules | planned, if its measurement shows a third less | T-138, T-157 |
+| T-164 | v0.3.9 | The release of the core and of `frontend`, `git`, `ledger`, `nestjs` and `typescript` | in progress | T-136 to T-140, T-143 to T-148, T-150, T-152 to T-154, T-156, T-157 |
 
 ## Open after rc.1
 

@@ -2,13 +2,6 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:agents@<version>`.
 
-## Unreleased
-
-### Documentation
-
-- the page of `agents/adapters` names its finding in full, `gate/sync#agents/adapters`, as
-  Gate prints it.
-
 ## [0.3.1](https://github.com/ElsiKora/Gate/compare/plugin-agents-v0.3.0...plugin-agents-v0.3.1) (2026-12-15)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.7.

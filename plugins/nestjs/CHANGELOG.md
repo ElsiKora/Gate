@@ -3,7 +3,9 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.3.7](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.6...plugin-nestjs-v0.3.7) (2026-12-30)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.9.
 
 **One new finding can reach a project that changes nothing:** `nestjs/migrations#installed-list`, when
 `single-baseline` is off, as it is by default, and `generated-folder` holds a migration. It has the
@@ -15,14 +17,6 @@ one of three ways:
 - Nothing is installed yet, and the project already adds migrations: record an exception for
   `nestjs/migrations#installed-list` with `generated-folder` as its target. Gate reports the exception
   as unused once a generated migration is listed.
-
-Two more things can change for a project:
-
-- `nestjs/kind-imports` can report a load it did not see before: `export import x = require("…")`, and
-  an `import("…", { … })` with options or an `import.defer("…")`.
-- A path option of any rule that holds a backslash is a configuration error that says so. Gate reads no
-  path with one, so such an option matched nothing, or failed later with an error that blamed the
-  plugin.
 
 No existing rule id, aspect, option or finding message changes.
 
@@ -36,7 +30,15 @@ No existing rule id, aspect, option or finding message changes.
   `<file>:<specifier>`; `installed-list` a generated history of which nothing is listed; and
   `installed-order` a generated migration that is not listed and does not sort after the listed ones.
   When a new migration has the timestamp of a listed one, `timestamp` reports the new one. The rule's
-  page says when to add an entry, how to compute a hash and what the rule does not see.
+  page says when to add an entry, how to compute a hash and what the rule does not see. ([2107410](https://github.com/ElsiKora/Gate/commit/21074107c1fe9579636932d5db476944cef98025))
+
+### Bug Fixes
+
+- `nestjs/kind-imports` can report a load it did not see before: `export import x = require("…")`, and
+  an `import("…", { … })` with options or an `import.defer("…")`. ([2107410](https://github.com/ElsiKora/Gate/commit/21074107c1fe9579636932d5db476944cef98025))
+- A path option that holds a backslash is a configuration error that says so: in a rule, in `layout` of
+  `[plugins.nestjs] options` and in `nestjs/advisory-lock-registry`. Gate reads no path with one, so such an
+  option matched nothing, or failed later with an error that blamed the plugin. ([2107410](https://github.com/ElsiKora/Gate/commit/21074107c1fe9579636932d5db476944cef98025))
 
 ## [0.3.6](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.5...plugin-nestjs-v0.3.6) (2026-12-30)
 

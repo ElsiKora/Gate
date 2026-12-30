@@ -20,7 +20,8 @@ test, how to write commits, and what a pull request needs.
   a file layout. A rule lives in a plugin under `plugins/` and reads the tree only through the plugin
   interface.
 - There is one way to do each thing: no aliases for old options, commands or rule ids, and no
-  compatibility branches. A breaking change is a major version with a note in the changelog.
+  compatibility branches. A breaking change is a major version, or a minor one before 1.0, with a note
+  in the changelog.
 - Fixtures and test trees are synthetic and written for the test.
 
 ## 🛠 Development Setup

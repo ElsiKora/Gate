@@ -14,9 +14,9 @@
 </p>
 
 > [!NOTE]
-> `v0.3.8` is the current release: the core, the plugin runtime, the Rust SDK, the launcher and
-> 13 shared plugins, `nestjs` at 0.3.6, `ledger` at 0.3.5, `frontend` and `typescript` at 0.3.3, `cdk`,
-> `git` and `node` at 0.3.2 and the others at 0.3.1. What changes from one release to the next is in the
+> `v0.3.9` is the current release: the core, the plugin runtime, the Rust SDK, the launcher and
+> 13 shared plugins, `frontend` at 0.4.0, `nestjs` at 0.3.7, `ledger` at 0.3.6, `typescript` at 0.3.4,
+> `git` at 0.3.3, `cdk` and `node` at 0.3.2 and the others at 0.3.1. What changes from one release to the next is in the
 > [changelog](CHANGELOG.md).
 
 ## 💡 Highlights
@@ -207,7 +207,7 @@ run `gate init`. Run these in the root of your repository; the last line removes
 files:
 
 ```bash
-version=0.3.8
+version=0.3.9
 target=aarch64-apple-darwin          # or x86_64-unknown-linux-musl
 curl -fsSLO "https://github.com/ElsiKora/Gate/releases/download/v${version}/gate-${target}.tar.gz"
 curl -fsSLO "https://github.com/ElsiKora/Gate/releases/download/v${version}/SHA256SUMS"
@@ -253,13 +253,13 @@ A repository with one project needs one `gate.toml` at its root:
 
 ```toml
 [gate]
-version = "0.3.8"
+version = "0.3.9"
 
 [plugins]
 markdown = { source = "ElsiKora/Gate:markdown@0.3.1" }
 
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.2"
+source = "ElsiKora/Gate:git@0.3.3"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]
@@ -309,14 +309,14 @@ projects their settings through profiles; a project with needs of its own adds i
 ```toml
 # gate.toml
 [gate]
-version = "0.3.8"
+version = "0.3.9"
 
 [workspace]
 projects = "pnpm"                 # from pnpm-workspace.yaml; or a list of globs
 ignore = ["samples/**"]
 
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.2"
+source = "ElsiKora/Gate:git@0.3.3"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]
@@ -331,7 +331,7 @@ release-subject = '^chore\(release\): (\d+\.\d+\.\d+)$'
 projects = ["apps/*", "packages/*"]
 
 [profiles.plugins]
-typescript = { source = "ElsiKora/Gate:typescript@0.3.3" }
+typescript = { source = "ElsiKora/Gate:typescript@0.3.4" }
 ```
 
 ```toml
@@ -340,7 +340,7 @@ typescript = { source = "ElsiKora/Gate:typescript@0.3.3" }
 name = "server"
 
 [plugins]
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.6" }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.7" }
 
 [rules."nestjs/import-direction"]
 level = "error"
@@ -444,7 +444,7 @@ check to require in branch protection.
 | `docs` | One documentation layout per kind of project; generates the index pages a layout requires | `docs/recommended`, `docs/adoption` |
 | `frontend` | React apps and libraries on one standard: layout, names, imports, API calls, environment, text, assets; packs for Vite, TanStack Start, Next.js and libraries | `frontend/recommended`, `frontend/adoption` |
 | `git` | Commit messages, branch names, the history of main and CI-skip directives | `git/recommended`, `git/adoption` |
-| `ledger` | Decision ledger records, statuses, blockers and closers, and the decisions and owners exceptions cite | `ledger/recommended`, `ledger/adoption` |
+| `ledger` | Decision ledger records, statuses, blockers and closers, roadmap rows, and the decisions and owners exceptions cite | `ledger/recommended`, `ledger/adoption` |
 | `markdown` | Documentation front matter, local links and required sections | `markdown/recommended`, `markdown/adoption` |
 | `nestjs` | NestJS services built on [NestJS-Crud-Automator](https://github.com/ElsiKora/NestJS-Crud-Automator) | `nestjs/recommended`, `nestjs/adoption` |
 | `node` | One Node toolchain per kind of project: pnpm, the Node version, exact dependencies, Prettier, ESLint, manifest fields, scripts, the TypeScript base, the peers a lockfile installs | `node/recommended`, `node/adoption` |
