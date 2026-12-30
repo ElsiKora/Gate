@@ -137,8 +137,37 @@ answers, or that pin the new version, gain from it.
 
 **Not proposed.** Running a commit's generators side by side: the others take 25 ms a commit together.
 Computing several commits at once: the rule asks for one at a time, and asking for a list needs another
-plugin interface. Leaving out generators whose files the commit does not touch: what a generator writes
-is known only after it ran, so an answer could miss a path.
+plugin interface.
+
+### Would asking for the changed paths alone avoid the generator?
+
+Yes, but not under the interface `gate:plugin@0.3.0`.
+
+- `sync-state(commit)` promises every path `gate sync` produces and every one that differs. The core
+  does not know which paths the rule will look up. It also cannot narrow the answer to the commit's own
+  changes: for a path a commit removes, the rule asks about the parent.
+- With the paths in the question, the core could run only the generators that can write them. All it
+  knows of that before a run is `owns`. A path under a glob that a generator owns is that generator's.
+  For any other path, each generator that owns no glob might write it, so all of those still run.
+- In the repository the report fits, all 19 commits change only paths that `agents/adapters` owns. There
+  the cold run would drop from 14.6 s in `sync-state` to about 1 s: `agents/adapters` (0.2 s), the
+  listings (0.3 s) and loading (0.3 s).
+- One answer would differ from today's: when a second generator also writes a path another one owns.
+  `gate sync` refuses such a configuration, and today both generators count as failed there.
+- The price is a new function in `wit/gate.wit`. A core loads only plugins built for its interface, so a
+  new version means that all 13 plugins, and those consumers build, are released again. Added without a
+  new version, it would give a `git` plugin that older 0.3 cores fail to load. Stored answers would need
+  the set of generators in their key.
+
+So it is the largest single gain, and not worth an interface change of its own. It belongs in the next
+one that is made for other reasons, together with a way for a generator to declare what it writes without
+owning it, which would also help a commit that changes a path nobody owns.
+
+### What is left of the 4.4 s after the budget part?
+
+About 0.3 s: fetching and reading the components (307 ms) still counts. The compiling, about 4.1 s, does
+not. The `empty` run took 22.9 s, of which 3.4 s, the run's own compiling, were left out before; about
+15.4 s count now, against 19.5 s.
 
 **The guide and the rule's page** then say: the cost of a cold run grows with the direct commits since
 `activation` that change a path outside `documentation`, and with what the generators read; such a rule
