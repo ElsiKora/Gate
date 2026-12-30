@@ -472,7 +472,12 @@ all = ["lint", "unit"]
   generator that break its schema included), it uses the run's own configuration and generators for
   `produced` and answers no `drift`: files another tool wrote cannot be judged by this core's generators, so on such
   a commit a history rule tells a generated file from a hand-written one by its path alone. That
-  answer is cached under the commit id and the run configuration's hash. A generator's error at a
+  answer is cached under the commit id and a hash of what it takes from the run's configuration: the
+  paths of the hooks and the workflow, and each `[generate]` entry with its project, its plugin's sha256,
+  the options and the grant of its call. Nothing else of the configuration changes which paths are
+  produced. An answer that a failed generator took part in is cached under the paths the run's
+  generators write on the run's tree too, since these stand in for what it could not produce; only for
+  such an answer do they run there. A generator's error at a
   commit never fails the call: it answers the paths it could not produce, and the answer is stored
   only when the error is lasting (the component does not load under this core, or the generator
   answers the same way on every run). A pinned plugin that cannot be fetched or does not match its
@@ -540,8 +545,8 @@ all = ["lint", "unit"]
   and CI-job `check` entries, with single rule ids (an entry holds no shell syntax, `*` included).
   There is no history switch: a history rule is turned off by its level, and its git answers are
   cached by commit id. A hook that must not pay for the history rules leaves them out by name,
-  `check --staged --skip-rule git/main-history --skip-rule git/no-ci-skip`, and the pre-push hook
-  and CI still run them.
+  `check --staged --skip-rule git/main-history --skip-rule git/no-ci-skip`, and the pre-push hook or
+  CI still runs them: under a tight budget the pre-push hook leaves `git/main-history` to CI.
 
 ## 10. Generated files
 

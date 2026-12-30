@@ -708,12 +708,19 @@ fn a_generator_failing_under_the_fallback_answers_its_paths_as_produced_only() {
 
 /// The `sync-state` answers stored in `repo`'s cache.
 fn stored_answers(repo: &Repo) -> usize {
+    stored_answer_files(repo).len()
+}
+
+/// The files of [`stored_answers`].
+fn stored_answer_files(repo: &Repo) -> Vec<PathBuf> {
     let answers = repo.cache.path().join("git").join("sync-state");
-    std::fs::read_dir(&answers).map_or(0, |shards| {
-        shards
-            .flat_map(|shard| std::fs::read_dir(shard.expect("entry").path()).expect("shard"))
-            .count()
-    })
+    let Ok(shards) = std::fs::read_dir(&answers) else {
+        return Vec::new();
+    };
+    shards
+        .flat_map(|shard| std::fs::read_dir(shard.expect("entry").path()).expect("shard"))
+        .map(|entry| entry.expect("an answer").path())
+        .collect()
 }
 
 #[test]
@@ -812,8 +819,9 @@ fn a_generator_whose_output_sync_refuses_answers_its_paths_without_failing() {
     );
     assert_eq!(
         stored_answers(&repo),
-        2,
-        "a refused output is the configuration's: the answer is stored"
+        3,
+        "a refused output is the configuration's: the answer is stored, and the commit's entry and \
+         the configuration's lead to it"
     );
 }
 
@@ -837,7 +845,7 @@ fn a_run_dependent_answer_follows_the_files_the_runs_generators_read() {
         messages,
         ["sync-state HEAD~1: produced gen/a.md; drift gen/a.md"]
     );
-    assert_eq!(stored_answers(&repo), 2);
+    assert_eq!(stored_answers(&repo), 3);
 
     // The run's configuration is the same; the file its generator reads is not.
     repo.write("apps/one/gen.list", "gen/b.md\n");
@@ -849,9 +857,220 @@ fn a_run_dependent_answer_follows_the_files_the_runs_generators_read() {
     );
     assert_eq!(
         stored_answers(&repo),
-        3,
+        4,
         "a new answer under the new outputs"
     );
+
+    // The run's generator gets other options: the configuration's entry is another one too.
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/c.md" = "c\n" }"#),
+    );
+    let (code, messages) = probe_check(&repo, &[]);
+    assert_eq!(code, Some(1), "{messages:?}");
+    assert_eq!(
+        messages,
+        ["sync-state HEAD~1: produced gen/c.md; drift gen/c.md"]
+    );
+    assert_eq!(stored_answers(&repo), 6);
+}
+
+#[test]
+fn an_answer_with_a_missing_entry_is_computed_again() {
+    let repo =
+        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/a.md" = "a\n", "gate.toml" = "overwritten\n" }"#),
+    );
+    repo.commit("the generator writes a core file, which sync refuses");
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/a.md" = "a\n" }"#),
+    );
+    repo.commit("it writes gen/a.md only");
+    let expected = ["sync-state HEAD~1: produced gen/a.md; drift gen/a.md"];
+    let (_, messages) = probe_check(&repo, &[]);
+    assert_eq!(messages, expected);
+    // The commit's entry, the configuration's and the answer. With the last or the second gone, the
+    // commit's entry leads nowhere, as one of the earlier layout does.
+    let entries = stored_answer_files(&repo);
+    assert_eq!(entries.len(), 3, "{entries:?}");
+    for entry in entries {
+        std::fs::remove_file(&entry).expect("a stored answer");
+        let (_, messages) = probe_check(&repo, &[]);
+        assert_eq!(messages, expected, "without {}", entry.display());
+        assert!(entry.is_file(), "stored again");
+    }
+}
+
+/// A repository whose first commit is in a configuration format this core does not read, and the
+/// `gate.toml` it then holds, not committed yet: `probe/git` asks `sync-state` at `HEAD~1`, and each
+/// directory under `apps`, a project without a `gate.toml`, generates `gen/a.md` by a profile.
+fn generating_in_every_app() -> (Repo, String) {
+    let repo = Repo::empty();
+    let source = "acme/rules:probe@0.1.0";
+    repo.write(
+        "gate.lock",
+        &lock(
+            source,
+            "https://example.invalid/probe.wasm",
+            &"b".repeat(64),
+        ),
+    );
+    repo.write("gate.toml", "[agents]\nrules = \"docs/rules\"\n");
+    repo.commit("old format: the run's configuration answers");
+    let adopted = format!(
+        r#"[gate]
+version = "{VERSION}"
+
+[workspace]
+projects = [".", "apps/*"]
+
+[plugins]
+probe = {{ source = "{source}" }}
+
+[[profiles]]
+projects = ["."]
+
+[profiles.rules]
+"probe/git" = {{ level = "error", options = {{ sync_state = ["HEAD~1"] }} }}
+
+[[profiles]]
+projects = ["apps/*"]
+
+[profiles.generate]
+"probe/write" = {{ options = {{ files = {{ "gen/a.md" = "a\n" }} }} }}
+"#
+    );
+    repo.write("gate.toml", &adopted);
+    (repo, adopted)
+}
+
+#[test]
+fn a_project_that_comes_or_goes_changes_the_answer_of_the_runs_configuration() {
+    let (repo, _) = generating_in_every_app();
+    repo.write("apps/one/a.txt", "one\n");
+    repo.write("apps/two/a.txt", "two\n");
+    repo.commit("moved to Gate");
+
+    let produced = |paths: &str| format!("sync-state HEAD~1: produced {paths}; drift none");
+    let (code, messages) = probe_check(&repo, &[]);
+    assert_eq!(code, Some(1), "{messages:?}");
+    assert_eq!(messages, [produced("apps/one/gen/a.md,apps/two/gen/a.md")]);
+
+    repo.git(&["rm", "-q", "-r", "apps/two"]);
+    let (_, messages) = probe_check(&repo, &[]);
+    assert_eq!(messages, [produced("apps/one/gen/a.md")], "one went");
+
+    repo.write("apps/three/a.txt", "three\n");
+    repo.git(&["add", "apps/three"]);
+    let (_, messages) = probe_check(&repo, &[]);
+    assert_eq!(
+        messages,
+        [produced("apps/one/gen/a.md,apps/three/gen/a.md")],
+        "another came"
+    );
+}
+
+#[test]
+fn what_a_generator_call_or_the_cores_files_depend_on_is_in_the_key_of_the_runs_configuration() {
+    let (repo, adopted) = generating_in_every_app();
+    repo.write("apps/one/package.json", "{ \"name\": \"one\" }\n");
+    repo.commit("moved to Gate");
+    probe_check(&repo, &[]);
+    let mut stored = 2;
+    assert_eq!(
+        stored_answers(&repo),
+        stored,
+        "the commit's entry and the answer"
+    );
+
+    let plugin = |more: &str| {
+        let source = "source = \"acme/rules:probe@0.1.0\"";
+        let changed = adopted.replace(source, &format!("{source}, {more}"));
+        assert_ne!(changed, adopted);
+        changed
+    };
+    let action = "a".repeat(40);
+    let workflow = |name: &str| {
+        format!(
+            "{adopted}\n[ci.github]\nworkflow = \".github/workflows/{name}.yml\"\ncheckout = \"actions/checkout@{action}\"\n\n[ci.github.jobs.lint]\nname = \"Lint\"\ntimeout-minutes = 10\nrun = [\"check\"]\n"
+        )
+    };
+    for (what, configuration) in [
+        (
+            "the plugin's options",
+            plugin("options = { label = \"other\" }"),
+        ),
+        ("the plugin's reads", plugin("reads = [\"docs\"]")),
+        ("a workflow", workflow("one")),
+        ("the workflow's path", workflow("two")),
+    ] {
+        repo.write("gate.toml", &configuration);
+        probe_check(&repo, &[]);
+        stored += 1;
+        assert_eq!(stored_answers(&repo), stored, "{what}");
+    }
+    repo.write("gate.toml", &adopted);
+    probe_check(&repo, &[]);
+    assert_eq!(
+        stored_answers(&repo),
+        stored,
+        "the first answer is still stored"
+    );
+
+    // The project keeps its name, which its package.json gives.
+    repo.git(&["mv", "apps/one", "apps/moved"]);
+    let (_, messages) = probe_check(&repo, &[]);
+    assert_eq!(
+        messages,
+        ["sync-state HEAD~1: produced apps/moved/gen/a.md; drift none"]
+    );
+    assert_eq!(stored_answers(&repo), stored + 1, "the project's root");
+}
+
+#[test]
+fn an_answer_no_generator_failed_for_does_not_run_the_runs_generators() {
+    let repo =
+        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
+    let adopted = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    repo.write(
+        "gate.toml",
+        concat!(
+            "[gate]\nversion = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\n\n[agents]\nrules = \"docs/rules\"\n"
+        ),
+    );
+    repo.write("apps/one/gen.list", "gen/a.md\n");
+    repo.commit("old format: the run's configuration answers");
+    repo.write("gate.toml", &adopted);
+    repo.write("apps/one/gate.toml", &writing(r#"list = "gen.list""#));
+    repo.commit("moved to Gate: it writes what gen.list names");
+
+    let expected = ["sync-state HEAD~1: produced gen/a.md; drift none"];
+    let (messages, ran, generated) = probe_generated(&repo);
+    assert_eq!(messages, expected);
+    assert_eq!(ran, ["one"]);
+    assert_eq!(
+        generated.as_deref(),
+        Some("1 ran, 0 from the cache"),
+        "on the commit's tree only"
+    );
+    assert_eq!(stored_answers(&repo), 2);
+
+    let (messages, ran, generated) = probe_generated(&repo);
+    assert_eq!(messages, expected);
+    assert!(ran.is_empty(), "{ran:?}");
+    assert_eq!(generated, None, "the stored answer needs no generator");
+
+    // What the run's generator writes on the run's tree is no part of the answer.
+    repo.write("apps/one/gen.list", "gen/b.md\n");
+    let (messages, _, generated) = probe_generated(&repo);
+    assert_eq!(messages, expected);
+    assert_eq!(generated, None);
+    assert_eq!(stored_answers(&repo), 2, "the same answer");
 }
 
 /// One `gate check --timings` with the built probe: its findings, sorted, the calls that ran,
@@ -1628,7 +1847,7 @@ fn served_once(body: &'static [u8]) -> String {
 }
 
 #[test]
-fn a_new_pin_in_gate_lock_does_not_reuse_answers_of_the_runs_configuration() {
+fn what_no_generator_depends_on_keeps_the_answers_of_the_runs_configuration() {
     let repo =
         probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
     let adopted = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
@@ -1659,13 +1878,66 @@ fn a_new_pin_in_gate_lock_does_not_reuse_answers_of_the_runs_configuration() {
         .expect("gate.lock")
         .replace(&"b".repeat(64), &"d".repeat(64));
     repo.write("gate.lock", &repinned);
-    let (code, messages) = probe_check(&repo, &[]);
-    assert_eq!(code, Some(1), "{messages:?}");
+    probe_check(&repo, &[]);
     assert_eq!(
         stored_answers(&repo),
-        3,
-        "a new pin is a new configuration hash"
+        2,
+        "no [generate] entry runs the plugin with the new pin"
     );
+    let warned = adopted.replace("level = \"error\"", "level = \"warning\"");
+    assert_ne!(warned, adopted);
+    repo.write("gate.toml", &warned);
+    probe_check(&repo, &[]);
+    assert_eq!(stored_answers(&repo), 2, "a rule's level is no part of it");
+
+    // A hook is a file the core writes: the answer holds its path.
+    repo.write(
+        "gate.toml",
+        &format!("{warned}\n[hooks]\npre-commit = [\"check --staged\"]\n"),
+    );
+    probe_check(&repo, &[]);
+    assert_eq!(stored_answers(&repo), 3, "a new hook");
+}
+
+#[test]
+fn a_new_pin_of_a_generators_plugin_computes_the_answers_of_the_runs_configuration_again() {
+    let repo =
+        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
+    // The probe and the same component with one more custom section, both fetched already.
+    let mut rebuilt = probe().1.clone();
+    rebuilt.extend_from_slice(&[0, 6, 5]);
+    rebuilt.extend_from_slice(b"other");
+    let blobs = repo.cache.path().join("blobs/sha256");
+    std::fs::create_dir_all(&blobs).expect("cache directories");
+    let [first, second] = [&probe().1, &rebuilt].map(|bytes| {
+        let sum = sha256(bytes);
+        std::fs::write(blobs.join(&sum), bytes).expect("cache entry");
+        lock(
+            "acme/rules:probe@0.1.0",
+            "https://example.invalid/probe.wasm",
+            &sum,
+        )
+    });
+    let adopted = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    repo.write("gate.toml", "[agents]\nrules = \"docs/rules\"\n");
+    repo.commit("old format: the run's configuration answers");
+    repo.write("gate.toml", &adopted);
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/a.md" = "a\n" }"#),
+    );
+    repo.write("gate.lock", &first);
+    repo.commit("moved to Gate");
+
+    let stored_after = |lock: &str| {
+        repo.write("gate.lock", lock);
+        let output = repo.gate(&["check"]);
+        assert_eq!(output.status.code(), Some(1), "{}", text(&output.stderr));
+        stored_answers(&repo)
+    };
+    assert_eq!(stored_after(&first), 2, "the commit's entry and the answer");
+    assert_eq!(stored_after(&first), 2, "the same pin");
+    assert_eq!(stored_after(&second), 3, "another pin");
 }
 
 #[test]
@@ -8524,6 +8796,42 @@ const FALLBACK_ANSWERS: [&str; 2] = [
     "sync-state HEAD: produced gen/a.md; drift none",
     "sync-state HEAD~1: produced gen/a.md; drift none",
 ];
+
+#[test]
+fn a_plugin_compiled_for_sync_state_counts_as_compiled() {
+    let repo = sync_state_fallback_repo("", "");
+    let plugin = format!("writer={}", writer().0.display());
+    let arguments = ["--rule", "probe/*", "--plugin", &plugin, "--timings"];
+    let (code, messages) = probe_check(&repo, &arguments);
+    assert_eq!(code, Some(1), "{messages:?}");
+    // The cache keeps what both plugins declare, so the next run loads only the probe itself, and
+    // writer for sync-state: with the run's plugins at HEAD~1, with the commit's own at HEAD.
+    for cache in ["modules", "results", "git"] {
+        std::fs::remove_dir_all(repo.cache.path().join(cache)).expect("the cache");
+    }
+    let probe = format!("probe={}", probe().0.display());
+    let mut all = vec!["check", "--plugin", probe.as_str()];
+    all.extend(arguments);
+    let output = repo.gate(&all);
+    let stderr = text(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains("; modules: 3 from the cache, 2 compiled (4 of the 5 for sync-state); "),
+        "{stderr}"
+    );
+
+    // With the stored results, the probe itself is not loaded: only sync-state loads.
+    for cache in ["modules", "git"] {
+        std::fs::remove_dir_all(repo.cache.path().join(cache)).expect("the cache");
+    }
+    let output = repo.gate(&all);
+    let stderr = text(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains("; modules: 2 from the cache, 2 compiled (4 of the 4 for sync-state); "),
+        "{stderr}"
+    );
+}
 
 #[test]
 fn a_sync_state_fallback_loads_the_generator_plugin_a_rule_filter_left_out() {

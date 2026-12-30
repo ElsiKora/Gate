@@ -815,18 +815,19 @@ included, since it is written into the hook and the workflow unquoted. A hand-wr
 a `<plugin>/*` key.
 
 The history rules, `git/main-history` and `git/no-ci-skip`, run in every mode, `--staged`
-included when a path is staged, and a cold run of them on a large tree takes seconds. There is no
-switch that turns history off. A `pre-commit` hook under a tight budget names them instead, and
-leaves them to the `pre-push` hook and CI:
+included when a path is staged. A cold run of `git/main-history` on a large tree can take from seconds
+to more than a minute (see [The Cost of the History Rules](#the-cost-of-the-history-rules)). There is no
+switch that turns history off. The `budget` of `[hooks]` covers every check of every hook, so under a
+tight one `pre-commit` leaves both rules to `pre-push`, and `pre-push` leaves `git/main-history` to CI:
 
 ```toml
 [hooks]
 pre-commit = ["check --staged --skip-rule git/main-history --skip-rule git/no-ci-skip"]
-pre-push = ["check --push"]
+pre-push = ["check --push --skip-rule git/main-history"]
 budget = { warn-after = 3, fail-after = 6 }
 ```
 
-`gate sync` writes the entry as `bin/gate check --staged --skip-rule git/main-history --skip-rule
+`gate sync` writes the first entry as `bin/gate check --staged --skip-rule git/main-history --skip-rule
 git/no-ci-skip --warn-after 3 --fail-after 6 --hook`, and a hand-written hook (Husky, for example)
 calls the same line. The run's summary names what it left out: `gate check (staged): 12 rules
 (skipped git/main-history, git/no-ci-skip), 0 errors, 0 warnings; ...`, and the JSON report lists
@@ -847,6 +848,55 @@ message, and its summary still says `(skipped git/main-history)`.
   or a core upgrade, the first run still fetches and loads it to read its declaration, which
   `gate sync` also stores. `gate.toml` and `gate.lock` are still checked against each other, and
   the configuration against what every declared plugin declares: a skip is no way around a pin.
+
+### The Cost of the History Rules
+
+`git/main-history` asks what `gate sync` produces at a commit, for each direct commit since `activation`
+that changes a path outside `documentation`, and at its parent when the commit removes such a path. To
+answer, the host runs that commit's generators on that commit's tree. The answers are stored. On an empty
+cache, as after a clone or in a CI job without a cache, every one of them is computed. That cold run grows
+with:
+
+- the number of such commits, until `activation` moves forward;
+- what the generators read there: one that parses all records of a large ledger takes most of the time;
+- the sets of plugins those commits pin: each is fetched and loaded once. Compiling them does not count
+  toward a budget; the rest does.
+
+How long a stored answer holds depends on the commit:
+
+- A commit whose own configuration this core accepts is computed once per core version: its `gate.toml`
+  and `gate.lock` fit together, and so do the options of its plugins, rules and generators.
+- For any other commit, such as one from before the move to Gate or one whose `gate.lock` does not match
+  its `gate.toml`, the run's own generators run on its tree. It is computed again when one of these
+  changes: a `[generate]` entry or its options, the pin, options or `reads` of a plugin that such an entry
+  names, the projects the entries run for, or the paths of the hooks and the workflow. Other changes to
+  the configuration, such as an exception or the pin of another plugin, keep the answer.
+- Where a generator failed at the commit, the answer also follows the paths the run's generators write
+  now, so they run on the run's tree in each run that asks, unless the files they read are the same.
+
+`git/no-ci-skip` asks git only for the commits and their messages, which is cheap.
+
+So keep `git/main-history` out of a job with a tight `fail-after`, or a cold cache makes that job fail
+without a finding of any rule. Give it a job of its own, with a budget that fits a cold run or none:
+
+```toml
+[ci.github.jobs.checks]
+name = "Checks"
+timeout-minutes = 10
+budget = { warn-after = 10, fail-after = 30 }
+run = ["check --push --skip-rule git/main-history"]
+
+[ci.github.jobs.history]
+name = "History"
+timeout-minutes = 10
+run = ["check --push --rule git/main-history"]
+```
+
+`cache = true` in `[ci.github]` keeps the stored answers between runs (see
+[The Gate Cache in CI](#the-gate-cache-in-ci)). A job that finds no entry or runs a new core starts cold,
+and one that moves the pin of a generator's plugin computes the older commits again. Moving `activation` forward shortens the history, but the rule then no longer checks the
+commits up to it. To see what a run spends, add `--timings`: it names the time in `git.sync-state` and how
+many answers were computed.
 
 ## `[ci.github]`
 
@@ -1185,13 +1235,15 @@ with one key or both, each above 0, and `fail-after` above `warn-after`.
 
 | Option | Effect |
 | --- | --- |
-| `--timings` | prints the time of each phase of the run (snapshot, configuration, selection, plugins, total) to standard error, and how the plugins loaded: one line per plugin loaded, the plugins every call of which came from the result cache, and how many modules came from the module cache or were compiled |
+| `--timings` | prints the time of each phase of the run (snapshot, configuration, selection, plugins, total) to standard error, and how the plugins loaded: one line per plugin loaded, the plugins every call of which came from the result cache, and how many modules came from the module cache or were compiled, those loaded to answer `sync-state` at other commits included |
 | `--warn-after <seconds>` | a run that takes longer, not counting the time spent compiling plugins, is a `gate/budget` warning |
 | `--fail-after <seconds>` | a run that takes longer, not counting the time spent compiling plugins, is a `gate/budget` error, so the gate fails; above `--warn-after` when both are given (exit `2` otherwise) |
 | `--fail-fast` | stops at the first error finding |
 
 Compiling does not count toward `--warn-after` and `--fail-after`. A plugin is compiled the first
-time it loads under a core: after a clone, a core upgrade or a plugin bump. A run that compiled
+time it loads under a core: after a clone, a core upgrade or a plugin bump. That holds for a plugin
+only an older commit pins too, which `git/main-history` may need there. If the run compiles such a
+plugin while another plugin's rules run, that time is left out for both. A run that compiled
 says so in its `gate/budget` message, `the run took <n> ms, not counting <m> ms compiling <k>
 plugins`, and in its `--timings` line. To compile before the first commit, run `gate sync`, which
 loads every plugin `gate.lock` pins; `gate doctor` names the plugins not compiled yet. A plugin

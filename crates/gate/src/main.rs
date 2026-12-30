@@ -448,7 +448,7 @@ fn load_timings(loads: &gate_host::Loads) -> Vec<String> {
             loads.not_loaded.join(", ")
         ));
     }
-    if !loads.loaded.is_empty() {
+    if !loads.loaded.is_empty() || loads.for_sync_state > 0 {
         let mut summary = format!(
             "load: {} read and verified in {} ms; modules: {} from the cache, {} compiled",
             loads.loaded.len(),
@@ -456,6 +456,14 @@ fn load_timings(loads: &gate_host::Loads) -> Vec<String> {
             loads.from_cache,
             loads.compiled
         );
+        if loads.for_sync_state > 0 {
+            let _ = write!(
+                summary,
+                " ({} of the {} for sync-state)",
+                loads.for_sync_state,
+                loads.from_cache + loads.compiled
+            );
+        }
         if loads.compiled > 0 {
             let _ = write!(
                 summary,

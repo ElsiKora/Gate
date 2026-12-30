@@ -34,6 +34,11 @@ passed before; the message being written is judged as before.
   The `# Conflicts:` blocks that git stores after a conflict are not judged, unlike in commitlint.
   `git commit -m '#12 Fix it'` still passes the hook, which cannot tell whether git will remove the line.
 
+### Documentation
+
+- The page of `git/main-history` says what a cold run costs, and to give the rule a CI job of its own
+  rather than a job or hook with a tight `fail-after`.
+
 ## [0.3.2](https://github.com/ElsiKora/Gate/compare/plugin-git-v0.3.1...plugin-git-v0.3.2) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.8.
