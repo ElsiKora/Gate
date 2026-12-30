@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in work: code written, waits for a short run |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later `nestjs` |
 | Writer | a writer session on `task/T-162-order-of-a-database-read` |
 | Reviewer | an independent review session |
@@ -245,9 +245,15 @@ The second look said merge, with three minors, taken as well: a file's own expor
 star, the two sides of an `orderBy` are both in the key, and the page names an exported namespace and the
 shorter side of a spread as unseen.
 
+## Results of the final round
+
+- **The short run on `67f99b13`**: clippy exits 0, and 492 tests pass, none fails. The run before it, on `9dcea8e6`, had
+  shown that no order behind an import was seen.
+- **The independent review of `9dcea8e6`**: fix first, one major point (`Object.freeze` hid an order), five minor and four small
+  ones. All are taken in, and so are the three minor points of the second look.
+- **The full round on `49e25cf8`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2199 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: the first farm run of `9dcea8e6` had clippy clean and four `nestjs` tests red. One cause was a gap
-in the rule: no order behind an import was seen, because `Sources::owner` has no answer for such a `const`. The
-rule now follows exports itself. That and the review's findings are in one push, with main merged in. Next: the
-second farm run, then the full round.
+2026-12-30: merged by the lead. The release is `nestjs` 0.3.8 (T-174).

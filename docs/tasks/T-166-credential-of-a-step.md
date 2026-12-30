@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed, the fix round is written; waiting for its run on the farm |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later core |
 | Writer | a writer session on `task/T-166-credential-of-a-step` |
 | Reviewer | an independent review session |
@@ -199,14 +199,15 @@ rule fails. It was so before this task.
 - One round on the farm exits 0 on the pushed tip.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `7d5a3db2`**: every test of `gate-host` and `gate` passes. Clippy stopped at two match arms, which
+  `9a2b54d9` joins.
+- **The independent review of `6e085314`**: fix first, six minor points and four small ones. All are taken in; the reader of step
+  commands became simpler and takes the whole history when it cannot read a command.
+- **The full round on `49e25cf8`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2199 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from a failure in a consumer's CI.
-2026-12-30: the design is written; no code. Next: the lead's yes, then parts 1 to 3 in that order.
-2026-12-30: approved and written: code, tests, guide, architecture, changelog. Not compiled yet: the lead
-sends the run. T-158 merges first; then main comes into this branch and the new hook test takes its helper.
-2026-12-30: the reading of a step's command is a commit of its own. Both wait for one run on the farm.
-2026-12-30: the short run of `c19ff11a` found one line for clippy and one fault in a new test, both mended.
-Main at `92126332` is merged, with T-158's helper in the new hook test. Next: the short run of the merge.
-2026-12-30: the short run of `6e085314` is green, as the lead reports it: 634 tests passed. The review asked for
-ten small fixes; they are written. Next: the short run, then the full round together with T-159.
+2026-12-30: merged by the lead. The release is core 0.3.10 (T-174).

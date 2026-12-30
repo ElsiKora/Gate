@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | review fixes done, waits for the runs |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later `repository`, with T-168 |
 | Writer | a writer session on `task/T-169-sibling-folders-hold-the-same-set` |
 | Reviewer | an independent review session |
@@ -172,12 +172,14 @@ The union, with the finding on the smaller side. An entry of `optional` that not
 - One round on the farm exits 0 on the pushed tip, with the component of the plugin.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `e2ed3744`**: every test of the plugin passes; clippy exits 0 on `4ad83381`, whose code is the same.
+- **The independent review of `4bc484e9`**: fix first, two major points (a missing key passed, a folder that is there was called
+  missing), and smaller ones. All are taken in. The second look found one slip of the fix, mended as well.
+- **The full round on `49e25cf8`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2199 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's request. The lead approved the design the same day, with four
-points for the text, which are in it. The rule, its tests, its page and the end-to-end test are written.
-The review found two majors in the comparison and some minors; all are fixed in the one fix round, which holds the
-points on T-168 as well. The
-short run on the farm at `4ad83381` had clippy and the tests of `gate` green and 56 of the plugin's 57 tests in
-`tests/repository`; the one that failed expected the message of the error without the rule's name in front, and is
-corrected. Next is the full round. The branch is cut from the tip of T-168, whose files it touches.
+2026-12-30: merged by the lead. The release is `repository` 0.3.2 (T-174).

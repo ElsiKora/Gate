@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | review fixes done on the branch of T-169, waits for the runs |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later `repository` |
 | Writer | a writer session on `task/T-168-words-in-their-own-folder` |
 | Reviewer | an independent review session |
@@ -151,7 +151,7 @@ The rule reads the files under `roots` with one of the `extensions`, once each, 
 words first; only a file with a hit is looked at word by word. A model of the rule (a script, not the plugin) on
 a real application, 2026-12-30: 624 files with 1,164,865 bytes of text gave 5 findings, 4 right and 1 a common
 word that the page's `words` answers; with the generated code 1786 files, 3,709,129 bytes and 7 findings. The time
-of the component is measured on the farm on a synthetic tree of 3000 files, before the review.
+of the component is measured on the farm on a synthetic tree of 3000 files, see the results below.
 
 ### Tests
 
@@ -175,9 +175,16 @@ that do not count, and one file that uses a common word takes an exception.
 - One round on the farm exits 0 on the pushed tip, with the component of the plugin.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `fc9d75f8`**: clippy and every test exit 0.
+- **Measured on the farm** with the component of `4ad83381`, `gate check --timings` on the synthetic tree of 3,000 files and
+  7,624,161 bytes, at load 71: the call takes 83 ms and 778,103,232 units of fuel, 20 ms of it for reading. The second and the third
+  run come from the cache in 2 ms. Each run gives the expected 29 findings.
+- **The independent review of `fc9d75f8`**: merge, with minor points, all taken in.
+- **The full round on `49e25cf8`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2199 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's request, and designed, approved and written the same day. The short
-run on the farm was green at `fc9d75f8`, with 29 findings (27 `text`, 2 `name`) in each of three runs over a synthetic
-tree of 3000 files. The review found minors only. They are fixed on the branch of T-169, which the lead merges for both
-tasks. Open: the time of the component, which the lead measures again.
+2026-12-30: merged by the lead. The release is `repository` 0.3.2 (T-174).

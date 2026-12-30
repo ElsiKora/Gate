@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: full round |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | later releases of the three plugins |
 | Writer | a writer session on `task/T-161-fences-in-other-plugins` |
 | Reviewer | an independent review session |
@@ -168,7 +168,14 @@ fences are read.
   `ledger`.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `ae690ed2`**: clippy exits 0, and 866 tests pass, none fails. On `12eff1fc`, which holds the new tests
+  alone, exactly five fail.
+- **The independent review of `50408374`**: no fault in the code, two minor points and one small one in the texts. All are taken in.
+- **The full round on `49e25cf8`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2199 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from T-147. The code, two reviews, the failing tests and the comparison on real trees
-are done. The full round is on `ae690ed2`; then the lead merges.
+2026-12-30: merged by the lead. The release is `agents` 0.3.2, `markdown` 0.3.2, `nestjs` 0.3.8 and `ledger` 0.3.7 (T-174).

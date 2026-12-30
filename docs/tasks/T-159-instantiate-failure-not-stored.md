@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed, the fix round is written; waiting for its run on the farm |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later core |
 | Writer | a writer session on `task/T-159-instantiate-failure-not-stored` |
 | Reviewer | an independent review session |
@@ -142,11 +142,14 @@ In steps 1 and 2, wasmtime's `OutOfMemory` anywhere in the error's chain is `Set
 - One round on the farm exits 0 on the pushed tip.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `439188fb`**: clippy exits 0, and 672 tests of `gate-runtime`, `gate-host` and `gate` pass.
+- **The independent review of `c2799547`**: fix first, five minor points and three small ones; one of them laid a
+  plugin's own failure on the machine. All are taken in with `d96e815f`.
+- **The full round on `49e25cf8`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2199 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from T-148.
-2026-12-30: the design is written; no code. Next: the lead's yes, then the runtime, then the host.
-2026-12-30: approved and written: runtime, host, tests, changelog. The short run of `c2799547` is green, as the
-lead reports it: 670 tests passed.
-2026-12-30: the review asked for eight small fixes; they are written, and main at `92126332` is merged. Next: the
-short run, then the full round together with T-166.
+2026-12-30: merged by the lead. The release is core 0.3.10 (T-174).

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress: full round |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later `ledger` |
 | Writer | a writer session on `task/T-160-ledger-unclosed-fence` |
 | Reviewer | an independent review session |
@@ -231,7 +231,14 @@ On the farm, `ae690ed2` passes clippy and every test of the run: 866 passed, 0 f
 - One round on the farm exits 0 on the pushed tip, with the `ledger` component.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `ae690ed2`**, with T-161: clippy exits 0, and 866 tests pass, none fails.
+- **The independent review of `9c51ebc9`**: fix first, one major point (a finding without a fault in a README beside the ADRs),
+  three minor and two small ones. All are taken in, and the second look says merge.
+- **The full round on `49e25cf8`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2199 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from T-147. The code, two reviews and the comparison on real trees are done. The
-full round is on `ae690ed2`, the tip of T-161, which holds this branch; then the lead merges.
+2026-12-30: merged by the lead. The release is `ledger` 0.3.7 (T-174).

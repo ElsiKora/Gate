@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed, waits for the full round |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later `typescript` |
 | Writer | a writer session on `task/T-170-barrel-imports-late-imports` |
 | Reviewer | an independent review session |
@@ -175,15 +175,15 @@ Rule, each with the option on, and all together with it off (no finding):
 - One round on the farm exits 0 on the pushed tip, with the `typescript` component.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `ea9ed7df`**: every test of the library and of the plugin passes. Clippy stopped at one field name, which
+  `35c01bac` changes.
+- **The independent review of `2b2eebde`**: fix first, two major points (two false findings on valid code), three minor and two
+  small ones. All are taken in, and so are the two points of the second look.
+- **The full round on `49e25cf8`**, joined with the other tasks of the batch (2026-12-30, on the farm): fmt, clippy, `cargo deny`, the release
+  build, the components of all 13 plugins and every test of the workspace exit 0; tests passed 2199 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's request.
-
-2026-12-30: the lead agreed to the design. The code, the tests, the page and the changelog are on
-`task/T-170-barrel-imports-late-imports`, not compiled yet. The library got `late_loads` and `alias_targets`; the
-rule's module became a folder with `globs.rs`.
-
-2026-12-30: the review found two majors, three minors and two nits, all fixed. The reading of a glob was checked
-against the released sources of Vite 8.3.8 and picomatch 4.0.7. The second look found two rare false findings, both
-fixed. The short run of `ea9ed7df` passed every
-test of both crates and stopped at one lint, a field name, now changed. Next: the joined full round.
+2026-12-30: merged by the lead. The release is `typescript` 0.3.5 (T-174).
