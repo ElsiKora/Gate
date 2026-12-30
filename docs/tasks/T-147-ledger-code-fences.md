@@ -189,7 +189,8 @@ component built. Clippy refused one field name of T-140, which is renamed.
 
 The component against the released 0.3.5, with the released core 0.3.8, on exports of the seven trees that hold
 their Markdown files and the ledger manifest: `gate check --format json` gives the same findings, 201 in all,
-fingerprints included, and `gate sync --check` the same result. All of them come from what the exports leave out.
+fingerprints included, and `gate sync --check` the same result. 196 of them name source paths that the exports
+leave out, and 5 are inputs that two of the ledgers do not have.
 The largest ledger takes 31.39 billion units of fuel a call, 31.74 with 0.3.5 (measured by the lead); the
 limit is 1,000 billion.
 
