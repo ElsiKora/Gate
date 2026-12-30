@@ -70,10 +70,12 @@ typescript = { source = "ElsiKora/Gate:typescript@0.3.3" }
 | [`typescript/barrel-imports`](../../plugins/typescript/rules/barrel-imports.md) | a folder with a barrel is imported from outside only through its barrel, and only for names it exports |
 | [`typescript/forbidden-calls`](../../plugins/typescript/rules/forbidden-calls.md) | no call of a named member below a path, matched by name, on any receiver or on the ones named |
 | [`typescript/string-enums`](../../plugins/typescript/rules/string-enums.md) | string-literal variant contracts use enums, in every `.ts` file, with `test-roots` for the tests |
+| [`typescript/tsconfig-parts`](../../plugins/typescript/rules/tsconfig-parts.md) | a type check split into one tsconfig per part covers each file of the project once |
 
 Presets: `typescript/recommended` turns on `typescript/parse`, `typescript/barrel-imports` and
 `typescript/string-enums` at `error`, and `typescript/adoption` the same at `warning`. No preset turns
-on `typescript/forbidden-calls`: `calls` has no default. Turn it on in `[rules]` with its options.
+on `typescript/forbidden-calls` and `typescript/tsconfig-parts`: `calls` and `parts` have no default.
+Turn each on in `[rules]` with its options.
 
 ### `git`
 

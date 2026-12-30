@@ -449,7 +449,7 @@ check to require in branch protection.
 | `nestjs` | NestJS services built on [NestJS-Crud-Automator](https://github.com/ElsiKora/NestJS-Crud-Automator) | `nestjs/recommended`, `nestjs/adoption` |
 | `node` | One Node toolchain per kind of project: pnpm, the Node version, exact dependencies, Prettier, ESLint, manifest fields, scripts, the TypeScript base, the peers a lockfile installs | `node/recommended`, `node/adoption` |
 | `repository` | What no repository should track: secrets in tracked files, large files | `repository/recommended`, `repository/adoption` |
-| `typescript` | Every tracked TypeScript and JavaScript source parses, imports go through barrels, string variants are enums, members a project forbids below a path are not called. Also the language library other plugins link. | `typescript/recommended`, `typescript/adoption` |
+| `typescript` | Every tracked TypeScript and JavaScript source parses, imports go through barrels, string variants are enums, members a project forbids below a path are not called, a type check split into parts covers each file once. Also the language library other plugins link. | `typescript/recommended`, `typescript/adoption` |
 
 A rule that no preset turns on is turned on by itself in `[rules]`.
 The [plugins guide](docs/guide/plugins.md) lists their rules and options. Your own plugin is pinned the
