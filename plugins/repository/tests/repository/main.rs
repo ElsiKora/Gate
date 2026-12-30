@@ -1,7 +1,9 @@
 //! The repository plugin's rules run natively through the SDK against synthetic trees.
 
+mod folder_words;
 mod large_files;
 mod presets;
+mod sibling_folders;
 mod tracked_secrets;
 
 use std::cell::Cell;
@@ -14,6 +16,8 @@ use serde_json::Value;
 pub(crate) struct Fixture {
     files: BTreeMap<String, Vec<u8>>,
     reads: Cell<usize>,
+    /// The paths of the run's change selection, when it has one.
+    changed: Option<Vec<String>>,
 }
 
 impl Fixture {
@@ -24,7 +28,14 @@ impl Fixture {
                 .map(|(path, bytes)| ((*path).to_owned(), bytes.to_vec()))
                 .collect(),
             reads: Cell::new(0),
+            changed: None,
         }
+    }
+
+    /// The same tree in a run over the changed `paths`.
+    pub(crate) fn with_changed(mut self, paths: &[&str]) -> Self {
+        self.changed = Some(paths.iter().map(|path| (*path).to_owned()).collect());
+        self
     }
 
     pub(crate) fn check(&self, name: &str, options: &str) -> gate_sdk::Result<Vec<Finding>> {
@@ -72,7 +83,7 @@ impl TreeHost for Fixture {
     }
 
     fn changed(&self) -> Option<Vec<String>> {
-        None
+        self.changed.clone()
     }
 }
 
@@ -125,10 +136,18 @@ pub(crate) fn texts(findings: &[Finding]) -> String {
 }
 
 #[test]
-fn both_rules_read_the_repository() {
+fn every_rule_reads_the_repository() {
     let info = gate_sdk::describe(&repository::PLUGIN);
     let names: Vec<&str> = info.rules.iter().map(|rule| rule.name.as_str()).collect();
-    assert_eq!(names, ["tracked-secrets", "large-files"]);
+    assert_eq!(
+        names,
+        [
+            "tracked-secrets",
+            "large-files",
+            "folder-words",
+            "sibling-folders"
+        ]
+    );
     assert!(
         info.rules
             .iter()
@@ -137,7 +156,7 @@ fn both_rules_read_the_repository() {
 }
 
 #[test]
-fn each_preset_enables_exactly_the_plugins_rules_at_its_level() {
+fn each_preset_enables_the_rules_that_need_no_option_at_its_level() {
     let info = gate_sdk::describe(&repository::PLUGIN);
     let mut presets = BTreeMap::new();
     for preset in &info.presets {
@@ -186,7 +205,13 @@ fn each_preset_enables_exactly_the_plugins_rules_at_its_level() {
             .filter(|level| !level.contains('#'))
             .map(|level| level.split(' ').next().unwrap_or(""))
             .collect();
-        let declared: Vec<&str> = info.rules.iter().map(|rule| rule.name.as_str()).collect();
+        // These two have no meaning without the project's own folders.
+        let declared: Vec<&str> = info
+            .rules
+            .iter()
+            .map(|rule| rule.name.as_str())
+            .filter(|rule| !["folder-words", "sibling-folders"].contains(rule))
+            .collect();
         assert_eq!(rules, declared);
     }
 }
