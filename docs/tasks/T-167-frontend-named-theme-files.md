@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed, waits for the full round |
+| Status | done (merged 2026-12-30, not released yet) |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-167-frontend-named-theme-files` |
 | Reviewer | an independent review session |
@@ -133,16 +133,14 @@ aspect `unused-theme`. The plugin takes `globset`, which six other plugins use.
 - One round on the farm exits 0 on the pushed tip, with the `frontend` component.
 - No tag is pushed. The lead releases.
 
+## Results of the final round
+
+- **The short run on `6927ea9e`** (2026-12-30, on the farm): clippy exits 0, and 96 tests of `frontend` pass.
+- **The independent review of `6927ea9e`**: nothing that must be fixed, three minor points and four small ones. All are
+  taken in with `8425ef7f`.
+- **The full round on `9f2527c9`**, joined with T-158: fmt, clippy, `cargo deny`, the release build, the `frontend`
+  component and every test of the workspace exit 0; tests passed 2040 failed 0 ignored 7.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from a consumer's request. The lead chose the keys `theme-files` and `required`.
-The exception per file was tried with the released 0.3.9 and `frontend` 0.4.0: it covers the named file alone,
-and is reported once the file is gone. The consumer confirmed the way in: the app layer's one global
-stylesheet takes each theme with `@import`, and no code imports a theme.
-
-2026-12-30: the lead agreed to the design. The code, the tests (`theme_files.rs` and two in `messages.rs`), both pages
-and the changelog are on `task/T-167-frontend-named-theme-files`, not compiled yet.
-
-2026-12-30: the review found three minors and four nits, all fixed: the place of `unused-theme` in a project without a
-configuration file, one definition of what the rule judges by its place, the pages, and the missing tests. Next: the
-full round on the farm.
+2026-12-30: merged by the lead. The release is `frontend` 0.4.1 (T-171).

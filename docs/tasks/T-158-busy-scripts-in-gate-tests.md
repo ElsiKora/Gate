@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed; the 50 runs of each test binary are still to come |
+| Status | done (merged 2026-12-30) |
 | Release | none: tests only |
 | Writer | a writer session on `task/T-158-busy-scripts-in-gate-tests` |
 | Reviewer | an independent review session |
@@ -61,9 +61,15 @@ runs: the page whose mode a test stages, and a cache directory made read-only.
 - One round on the farm exits 0 on the pushed tip, and 50 runs of each of the three test binaries pass.
 - No tag is pushed.
 
+## Results of the final round
+
+- **The short run on `9497be85`** (2026-12-30, on the farm): clippy exits 0, and the tests of `cli`, `distribution` and
+  `plugins` pass: 364, none failed.
+- **The full round on `9f2527c9`**, joined with T-167: fmt, clippy, `cargo deny`, the release build and every test of the
+  workspace exit 0; tests passed 2040 failed 0 ignored 7.
+- **The independent review of `9497be85`**: merge, one minor point and one small one, both in this file and taken in.
+- The 50 repeated runs of each binary are still to come. They take hours, so the farm does them at night.
+
 ## Resume point
 
-2026-12-30: planned by the lead, from T-150.
-2026-12-30: the helper is written and every place uses it. At `9497be85` the short run on the farm is green,
-as the lead reports it: clippy, and 100 tests of `cli`, 40 of `distribution` and 224 of `plugins`. The
-review says merge. Still to come: the full round, and 50 runs of each of the three binaries.
+2026-12-30: merged by the lead. The release is none: tests only. The repeated runs are recorded here when they are done.
