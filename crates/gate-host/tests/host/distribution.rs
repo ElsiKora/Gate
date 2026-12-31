@@ -1094,7 +1094,7 @@ fn trees(marks: &[u64], now: SystemTime) -> String {
         .as_secs();
     marks.iter().fold(String::new(), |text, days| {
         format!(
-            "{text}{{\"answer\":{{\"tree\":\"{}\"}},\"kind\":\"tree\",\"of\":[\"{days:040}\"],\"used\":{}}}\n",
+            "{text}{{\"kind\":\"tree\",\"of\":[\"{days:040}\"],\"answer\":{{\"tree\":\"{}\"}},\"used\":{}}}\n",
             "a".repeat(40),
             second - days * 24 * 60 * 60
         )

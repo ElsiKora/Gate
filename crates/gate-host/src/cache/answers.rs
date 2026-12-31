@@ -264,6 +264,8 @@ impl Line {
     }
 }
 
+/// The line's JSON, its keys always in this order: whether `serde_json` keeps or sorts the keys of an
+/// object depends on a feature any crate of the build can turn on, and a file is named by its text.
 impl std::fmt::Display for Line {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let answer = match &self.answer {
@@ -272,11 +274,12 @@ impl std::fmt::Display for Line {
             Answer::Holds(holds) => json!({ "holds": holds }),
             Answer::Blob(blob) => json!({ "blob": blob }),
         };
-        let mut line = json!({ "kind": self.question.0, "of": self.question.1, "answer": answer });
+        let (kind, of) = (json!(self.question.0), json!(self.question.1));
+        write!(formatter, r#"{{"kind":{kind},"of":{of},"answer":{answer}"#)?;
         if let Some(mark) = self.mark {
-            line["used"] = json!(mark);
+            write!(formatter, r#","used":{mark}"#)?;
         }
-        write!(formatter, "{line}")
+        formatter.write_str("}")
     }
 }
 
@@ -630,12 +633,12 @@ mod tests {
         assert_eq!(
             text[1],
             format!(
-                r#"{{"answer":{{"tree":"{}"}},"kind":"tree","of":["{}"]}}"#,
-                "d".repeat(40),
-                "c".repeat(40)
+                r#"{{"kind":"tree","of":["{}"],"answer":{{"tree":"{}"}}}}"#,
+                "c".repeat(40),
+                "d".repeat(40)
             )
         );
-        assert!(text[0].contains(r#""used":1798675200"#), "{}", text[0]);
+        assert!(text[0].ends_with(r#","used":1798675200}"#), "{}", text[0]);
 
         // A line of the wrong shape for its kind makes its file a miss.
         let commit = "5".repeat(40);
