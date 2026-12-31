@@ -16,8 +16,8 @@ now match nothing, and the check fails with an error that names it:
 ### Bug Fixes
 
 - `frontend/env-access` accepts `process.env.NEXT_RUNTIME` in Next.js's `instrumentation.ts`, where Next.js's guide reads it.
-  For the same key in another form there, the help now says to read it as `process.env.NEXT_RUNTIME`. It sent the key to
-  `server-environment.ts` before. A help is no part of a finding's key, so exceptions and baselines hold.
+  For the same key in most other forms there, the help now says to read it as `process.env.NEXT_RUNTIME`. It sent the key to
+  an environment module before. A help is no part of a finding's key, so exceptions and baselines hold.
 
 ## [0.4.4](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.3...plugin-frontend-v0.4.4) (2026-12-30)
 

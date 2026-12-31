@@ -47,7 +47,7 @@ name their path as the target unless the text above names another.
 Next.js runs `instrumentation.ts` in each of its runtimes and sets `NEXT_RUNTIME` to the name of the one that runs. Its
 [guide](https://nextjs.org/docs/app/guides/instrumentation#importing-runtime-specific-code) compares the key in that
 file, to import what only one runtime supports. So in the pack `nextjs` the literal `process.env.NEXT_RUNTIME` is no
-finding anywhere in the `instrumentation.ts` at the project root:
+finding anywhere in the `instrumentation.ts` at the project root, and neither is `process.env?.NEXT_RUNTIME`:
 
 ```ts
 export async function register() {

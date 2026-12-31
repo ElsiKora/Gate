@@ -874,6 +874,8 @@ export async function onRequestError() {
 "#;
     let path = "instrumentation.ts";
     assert_eq!(check("env-access", NEXT, &[(path, guide)]), vec![]);
+    let optional = "export const edge = process.env?.NEXT_RUNTIME === \"edge\";\n";
+    assert_eq!(check("env-access", NEXT, &[(path, optional)]), vec![]);
 
     // Another key there is a finding, also on the line of an accepted read.
     let beside = "export const node = process.env.NEXT_RUNTIME === \"nodejs\";\nexport const token = process.env.API_TOKEN;\nexport const both = [process.env.NEXT_RUNTIME, process.env.API_TOKEN];\n";

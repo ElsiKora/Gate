@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | reviewed, waits for the merge |
 | Release | a later `frontend` |
 | Writer | a writer session on `task/T-181-frontend-next-runtime` |
 | Reviewer | an independent review session |
@@ -103,4 +103,4 @@ The design is approved: `src/instrumentation.ts` stays reported, and the help fo
 
 ## Resume point
 
-The code, the tests, the page and the changelog are written. Next: a short run on the farm, then the review.
+Reviewed: merge, with two small points on the changelog, the page and a test, which are in. It waits for the merge.
