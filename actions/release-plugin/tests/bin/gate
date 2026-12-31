@@ -2,7 +2,8 @@
 # Stands in for bin/gate of the product: `lock --set` writes the one pin, `check` keeps the files it
 # would judge. As in the core, `lock --set` takes the key of a plugin of gate.toml. The files
 # `refuse-lock` and `refuse-check` in the state directory make them fail; with `wait` there, `check`
-# says that it runs and goes on once `go` is there.
+# says that it runs and goes on once `go` is there. It fails when the state directory is gone or `go`
+# does not come: a test that is stopped leaves no process behind.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 state=$root/../state
@@ -27,7 +28,14 @@ case $1 in
     cp "$root/gate.toml" "$root/gate.lock" "$state/checked/"
     if [ -f "$state/wait" ]; then
       : > "$state/waiting"
-      until [ -f "$state/go" ]; do /bin/sleep 0.1; done
+      # Twice as many waits as run.sh gives `check` to start; `go` follows right after that.
+      waited=0
+      until [ -f "$state/go" ]; do
+        [ -d "$state" ] || { echo "the state directory is gone" >&2; exit 3; }
+        waited=$((waited + 1))
+        [ "$waited" -le 600 ] || { echo "go did not come" >&2; exit 4; }
+        /bin/sleep 0.1
+      done
     fi
     [ ! -f "$state/refuse-check" ] || exit 1
     ;;

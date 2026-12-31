@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | open |
+| Status | merged 2026-12-31 |
 | Release | none (test only) |
-| Writer | not assigned |
+| Writer | a writer session on `task/T-185-test-stand-in-ends` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
 | Depends on | - |
 | Touches | `actions/release-plugin/tests/bin/gate`, `actions/release-plugin/tests/run.sh` if needed, this task file |
@@ -29,6 +29,19 @@ hours after their tests.
 - The stand-in, started by hand with `wait` set, ends by itself in both cases: the directory
   removed, and the bound reached. The commands and their exit codes stand in this file.
 
+Run by hand on 2026-12-31, each in a directory of its own with `wait` set, under `timeout 170`, on a machine
+with a load of about 140:
+
+| Case | Command | Result |
+| --- | --- | --- |
+| the directory is removed after 2 s | `repo/bin/gate check`, then `rm -rf` of the whole case | exit 3 after 2 s, "the state directory is gone" |
+| the directory stays, no `go` | `repo/bin/gate check` | exit 4 after 146 s, "go did not come" |
+| `go` comes after 2 s | `repo/bin/gate check`, then `: > state/go` | exit 0 after 2 s |
+
+The bound is 600 waits of 0.1 s, at least a minute. The scenario gives `check` 300 such waits to start and writes
+`go` right after it sees that. Both count waits and not seconds, so a slow machine stretches both.
+
 ## Resume point
 
-Not started.
+Done. The whole script ran on GitHub for `fdecd41b` in the workflow `Release plugin dry run`: 76 passed, 0 failed,
+shellcheck clean, and the other four jobs green. The lead read the change; no finding.
