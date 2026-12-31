@@ -116,9 +116,10 @@ when the theme hands out its own colors by such names: `fill={token("gold")}`.
 
 - a color function whose first argument is a variable, `from` another color, or a color made in this way itself, of which the outermost
   is reported: `hsl(var(--accent))`, `rgb(from var(--accent) r g b)`, `rgba($main, 0.5)`, `rgba(theme.$main, 0.5)`,
-  `rgba(hsl($h, 50%, 50%), 0.5)`;
+  `rgba(hsl($h, 50%, 50%), 0.5)`. A sign may stand before the variable: `hsl(-$turn, 50%, 50%)`;
 - `color-mix(…)`;
-- in code one that is computed: `` `hsl(${hue} 50% 50%)` ``, `"hsl(" + hue`. A sentence that is written so, `` `Open lab(${id})` ``,
+- in code one that is computed, also after a sign or a dot: `` `hsl(${hue} 50% 50%)` ``, `"hsl(" + hue`,
+  `` `hsl(-${turn}deg 50% 50%)` ``. A sentence that is written so, `` `Open lab(${id})` ``,
   reads the same and needs an exception.
 
 It holds in the files of `meanings` too, as `literal` does. `light-dark(…)` only chooses and is none. A literal color inside

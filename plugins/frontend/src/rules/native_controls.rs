@@ -67,12 +67,16 @@ pub struct Options {
     /// The roles only the kit gives an element, in place of the default ones.
     #[schemars(length(min = 1), extend("uniqueItems" = true))]
     pub roles: Vec<String>,
+    /// Whether a role counts in what a call gets too that stands in the place of a role:
+    /// `role={pick("button")}`.
+    pub roles_in_calls: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
             roles: ROLES.map(str::to_owned).to_vec(),
+            roles_in_calls: false,
         }
     }
 }
@@ -91,7 +95,7 @@ impl Rule<TypeScriptCall> for NativeControls {
         run.with_call(|run, shared| {
             let project = Project::new(run, shared)?;
             let found = match Kit::read(run, &project)? {
-                Ok(kit) => check(&project, &kit, &run.options().roles)?,
+                Ok(kit) => check(&project, &kit, run.options())?,
                 Err(input) => vec![*input],
             };
             report(run, found);
@@ -100,7 +104,7 @@ impl Rule<TypeScriptCall> for NativeControls {
     }
 }
 
-fn check(project: &Project<'_, '_>, kit: &Kit, roles: &[String]) -> gate_sdk::Result<Vec<Found>> {
+fn check(project: &Project<'_, '_>, kit: &Kit, options: &Options) -> gate_sdk::Result<Vec<Found>> {
     let help = format!(
         "use the part of the kit that draws it, or add one to {}/",
         kit.folder
@@ -122,7 +126,7 @@ fn check(project: &Project<'_, '_>, kit: &Kit, roles: &[String]) -> gate_sdk::Re
                     control.to_owned(),
                     element.start,
                 )
-            } else if let Some((role, attribute)) = role(&element, roles) {
+            } else if let Some((role, attribute)) = role(&element, options) {
                 (
                     "role",
                     format!(
@@ -157,15 +161,31 @@ fn control(tag: &Tag<'_>) -> Option<&'static str> {
     })
 }
 
-/// The first of `roles` an attribute `role` of `element` may give it, and that attribute.
-fn role<'e, 'a>(element: &'e Element<'a>, roles: &[String]) -> Option<(String, &'e Attribute<'a>)> {
+/// The first of the roles of `options` an attribute `role` of `element` may give it, and that
+/// attribute. What is no plain choice is asked only after it, so that a wider reach adds findings and
+/// changes none.
+fn role<'e, 'a>(
+    element: &'e Element<'a>,
+    options: &Options,
+) -> Option<(String, &'e Attribute<'a>)> {
     let attribute = element
         .attributes
         .iter()
         .find(|attribute| attribute.name == "role")?;
-    texts(attribute.value, Reach::Choice)
-        .iter()
-        .flat_map(Text::whole)
-        .find(|role| roles.iter().any(|known| known == role))
-        .map(|role| (role.to_owned(), attribute))
+    let first = |reach| {
+        texts(attribute.value, reach)
+            .iter()
+            .flat_map(Text::whole)
+            .find(|role| options.roles.iter().any(|known| known == role))
+            .map(str::to_owned)
+    };
+    first(Reach::Choice)
+        .or_else(|| first(Reach::Keyed))
+        .or_else(|| {
+            options
+                .roles_in_calls
+                .then(|| first(Reach::KeyedCalls))
+                .flatten()
+        })
+        .map(|role| (role, attribute))
 }

@@ -532,6 +532,8 @@ fn a_name_in_a_call_counts_when_the_project_wants_it() {
         "{ color: [\"red\"] }",
         "{ color: { on: \"red\" } }",
         "{ color: colors[\"red\"] }",
+        "{ color: { on: \"red\" }[state] }",
+        "{ color: pick({ on: \"red\" }[state]) }",
         "{ color: pick(\"url(/img/red/a.png)\") }",
         "{ name: pick(\"red\") }",
         "pick(\"red\")",
@@ -607,6 +609,26 @@ fn a_color_made_from_another_is_reported_when_the_project_wants_it() {
             CODE,
             "export const a = `${width}px solid hsl(` + hue + \" 50% 50%)\";\n",
             vec![made("hsl(…")],
+        ),
+        (
+            CODE,
+            "export const a = `hsl(-${turn}deg 50% 50%)`;\n",
+            vec![made("hsl(-…")],
+        ),
+        (
+            CODE,
+            "export const a = \"hsl(-\" + turn + \"deg 50% 50%)\";\n",
+            vec![made("hsl(-…")],
+        ),
+        (
+            "src/app/a.scss",
+            "a { color: hsl(-$turn, 50%, 50%); }",
+            vec![made("hsl(-$turn, 50%, 50%)")],
+        ),
+        (
+            "src/app/a.less",
+            "a { color: hsl(-@turn, 50%, 50%); }",
+            vec![made("hsl(-@turn, 50%, 50%)")],
         ),
         // The meanings hold no shade of their own.
         (

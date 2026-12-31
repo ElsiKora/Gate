@@ -211,6 +211,31 @@ fn native_controls_reports_a_control_s_role() {
         ("<div role={`tab ${rest}`} />", "tab"),
         ("<Card role=\"slider\" />", "slider"),
         ("createElement(\"div\", { role: \"button\" })", "button"),
+        // A key takes one of the values that are written out.
+        (
+            "<div role={{ open: \"dialog\", shut: \"group\" }[state]} />",
+            "dialog",
+        ),
+        (
+            "<div role={({ shut: \"group\", open: \"dialog\" } as const)[state]} />",
+            "dialog",
+        ),
+        ("<div role={[\"none\", \"tab\"][index]} />", "tab"),
+        (
+            "<div role={{ a: open ? \"menu\" : undefined, ...rest }[kind]} />",
+            "menu",
+        ),
+        ("<div role={{ a: \"tree\" }[kind] ?? \"group\"} />", "tree"),
+        ("<div role={open && { a: \"tree\" }[kind]} />", "tree"),
+        (
+            "createElement(\"div\", { role: { a: \"option\" }[kind] })",
+            "option",
+        ),
+        // The role of a plain choice comes first, wherever it stands.
+        (
+            "<div role={open ? { a: \"tab\" }[kind] : \"dialog\"} />",
+            "dialog",
+        ),
     ] {
         assert_eq!(
             targets("native-controls", &format!("export const a = {code};\n")),
@@ -239,6 +264,14 @@ fn native_controls_lets_the_rest_pass() {
         "<div role={`tab${rest}`} />",
         "<div role={`${start}tab`} />",
         "<div role={`${start}${open ? \"tab\" : \"menu\"}`} />",
+        "<div role={{ button: \"group\" }[kind]} />",
+        "<div role={roles[\"button\"]} />",
+        "<div role={{ a: \"button\" }} />",
+        "<div role={{ ...rest }[kind]} />",
+        "<div role={`x-${{ a: \"button\" }[kind]}`} />",
+        "<div role={`${{ a: \"button\" }[kind]}-x`} />",
+        "<div role={{ a: read(\"button\") }[kind]} />",
+        "createElement({ a: \"button\" }[kind])",
         "createElement(`button${rest}`)",
         "h(\"button\")",
         "<div role={kind === \"button\" ? \"alert\" : \"status\"} />",
@@ -271,6 +304,61 @@ fn native_controls_takes_the_roles_of_the_project() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn native_controls_reads_a_role_in_a_call_when_the_project_wants_it() {
+    let of = |options: &str, code: &str| {
+        targets_with(
+            "native-controls",
+            options,
+            &format!("export const a = {code};\n"),
+        )
+    };
+    let on = r#"{ "roles-in-calls": true }"#;
+    for (code, role) in [
+        ("<div role={pick(\"button\")} />", "button"),
+        ("<div role={pick?.(\"button\")} />", "button"),
+        ("<div role={outer(inner(`tab`))} />", "tab"),
+        (
+            "<div role={pick(open ? \"dialog\" : \"group\")} />",
+            "dialog",
+        ),
+        ("<div role={pick({ open: \"dialog\" })} />", "dialog"),
+        ("<div role={pick({ open: \"dialog\" }[state])} />", "dialog"),
+        ("<div role={{ open: pick(\"dialog\") }[state]} />", "dialog"),
+        ("<div role={[\"tab\", rest].join(\" \")} />", "tab"),
+        (
+            "createElement(\"div\", { role: pick(\"button\") })",
+            "button",
+        ),
+    ] {
+        assert_eq!(of(on, code), [format!("role:{role}")], "{code}");
+        assert_eq!(of("{}", code), Vec::<String>::new(), "{code}");
+    }
+    for code in [
+        "<div role={known.includes(\"tab\") ? \"group\" : undefined} />",
+        "<div role={pick(kind === \"tab\")} />",
+        "<div role={pick({ tab: true })} />",
+        "<div role={pick(() => \"tab\")} />",
+        "<div role={pick(`tab${rest}`)} />",
+        "<div role={pick(kind)} />",
+        "<div title={pick(\"button\")} />",
+        "pick(\"button\")",
+    ] {
+        assert_eq!(of(on, code), Vec::<String>::new(), "{code}");
+    }
+    // What is found without the option keeps its target with it.
+    for (code, role) in [
+        ("<div role={open ? pick(\"tab\") : \"dialog\"} />", "dialog"),
+        (
+            "<div role={open ? pick(\"tab\") : { a: \"menu\" }[kind]} />",
+            "menu",
+        ),
+    ] {
+        assert_eq!(of(on, code), [format!("role:{role}")], "{code}");
+        assert_eq!(of("{}", code), [format!("role:{role}")], "{code}");
+    }
 }
 
 #[test]
