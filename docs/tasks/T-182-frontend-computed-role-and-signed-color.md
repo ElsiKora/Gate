@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | done (merged 2026-12-31, not released yet) |
+| Status | done (merged and measured 2026-12-31, not released yet) |
 | Release | `frontend` 0.4.5 |
 | Writer | a writer session on `task/T-182-frontend-computed-role-and-signed-color` |
 | Reviewer | an independent review session |
@@ -141,6 +141,33 @@ Yes to the design and to its three questions:
 One point of the code goes further than the design: the role is looked for in three steps, a plain choice, then a key, then with the
 option a call. So the update changes no key of a present finding either, as in `role={open ? { a: "tab" }[kind] : "dialog"}`.
 
+## Measured
+
+2026-12-31, on exports of the two consumers' trees outside this repository, with core 0.3.10: the released `frontend` 0.4.4 against
+the component of 2d8b0bb9, `gate check --format json --rule frontend/native-controls --rule frontend/colors`. Findings of both
+rules together:
+
+| Settings | First tree, 0.4.4 | First tree, new | Second tree, 0.4.4 | Second tree, new |
+| --- | --- | --- | --- | --- |
+| no option | 0 | 0 | 11 | 11 |
+| `forbid-made-colors` | 0 | 0 | 12 | 12 |
+| `forbid-made-colors` and `roles-in-calls` | - | 0 | - | 12 |
+
+The findings are the same one by one, in every field of the report. The 12 are 11 `literal` and 1 `made`; `native-controls` has none
+on either tree. The reason is that neither tree holds one of the forms today: a text search finds no role by key or in a call, and no
+sign or dot at the start of a color function before a variable or a cut. So the trees show that nothing present changes, and not how
+often the new findings are right.
+
+That the forms are found was tried in a copy of the first tree, one form to a file:
+
+| Planted | 0.4.4 | New |
+| --- | --- | --- |
+| 4 roles by key | 0 | 4, without an option |
+| 3 roles in a call | 0 | 3 with `roles-in-calls`, 0 without |
+| 5 colors with a sign or a dot, 1 of them SCSS and 1 Less | 0 | 5 with `forbid-made-colors`, 0 without |
+| 7 forms that stay unseen | 0 | 0 with every option |
+| 4 forms that were found before | 4 | 4, the same |
+
 ## Done when
 
 - A right and a wrong fixture for each case; both pages say what is seen now and what is not.
@@ -149,4 +176,4 @@ option a call. So the update changes no key of a present finding either, as in `
 
 ## Resume point
 
-2026-12-31: merged. The counts on the consumers' trees follow before the release, T-183.
+2026-12-31: merged and measured; no finding of either consumer changes. The release, T-183, is the lead's.
