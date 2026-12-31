@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | released 2026-12-31 |
 | Release | core 0.3.13 |
 | Writer | the lead |
 | Reviewer | an independent review session |
@@ -28,6 +28,12 @@ Release T-188. No plugin changes, and the plugin interface stays as it is.
 - **The independent review** of the fix round, the joined code and the changelog: no finding.
 - `scripts/release-check.sh 0.3.13`, with `--keep` for each plugin, exits 0: 147 places agree.
 
+## Released
+
+The tag stands on `3ad2ef7e`, whose two workflows on `main` passed. The release run succeeded, and each downloaded asset
+matches its published checksum. `v0.3.13` is the latest release. Gate checks itself with it: `gate lock`, `gate sync`,
+`gate sync --check` and `gate check` exit 0, and sync writes no file.
+
 ## Resume point
 
-2026-12-31: the round and the review are green. Next: `main`, its two workflows, the tag, the assets.
+2026-12-31: done.

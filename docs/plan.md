@@ -212,7 +212,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-185 | - | The stand-in for `bin/gate` in the release-plugin tests ends by itself when its test is gone | merged 2026-12-31 | - |
 | T-186 | core 0.3.12 | The release of the bound on stored git answers | released 2026-12-31 (every asset matches its published checksum) | T-116 |
 | T-188 | core 0.3.13 | A configuration that asks for another core version says so before any other configuration error | merged 2026-12-31 | - |
-| T-189 | core 0.3.13 | The release of the version check before the configuration error | in progress | T-188 |
+| T-189 | core 0.3.13 | The release of the version check before the configuration error | released 2026-12-31 (every asset matches its published checksum) | T-188 |
 
 ## Open after rc.1
 
