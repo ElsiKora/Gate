@@ -23,6 +23,15 @@ alone. The other twelve plugins keep their versions, and the plugin interface st
 - The workflows on `main` pass for the tagged commit itself, the two tags are pushed, and every published asset matches its
   checksum.
 
+## Results
+
+- **The round on `f3abb727`**, on the farm (2026-12-31): fmt, clippy, `cargo deny`, the release build, the components of all 13
+  plugins and every test of the workspace exit 0; tests passed 2297 failed 0 ignored 7. After it only documents changed.
+- **The independent review**: no fault in the joined code, one false sentence in the upgrade note (compiled plugins are not
+  compiled again) and five smaller points in the texts. All are taken in.
+- **T-182's counts**: no finding changes on the trees of its two consumers.
+- `scripts/release-check.sh 0.3.11`, with `--keep` for each plugin, exits 0: 147 places agree.
+
 ## Resume point
 
-2026-12-31: the versions and changelogs are moved.
+2026-12-31: all of it is on `main`. Next: the workflows of that commit, then the two tags.
