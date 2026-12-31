@@ -222,7 +222,9 @@ configuration alone.
 - **Location**: `Location::file(path)` for a whole file, `Location::line(path, line)` for one line,
   `Location::span(path, span)` for a range (a `Span` of one-based line and column, end inclusive,
   columns counted in characters), `Location::commit(id)` for a commit, or `None` for a finding about no
-  file.
+  file. The core then names the scope instead: `error[acme/scripts] project web: ...`, or `repository: ...`
+  for a repository-scope rule; the GitHub format has it as a line `scope: project web` of the message. The
+  message need not repeat it.
 - **Target**: what the finding is about, in a grammar the rule's page documents
   (`src/main.rs:3`); the repository's exceptions match it.
 - **Help**: what to do about it, with an example.

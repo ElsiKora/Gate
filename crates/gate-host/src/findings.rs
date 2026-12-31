@@ -164,6 +164,18 @@ impl Finding {
         }
     }
 
+    /// The scope the finding belongs to, in the words of `gate run`: `project <name>`, or
+    /// `repository` for a repository-scope rule. `None` for a finding of the core itself that
+    /// belongs to no project: it is about the run or the index, not about what a rule judged.
+    #[must_use]
+    pub fn scope(&self) -> Option<String> {
+        match &self.project {
+            Some(project) => Some(format!("project {project}")),
+            None if is_core_rule(&self.rule) => None,
+            None => Some("repository".to_owned()),
+        }
+    }
+
     /// A stable id of the finding for baselines and SARIF: a digest of rule, aspect, path and the
     /// plugin's key, or the message when the plugin gives no key, so it survives moved lines (and,
     /// with a key, a reworded message).

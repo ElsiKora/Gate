@@ -284,6 +284,9 @@ impl Report {
             if let Some(Location::Commit { commit }) = &finding.location {
                 let _ = write!(message, "\ncommit: {commit}");
             }
+            if let Some(scope) = unplaced_scope(finding) {
+                let _ = write!(message, "\nscope: {scope}");
+            }
             if let Some(Location::File { path, span }) = &finding.location {
                 properties.push(format!("file={}", escape_property(path)));
                 if let Some(span) = span {
@@ -317,27 +320,44 @@ impl Report {
     }
 }
 
+/// The scope a finding's text has to name because its location does not say it: a file lies in its
+/// project. A commit lies in none, so a project-scope rule's finding on one names the project; a
+/// repository-scope rule's needs no more than the commit.
+fn unplaced_scope(finding: &Finding) -> Option<String> {
+    match (&finding.location, &finding.project) {
+        (Some(Location::File { .. }), _) | (Some(Location::Commit { .. }), None) => None,
+        (Some(Location::Commit { .. }), Some(_)) | (None, _) => finding.scope(),
+    }
+}
+
 /// One finding as the text format prints it: `level[rule#aspect] path:line:column: message`, then
-/// its help and norm lines.
+/// its help and norm lines. A finding without a file has `commit <short id>`, the scope
+/// (`project <name>` or `repository`) or both in the place of the path; one of the core about the
+/// run itself has neither.
 #[must_use]
 pub fn render_finding(finding: &Finding) -> String {
-    let location = finding
-        .location
-        .as_ref()
-        .map(|location| match location {
-            Location::File {
-                path,
-                span: Some(span),
-            } => format!(" {path}:{}:{}", span.line, span.column),
-            Location::File { path, span: None } => format!(" {path}"),
-            Location::Commit { commit } => format!(
-                " commit {}",
-                commit.get(..SHORT_ID).unwrap_or(commit.as_str())
-            ),
-        })
-        .unwrap_or_default();
+    let location = finding.location.as_ref().map(|location| match location {
+        Location::File {
+            path,
+            span: Some(span),
+        } => format!("{path}:{}:{}", span.line, span.column),
+        Location::File { path, span: None } => path.clone(),
+        Location::Commit { commit } => format!(
+            "commit {}",
+            commit.get(..SHORT_ID).unwrap_or(commit.as_str())
+        ),
+    });
+    let place: Vec<String> = location
+        .into_iter()
+        .chain(unplaced_scope(finding))
+        .collect();
+    let place = if place.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", place.join(", "))
+    };
     let mut out = format!(
-        "{}[{}]{location}: {}\n",
+        "{}[{}]{place}: {}\n",
         finding.level,
         finding.rule_with_aspect(),
         finding.message

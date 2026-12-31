@@ -24,7 +24,7 @@ project.
 
 ## Design
 
-Proposed, read from the source of `origin/main` at `c0f02af3`. Nothing was run and no code is written.
+Approved by the lead. Read from the source of `origin/main` at `c0f02af3`.
 
 ### What happens today
 
@@ -102,9 +102,10 @@ Both carry the project already, so neither changes. Two things are missing in SA
 2. The same finding in two projects gives two lines that differ, and the fingerprint is the one of today, held as
    a fixed value.
 3. JSON and SARIF of these findings hold what they hold today.
-4. `crates/gate/tests/plugins.rs`: the probe reports without a place in a project, through `gate check`; and a
-   generator's finding through `gate sync --check`, if the probe has one without a place.
-5. Present tests that hold `]: ` for such a finding are changed to the new line. I look for them after GO.
+4. `crates/gate/tests/plugins.rs`: the probe reports the same words in two projects and once for the repository,
+   through `gate check` in both formats. What a generator reports for a project without a place is a case of
+   the first test: the probe's generator reports with a file only.
+5. One present test held such a line, a commit of a rule in a project; it holds the new one.
 
 ### The lead's answer
 
@@ -120,4 +121,5 @@ the text and the GitHub format change, and that JSON is the format for programs.
 
 ## Resume point
 
-2026-12-31: the design is written, no code. The lead approved it. Next: the code, after T-180.
+2026-12-31: the design is written, no code. The lead approved it. The code, the tests and the texts are
+written, not compiled. Next: a short run on the farm.
