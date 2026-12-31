@@ -165,13 +165,16 @@ impl Finding {
     }
 
     /// The scope the finding belongs to, in the words of `gate run`: `project <name>`, or
-    /// `repository` for a repository-scope rule. `None` for a finding of the core itself that
-    /// belongs to no project: it is about the run or the index, not about what a rule judged.
+    /// `repository` for a repository-scope rule or a generator of the root's `[generate]`. `None`
+    /// for a finding the core makes itself for no project: it is about the run or the index.
     #[must_use]
     pub fn scope(&self) -> Option<String> {
+        // What a generator reports comes under a rule of the core, with the generator's
+        // `<plugin>/<name>` as its aspect. No aspect of the core's own has that form.
+        let by_generator = || RuleId::parse(&self.aspect).is_ok();
         match &self.project {
             Some(project) => Some(format!("project {project}")),
-            None if is_core_rule(&self.rule) => None,
+            None if is_core_rule(&self.rule) && !by_generator() => None,
             None => Some("repository".to_owned()),
         }
     }

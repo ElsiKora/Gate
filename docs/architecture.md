@@ -258,8 +258,9 @@ core does not change.
   `ledger/record-status`. A rule may report several aspects (`nestjs/field-inventory#hidden`).
 - A finding: rule id, aspect, level, message, location (path, line and column span), help, an
   optional key, the norm it enforces (from configuration), and a fingerprint for baselines and SARIF
-  (`partialFingerprints."gate/v1"`). It belongs to a project or to the repository: JSON and SARIF always
-  carry the project, and the text and the GitHub format name the scope where no file shows it.
+  (`partialFingerprints."gate/v1"`). JSON and SARIF carry the project of a finding that has one. The
+  text and the GitHub format name the project only where no file does, and `repository` for a
+  repository-scope finding without a file or a commit.
 - The key is the plugin's short, stable identity of what the finding is about within its rule,
   aspect and path (`ProviderEntity.name`, a controller's class name); it must not change when the
   message's wording does. The fingerprint is a digest of (rule, aspect, path, key) when the finding

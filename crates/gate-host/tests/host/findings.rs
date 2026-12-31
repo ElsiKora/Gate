@@ -449,6 +449,11 @@ fn a_finding_whose_place_does_not_say_its_scope_names_it_in_text_and_github() {
     };
     let mut in_a_file = unplaced("acme/scripts", Some("web"));
     in_a_file.location = Some(Location::file("apps/web/package.json", None));
+    let by_generator = |project: Option<&str>| {
+        let mut finding = unplaced("gate/sync", project);
+        finding.aspect = "acme/pages".to_owned();
+        finding
+    };
     let mut helped = unplaced("acme/scripts", Some("web"));
     helped.help = Some("add it".to_owned());
 
@@ -485,16 +490,32 @@ fn a_finding_whose_place_does_not_say_its_scope_names_it_in_text_and_github() {
             format!("error[acme/commits] commit 0123456, project web: {message}\n"),
             format!("::error title=acme/commits::{message}{commit}%0Ascope: project web\n"),
         ),
-        // The core's own: about the run, unless a generator reported it for a project.
+        // A name GitHub would read as an escape and as the end of the command.
+        (
+            unplaced("acme/scripts", Some("a%b\nc")),
+            format!("error[acme/scripts] project a%b\nc: {message}\n"),
+            format!("::error title=acme/scripts::{message}%0Ascope: project a%25b%0Ac\n"),
+        ),
+        // The core's own are about the run; what a generator reports belongs to its scope.
         (
             unplaced("gate/budget", None),
             format!("error[gate/budget]: {message}\n"),
             format!("::error title=gate/budget::{message}\n"),
         ),
         (
-            unplaced("gate/sync", Some("web")),
-            format!("error[gate/sync] project web: {message}\n"),
-            format!("::error title=gate/sync::{message}%0Ascope: project web\n"),
+            unplaced("gate/sync", None),
+            format!("error[gate/sync]: {message}\n"),
+            format!("::error title=gate/sync::{message}\n"),
+        ),
+        (
+            by_generator(Some("web")),
+            format!("error[gate/sync#acme/pages] project web: {message}\n"),
+            format!("::error title=gate/sync#acme/pages::{message}%0Ascope: project web\n"),
+        ),
+        (
+            by_generator(None),
+            format!("error[gate/sync#acme/pages] repository: {message}\n"),
+            format!("::error title=gate/sync#acme/pages::{message}%0Ascope: repository\n"),
         ),
     ] {
         let report = report(vec![finding]);

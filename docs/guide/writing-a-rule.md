@@ -222,9 +222,10 @@ configuration alone.
 - **Location**: `Location::file(path)` for a whole file, `Location::line(path, line)` for one line,
   `Location::span(path, span)` for a range (a `Span` of one-based line and column, end inclusive,
   columns counted in characters), `Location::commit(id)` for a commit, or `None` for a finding about no
-  file. The core then names the scope instead: `error[acme/scripts] project web: ...`, or `repository: ...`
-  for a repository-scope rule; the GitHub format has it as a line `scope: project web` of the message. The
-  message need not repeat it.
+  file. The text format then names the scope instead: `error[acme/scripts] project web: ...`, or
+  `repository: ...` for a repository-scope rule. A commit that a project-scope rule reports is
+  `commit 1a2b3c4, project web`. The GitHub format has the scope as a line `scope: project web` of the
+  message. A viewer of SARIF may show the message alone, so write one that is clear without the scope.
 - **Target**: what the finding is about, in a grammar the rule's page documents
   (`src/main.rs:3`); the repository's exceptions match it.
 - **Help**: what to do about it, with an example.

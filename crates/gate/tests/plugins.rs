@@ -5976,7 +5976,10 @@ fn the_commit_msg_hook_checks_the_message_being_written() {
     );
     let (committed, said) = commit(&["Added the thing"]);
     assert!(!committed, "a message out of form fails the hook: {said}");
-    assert!(said.contains("git/commit-message#type-empty"), "{said}");
+    assert!(
+        said.contains("error[git/commit-message#type-empty] repository: "),
+        "{said}"
+    );
     let (committed, said) = commit(&["feat(core): add the thing"]);
     assert!(committed, "a good message passes the hook: {said}");
 }
