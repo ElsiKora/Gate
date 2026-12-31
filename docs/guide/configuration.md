@@ -45,9 +45,12 @@ file, the key and what is expected, with exit code `2`:
   value it refuses, `--fail-after` not above `--warn-after`), checked with the same definition;
 - a `gate.lock` that does not match the configuration.
 
-When the root `gate.toml` asks for another core than the one that runs, that is the error instead, also with exit
-code `2`: this core cannot judge the file. Only `gate lock` and `gate init` still say what they refuse, since it
-has to be taken out until the pin has moved.
+When this core cannot open the configuration and the root `gate.toml` asks for another core, the error is about the
+two versions instead, also with exit code `2`: this core cannot judge the file. `gate check`, `gate baseline`,
+`gate list` and `gate explain` also refuse a configuration of another core that opens; the other commands do not
+compare the versions then, so `gate sync` can still say that `gate.lock` does not match. A root `gate.toml` that is
+not valid TOML stays a configuration error. `gate lock` and `gate init` say what they refuse, since it has to be taken
+out until the pin has moved.
 
 ## `[gate]`
 

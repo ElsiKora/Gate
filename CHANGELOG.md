@@ -12,12 +12,13 @@ Each shared plugin keeps its own changelog next to its code.
 
 ### Bug Fixes
 
-- **host:** a configuration that this core refuses and that asks for another core in `[gate] version` now ends
+- **host:** a configuration that this core cannot open and that asks for another core in `[gate] version` now ends
   with an error about the two versions. Until now the error was about the first word the core did not know, as if
   the file were wrong. The error begins with `environment error` in the place of `configuration error`; the exit
   code stays 2. `gate lock` and `gate init` still say what they refuse, and then what to do about it. For the
   configuration of a commit (`--push`, `--rev`) the error names the commit, also when the configuration can be
-  read. A configuration error stays as it was when the versions are the same or the file names none.
+  read. A configuration error stays as it was when the versions are the same, or the root
+  `gate.toml` names none or is not valid TOML.
 
 ## [0.3.12](https://github.com/ElsiKora/Gate/compare/v0.3.11...v0.3.12) (2026-12-31)
 

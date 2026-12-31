@@ -620,7 +620,6 @@ fn a_refused_configuration_of_another_core_is_said_to_be_another_cores() {
     repo.commit("a hook entry of a later core");
     for arguments in [
         &["check"][..],
-        &["check", "--staged"],
         &["baseline", "write"],
         &["baseline", "prune"],
         &["list"],
@@ -636,6 +635,22 @@ fn a_refused_configuration_of_another_core_is_said_to_be_another_cores() {
         assert_eq!(stderr(&output), cannot_judge(), "{arguments:?}");
         assert_eq!(stdout(&output), "", "{arguments:?}");
     }
+}
+
+#[test]
+fn a_staged_configuration_of_another_core_is_read_from_the_index() {
+    let repo = monorepo();
+    let good = repo.read("gate.toml");
+    repo.write("gate.toml", &asking_for("9.9.9", REFUSED));
+    repo.git(&["add", "gate.toml"]);
+    repo.write("gate.toml", &good);
+
+    let output = repo.gate(&["check", "--staged"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(stderr(&output), cannot_judge());
+
+    let output = repo.gate(&["check"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
 }
 
 #[test]

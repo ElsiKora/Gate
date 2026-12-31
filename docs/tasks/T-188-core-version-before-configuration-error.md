@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | code written, waits for the short run and the review |
+| Status | reviewed |
 | Release | the next core |
 | Writer | a writer session on `task/T-188-core-version-first` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
@@ -131,9 +131,9 @@ new core brings"). `lock` cannot go on without a full reading, since it needs th
 
 With the built `gate`, exit code 2 and the text in each, unless another is named:
 
-1. A root file that asks for `9.9.9` and has a hook entry this core refuses: `check`, `check --staged`,
-   `baseline write`, `list`, `explain`, `sync`, `sync --check`, `run` and `doctor` print text 2, and the text of the
-   configuration error is nowhere in it.
+1. A root file that asks for `9.9.9` and has a hook entry this core refuses: `check`, `baseline`, `list`, `explain`,
+   `sync`, `sync --check`, `sync --take-pins`, `run` and `doctor` print text 2, and the text of the configuration
+   error is nowhere in it. `check --staged` does too when only the index has that file.
 2. The same with the unknown word in a project's `gate.toml`, and with an error in `gate.exceptions.toml` (a later
    step): `check` prints text 2.
 3. The configuration error stays word for word, compared with the whole line, for `check`, `sync` and `lock`: the
@@ -170,6 +170,7 @@ Yes to the design.
 
 ## Resume point
 
-The code, the tests, the guide and the changelog are written on the branch, not compiled yet. The lines of today's
-errors in the tests were compared with what the released 0.3.12 prints. Next: the short run (clippy and the tests
-of `gate-host` and `gate`) and the review.
+The short run of `288e9f8e` (clippy and the tests of `gate-host` and `gate`) is green, and the review found no fault
+in the code. Its three findings are mended: the guide says when the versions are compared, the staged test reads
+the file from the index alone, and this file is current. Next: the full round on the release branch and the
+release with core 0.3.13.
