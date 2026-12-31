@@ -427,6 +427,140 @@ fn text_report_lists_findings_then_the_summary() {
     );
 }
 
+/// A finding of `rule` without a place, in `project` when one is given.
+fn unplaced(rule: &str, project: Option<&str>) -> Finding {
+    let mut finding = Finding::new(
+        &RuleId::parse(rule).expect("rule id"),
+        Level::Error,
+        "the script lint is missing",
+    );
+    finding.project = project.map(str::to_owned);
+    finding
+}
+
+#[test]
+fn a_finding_whose_place_does_not_say_its_scope_names_it_in_text_and_github() {
+    let on_commit = |project: Option<&str>| {
+        let mut finding = unplaced("acme/commits", project);
+        finding.location = Some(Location::Commit {
+            commit: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+        });
+        finding
+    };
+    let mut in_a_file = unplaced("acme/scripts", Some("web"));
+    in_a_file.location = Some(Location::file("apps/web/package.json", None));
+    let by_generator = |project: Option<&str>| {
+        let mut finding = unplaced("gate/sync", project);
+        finding.aspect = "acme/pages".to_owned();
+        finding
+    };
+    let mut helped = unplaced("acme/scripts", Some("web"));
+    helped.help = Some("add it".to_owned());
+
+    let message = "the script lint is missing";
+    let commit = "%0Acommit: 0123456789abcdef0123456789abcdef01234567";
+    for (finding, text, github) in [
+        (
+            in_a_file,
+            format!("error[acme/scripts] apps/web/package.json: {message}\n"),
+            format!("::error file=apps/web/package.json,title=acme/scripts::{message}\n"),
+        ),
+        (
+            unplaced("acme/scripts", Some("web")),
+            format!("error[acme/scripts] project web: {message}\n"),
+            format!("::error title=acme/scripts::{message}%0Ascope: project web\n"),
+        ),
+        (
+            helped,
+            format!("error[acme/scripts] project web: {message}\n  help: add it\n"),
+            format!("::error title=acme/scripts::{message}%0Ascope: project web%0Ahelp: add it\n"),
+        ),
+        (
+            unplaced("acme/branches", None),
+            format!("error[acme/branches] repository: {message}\n"),
+            format!("::error title=acme/branches::{message}%0Ascope: repository\n"),
+        ),
+        (
+            on_commit(None),
+            format!("error[acme/commits] commit 0123456: {message}\n"),
+            format!("::error title=acme/commits::{message}{commit}\n"),
+        ),
+        (
+            on_commit(Some("web")),
+            format!("error[acme/commits] commit 0123456, project web: {message}\n"),
+            format!("::error title=acme/commits::{message}{commit}%0Ascope: project web\n"),
+        ),
+        // A name GitHub would read as an escape and as the end of the command.
+        (
+            unplaced("acme/scripts", Some("a%b\nc")),
+            format!("error[acme/scripts] project a%b\nc: {message}\n"),
+            format!("::error title=acme/scripts::{message}%0Ascope: project a%25b%0Ac\n"),
+        ),
+        // The core's own are about the run; what a generator reports belongs to its scope.
+        (
+            unplaced("gate/budget", None),
+            format!("error[gate/budget]: {message}\n"),
+            format!("::error title=gate/budget::{message}\n"),
+        ),
+        (
+            unplaced("gate/sync", None),
+            format!("error[gate/sync]: {message}\n"),
+            format!("::error title=gate/sync::{message}\n"),
+        ),
+        (
+            by_generator(Some("web")),
+            format!("error[gate/sync#acme/pages] project web: {message}\n"),
+            format!("::error title=gate/sync#acme/pages::{message}%0Ascope: project web\n"),
+        ),
+        (
+            by_generator(None),
+            format!("error[gate/sync#acme/pages] repository: {message}\n"),
+            format!("::error title=gate/sync#acme/pages::{message}%0Ascope: repository\n"),
+        ),
+    ] {
+        let report = report(vec![finding]);
+        let summary = format!("{}\n", report.summary());
+        assert_eq!(
+            report.render(Format::Text).expect("render"),
+            format!("{text}{summary}")
+        );
+        assert_eq!(
+            report.render(Format::Github).expect("render"),
+            format!("{github}{summary}")
+        );
+    }
+}
+
+#[test]
+fn the_same_finding_without_a_place_in_two_projects_keeps_its_fingerprint_and_its_json_and_sarif() {
+    let findings = ["api", "web"].map(|project| unplaced("acme/scripts", Some(project)));
+    let report = report(findings.to_vec());
+    assert!(
+        report.render(Format::Text).expect("render").starts_with(
+            "error[acme/scripts] project api: the script lint is missing\nerror[acme/scripts] project web: the script lint is missing\n"
+        )
+    );
+
+    let json: serde_json::Value =
+        serde_json::from_str(&report.render(Format::Json).expect("render")).expect("json");
+    let sarif: serde_json::Value =
+        serde_json::from_str(&report.render(Format::Sarif).expect("render")).expect("sarif");
+    // Of rule, aspect, path and message: a baseline written before the project was printed holds.
+    let fingerprint = "997638c15813e27837e4934441873e62";
+    for (index, project) in ["api", "web"].into_iter().enumerate() {
+        let finding = &json["findings"][index];
+        assert_eq!(finding["fingerprint"], fingerprint);
+        assert_eq!(finding["project"], project);
+        assert_eq!(finding["location"], serde_json::Value::Null);
+        assert_eq!(finding["message"], "the script lint is missing");
+        let result = &sarif["runs"][0]["results"][index];
+        assert_eq!(result["partialFingerprints"]["gate/v1"], fingerprint);
+        assert_eq!(result["properties"]["project"], project);
+        assert_eq!(result["message"]["text"], "the script lint is missing");
+        assert!(result.get("locations").is_none(), "{result:#}");
+    }
+}
+
 #[test]
 fn json_sarif_and_github_formats() {
     let mut finding = finding(
@@ -1004,7 +1138,7 @@ fn a_commit_location_is_its_full_id_in_json_short_in_text_and_matched_by_target(
 
     let text = report.render(Format::Text).expect("render");
     assert!(
-        text.starts_with("error[git/commit-subject] commit 0123456: too long\n"),
+        text.starts_with("error[git/commit-subject] commit 0123456, project server: too long\n"),
         "{text}"
     );
 

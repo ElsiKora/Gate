@@ -2204,6 +2204,42 @@ fn probe_check_formats(repo: &Repo) -> Vec<(&'static str, Option<i32>, String)> 
 }
 
 #[test]
+fn a_finding_without_a_place_names_its_project_or_the_repository() {
+    let repo = probe_repo_for(
+        "apps/*",
+        concat!(
+            r#""probe/needs" = { level = "error", options = { pattern = "a script" } }"#,
+            "\n\n[rules]\n\"probe/root-decisions\" = \"error\"\n"
+        ),
+    );
+    repo.commit("a rule for both projects and one for the repository");
+    let plugin = format!("probe={}", probe().0.display());
+    for (format, lines) in [
+        (
+            "text",
+            "error[probe/needs] project one: needs a script\nerror[probe/needs] project two: needs a script\nerror[probe/root-decisions] repository: config-file gate.toml\n",
+        ),
+        (
+            "github",
+            "::error title=probe/needs::needs a script%0Ascope: project one\n::error title=probe/needs::needs a script%0Ascope: project two\n::error title=probe/root-decisions::config-file gate.toml%0Ascope: repository\n",
+        ),
+    ] {
+        let output = repo.gate(&["check", "--plugin", &plugin, "--format", format]);
+        let said = text(&output.stdout);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{said}{}",
+            text(&output.stderr)
+        );
+        assert!(
+            said.starts_with(&format!("{lines}gate check (tree): ")),
+            "{format}: {said}"
+        );
+    }
+}
+
+#[test]
 fn a_finding_in_a_nested_projects_option_file_names_its_path_once() {
     let repo = probe_repo("");
     repo.write(
@@ -5940,7 +5976,10 @@ fn the_commit_msg_hook_checks_the_message_being_written() {
     );
     let (committed, said) = commit(&["Added the thing"]);
     assert!(!committed, "a message out of form fails the hook: {said}");
-    assert!(said.contains("git/commit-message#type-empty"), "{said}");
+    assert!(
+        said.contains("error[git/commit-message#type-empty] repository: "),
+        "{said}"
+    );
     let (committed, said) = commit(&["feat(core): add the thing"]);
     assert!(committed, "a good message passes the hook: {said}");
 }

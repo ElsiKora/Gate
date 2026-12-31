@@ -24,7 +24,7 @@ project.
 
 ## Design
 
-Proposed, read from the source of `origin/main` at `c0f02af3`. Nothing was run and no code is written.
+Approved by the lead. Read from the source of `origin/main` at `c0f02af3`.
 
 ### What happens today
 
@@ -53,6 +53,7 @@ calls its scopes `repository` and `project <name>`.
 | no place, of a repository-scope rule | `error[acme/branches] repository: ...` | `scope: repository` |
 | a commit, of a repository-scope rule | as before: `error[acme/commits] commit 1a2b3c4: ...` | as before |
 | a commit, in a project | `error[acme/commits] commit 1a2b3c4, project web: ...` | `scope: project web`, after `commit:` |
+| no place, reported by a generator of the root's `[generate]` | `error[gate/sync#acme/pages] repository: ...` | `scope: repository` |
 | no place, the core's own, without a project (`gate/budget`, an index of `gate/whole-files`) | as before | as before |
 
 - **A commit in a project** belongs here too: a project-scope rule may read history, and two projects can then
@@ -89,7 +90,8 @@ Both carry the project already, so neither changes. Two things are missing in SA
 - `findings.rs`: one method of `Finding` gives the label, `project <name>`, `repository` or none, so that both
   formats use the same rule. It tells the core's own findings by the plugin part of the rule id, `gate`, through
   the function that already does so for norms (`is_core_rule`). No plugin can have that name, and a new
-  `gate/...` finding needs no entry in a list.
+  `gate/...` finding needs no entry in a list. What a generator reports also comes under a rule of the core;
+  it is told by its aspect, which is the generator's `<plugin>/<name>`, and belongs to its scope.
 - `report.rs`: `render_finding` and `github` use it. No signature changes.
 - No page describes the output formats today: the README names them in one line. The two forms go where a rule's
   author reads about `None` as a location, `docs/guide/writing-a-rule.md`, section 7, and one sentence into
@@ -102,9 +104,10 @@ Both carry the project already, so neither changes. Two things are missing in SA
 2. The same finding in two projects gives two lines that differ, and the fingerprint is the one of today, held as
    a fixed value.
 3. JSON and SARIF of these findings hold what they hold today.
-4. `crates/gate/tests/plugins.rs`: the probe reports without a place in a project, through `gate check`; and a
-   generator's finding through `gate sync --check`, if the probe has one without a place.
-5. Present tests that hold `]: ` for such a finding are changed to the new line. I look for them after GO.
+4. `crates/gate/tests/plugins.rs`: the probe reports the same words in two projects and once for the repository,
+   through `gate check` in both formats. What a generator reports for a project without a place is a case of
+   the first test: the probe's generator reports with a file only.
+5. One present test held such a line, a commit of a rule in a project; it holds the new one.
 
 ### The lead's answer
 
@@ -120,4 +123,7 @@ the text and the GitHub format change, and that JSON is the format for programs.
 
 ## Resume point
 
-2026-12-31: the design is written, no code. The lead approved it. Next: the code, after T-180.
+2026-12-31: the design is written, no code. The lead approved it. The code, the tests and the texts are
+written, not compiled. Next: a short run on the farm.
+2026-12-31: the review of `67343cec` asked for five small changes; they are written. Next: the short run of the new
+tip.

@@ -8,6 +8,24 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+Some lines of `gate check`, `gate sync` and `gate sync --check` change: in the text format and in the GitHub
+format, a finding without a file names its project or the repository. The one seen most is what a `commit-msg`
+hook prints for a bad message: `error[git/commit-message#type-empty] repository: ...`, until now
+`error[git/commit-message#type-empty]: ...`. A script that reads those lines may need a change; `gate check
+--format json` is the format for programs, and it stays as it is.
+
+### Features
+
+- **host:** a finding without a place says where it belongs. The text format prints `error[acme/scripts] project
+  web: ...`, or `repository: ...` for a repository-scope rule, where it printed `error[acme/scripts]: ...`. A
+  commit that a project-scope rule reports is `commit 1a2b3c4, project web`. The GitHub format adds the line
+  `scope: project web` or `scope: repository` to the message. What a generator reports names its project too,
+  or the repository for one of the root's `[generate]`. A finding with a file, a commit of a repository-scope
+  rule and the core's own findings about the run, such as `gate/budget`, are printed as before. Fingerprints,
+  baselines and exceptions do not change.
+
 ## [0.3.10](https://github.com/ElsiKora/Gate/compare/v0.3.9...v0.3.10) (2026-12-30)
 
 The plugin interface stays `gate:plugin@0.3.0`. A hook or job entry takes a plugin's whole family of rules, a
