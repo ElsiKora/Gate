@@ -49,4 +49,7 @@ macOS runners that a release waits for, and were cancelled by hand before the la
 
 ## Resume point
 
-2026-12-31: the change is written. Next: what the push of this branch started, then the review.
+2026-12-31: the change is written and pushed at `c296fe24`. Some 45 seconds after the push,
+`gh run list --branch task/T-180-reproducible-on-main-and-releases` listed no run of any workflow, while the
+push to `main` before it had started `Gate` and `Reproducible` (run 52871098138). `bin/gate check` of the whole
+tree has not been run yet; the hooks' checks pass. Next: the review.
