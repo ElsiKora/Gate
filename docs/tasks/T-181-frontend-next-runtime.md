@@ -71,8 +71,10 @@ there would accept a read in code that does not run. The page of the rule says w
   "read it here as process.env.NEXT_RUNTIME". Neither the help nor the page nor the changelog says what a bundler does
   with the other forms: that is not proven for both bundlers. A help is no part of a finding's key.
 
-An update only takes findings away. An exception or a baseline entry for this read then matches nothing. The changelog
-says what Gate reports about it and what to remove; that is checked in the core's code first.
+An update only takes findings away. An exception for this read (target `instrumentation.ts#process.env`) that then matches
+nothing is a `gate/exceptions` error with the help to remove it, and a baseline entry a `gate/baseline` error with the help
+to run `gate baseline prune` (`unmatched` and `stale` in `crates/gate-host/src/findings.rs`). The exception's target
+covers every read of `process.env` in the file, so one that still accepts another key is not reported and stays.
 
 ### Tests (`plugins/frontend/tests/code.rs`)
 
@@ -101,4 +103,4 @@ The design is approved: `src/instrumentation.ts` stays reported, and the help fo
 
 ## Resume point
 
-The design is approved. Next, after GO: a branch from `origin/main`, the code, the tests, the page and the changelog.
+The code, the tests, the page and the changelog are written. Next: a short run on the farm, then the review.

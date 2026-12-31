@@ -854,6 +854,104 @@ fn env_access_sends_a_next_js_read_to_the_module_of_its_key() {
 }
 
 #[test]
+fn env_access_lets_next_s_instrumentation_read_the_runtime() {
+    let guide = r#"export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    await import("./instrumentation-node");
+  }
+  if (process.env.NEXT_RUNTIME === "edge") {
+    await import("./instrumentation-edge");
+  }
+}
+
+const onEdge = () => process.env.NEXT_RUNTIME === "edge";
+
+export async function onRequestError() {
+  if (onEdge() || process.env.NEXT_RUNTIME === "edge") {
+    await import("./on-request-error-edge");
+  }
+}
+"#;
+    let path = "instrumentation.ts";
+    assert_eq!(check("env-access", NEXT, &[(path, guide)]), vec![]);
+
+    // Another key there is a finding, also on the line of an accepted read.
+    let beside = "export const node = process.env.NEXT_RUNTIME === \"nodejs\";\nexport const token = process.env.API_TOKEN;\nexport const both = [process.env.NEXT_RUNTIME, process.env.API_TOKEN];\n";
+    assert_eq!(
+        check("env-access", NEXT, &[(path, beside)]),
+        vec![row("outside", path, Some(2)), row("outside", path, Some(3))]
+    );
+
+    // So is any form but the literal member. The help keeps the key in the file when it is the only one.
+    let here = "read it here as process.env.NEXT_RUNTIME";
+    let secret = "read the key in src/shared/config/server-environment.ts and import the typed value in server code; only if the value may be public, name the key NEXT_PUBLIC_<KEY> and read it in src/shared/config/environment.ts";
+    let by_name = "read each key by its name, a NEXT_PUBLIC_<KEY> in src/shared/config/environment.ts and any other in src/shared/config/server-environment.ts, and import the typed value from there";
+    for (text, help) in [
+        (
+            "export const runtime = process.env[\"NEXT_RUNTIME\"];\n",
+            here,
+        ),
+        ("const { NEXT_RUNTIME } = process.env;\n", here),
+        ("const { NEXT_RUNTIME: runtime } = process.env;\n", here),
+        (
+            "export const runtime = import.meta.env.NEXT_RUNTIME;\n",
+            here,
+        ),
+        ("export const token = process.env.API_TOKEN;\n", secret),
+        ("const { NEXT_RUNTIME, API_TOKEN } = process.env;\n", secret),
+        ("const { NEXT_RUNTIME, ...rest } = process.env;\n", by_name),
+        (
+            "export const read = (key: string) => process.env[key];\n",
+            by_name,
+        ),
+        ("export const all = process.env;\n", by_name),
+    ] {
+        let files = [(path, text)];
+        assert_eq!(
+            check("env-access", NEXT, &files),
+            vec![row("outside", path, Some(1))],
+            "{text}"
+        );
+        assert_eq!(support::helps("env-access", NEXT, &files), [help], "{text}");
+    }
+}
+
+#[test]
+fn env_access_reports_next_s_runtime_in_every_other_file() {
+    let read = "export const edge = process.env.NEXT_RUNTIME === \"edge\";\n";
+    // Next.js does not load `src/instrumentation.ts` beside a root `app/`.
+    for path in [
+        "instrumentation-client.ts",
+        "middleware.ts",
+        "proxy.ts",
+        "app/layout.tsx",
+        "src/instrumentation.ts",
+        "src/shared/lib/runtime.ts",
+    ] {
+        assert_eq!(
+            check("env-access", NEXT, &[(path, read)]),
+            vec![row("outside", path, Some(1))],
+            "{path}"
+        );
+    }
+    let browser = "src/shared/config/environment.ts";
+    assert_eq!(
+        check("env-access", NEXT, &[(browser, read)]),
+        vec![row("prefix", browser, Some(1))]
+    );
+
+    for pack in [VITE, START, LIBRARY] {
+        for path in ["src/instrumentation.ts", "src/shared/lib/runtime.ts"] {
+            assert_eq!(
+                check("env-access", pack, &[(path, read)]),
+                vec![row("outside", path, Some(1))],
+                "{pack}: {path}"
+            );
+        }
+    }
+}
+
+#[test]
 fn env_access_names_the_module_a_start_app_s_read_belongs_in() {
     let files = [(
         "src/entities/user/model/store.ts",
