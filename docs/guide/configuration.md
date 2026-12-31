@@ -25,7 +25,7 @@ project when it moves to another repository.
 `gate list --origin` prints every setting of every project with the file and section it came from.
 
 ```toml
-#:schema https://github.com/ElsiKora/Gate/releases/download/v0.3.12/gate.schema.json
+#:schema https://github.com/ElsiKora/Gate/releases/download/v0.3.13/gate.schema.json
 ```
 
 ## ✅ Validation
@@ -56,7 +56,7 @@ out until the pin has moved.
 
 ```toml
 [gate]
-version = "0.3.12"
+version = "0.3.13"
 ```
 
 | Key | Meaning |

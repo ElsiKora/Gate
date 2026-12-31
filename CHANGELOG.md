@@ -8,7 +8,16 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
-## Unreleased
+## [0.3.13](https://github.com/ElsiKora/Gate/compare/v0.3.12...v0.3.13) (2026-12-31)
+
+The plugin interface stays `gate:plugin@0.3.0`. No plugin is released with it: every plugin keeps its version, and every
+0.3 plugin release still loads in core 0.3.13; `ledger` must be 0.3.3 or later, as with core 0.3.4.
+
+To upgrade, set `[gate] version = "0.3.13"` and run `gate lock` and `gate sync`. No rule reports anything new.
+
+The first run after the upgrade loads every plugin and runs every rule again. A plugin that 0.3.12 has compiled is not
+compiled again. The answers about generated files at past commits are computed once more, so the first run of the
+history rules on a long history is slow.
 
 ### Bug Fixes
 
@@ -19,6 +28,7 @@ Each shared plugin keeps its own changelog next to its code.
   configuration of a commit (`--push`, `--rev`) the error names the commit, also when the configuration can be
   read. A configuration error stays as it was when the versions are the same, or the root
   `gate.toml` names none or is not valid TOML.
+  ([54041d1](https://github.com/ElsiKora/Gate/commit/54041d13635fd252ad0cde650c91253bd872910b))
 
 ## [0.3.12](https://github.com/ElsiKora/Gate/compare/v0.3.11...v0.3.12) (2026-12-31)
 

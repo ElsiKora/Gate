@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed |
-| Release | the next core |
+| Status | merged 2026-12-31 |
+| Release | core 0.3.13 |
 | Writer | a writer session on `task/T-188-core-version-first` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
 | Depends on | - |
@@ -170,7 +170,6 @@ Yes to the design.
 
 ## Resume point
 
-The short run of `288e9f8e` (clippy and the tests of `gate-host` and `gate`) is green, and the review found no fault
-in the code. Its three findings are mended: the guide says when the versions are compared, the staged test reads
-the file from the index alone, and this file is current. Next: the full round on the release branch and the
-release with core 0.3.13.
+Done. The short run of `288e9f8e` (clippy and the tests of `gate-host` and `gate`) exits 0, and the independent review
+found no fault in the code; its points on the guide, one test and this file are mended. The full round belongs to
+the release, T-189.

@@ -28,7 +28,7 @@ The root `gate.toml`:
 
 ```toml
 [gate]
-version = "0.3.12"
+version = "0.3.13"
 
 [workspace]
 projects = "pnpm"
