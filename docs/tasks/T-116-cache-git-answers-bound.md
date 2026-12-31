@@ -22,7 +22,9 @@ stored.
 1. An answer that no run has used within the prune's age bound is removed by that prune. An answer
    a run used stays.
 2. A run reads no more git answer files than it does today, and the times it sets and the files it writes
-   are together no more than today. A run that learned nothing writes at most one file a day.
+   are together no more than today. A run that learned nothing can write one file, when an answer it used
+   was marked more than a day ago; so each answer causes at most one such write a day. Runs that use
+   different answers can each write one on the same day.
 3. A removed answer is asked again of git. It is never served wrong.
 4. Nothing changes for a cache that is pruned without `--older-than`.
 
@@ -93,7 +95,9 @@ its size is one entry, removed whole.
   the old core would have kept. An answer nobody uses goes 31 days after the last run of the old core.
 - **Before any run**: a file goes by its own time, as today, and its lines have the same time.
 - **An old core on the same cache** goes on reading the files. When it merges, the marks are lost; the next run of
-  the new core marks again from the file's time. Answers then stay longer. None goes too early.
+  the new core marks again from the file's time, and answers stay longer. But an old core sets only the time of a
+  file and no mark. So an answer that the new core marked once, and that after it only the old core uses for
+  more than the bound and a day, goes in a prune of the new core. It is asked again, never served wrong.
 
 ### Two processes at once
 
@@ -117,16 +121,20 @@ In no case is an answer served that git did not give for that very question.
   behind such results can go, and are asked again when a rule runs again.
 - When one rule's result comes from the cache and another rule asks git, the answers of the first are not marked,
   where today their file was. They can go too, and are asked again.
+- On a full disk, the prune can fail when it writes a shortened file, since the old one goes only after that. The
+  files that go whole are removed first and free space.
+- When what stays of a file equals another file that is there, the plan counts these bytes twice in what is left. The
+  cache is then smaller than the plan says.
 
 ### Tests
 
 1. `answers.rs`: a line with and without `used` is read; a `used` after the file's time is cut to it; the later of
-   two uses counts; a run marks at most once a day; it writes no more than the table says, counted on the
-   directory for each column.
+   two uses counts; a mark is set again only after a day; a run writes no more than the table says, counted on
+   the directory for each column; the merge at sixteen files; a content that cannot be stored.
 2. The plan: lines past the bound, within it, and within the extra day; a file past the bound goes whole; 0 days
    removes everything; without `--older-than` and with `--max-size` alone the plan is the one of today.
 3. The removal: the file that stays holds exactly the kept lines with their marks and its time; nothing is written
-   without `--yes`; an old file that is gone meanwhile is no error.
+   without `--yes`; an old file that is gone meanwhile is no error; one whose rest cannot be written stays.
 4. A cache as 0.3.11 writes it: the first run marks it, the first prune removes nothing, and after more than 31
    days the unused answers go.
 5. Two runs that read the same files and mark one after the other; and a run that marks between the plan and the
@@ -155,5 +163,6 @@ In no case is an answer served that git did not give for that very question.
 
 ## Resume point
 
-2026-12-31: approved and written: code, tests, guide, architecture, changelog. Not compiled yet. Next: the short run
-of `gate-host` and `gate` on the farm.
+2026-12-31: approved and written: code, tests, guide, architecture, changelog. The short run of
+`1257a4f5` failed three new tests for the order of the keys in a line; mended. The review said merge after fixes;
+they are written, not compiled. Next: the run of `gate-host` and `gate`, and the second look.

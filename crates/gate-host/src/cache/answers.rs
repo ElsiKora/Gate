@@ -9,9 +9,10 @@
 //!
 //! A line holds one answer and its mark, the second of its last use, which `gate cache prune
 //! --older-than` bounds. A line without one, as a core before 0.3.12 writes it, was used when its
-//! file was. A run marks at most once in [`MARK_EVERY`]: when an answer it used was marked longer
-//! ago, or a line has no mark, it merges the files whatever their number and sets the marks as it
-//! writes them. Otherwise it only sets the times of the files it read.
+//! file was. The mark of an answer is set again once it is older than [`MARK_EVERY`]: when an answer
+//! a run used has such a mark, or a line has none, the run merges the files whatever their number
+//! and sets the marks of all it used as it writes them. Otherwise it only sets the times of the files
+//! it read.
 //!
 //! A `read-at` answer is the id of the blob a path names at a commit; the blob's content is stored
 //! once by its id under `git/blobs/`, so a later run reads it without git.
@@ -264,8 +265,8 @@ impl Line {
     }
 }
 
-/// The line's JSON, its keys always in this order: whether `serde_json` keeps or sorts the keys of an
-/// object depends on a feature any crate of the build can turn on, and a file is named by its text.
+/// The line's JSON, its keys always in this order, with or without the `preserve_order` of
+/// `serde_json`, which the workspace turns on: a file is named by its text.
 impl std::fmt::Display for Line {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let answer = match &self.answer {
@@ -835,6 +836,34 @@ mod tests {
     }
 
     #[test]
+    fn a_run_that_learns_beside_sixteen_files_merges_them_though_no_mark_is_due() {
+        let directory = tempfile::tempdir().expect("cache");
+        let cache = Cache::at(directory.path());
+        let recent = now() - DAY / 2;
+        let digits: Vec<char> = "0123456789abcdef".chars().collect();
+        for digit in &digits[..15] {
+            put(&cache, vec![line(*digit, Some(recent))], recent);
+        }
+        assert_eq!(run(&cache, "0", "", now()), (0, 15, 0), "nothing learned");
+        for (path, ..) in stored(&cache) {
+            set_time(&path, recent);
+        }
+        // The sixteenth file, still beside the others; the next run would make a seventeenth.
+        assert_eq!(run(&cache, "0", "f", now()), (1, 15, 0));
+        for (path, ..) in stored(&cache) {
+            set_time(&path, recent);
+        }
+        let mut answers = Answers::load(&cache);
+        let next: Question = ("tree", vec!["0123".repeat(10)]);
+        answers.learn(next.clone(), answer());
+        answers.store(&cache).expect("store");
+        let files = stored(&cache);
+        assert_eq!(files.len(), 1, "one file for sixteen");
+        assert_eq!(files[0].2.len(), 17);
+        assert!(files[0].2.iter().any(|line| line.question == next));
+    }
+
+    #[test]
     fn a_mark_that_cannot_be_written_is_no_error_and_leaves_every_file() {
         let directory = tempfile::tempdir().expect("cache");
         let cache = Cache::at(directory.path());
@@ -990,6 +1019,16 @@ mod tests {
             assert!(!file.exists());
             assert_eq!(stored(&cache), [(path.clone(), expected, lines.clone())]);
         }
+
+        // What stays cannot be written: the file with all its answers is still there.
+        let file = put(&cache, whole(), old);
+        let tmp = directory.path().join("tmp");
+        std::fs::remove_dir_all(&tmp).expect("remove tmp");
+        std::fs::write(&tmp, "").expect("block tmp");
+        replace(&cache, &file, &keeps).expect_err("no temporary file can be made");
+        assert!(file.exists());
+        std::fs::remove_file(&tmp).expect("free tmp");
+        std::fs::remove_file(&file).expect("remove");
 
         // A file replaced by its own content stays.
         replace(&cache, path, &keeps).expect("replace");

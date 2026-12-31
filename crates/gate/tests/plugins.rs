@@ -8679,6 +8679,54 @@ fn a_stored_git_answer_no_run_uses_is_pruned_and_asked_again_when_it_is_needed()
 }
 
 #[test]
+fn a_file_content_that_cannot_be_stored_leaves_the_answer_files_used_now() {
+    let repo = probe_repo(
+        r#""probe/git" = { level = "error", options = { changed_paths = [["HEAD~1", "HEAD"]] } }"#,
+    );
+    for message in ["first", "second"] {
+        repo.write("apps/one/a.txt", &format!("{message}\n"));
+        repo.commit(message);
+    }
+    probe_timings(&repo);
+    let git = repo.cache.path().join("git");
+    let files = files_below(&git.join("answers"));
+    assert_eq!(files.len(), 1, "{files:?}");
+    used_days_ago(&files[0], 5);
+
+    // A file stands where the directory of the contents belongs.
+    std::fs::write(git.join("blobs"), "").expect("block the contents");
+    let config = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    repo.write(
+        "gate.toml",
+        &config.replace(
+            r#"changed_paths = [["HEAD~1", "HEAD"]]"#,
+            r#"changed_paths = [["HEAD~1", "HEAD"]], read_at = [["HEAD~1", "a.txt"]]"#,
+        ),
+    );
+    let (messages, _, stderr) = probe_timings(&repo);
+    assert!(
+        messages.contains(&"read-at HEAD~1:a.txt: first".to_owned()),
+        "{messages:?}"
+    );
+    assert!(
+        stderr.contains("gate: warning: cannot write to the cache"),
+        "{stderr}"
+    );
+    assert_eq!(
+        files_below(&git.join("answers")),
+        files,
+        "no answer is stored"
+    );
+    let time = std::fs::metadata(&files[0])
+        .and_then(|metadata| metadata.modified())
+        .expect("time");
+    assert!(
+        time.elapsed().expect("in the past") < Duration::from_hours(24),
+        "the run used the file"
+    );
+}
+
+#[test]
 fn a_used_result_survives_older_than_and_a_pruned_one_is_computed_again() {
     let repo = probe_repo(
         r#""probe/git" = { level = "error", options = { read_at = [["HEAD~1", "a.txt"]] } }"#,
