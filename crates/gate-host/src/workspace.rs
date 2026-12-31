@@ -125,6 +125,14 @@ impl Workspace {
     /// names hooks or CI jobs `gate sync` would refuse, or a workspace file the configuration names
     /// is missing.
     pub fn from_snapshot(snapshot: Snapshot) -> Result<Self> {
+        Self::from_shared(Arc::new(snapshot))
+    }
+
+    /// [`Workspace::from_snapshot`] for a caller that still needs the snapshot after a failure.
+    ///
+    /// # Errors
+    /// As [`Workspace::from_snapshot`].
+    pub(crate) fn from_shared(snapshot: Arc<Snapshot>) -> Result<Self> {
         let root = Config::load(&snapshot, FILE_NAME, Kind::Root)?;
         let mut everywhere = snapshot.take_asked();
         snapshot.record();
@@ -172,7 +180,7 @@ impl Workspace {
         let (settings, inputs) = merge_settings(&root, &projects, &configs, asked_by_directory)?;
 
         let mut opened = Self {
-            snapshot: Arc::new(snapshot),
+            snapshot,
             root: Arc::new(root),
             projects,
             configs: Arc::new(configs),

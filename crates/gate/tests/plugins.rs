@@ -715,6 +715,32 @@ fn a_generator_failing_under_the_fallback_answers_its_paths_as_produced_only() {
     );
 }
 
+#[test]
+fn a_commit_of_another_core_is_answered_by_the_runs_configuration() {
+    let repo =
+        probe_repo(r#""probe/git" = { level = "error", options = { sync_state = ["HEAD~1"] } }"#);
+    let adopted = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    repo.write(
+        "gate.toml",
+        "[gate]\nversion = \"9.9.9\"\n\n[later]\nkey = true\n",
+    );
+    repo.write("apps/one/gen/a.md", "a\n");
+    repo.commit("a configuration of a later core, with a key this one does not know");
+    repo.write("gate.toml", &adopted);
+    repo.write(
+        "apps/one/gate.toml",
+        &writing(r#"files = { "gen/a.md" = "a\n" }"#),
+    );
+    repo.commit("back to this core");
+
+    let (code, messages) = probe_check(&repo, &[]);
+    assert_eq!(code, Some(1), "{messages:?}");
+    assert_eq!(
+        messages,
+        ["sync-state HEAD~1: produced gen/a.md; drift none"]
+    );
+}
+
 /// The `sync-state` answers stored in `repo`'s cache.
 fn stored_answers(repo: &Repo) -> usize {
     stored_answer_files(repo).len()

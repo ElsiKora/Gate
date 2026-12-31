@@ -190,10 +190,15 @@ fn core_archive() -> Vec<u8> {
 
 /// The core's release of ElsiKora/Gate on the fixture, which stands in for github.com.
 fn core_release(server: &Server, archive: &[u8], delay: Duration) {
+    core_release_of(server, VERSION, archive, delay);
+}
+
+/// [`core_release`] of core `version`.
+fn core_release_of(server: &Server, version: &str, archive: &[u8], delay: Duration) {
     let mut assets = Vec::new();
     for (index, target) in TARGETS.into_iter().enumerate() {
         let name = format!("gate-{target}.tar.gz");
-        let path = format!("/ElsiKora/Gate/releases/download/v{VERSION}/{name}");
+        let path = format!("/ElsiKora/Gate/releases/download/v{version}/{name}");
         server.route(&path, Route::ok(archive).delayed(delay));
         assets.push((
             name,
@@ -214,10 +219,7 @@ fn core_release(server: &Server, archive: &[u8], delay: Duration) {
         })
         .collect();
     server.serve(
-        concat!(
-            "/repos/ElsiKora/Gate/releases/tags/v",
-            env!("CARGO_PKG_VERSION")
-        ),
+        &format!("/repos/ElsiKora/Gate/releases/tags/v{version}"),
         release_json(&listed),
     );
 }
@@ -367,6 +369,52 @@ fn init_writes_the_launcher_and_lock_and_the_launcher_runs_the_pinned_core() {
         "a second init keeps the launcher and the lock: {}",
         text(&output.stdout)
     );
+}
+
+#[test]
+fn lock_and_init_name_what_to_take_out_before_the_pin_moves_to_another_core() {
+    let server = Server::start();
+    core_release_of(&server, "9.9.9", &core_archive(), Duration::ZERO);
+    let repo = Repo::new();
+    let asking = |version: &str, extra: &str| format!("[gate]\nversion = \"{version}\"\n{extra}");
+    let refused = "\n[hooks]\npre-commit = [\"check --staged | tee log\"]\n";
+    let refusal = "gate: configuration error: gate.toml:4: [hooks] pre-commit: \"check --staged | tee log\": \"|\" is shell syntax; a hook or job entry holds gate arguments only, a shell command belongs in [steps]";
+    let old_lock = pinned(&[]);
+    repo.write("gate.toml", &asking("9.9.9", refused));
+    repo.write("gate.lock", &old_lock);
+    repo.commit();
+
+    for command in ["lock", "init"] {
+        let output = repo.gate(&[command], Some(&server), &[]);
+        assert_eq!(output.status.code(), Some(2), "{command}");
+        assert_eq!(
+            text(&output.stderr),
+            format!(
+                "{refusal}; this is gate {VERSION}, and gate.toml asks for gate 9.9.9 ([gate] version), which may accept it: if gate.lock pins 9.9.9 already, run bin/gate; if not, take out what is refused here, run gate lock, then put it back\n"
+            ),
+            "{command}"
+        );
+        assert_eq!(repo.read("gate.lock"), old_lock, "{command}");
+    }
+
+    repo.write("gate.toml", &asking(VERSION, refused));
+    for command in ["lock", "init"] {
+        let output = repo.gate(&[command], Some(&server), &[]);
+        assert_eq!(output.status.code(), Some(2), "{command}");
+        assert_eq!(text(&output.stderr), format!("{refusal}\n"), "{command}");
+    }
+
+    // What the error says to do: with the refused entry taken out, the pin moves.
+    repo.write("gate.toml", &asking("9.9.9", ""));
+    let output = repo.gate(&["lock"], Some(&server), &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert!(
+        repo.read("gate.lock")
+            .contains("[core]\nversion = \"9.9.9\"\n"),
+        "{}",
+        repo.read("gate.lock")
+    );
+    server.stop();
 }
 
 #[test]

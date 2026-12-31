@@ -45,6 +45,10 @@ file, the key and what is expected, with exit code `2`:
   value it refuses, `--fail-after` not above `--warn-after`), checked with the same definition;
 - a `gate.lock` that does not match the configuration.
 
+When the root `gate.toml` asks for another core than the one that runs, that is the error instead, also with exit
+code `2`: this core cannot judge the file. Only `gate lock` and `gate init` still say what they refuse, since it
+has to be taken out until the pin has moved.
+
 ## `[gate]`
 
 ```toml

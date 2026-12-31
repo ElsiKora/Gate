@@ -467,7 +467,7 @@ fn run(start: &Path, request: &CheckRequest) -> Result<Run> {
     phase("snapshot", at);
 
     let at = Instant::now();
-    let workspace = Workspace::from_snapshot(snapshot)?;
+    let workspace = lock::open_snapshot(snapshot, lock::CORE_VERSION)?;
     lock::check_core(&workspace, lock::CORE_VERSION)?;
     let (overrides, files) = resolve_overrides(&workspace, &request.overrides)?;
     let lock = lock::verify_with(&workspace, &files.keys().cloned().collect())?;

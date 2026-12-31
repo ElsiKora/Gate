@@ -22,14 +22,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::Deserialize;
 
 use crate::cache::Sha256Sum;
-use crate::config::{PluginName, PluginSource, SettingOrigin};
+use crate::config::{FILE_NAME, PluginName, PluginSource, SettingOrigin, is_version};
 use crate::error::{Error, ErrorKind, Result};
 use crate::fetch::{self, Fetcher};
 use crate::git::Git;
+use crate::snapshot::{Snapshot, Source};
 use crate::workspace::Workspace;
 
 /// The lock file, at the repository root.
@@ -231,7 +233,7 @@ impl Lock {
         let core = match file.core {
             None => None,
             Some(core) => {
-                if !crate::config::is_version(&core.version) {
+                if !is_version(&core.version) {
                     return Err(wrong(format!(
                         "[core] version {:?} is not a version",
                         core.version
@@ -685,8 +687,9 @@ pub fn verify_with(
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Checks that the running core, version `running`, is the one the configuration asks for
-/// (`[gate] version`, which `gate.lock` pins). Every command but `gate init` and `gate lock`, which
-/// write the pin, runs this first.
+/// (`[gate] version`, which `gate.lock` pins). `gate check`, `gate baseline`, `gate list` and
+/// `gate explain` run this once the configuration is read. The other commands compare the versions
+/// only when the configuration cannot be read: see [`open`] and [`open_to_lock`].
 ///
 /// # Errors
 /// Fails with an environment error that says how to run the pinned core.
@@ -695,9 +698,97 @@ pub fn check_core(workspace: &Workspace, running: &str) -> Result<()> {
     if wanted.is_empty() || wanted == running {
         return Ok(());
     }
-    Err(Error::environment(format!(
-        "this is gate {running}, and gate.toml asks for gate {wanted} ([gate] version), which gate.lock pins; run bin/gate, which runs the pinned core, or set [gate] version to {running} and run gate lock"
-    )))
+    Err(Error::environment(match committed(workspace.snapshot()) {
+        Some(commit) => other_core_at(commit, running, &wanted),
+        None => format!(
+            "this is gate {running}, and gate.toml asks for gate {wanted} ([gate] version), which gate.lock pins; run bin/gate, which runs the pinned core, or set [gate] version to {running} and run gate lock"
+        ),
+    }))
+}
+
+/// Opens the working tree of the repository that contains `start`, for the core of version
+/// `running`; a configuration error is the version error of [`open_snapshot`] when the
+/// configuration asks for another core.
+///
+/// # Errors
+/// As [`open_snapshot`], and when the repository cannot be read.
+pub fn open(start: &Path, running: &str) -> Result<Workspace> {
+    open_snapshot(work_tree(start)?, running)
+}
+
+/// [`Workspace::from_snapshot`] for the core of version `running`. A core cannot judge the
+/// configuration of another one: when the configuration is refused and its root `gate.toml` asks
+/// for another version, the error says so, in place of the configuration error.
+///
+/// # Errors
+/// As [`Workspace::from_snapshot`], or with an environment error that says how to run the core the
+/// configuration asks for.
+pub fn open_snapshot(snapshot: Snapshot, running: &str) -> Result<Workspace> {
+    let snapshot = Arc::new(snapshot);
+    Workspace::from_shared(Arc::clone(&snapshot)).map_err(|error| {
+        let Some(wanted) = other_core(&error, &snapshot, running) else {
+            return error;
+        };
+        Error::environment(match committed(&snapshot) {
+            Some(commit) => other_core_at(commit, running, &wanted),
+            None => format!(
+                "this is gate {running}, and gate.toml asks for gate {wanted} ([gate] version), so this core cannot judge it; run bin/gate, which runs the core {LOCK_FILE} pins; if {LOCK_FILE} still pins {running}, run gate lock, which names what to take out first"
+            ),
+        })
+    })
+}
+
+/// [`open`] for `gate lock` and `gate init`, which write the pin. They need the whole
+/// configuration, so what this core refuses has to be taken out until the pin has moved: the
+/// configuration error stays, and the two versions and what to do follow it.
+///
+/// # Errors
+/// As [`Workspace::open`].
+pub fn open_to_lock(start: &Path, running: &str) -> Result<Workspace> {
+    let snapshot = Arc::new(work_tree(start)?);
+    Workspace::from_shared(Arc::clone(&snapshot)).map_err(|error| {
+        match other_core(&error, &snapshot, running) {
+            None => error,
+            Some(wanted) => Error::config(format!(
+                "{}; this is gate {running}, and gate.toml asks for gate {wanted} ([gate] version), which may accept it: if {LOCK_FILE} pins {wanted} already, run bin/gate; if not, take out what is refused here, run gate lock, then put it back",
+                error.message()
+            )),
+        }
+    })
+}
+
+/// The working tree of the repository that contains `start`.
+fn work_tree(start: &Path) -> Result<Snapshot> {
+    Snapshot::open(&Git::discover(start)?, Source::WorkTree)
+}
+
+/// The version the root `gate.toml` of `snapshot` asks for, when `error` is a configuration error
+/// and that version is not `running`. Of the file only `[gate] version` has to be right; `None`
+/// when it is missing or no version, or the file is no TOML.
+fn other_core(error: &Error, snapshot: &Snapshot, running: &str) -> Option<String> {
+    if !matches!(error.kind(), ErrorKind::Config) {
+        return None;
+    }
+    let text = snapshot.text(FILE_NAME).ok()??;
+    let table: toml::Table = text.parse().ok()?;
+    let wanted = table.get("gate")?.get("version")?.as_str()?;
+    (is_version(wanted) && wanted != running).then(|| wanted.to_owned())
+}
+
+/// The commit a snapshot was asked for by its revision (`--push`, `--rev`); `None` for the working
+/// tree and the index.
+fn committed(snapshot: &Snapshot) -> Option<&str> {
+    match snapshot.source() {
+        Source::Commit(_) => snapshot.commit(),
+        Source::WorkTree | Source::Index => None,
+    }
+}
+
+/// The version error for the configuration of a commit, which may be the one checked out or not.
+fn other_core_at(commit: &str, running: &str, wanted: &str) -> String {
+    format!(
+        "this is gate {running}, and gate.toml of commit {commit} asks for gate {wanted} ([gate] version); with that commit checked out, run bin/gate, which runs the core its {LOCK_FILE} pins; if that lock does not pin {wanted}, run gate lock there and commit it"
+    )
 }
 
 /// What [`resolve`] did.

@@ -372,9 +372,15 @@ fn check(arguments: &CheckArgs) -> Result<u8, Error> {
     Ok(exit_byte(checked.report.exit_code()))
 }
 
-/// Opens the working tree's workspace for a command that reads it, run by the core it pins.
+/// Opens the working tree's workspace. A configuration this core refuses because it is another
+/// core's is said to be that.
+fn open() -> Result<Workspace, Error> {
+    gate_host::lock::open(Path::new("."), gate_host::lock::CORE_VERSION)
+}
+
+/// [`open`] for a command that reads the workspace, run by the core it pins.
 fn workspace() -> Result<Workspace, Error> {
-    let workspace = Workspace::open(Path::new("."), Source::WorkTree)?;
+    let workspace = open()?;
     gate_host::lock::check_core(&workspace, gate_host::lock::CORE_VERSION)?;
     Ok(workspace)
 }
@@ -625,7 +631,7 @@ fn first_difference<'text>(
 /// `gate.toml` is put back when the edited file does not load or does not generate the committed
 /// workflow byte for byte.
 fn take_pins(plugins: &[PluginOverride]) -> Result<Vec<sync::pins::MovedPin>, Error> {
-    let workspace = Workspace::open(Path::new("."), Source::WorkTree)?;
+    let workspace = open()?;
     if workspace
         .root_config()
         .file()
@@ -741,7 +747,7 @@ fn sync(arguments: &SyncArgs) -> Result<u8, Error> {
     } else {
         Vec::new()
     };
-    let workspace = Workspace::open(Path::new("."), Source::WorkTree)?;
+    let workspace = open()?;
     let generators = gate_host::PluginGenerators::load(&workspace, &arguments.plugins)?;
     let outputs = sync::plan(&workspace, &generators)?;
     let owned = sync::owned(&workspace, &generators)?;
@@ -877,7 +883,7 @@ fn run(arguments: &RunCommandArgs) -> Result<u8, Error> {
     } else {
         None
     };
-    let workspace = Workspace::open(Path::new("."), Source::WorkTree)?;
+    let workspace = open()?;
     let request = run::RunRequest {
         name: arguments.name.clone(),
         changes,
@@ -931,7 +937,7 @@ fn run(arguments: &RunCommandArgs) -> Result<u8, Error> {
 }
 
 fn doctor() -> Result<u8, Error> {
-    let workspace = Workspace::open(Path::new("."), Source::WorkTree)?;
+    let workspace = open()?;
     let cache = Cache::from_env().ok();
     let checks = doctor::doctor(
         &workspace,

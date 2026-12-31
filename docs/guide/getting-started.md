@@ -160,7 +160,13 @@ after a clone, a core upgrade or a plugin bump: it compiles every plugin, so the
 wait for it (compiling is not counted toward the budget either way).
 
 To upgrade, move `[gate] version` and the plugins' pins, run `gate lock`, and only then add a key that the
-new core brings: `gate lock` still runs the old core, which refuses a key it does not know.
+new core brings: `gate lock` still runs the old core, which refuses a key it does not know. If the key is there
+already, `gate lock` names it: take it out, run `gate lock`, then put it back.
+
+A core cannot judge a `gate.toml` that asks for another core. When it refuses one, `gate check` and the other
+commands say which core the file asks for, not what they refused in it. At a push this can be the configuration
+of the pushed commit, which the error names: with that commit checked out, `bin/gate` runs the core its
+`gate.lock` pins.
 
 The `commit-msg` hook checks only the message being written, before the commit exists: with the
 rules above, `git/commit-message` checks its form and `git/no-ci-skip` refuses a CI-skip directive

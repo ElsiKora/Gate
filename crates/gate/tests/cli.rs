@@ -593,6 +593,176 @@ fn a_core_other_than_the_pinned_one_refuses_to_run() {
     }
 }
 
+/// `[hooks]` with an entry this core refuses, as an entry of a later core would be.
+const REFUSED: &str = "\n[hooks]\npre-commit = [\"check --staged | tee log\"]\n";
+
+/// What this core says about [`REFUSED`], from its line on.
+const REFUSAL: &str = "[hooks] pre-commit: \"check --staged | tee log\": \"|\" is shell syntax; a hook or job entry holds gate arguments only, a shell command belongs in [steps]";
+
+/// The monorepo's gate.toml, asking for core `version`, with `extra` appended.
+fn asking_for(version: &str, extra: &str) -> String {
+    format!(
+        "[gate]\nversion = \"{version}\"\n\n[workspace]\nprojects = \"pnpm\"\nignore = [\"samples/**\"]\n{extra}"
+    )
+}
+
+/// The whole error for a configuration of core 9.9.9 that this core refuses.
+fn cannot_judge() -> String {
+    format!(
+        "gate: environment error: this is gate {VERSION}, and gate.toml asks for gate 9.9.9 ([gate] version), so this core cannot judge it; run bin/gate, which runs the core gate.lock pins; if gate.lock still pins {VERSION}, run gate lock, which names what to take out first\n"
+    )
+}
+
+#[test]
+fn a_refused_configuration_of_another_core_is_said_to_be_another_cores() {
+    let repo = monorepo();
+    repo.write("gate.toml", &asking_for("9.9.9", REFUSED));
+    repo.commit("a hook entry of a later core");
+    for arguments in [
+        &["check"][..],
+        &["check", "--staged"],
+        &["baseline", "write"],
+        &["baseline", "prune"],
+        &["list"],
+        &["explain", "git/commit-subject"],
+        &["sync"],
+        &["sync", "--check"],
+        &["sync", "--take-pins"],
+        &["run", "first"],
+        &["doctor"],
+    ] {
+        let output = repo.gate(arguments);
+        assert_eq!(output.status.code(), Some(2), "{arguments:?}");
+        assert_eq!(stderr(&output), cannot_judge(), "{arguments:?}");
+        assert_eq!(stdout(&output), "", "{arguments:?}");
+    }
+}
+
+#[test]
+fn an_error_after_the_root_file_is_another_cores_too() {
+    for (path, contents) in [
+        (
+            "tools/gen/gate.toml",
+            "[project]\nname = \"gen\"\n\n[later]\nkey = true\n",
+        ),
+        ("gate.exceptions.toml", "later = true\n"),
+    ] {
+        let repo = monorepo();
+        repo.write(path, contents);
+        repo.commit("a key of a later core");
+        let output = repo.gate(&["check"]);
+        assert_eq!(output.status.code(), Some(2), "{path}");
+        assert!(
+            stderr(&output).starts_with(&format!("gate: configuration error: {path}:")),
+            "{path}, with the running version: {}",
+            stderr(&output)
+        );
+
+        repo.write("gate.toml", &asking_for("9.9.9", ""));
+        let output = repo.gate(&["check"]);
+        assert_eq!(output.status.code(), Some(2), "{path}");
+        assert_eq!(stderr(&output), cannot_judge(), "{path}");
+    }
+}
+
+#[test]
+fn a_configuration_error_stays_when_no_other_core_is_asked_for() {
+    let repo = monorepo();
+    for (configuration, error) in [
+        (
+            format!("[gate]\nversion = \"{VERSION}\"\n{REFUSED}"),
+            format!("gate.toml:4: {REFUSAL}"),
+        ),
+        (
+            "[gate]\n".to_owned(),
+            "gate.toml:1:1: missing field `version`".to_owned(),
+        ),
+        (
+            REFUSED.to_owned(),
+            "gate.toml: [gate] is missing; add [gate] version = \"<the core version>\"".to_owned(),
+        ),
+        (
+            "[gate]\nversion = 9\n".to_owned(),
+            "gate.toml:2:11: invalid type: integer `9`, expected a string".to_owned(),
+        ),
+        (
+            "[gate]\nversion = \"latest\"\n".to_owned(),
+            "gate.toml:2:11: \"latest\" is not a version; write <major>.<minor>.<patch>, for example \"0.1.0\"".to_owned(),
+        ),
+        (
+            "[gate]\nversion = \"9.9.9\"\n\n[hooks\n".to_owned(),
+            "gate.toml:4:7: unclosed table, expected `]`".to_owned(),
+        ),
+    ] {
+        repo.write("gate.toml", &configuration);
+        for command in ["check", "sync", "lock"] {
+            let output = repo.gate(&[command]);
+            assert_eq!(output.status.code(), Some(2), "{command}: {configuration}");
+            assert_eq!(
+                stderr(&output),
+                format!("gate: configuration error: {error}\n"),
+                "{command}: {configuration}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_commit_that_asks_for_another_core_is_named() {
+    for extra in [REFUSED, ""] {
+        let repo = monorepo();
+        repo.git(&["checkout", "-q", "-b", "later"]);
+        repo.write("gate.toml", &asking_for("9.9.9", extra));
+        repo.commit("move to a later core");
+        let tip = git_in(repo.path(), &["rev-parse", "HEAD"]);
+        let expected = format!(
+            "gate: environment error: this is gate {VERSION}, and gate.toml of commit {tip} asks for gate 9.9.9 ([gate] version); with that commit checked out, run bin/gate, which runs the core its gate.lock pins; if that lock does not pin 9.9.9, run gate lock there and commit it\n"
+        );
+        // Pushed with that commit checked out, then from a checkout whose own configuration is
+        // this core's.
+        for checked_out in ["later", "main"] {
+            repo.git(&["checkout", "-q", checked_out]);
+            for arguments in [
+                &["check", "--push", "main..later"][..],
+                &["check", "--rev", "later"],
+            ] {
+                let output = repo.gate(arguments);
+                assert_eq!(
+                    output.status.code(),
+                    Some(2),
+                    "{checked_out}: {arguments:?}"
+                );
+                assert_eq!(
+                    stderr(&output),
+                    expected,
+                    "{checked_out}: {arguments:?} {extra}"
+                );
+            }
+        }
+        let output = repo.gate(&["check"]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    }
+}
+
+#[test]
+fn sync_and_doctor_still_run_on_a_readable_configuration_of_another_core() {
+    let repo = monorepo();
+    repo.write("gate.toml", &asking_for("9.9.9", ""));
+    repo.commit("ask for another core");
+    for (arguments, summary) in [
+        (&["sync", "--check"][..], "gate sync --check: "),
+        (&["doctor"][..], "gate doctor: "),
+    ] {
+        let output = repo.gate(arguments);
+        assert!(
+            stdout(&output).contains(summary) && !stderr(&output).contains("this is gate"),
+            "{arguments:?}: {}{}",
+            stdout(&output),
+            stderr(&output)
+        );
+    }
+}
+
 const ROOT: &str = concat!(
     "[gate]\nversion = \"",
     env!("CARGO_PKG_VERSION"),

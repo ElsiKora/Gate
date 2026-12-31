@@ -8,6 +8,17 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+### Bug Fixes
+
+- **host:** a configuration that this core refuses and that asks for another core in `[gate] version` now ends
+  with an error about the two versions. Until now the error was about the first word the core did not know, as if
+  the file were wrong. The error begins with `environment error` in the place of `configuration error`; the exit
+  code stays 2. `gate lock` and `gate init` still say what they refuse, and then what to do about it. For the
+  configuration of a commit (`--push`, `--rev`) the error names the commit, also when the configuration can be
+  read. A configuration error stays as it was when the versions are the same or the file names none.
+
 ## [0.3.12](https://github.com/ElsiKora/Gate/compare/v0.3.11...v0.3.12) (2026-12-31)
 
 The plugin interface stays `gate:plugin@0.3.0`. No plugin is released with it: every plugin keeps its version, and every

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waits for the lead |
+| Status | code written, waits for the short run and the review |
 | Release | the next core |
 | Writer | a writer session on `task/T-188-core-version-first` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
@@ -35,7 +35,7 @@ configuration for a later core.
 
 ## Design
 
-Read at `011c5a35`; nothing here was run yet.
+Read at `011c5a35`. The lead approved it with three changes of text; the texts below are the changed ones.
 
 ### What happens today
 
@@ -87,7 +87,7 @@ error stays word for word. It stays too when the version is the running one.
 2. The configuration does not read, working tree or index:
 
    ```text
-   gate: environment error: this is gate 0.3.12, and gate.toml asks for gate 9.9.9 ([gate] version), so this core cannot judge it; run bin/gate, which runs the core gate.lock pins; if gate.lock still pins 0.3.12, run gate lock first
+   gate: environment error: this is gate 0.3.12, and gate.toml asks for gate 9.9.9 ([gate] version), so this core cannot judge it; run bin/gate, which runs the core gate.lock pins; if gate.lock still pins 0.3.12, run gate lock, which names what to take out first
    ```
 
    `bin/gate` goes by `gate.lock`, not by `gate.toml`. Somebody who moved the version and has not locked yet runs
@@ -95,13 +95,15 @@ error stays word for word. It stays too when the version is the running one.
 3. A commit (`--push`, `--rev`), whether its configuration reads or not:
 
    ```text
-   gate: environment error: this is gate 0.3.12, which this checkout runs, and gate.toml of commit <full id> asks for gate 9.9.9 ([gate] version); check out that commit and push or check it from there, where bin/gate runs the core its gate.lock pins; if that gate.lock does not pin 9.9.9, run gate lock there and commit it
+   gate: environment error: this is gate 0.3.12, and gate.toml of commit <full id> asks for gate 9.9.9 ([gate] version); with that commit checked out, run bin/gate, which runs the core its gate.lock pins; if that lock does not pin 9.9.9, run gate lock there and commit it
    ```
+
+   It is true when that commit is the one checked out and when it is not, so it does not say which.
 
 4. `lock` and `init`, when the configuration does not read:
 
    ```text
-   gate: configuration error: <the error of today, word for word>; this is gate 0.3.12, and gate.toml asks for gate 9.9.9 ([gate] version), which may know it: if gate.lock pins 9.9.9 already, run bin/gate; else take it out, run gate lock, then put it back
+   gate: configuration error: <the error of today, word for word>; this is gate 0.3.12, and gate.toml asks for gate 9.9.9 ([gate] version), which may accept it: if gate.lock pins 9.9.9 already, run bin/gate; if not, take out what is refused here, run gate lock, then put it back
    ```
 
 **The configuration error is left out of texts 2 and 3**: this core cannot judge the file, and one error with one
@@ -115,8 +117,8 @@ new core brings"). `lock` cannot go on without a full reading, since it needs th
   `from_snapshot` and `open` keep their signatures and results, so `git.sync-state` and the host tests that read a
   fixture with an invented version are not touched.
 - `crates/gate-host/src/lock/mod.rs`, beside `check_core`:
-  - `asked_core(snapshot)`, private: the tolerant reading.
-  - `read(snapshot, running)`: `from_snapshot`, with text 2 or 3 in the place of a configuration error. Used by
+  - `other_core(error, snapshot, running)`, private: the tolerant reading.
+  - `open_snapshot(snapshot, running)`: `from_snapshot`, with text 2 or 3 in the place of a configuration error. Used by
     `gate_host::check`.
   - `open(start, running)`: the same for the working tree. Used by `list`, `explain`, `sync`, `run` and `doctor`.
   - `open_to_lock(start, running)`: the same with text 4. Used by `lock` and `init`.
@@ -134,25 +136,32 @@ With the built `gate`, exit code 2 and the text in each, unless another is named
    configuration error is nowhere in it.
 2. The same with the unknown word in a project's `gate.toml`, and with an error in `gate.exceptions.toml` (a later
    step): `check` prints text 2.
-3. The configuration error stays word for word, compared with the whole line: the running version; no `version`;
-   `version = 9`; `version = "latest"`; broken TOML after a good `[gate]`.
+3. The configuration error stays word for word, compared with the whole line, for `check`, `sync` and `lock`: the
+   running version; no `[gate]`; no `version`; `version = 9`; `version = "latest"`; broken TOML after a good
+   `[gate]`.
 4. `check --push` from a checkout with a good configuration, over a commit that asks for `9.9.9`: text 3 with the
-   full id, once with an unknown word and once with a configuration that reads well. `check --rev` once.
+   full id, once with an unknown word and once with a configuration that reads well. The same with the pushed commit
+   checked out, and both with `check --rev`.
 5. `lock` and `init` with an unknown word and `9.9.9`: text 4, with the whole error of today in it, and
-   `gate.lock` keeps its bytes. With the running version: the error of today alone.
+   `gate.lock` keeps its bytes. With the running version: the error of today alone. With the refused word taken
+   out, `lock` pins `9.9.9` from a release on a local server.
 6. `git.sync-state` over a commit that asks for `9.9.9` and has an unknown word: the same answer as today, by the
    run's configuration.
-7. The existing test `a_core_other_than_the_pinned_one_refuses_to_run` stays unchanged, and gets one case beside
+7. The existing test `a_core_other_than_the_pinned_one_refuses_to_run` stays unchanged, and gets a test beside
    it: `sync --check` and `doctor` with a readable configuration for `9.9.9` print no version error, as today.
 
 Test 1 must fail without the change for each command, and test 5 without `open_to_lock`.
 
-### Questions for the lead
+### The lead's answer
 
-1. `lock` and `init` keep the configuration error in front (text 4). Is that right? The writer advises yes.
-2. `sync`, `run` and `doctor` still run with another core than the one asked for when the configuration reads
-   well; point 6 of the outcome says so. An old core can then write the hooks of a newer one's configuration.
-   The writer advises to leave it here and to open a task of its own if it is to change.
+Yes to the design.
+
+1. `lock` and `init` keep the configuration error in front.
+2. `sync`, `run` and `doctor` stay as they are for a configuration that reads well. Only the comment of
+   `check_core` is corrected. The lead keeps a note of the rest.
+3. Text 2 says what `gate lock` will do, text 3 is true for a commit that is checked out too, and text 4 says what
+   to take out. Point 3 of the outcome asked the text to say that the checkout has another core; the lead dropped
+   that part, since it is not always so.
 
 ## Proof
 
@@ -161,5 +170,6 @@ Test 1 must fail without the change for each command, and test 5 without `open_t
 
 ## Resume point
 
-The design is written; no product code yet. Next: the lead's answer to the design and its two questions, then the
-code.
+The code, the tests, the guide and the changelog are written on the branch, not compiled yet. The lines of today's
+errors in the tests were compared with what the released 0.3.12 prints. Next: the short run (clippy and the tests
+of `gate-host` and `gate`) and the review.
