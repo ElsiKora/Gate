@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | open (backlog; found in T-113, no date asked) |
-| Release | a later core release |
+| Status | open (next; found in T-113) |
+| Release | core 0.3.12 |
 | Writer | not assigned |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
 | Depends on | T-113 merged (`201e623`) |
