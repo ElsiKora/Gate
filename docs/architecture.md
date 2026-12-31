@@ -512,7 +512,8 @@ all = ["lint", "unit"]
   once by that id) is asked once per run and stored, except a no or a missing file at a commit the
   clone lacks, which a fetch can change: a run writes what it learned to one file under
   `git/answers/`, every later run reads them back, and the files are merged into one when they
-  pass sixteen. `sync-state` answers are stored by commit id. A call's
+  pass sixteen. Each answer carries its last use; a run that used one marked more than a day ago
+  merges the files too and marks what it used. `sync-state` answers are stored by commit id. A call's
   findings are stored with the read set that proves them (see the result cache above): answers that
   depend on refs (`head`, `branch`, `range`, `resolve`, `log` of a range with a ref) are recorded
   there by the commit ids they returned, so a moved ref re-runs the call, and the re-run asks git
@@ -809,7 +810,8 @@ The first readers raised these points; each is settled:
   Results and declarations (each stored by plugin) and git answers are derived, recomputed on a
   miss: `prune` removes those of an unpinned plugin and the stored contents no answer names, and
   `--older-than <days> | --max-size <size>` trims them by last use, which a run sets each time it
-  uses one.
+  uses one. Of a file of git answers, `--older-than` removes the single answers no run used, at most a
+  day after the bound.
 - A dependency change re-runs the dependent project's steps; its rule results come from the cache when
   its own inputs did not change; the report says "cached" per call.
 - The speed bound applies to two runs: the full run, and `check --staged` with one changed file and a

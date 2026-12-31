@@ -323,6 +323,11 @@ fn why(reason: Reason) -> String {
             "last used more than {} ago",
             plural(usize::try_from(days).unwrap_or(usize::MAX), "day", "days")
         ),
+        Reason::OlderAnswers { removed, of, days } => format!(
+            "{removed} of {}, last used more than {} ago; the file stays with the others",
+            plural(of, "answer", "answers"),
+            plural(usize::try_from(days).unwrap_or(usize::MAX), "day", "days")
+        ),
         Reason::OverSize(max) => format!("least recently used, over --max-size {}", size(max)),
     }
 }
