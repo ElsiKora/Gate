@@ -39,6 +39,8 @@ read.
   and one in properties that are spread (`{...given}`).
 - A role in a call without the option [`roles-in-calls`](#options), and with it what a function returns that the call gets:
   `useMemo(() => "dialog", [])`.
+- A role that is computed in another way, also in a call: put together with `+` (`"button " + rest`), taken by name (`{ … }.open`), by
+  two keys, from a choice of two objects, through `?.[…]`, or from what a call returns (`pick("button")[0]`).
 
 Packs: all four.
 

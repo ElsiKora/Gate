@@ -9,9 +9,11 @@ versioning; a rule id, aspect, option or finding message that changes is a break
 `role={{ open: "dialog", shut: "group" }[state]}`. The rule passed it over before.
 
 **In a project that sets `forbid-made-colors` of `frontend/colors`**, a made color is now also reported when a sign or a dot stands
-before what is computed, `` `hsl(-${turn}deg 50% 50%)` ``, or a sign before a variable of SCSS or Less, `hsl(-$turn, 50%, 50%)`.
+before what is computed, `` `hsl(-${turn}deg 50% 50%)` ``, or a sign before a variable of any kind, `hsl(-$turn, 50%, 50%)`, `hsl(-var(--turn) 50% 50%)`.
 
-No finding that is there changes.
+A finding that is there stays as it is, with one rare exception under `forbid-made-colors`: where such a color holds another made
+one, the outer is now reported in place of the inner, as for every made color. `hsl(-$turn, 50%, lightness(rgba($main, 1)))` gave
+`rgba($main, 1)` and now gives the whole.
 
 ### Features
 
