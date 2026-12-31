@@ -3,6 +3,22 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+With the pack `nextjs`, a finding of `frontend/env-access#outside` goes: the literal `process.env.NEXT_RUNTIME` in
+the `instrumentation.ts` at the project root. No finding is new. **A project that accepted that finding** has an entry that may
+now match nothing, and the check fails with an error that names it:
+
+- `gate/exceptions` for an exception with the target `instrumentation.ts#process.env`: remove it from `gate.exceptions.toml`.
+  It accepts every read of `process.env` in that file. If it still accepts another one, it is not reported, and stays.
+- `gate/baseline` for an entry of `gate/baseline.json`: run `bin/gate baseline prune`, which removes it.
+
+### Bug Fixes
+
+- `frontend/env-access` accepts `process.env.NEXT_RUNTIME` in Next.js's `instrumentation.ts`, where Next.js's guide reads it.
+  For the same key in most other forms there, the help now says to read it as `process.env.NEXT_RUNTIME`. It sent the key to
+  an environment module before. A help is no part of a finding's key, so exceptions and baselines hold.
+
 ## [0.4.4](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.3...plugin-frontend-v0.4.4) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.

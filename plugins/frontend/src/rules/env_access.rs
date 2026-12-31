@@ -1,7 +1,7 @@
 //! `frontend/env-access`: one module reads the environment, each key by a literal member, with the
 //! pack's public prefix in the module the browser loads; Next.js and `TanStack` Start keep server
 //! keys in a second module, which starts with their server-only import; a library reads no
-//! environment.
+//! environment. Next.js's `instrumentation.ts` may read the one key its guide reads there.
 
 use gate_sdk::{NoOptions, Rule, Run};
 use gate_typescript::SourceFile;
@@ -78,6 +78,14 @@ const VITE_BUILT_INS: [&str; 5] = ["BASE_URL", "DEV", "MODE", "PROD", "SSR"];
 
 /// The keys Next.js inlines without its public prefix.
 const NEXT_BUILT_INS: [&str; 1] = ["NODE_ENV"];
+
+/// The file whose code Next.js runs in each of its runtimes, at the root of a project with a root
+/// `app/`. It compares [`NEXT_RUNTIME`] to import what only one of them supports:
+/// <https://nextjs.org/docs/app/guides/instrumentation#importing-runtime-specific-code>.
+const NEXT_INSTRUMENTATION: &str = "instrumentation.ts";
+
+/// The key that names the runtime, which Next.js sets itself.
+const NEXT_RUNTIME: &str = "NEXT_RUNTIME";
 
 impl Rule<TypeScriptCall> for EnvAccess {
     type Options = NoOptions;
@@ -163,11 +171,26 @@ fn check(project: &Project<'_, '_>) -> gate_sdk::Result<Vec<Found>> {
 
         found.extend(reads(&file).iter().filter_map(|read| match module {
             Some(module) => inside(pack, module, read),
+            None if read.syntax == Syntax::Process
+                && read.key.is_some()
+                && names_the_runtime(pack, path, read) =>
+            {
+                None
+            }
             None => Some(outside(pack, path, read)),
         }));
     }
 
     Ok(found)
+}
+
+/// Whether `read` of `path` takes [`NEXT_RUNTIME`] and nothing else, in any form, in the one file that
+/// may read it.
+fn names_the_runtime(pack: Pack, path: &str, read: &Read) -> bool {
+    pack == Pack::Nextjs
+        && path == NEXT_INSTRUMENTATION
+        && !read.named.is_empty()
+        && read.named.iter().all(|key| key == NEXT_RUNTIME)
 }
 
 /// The finding about one read of `path`, which is no environment module.
@@ -197,6 +220,9 @@ fn outside(pack: Pack, path: &str, read: &Read) -> Found {
     let prefix = public_prefix(pack);
     let public_keys = read.named.iter().filter(|key| public(pack, key)).count();
     let help = match same.as_slice() {
+        _ if names_the_runtime(pack, path, read) => {
+            format!("read it here as process.env.{NEXT_RUNTIME}")
+        }
         [browser, server] if public_keys == 0 && !read.named.is_empty() => format!(
             "read the key in {} and import the typed value in server code; only if the value may be public, name the key {prefix}<KEY> and read it in {}",
             server.path, browser.path

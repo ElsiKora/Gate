@@ -22,7 +22,8 @@ The files of `src/`, of Next.js's root `app/` and Next.js's root files
 (`middleware.ts`, `proxy.ts`, `instrumentation.ts`, `instrumentation-client.ts`) are read. A read is
 `import.meta.env` or `process.env` (when the file declares no `process`):
 
-- `outside`: a read in any other file; in a library, any read at all.
+- `outside`: a read in any other file; in a library, any read at all. One read is no finding:
+  [`process.env.NEXT_RUNTIME` in Next.js's `instrumentation.ts`](#the-runtime-in-nextjss-instrumentation).
 - `dynamic`: in an environment module, a read other than a literal member: `env[key]`, destructuring,
   spreading, passing `env` along.
 - `prefix`: in the module the browser loads, a key without the pack's public prefix: `VITE_` (or
@@ -41,6 +42,25 @@ Packs: all four; `server-guard` and the module of server keys for `tanstack-star
 Scope: project. Language: `typescript`. Reads history: no. Aspects: `outside`, `dynamic`, `prefix`, `server-guard`. Findings
 name their path as the target unless the text above names another.
 
+### The runtime in Next.js's instrumentation
+
+Next.js runs `instrumentation.ts` in each of its runtimes and sets `NEXT_RUNTIME` to the name of the one that runs. Its
+[guide](https://nextjs.org/docs/app/guides/instrumentation#importing-runtime-specific-code) compares the key in that
+file, to import what only one runtime supports. So in the pack `nextjs` the literal `process.env.NEXT_RUNTIME` is no
+finding anywhere in the `instrumentation.ts` at the project root, and neither is `process.env?.NEXT_RUNTIME`:
+
+```ts
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    await import("./instrumentation-node");
+  }
+}
+```
+
+Any other key there is `outside`, and so is this key in another form, such as `const { NEXT_RUNTIME } = process.env`, or in any
+other file that is no environment module. That includes `src/instrumentation.ts`: Next.js looks for the file beside the
+`app/` it uses, which in this pack is the one at the root, so it never loads one in `src/`. Move the file to the project root.
+
 ## Options
 
 None. The rule reads the plugin's `pack` ([the plugin's page](README.md)).
@@ -56,7 +76,8 @@ error frontend/env-access src/shared/config/environment.ts:2
 
 Read each key once, as `import.meta.env.VITE_<KEY>` or `process.env.NEXT_PUBLIC_<KEY>`, in the pack's
 module, export it typed, and import the value elsewhere. In Next.js, read server keys in
-`server-environment.ts`, which starts with `import "server-only"`. A library takes its values from its caller.
+`server-environment.ts`, which starts with `import "server-only"`; in `instrumentation.ts`, read the runtime as
+`process.env.NEXT_RUNTIME`. A library takes its values from its caller.
 
 In Next.js and TanStack Start, re-export the server's values from `src/shared/config/index.server.ts` and import
 them in server code as `@/shared/config/index.server`; browser code that imports them does not build. A key that
