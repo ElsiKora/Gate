@@ -8,7 +8,14 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
-## Unreleased
+## [0.3.11](https://github.com/ElsiKora/Gate/compare/v0.3.10...v0.3.11) (2026-12-31)
+
+The plugin interface stays `gate:plugin@0.3.0`. One plugin is released with it, `frontend` at 0.4.5; the other twelve keep
+their versions. Every 0.3 plugin release still loads in core 0.3.11; `ledger` must be 0.3.3 or later, as with core
+0.3.4.
+
+To upgrade, set `[gate] version = "0.3.11"`, move the pin of `frontend` if you use it, and run `gate lock` and `gate
+sync`. The first run after the upgrade compiles every plugin again.
 
 Some lines of `gate check`, `gate sync` and `gate sync --check` change: in the text format and in the GitHub
 format, a finding without a file names its project or the repository. The one seen most is what a `commit-msg`
@@ -24,7 +31,7 @@ hook prints for a bad message: `error[git/commit-message#type-empty] repository:
   `scope: project web` or `scope: repository` to the message. What a generator reports names its project too,
   or the repository for one of the root's `[generate]`. A finding with a file, a commit of a repository-scope
   rule and the core's own findings about the run, such as `gate/budget`, are printed as before. Fingerprints,
-  baselines and exceptions do not change.
+  baselines and exceptions do not change. ([ce5ed87](https://github.com/ElsiKora/Gate/commit/ce5ed873281bd1a01ce07c01107df9486c1ae5e4))
 
 ## [0.3.10](https://github.com/ElsiKora/Gate/compare/v0.3.9...v0.3.10) (2026-12-30)
 

@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed, waits for the merge |
-| Release | a later `frontend` |
+| Status | done (merged 2026-12-31, not released yet) |
+| Release | `frontend` 0.4.5 |
 | Writer | a writer session on `task/T-181-frontend-next-runtime` |
 | Reviewer | an independent review session |
 | Depends on | - |
@@ -103,4 +103,4 @@ The design is approved: `src/instrumentation.ts` stays reported, and the help fo
 
 ## Resume point
 
-Reviewed: merge, with two small points on the changelog, the page and a test, which are in. It waits for the merge.
+2026-12-31: merged. It is released with T-183.

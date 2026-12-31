@@ -3,7 +3,9 @@
 All notable changes to the `frontend` plugin are recorded here. The plugin follows semantic
 versioning; a rule id, aspect, option or finding message that changes is a breaking change.
 
-## Unreleased
+## [0.4.5](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.4...plugin-frontend-v0.4.5) (2026-12-31)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.11.
 
 **In a project that has `frontend/native-controls` on**, a role is now read that a key takes from an object or a list written there,
 `role={{ open: "dialog", shut: "group" }[state]}`. The rule passed it over before.
@@ -26,16 +28,16 @@ now match nothing, and the check fails with an error that names it:
 ### Features
 
 - `frontend/native-controls` takes the option `roles-in-calls`, off by default: a role counts in what a call gets too,
-  `role={pick("button")}`.
+  `role={pick("button")}`. ([b8bf4bf](https://github.com/ElsiKora/Gate/commit/b8bf4bff20a5b3aa4de33998ad6b444285d5a35b))
 
 ### Bug Fixes
 
-- `frontend/native-controls` reads a role chosen by key.
+- `frontend/native-controls` reads a role chosen by key. ([b8bf4bf](https://github.com/ElsiKora/Gate/commit/b8bf4bff20a5b3aa4de33998ad6b444285d5a35b))
 - `frontend/colors` with `forbid-made-colors` reads a color whose first number is computed after a sign or a dot, and one
-  with a sign before its variable.
+  with a sign before its variable. ([b8bf4bf](https://github.com/ElsiKora/Gate/commit/b8bf4bff20a5b3aa4de33998ad6b444285d5a35b))
 - `frontend/env-access` accepts `process.env.NEXT_RUNTIME` in Next.js's `instrumentation.ts`, where Next.js's guide reads it.
   For the same key in most other forms there, the help now says to read it as `process.env.NEXT_RUNTIME`. It sent the key to
-  an environment module before. A help is no part of a finding's key, so exceptions and baselines hold.
+  an environment module before. A help is no part of a finding's key, so exceptions and baselines hold. ([e2463d1](https://github.com/ElsiKora/Gate/commit/e2463d1e2b0488b794d2e5f559e7269319ff026f))
 
 ## [0.4.4](https://github.com/ElsiKora/Gate/compare/plugin-frontend-v0.4.3...plugin-frontend-v0.4.4) (2026-12-30)
 

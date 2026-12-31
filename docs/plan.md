@@ -204,10 +204,11 @@ reference for every ported rule is the reference implementation, outside this re
 | T-176 | - | Gate checks itself with the released 0.3.10 | done (lock, sync and check exit 0) | T-174 |
 | T-177 | frontend 0.4.4 | The UI-kit rules can be stricter: every component judged by its class, a package for named files alone, made colors, a kit folder without a component | merged 2026-12-30 | T-155, T-173 |
 | T-178 | cdk 0.3.3, frontend 0.4.4, nestjs 0.3.9, typescript 0.3.6 | The release of the four plugins that the fourth batch changed | released 2026-12-30 (every asset matches its published checksum) | T-172, T-173, T-177 |
-| T-179 | a later core | The text and GitHub formats name the project of a finding that has no place, or the repository | design approved | - |
-| T-180 | - | The double build runs for main and for releases only, no longer for task branches | in progress | - |
-| T-181 | a later frontend | `env-access` accepts `NEXT_RUNTIME` in Next.js's `instrumentation.ts` | design approved | - |
-| T-182 | a later frontend | `native-controls` reads a role chosen by key, and in a call with an option; `colors` reads a sign before a cut | design approved | T-177 |
+| T-179 | core 0.3.11 | The text and GitHub formats name the project of a finding that has no place, or the repository | merged 2026-12-31 | - |
+| T-180 | - | The double build runs for main and for releases only, no longer for task branches | merged 2026-12-31 | - |
+| T-181 | frontend 0.4.5 | `env-access` accepts `NEXT_RUNTIME` in Next.js's `instrumentation.ts` | merged 2026-12-31 | - |
+| T-182 | frontend 0.4.5 | `native-controls` reads a role chosen by key, and in a call with an option; `colors` reads a sign before a cut | merged 2026-12-31 | T-177 |
+| T-183 | core 0.3.11, frontend 0.4.5 | The release of what the fifth batch changed | in progress | T-179 to T-182 |
 
 ## Open after rc.1
 

@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
-| Release | a later `frontend` |
+| Status | done (merged 2026-12-31, not released yet) |
+| Release | `frontend` 0.4.5 |
 | Writer | a writer session on `task/T-182-frontend-computed-role-and-signed-color` |
 | Reviewer | an independent review session |
 | Depends on | T-177 |
@@ -148,5 +148,4 @@ option a call. So the update changes no key of a present finding either, as in `
 
 ## Resume point
 
-Code, tests, pages and changelog are written on `task/T-182-frontend-computed-role-and-signed-color`. Next: the first run on
-the farm, then the counts on the consumers' trees once the lead frees the Mac for them, then the review.
+2026-12-31: merged. The counts on the consumers' trees follow before the release, T-183.

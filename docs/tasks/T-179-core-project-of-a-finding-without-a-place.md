@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
-| Release | a later core |
+| Status | done (merged 2026-12-31, not released yet) |
+| Release | core 0.3.11 |
 | Writer | a writer session on `task/T-179-core-project-of-a-finding-without-a-place` |
 | Reviewer | an independent review session |
 | Depends on | - |
@@ -123,7 +123,4 @@ the text and the GitHub format change, and that JSON is the format for programs.
 
 ## Resume point
 
-2026-12-31: the design is written, no code. The lead approved it. The code, the tests and the texts are
-written, not compiled. Next: a short run on the farm.
-2026-12-31: the review of `67343cec` asked for five small changes; they are written. Next: the short run of the new
-tip.
+2026-12-31: merged. It is released with T-183.

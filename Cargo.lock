@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "gate"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "clap",
  "gate-host",
@@ -820,7 +820,7 @@ dependencies = [
 
 [[package]]
 name = "gate-agents-format"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "gate-markdown",
  "pulldown-cmark",
@@ -830,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "gate-host"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "clap",
  "gate-runtime",
@@ -851,7 +851,7 @@ dependencies = [
 
 [[package]]
 name = "gate-markdown"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "pulldown-cmark",
 ]
@@ -905,7 +905,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-frontend"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "gate-sdk",
  "gate-typescript",
@@ -929,7 +929,7 @@ dependencies = [
 
 [[package]]
 name = "gate-plugin-hello"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "gate-sdk",
  "gate-test",
@@ -1005,7 +1005,7 @@ dependencies = [
 
 [[package]]
 name = "gate-runtime"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "bytes",
  "gate-sdk",
@@ -1019,7 +1019,7 @@ dependencies = [
 
 [[package]]
 name = "gate-runtime-probe"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "gate-sdk",
  "serde",
@@ -1027,7 +1027,7 @@ dependencies = [
 
 [[package]]
 name = "gate-sdk"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "schemars",
  "serde",
@@ -1038,7 +1038,7 @@ dependencies = [
 
 [[package]]
 name = "gate-test"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "gate-sdk",
  "serde",
@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "gate-typescript"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
  "gate-sdk",
  "json-strip-comments",

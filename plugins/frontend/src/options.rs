@@ -3,7 +3,7 @@
 //!
 //! ```toml
 //! [plugins.frontend]
-//! source = "ElsiKora/Gate:frontend@0.4.4"
+//! source = "ElsiKora/Gate:frontend@0.4.5"
 //! options = { pack = "nextjs" }
 //! ```
 
