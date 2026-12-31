@@ -23,9 +23,10 @@
 //! while a lock names it. Everything under `results/`, `declarations/` and `git/` is derived: a
 //! run that finds it missing computes it again, so `gate cache prune` removes it when nothing can
 //! use it, and by its last use, the file's modification time, which a run sets each time it uses
-//! the file.
+//! the file. The files under `git/answers/` hold many answers each, and each answer its own last
+//! use, so `--older-than` also takes single answers out of a file that stays.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
@@ -546,8 +547,9 @@ impl Cache {
     /// stored more than a day ago (a run stores a content before the answer that names it); then,
     /// of the derived files left (under `results/`, `declarations/` and `git/`), those last used
     /// longer ago than `bounds.older_than`, and, while the whole cache is over `bounds.max_size`,
-    /// the least recently used, by path on a tie. A pinned download and `modules/` are never
-    /// removed by a bound.
+    /// the least recently used, by path on a tie. A file of git answers that `older_than` keeps loses
+    /// the single answers last used longer ago, and a day more ([`Entry::keeps`]). A pinned download
+    /// and `modules/` are never removed by a bound.
     ///
     /// # Errors
     /// As [`Cache::unreferenced`], and when a stored answer cannot be read: the contents it names
@@ -592,8 +594,13 @@ impl Cache {
             }
         }
         let git = self.git();
+        let mut answer_files = Vec::new();
         if self.directory(&git)? {
-            let answered = answers::stored_blob_files(self)?;
+            answer_files = answers::for_prune(self)?;
+            let answered: HashSet<PathBuf> = answer_files
+                .iter()
+                .flat_map(|file| file.blob_files(self))
+                .collect();
             let blobs = git.join("blobs");
             for file in derived_files(&git)? {
                 let unnamed = file.path.starts_with(&blobs) && !answered.contains(&file.path);
@@ -605,14 +612,7 @@ impl Cache {
             }
         }
         if let Some(days) = bounds.older_than {
-            let limit = Duration::from_secs(days.saturating_mul(24 * 60 * 60));
-            derived.retain(|file| {
-                let old = now.duration_since(file.used).unwrap_or_default() > limit;
-                if old {
-                    entries.push(file.entry(Reason::Older(days)));
-                }
-                !old
-            });
+            entries.extend(past_bound(&mut derived, &answer_files, days, now));
         }
         let removed: u64 = entries.iter().map(|entry| entry.bytes).sum();
         let mut left = size(&self.root).saturating_sub(removed);
@@ -631,6 +631,11 @@ impl Cache {
                     break;
                 };
                 left = left.saturating_sub(file.bytes);
+                // A file that was to lose some answers goes whole, as one entry: the bytes of those
+                // answers are out of `left` already, the rest went now.
+                if file.trimmed {
+                    entries.retain(|entry| entry.path != file.path);
+                }
                 entries.push(file.entry(Reason::OverSize(max)));
             }
         }
@@ -663,18 +668,28 @@ impl Cache {
         }
     }
 
-    /// Removes the entries [`Cache::unreferenced`] returned.
+    /// Removes the entries [`Cache::unreferenced`] or [`Cache::plan`] returned, and nothing that
+    /// came since. An entry that is gone by now is passed over. Of a file that loses some answers,
+    /// what stays is written as planned: a file has the name of its content, so it holds what it held
+    /// then. These files come last, since one can get the name of a file that goes whole.
     ///
     /// # Errors
     /// Fails on the first entry that cannot be removed, naming it.
     pub fn remove(&self, entries: &[Entry]) -> Result<()> {
-        for entry in entries {
+        let (trimmed, whole): (Vec<&Entry>, Vec<&Entry>) =
+            entries.iter().partition(|entry| entry.keeps.is_some());
+        for entry in whole.into_iter().chain(trimmed) {
             if !entry.path.starts_with(&self.root) {
                 return Err(Error::environment(format!(
                     "{} is outside the cache {}; nothing was removed past it",
                     entry.path.display(),
                     self.root.display()
                 )));
+            }
+            if let Some(keeps) = &entry.keeps {
+                answers::replace(self, &entry.path, keeps)?;
+                remove_emptied(&entry.path);
+                continue;
             }
             let removed = if entry.directory {
                 fs::remove_dir_all(&entry.path)
@@ -716,6 +731,55 @@ fn remove_emptied(file: &Path) {
     }
 }
 
+/// What `--older-than <days>` removes of `derived`: the files last used longer before `now`, and of
+/// the files of git answers left, the answers last used that long ago and a day more. A file that
+/// keeps some answers stays in `derived`, with the bytes it will have; the others leave it.
+fn past_bound(
+    derived: &mut Vec<Derived>,
+    answer_files: &[answers::AnswerFile],
+    days: u64,
+    now: SystemTime,
+) -> Vec<Entry> {
+    let limit = Duration::from_secs(days.saturating_mul(24 * 60 * 60));
+    let mut trimmed: HashMap<&Path, answers::Trimmed> = answer_files
+        .iter()
+        .filter_map(|file| Some((file.path(), file.without_unused(limit, now)?)))
+        .collect();
+    let mut entries = Vec::new();
+    derived.retain_mut(|file| {
+        if now.duration_since(file.used).unwrap_or_default() > limit {
+            entries.push(file.entry(Reason::Older(days)));
+            return false;
+        }
+        let Some(trimmed) = trimmed.remove(file.path.as_path()) else {
+            return true;
+        };
+        if trimmed.keeps.is_empty() {
+            entries.push(file.entry(Reason::Older(days)));
+            return false;
+        }
+        // The marks written out can take more than a short answer that goes.
+        let bytes = u64::try_from(trimmed.keeps.len())
+            .unwrap_or(u64::MAX)
+            .min(file.whole);
+        entries.push(Entry {
+            path: file.path.clone(),
+            directory: false,
+            bytes: file.whole - bytes,
+            reason: Reason::OlderAnswers {
+                removed: trimmed.removed,
+                of: trimmed.of,
+                days,
+            },
+            keeps: Some(trimmed.keeps),
+        });
+        file.bytes = bytes;
+        file.trimmed = true;
+        true
+    });
+    entries
+}
+
 /// Every file below `directory`, with its last use; no symbolic link is followed, and a link
 /// counts as a file.
 fn derived_files(directory: &Path) -> Result<Vec<Derived>> {
@@ -743,6 +807,8 @@ fn derived_files(directory: &Path) -> Result<Vec<Derived>> {
             files.push(Derived {
                 path,
                 bytes: metadata.len(),
+                whole: metadata.len(),
+                trimmed: false,
                 used,
             });
         }
@@ -777,10 +843,13 @@ pub struct Entry {
     pub path: PathBuf,
     /// Whether it is a directory.
     pub directory: bool,
-    /// Its size in bytes, with everything below it.
+    /// Its size in bytes, with everything below it; of a file that stays in part, what it loses.
     pub bytes: u64,
     /// Why it goes.
     pub reason: Reason,
+    /// What stays of a file of git answers that loses only some of them; `None` when the entry goes
+    /// whole.
+    pub keeps: Option<String>,
 }
 
 /// Why `gate cache prune` removes an entry.
@@ -797,6 +866,16 @@ pub enum Reason {
     OldFormat,
     /// A derived file last used more than this many days ago (`--older-than`).
     Older(u64),
+    /// Answers in a file of git answers last used more than `days` days ago (`--older-than`), and a
+    /// day more, which the last use of an answer can lag behind. The file stays with the others.
+    OlderAnswers {
+        /// How many answers go.
+        removed: usize,
+        /// How many the file holds.
+        of: usize,
+        /// The bound.
+        days: u64,
+    },
     /// A derived file removed, least recently used first, to bring the cache within this many
     /// bytes (`--max-size`).
     OverSize(u64),
@@ -805,7 +884,12 @@ pub enum Reason {
 /// A derived file: under `results/` or `git/`, with its last use.
 struct Derived {
     path: PathBuf,
+    /// Its bytes once the answers planned to go are gone.
     bytes: u64,
+    /// Its bytes now.
+    whole: u64,
+    /// Whether some of its answers are planned to go.
+    trimmed: bool,
     used: SystemTime,
 }
 
@@ -814,8 +898,9 @@ impl Derived {
         Entry {
             path: self.path.clone(),
             directory: false,
-            bytes: self.bytes,
+            bytes: self.whole,
             reason,
+            keeps: None,
         }
     }
 }
@@ -858,6 +943,7 @@ impl Entry {
             directory,
             bytes,
             reason,
+            keeps: None,
         })
     }
 }

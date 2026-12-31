@@ -4264,22 +4264,27 @@ impl GitHistory {
         loaded
     }
 
-    /// Stores the answers this run learned, after the blob contents they name.
+    /// Stores the answers this run learned, after the blob contents they name, and marks those it
+    /// used. When a content cannot be stored, no answer is, and the files read get their times.
     fn store_answers(&self) -> Result<()> {
+        let answers = self
+            .answers
+            .get()
+            .and_then(Option::as_ref)
+            .map(|answers| answers.lock().unwrap_or_else(PoisonError::into_inner));
         let blobs = std::mem::take(&mut *self.blobs.lock().unwrap_or_else(PoisonError::into_inner));
         if !blobs.is_empty() {
             let cache = Cache::from_env()?;
             for (blob, content) in &blobs {
-                crate::cache::answers::store_blob(&cache, blob, content)?;
+                if let Err(error) = crate::cache::answers::store_blob(&cache, blob, content) {
+                    if let Some(answers) = &answers {
+                        answers.set_times();
+                    }
+                    return Err(error);
+                }
             }
         }
-        if let Some(Some(answers)) = self.answers.get() {
-            answers
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .store(&Cache::from_env()?)?;
-        }
-        Ok(())
+        answers.map_or(Ok(()), |answers| answers.store(&Cache::from_env()?))
     }
 
     /// git's merge of `first` and `second`: through the run's `git merge-tree --stdin` when both
