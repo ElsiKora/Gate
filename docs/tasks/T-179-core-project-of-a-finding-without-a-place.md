@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | done (merged 2026-12-31, not released yet) |
+| Status | done (merged 2026-12-31, released with T-183) |
 | Release | core 0.3.11 |
 | Writer | a writer session on `task/T-179-core-project-of-a-finding-without-a-place` |
 | Reviewer | an independent review session |
@@ -123,4 +123,4 @@ the text and the GitHub format change, and that JSON is the format for programs.
 
 ## Resume point
 
-2026-12-31: merged. It is released with T-183.
+2026-12-31: merged. Released with T-183.

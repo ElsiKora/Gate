@@ -208,7 +208,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-180 | - | The double build runs for main and for releases only, no longer for task branches | merged 2026-12-31 | - |
 | T-181 | frontend 0.4.5 | `env-access` accepts `NEXT_RUNTIME` in Next.js's `instrumentation.ts` | merged 2026-12-31 | - |
 | T-182 | frontend 0.4.5 | `native-controls` reads a role chosen by key, and in a call with an option; `colors` reads a sign before a cut | merged 2026-12-31 | T-177 |
-| T-183 | core 0.3.11, frontend 0.4.5 | The release of what the fifth batch changed | in progress | T-179 to T-182 |
+| T-183 | core 0.3.11, frontend 0.4.5 | The release of what the fifth batch changed | released 2026-12-31 (every asset matches its published checksum) | T-179 to T-182 |
 
 ## Open after rc.1
 

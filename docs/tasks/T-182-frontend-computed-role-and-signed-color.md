@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | done (merged and measured 2026-12-31, not released yet) |
+| Status | done (merged and measured 2026-12-31, released with T-183) |
 | Release | `frontend` 0.4.5 |
 | Writer | a writer session on `task/T-182-frontend-computed-role-and-signed-color` |
 | Reviewer | an independent review session |
@@ -176,4 +176,4 @@ That the forms are found was tried in a copy of the first tree, one form to a fi
 
 ## Resume point
 
-2026-12-31: merged and measured; no finding of either consumer changes. The release, T-183, is the lead's.
+2026-12-31: merged and measured; no finding of either consumer changes. Released with T-183.

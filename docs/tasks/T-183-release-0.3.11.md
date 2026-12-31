@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | done: released 2026-12-31 |
 | Release | core 0.3.11; `frontend` 0.4.5 |
 | Writer | the lead |
 | Reviewer | an independent review session |
@@ -32,6 +32,12 @@ alone. The other twelve plugins keep their versions, and the plugin interface st
 - **T-182's counts**: no finding changes on the trees of its two consumers.
 - `scripts/release-check.sh 0.3.11`, with `--keep` for each plugin, exits 0: 147 places agree.
 
+## Released
+
+The tags stand on `be56c480`, whose two workflows on `main` passed. Both release runs succeeded. Each downloaded asset
+matches its published checksum, and `frontend` equals the farm's build of `f3abb727` byte for byte. `v0.3.11` is the latest
+release. Gate checks itself with it: `gate lock`, `gate sync` and `gate check` exit 0, and sync writes no file.
+
 ## Resume point
 
-2026-12-31: all of it is on `main`. Next: the workflows of that commit, then the two tags.
+2026-12-31: done.
