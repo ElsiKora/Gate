@@ -1,0 +1,41 @@
+# T-180: The double build runs for main and for releases only
+
+| Field | Value |
+| --- | --- |
+| Status | in progress |
+| Release | none (CI of this repository) |
+| Writer | a writer session on `task/T-180-reproducible-on-main-and-releases` |
+| Reviewer | an independent review session |
+| Depends on | - |
+| Touches | `.github/workflows/reproducible.yml`, the documents that describe when it runs, this task file |
+
+## Goal
+
+`Reproducible` builds every component twice on each push to a task branch, on a macOS runner too. These runs hold the
+macOS runners that a release waits for, and were cancelled by hand before the last releases.
+
+## Scope
+
+1. The workflow starts on a push to `main` and when a release workflow calls it, no longer on a push to `task/**`.
+2. The comparison before a release publishes its files stays as it is.
+3. What only served task branches goes too: the condition of `cancel-in-progress`, the comments, the text in the documents.
+4. The task file says what a task branch no longer proves, and where a difference shows now.
+
+## What a task branch no longer proves
+
+- A push of a task branch starts no workflow at all. `Gate` runs on a push to `main` and on pull requests. The
+  one exception is the dry run of the release-plugin action, when the push changes one of its own files.
+- **That a component builds to the same bytes twice.** A difference shows on the run of `main` after the merge,
+  and again in the release workflow, which publishes nothing before its own comparison passes.
+- **That the core builds on macOS.** No other run builds it there before a merge. A core that fails on macOS
+  shows on the run of `main`. No tag is pushed before that run is green, so nothing broken is released. The
+  lead accepted this on 2026-12-31; there is no other macOS check.
+
+## Done when
+
+- A push of the task branch starts no `Reproducible`; the task file says how that was seen.
+- `bin/gate check` exits 0.
+
+## Resume point
+
+The design is short: write it and the change together.
