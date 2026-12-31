@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use gate_host::cache::{Bounds, Cache, Entry, Reason, Sha256Sum};
 use gate_host::config::PluginName;
 use gate_host::lock::{self, Guard, LOCK_FILE, Lock, Pin, Wanted};
-use gate_host::{Error, Fetcher, Git, Source, Workspace, files};
+use gate_host::{Error, Fetcher, Git, Workspace, files};
 
 /// The launcher `gate init` writes to `bin/gate`.
 pub const LAUNCHER: &str = include_str!("launcher.sh");
@@ -39,7 +39,7 @@ pub fn lock(request: &LockRequest) -> Result<String, Error> {
             "gate lock refuses --plugin {first}: an override replaces a plugin for one gate check run and never enters gate.lock; pin the build under its release URL with gate lock --set <name>=<url> --file <path>"
         )));
     }
-    let workspace = Workspace::open(Path::new("."), Source::WorkTree)?;
+    let workspace = lock::open_to_lock(Path::new("."), lock::CORE_VERSION)?;
     let root = workspace.snapshot().git().root().to_path_buf();
     let wanted = Wanted::of(&workspace);
 
@@ -202,7 +202,7 @@ pub fn init() -> Result<String, Error> {
     let wanted = if fresh {
         Wanted::core(VERSION)
     } else {
-        Wanted::of(&Workspace::open(&root, Source::WorkTree)?)
+        Wanted::of(&lock::open_to_lock(&root, lock::CORE_VERSION)?)
     };
     let _guard = Guard::take(&git)?;
     let existing = Lock::read(&root).ok().flatten();
