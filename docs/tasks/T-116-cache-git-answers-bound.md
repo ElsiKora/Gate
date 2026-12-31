@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waiting for a run on the farm (found in T-113) |
+| Status | merged 2026-12-31 (found in T-113) |
 | Release | core 0.3.12 |
 | Writer | a writer session on `task/T-116-cache-git-answers-bound` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
@@ -163,6 +163,6 @@ In no case is an answer served that git did not give for that very question.
 
 ## Resume point
 
-2026-12-31: approved and written: code, tests, guide, architecture, changelog. The short run of
-`1257a4f5` failed three new tests for the order of the keys in a line; mended. The review said merge after fixes;
-they are written, not compiled. Next: the run of `gate-host` and `gate`, and the second look.
+2026-12-31: merged. The short run of `1257a4f5` failed three new tests for the order of the keys in a line; mended. The review
+said merge after fixes, with no fault in the product code; after the one fix round its second look at `c3ddc45f` says merge
+with no finding. The full round is in the task file of the release, T-186.

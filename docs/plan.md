@@ -141,7 +141,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-113 | next | The generated CI cache survives a move of `gate.lock`: a job restores its newest entry across a pin move, plugins and results still verified by their own keys, and prunes what the lock no longer pins before it saves | done (one fix round; clippy, build, fmt, test 1678 passed and deny exit 0 on `d729eeb`; merged) | none |
 | T-114 | next nestjs | `nestjs/kind-imports`: how code imports the files of kind folders and the rest of a resource, a new rule in no preset | done (one fix round; fmt, clippy, test 1719 passed, deny, release build and speed exit 0 on `df8b3e4`; merged) | none |
 | T-115 | next nestjs | `nestjs/typeorm-lock-owner`: every TypeORM row lock comes from one owner function through recognised read shapes, a new rule in no preset | done (one fix round; fmt, clippy, test 1694 passed, deny and release build exit 0 on `52901d53`; merged) | none |
-| T-116 | core 0.3.12 | The CI prune's age bound also removes stored git answers that no run used within it | open (next) | T-113 |
+| T-116 | core 0.3.12 | The CI prune's age bound also removes stored git answers that no run used within it | merged 2026-12-31 | T-113 |
 | T-117 | v0.3.5 | Version 0.3.5 for the core and 0.3.3 for `nestjs`, with their changelogs | done (gates green on `0dcae0d2`, 1722 tests passed; nestjs changes bytes from code, typescript, cdk and frontend only through gate-typescript and keep their versions; merged, tagged `v0.3.5` and `plugin-nestjs-v0.3.3`) | T-113, T-114, T-115 |
 | T-118 | - | Gate checks itself with the released 0.3.5: `[gate] version = "0.3.5"`, the core's pins in `gate.lock`; the four plugin pins stay at 0.3.0 | done (lock, sync and check exit 0; sync writes nothing) | T-117 |
 | T-119 | next | The generated `changes` job survives a force push: an unknown base selects every project; no listing step when no job lists `projects` | merged | none |
@@ -210,6 +210,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-182 | frontend 0.4.5 | `native-controls` reads a role chosen by key, and in a call with an option; `colors` reads a sign before a cut | merged 2026-12-31 | T-177 |
 | T-183 | core 0.3.11, frontend 0.4.5 | The release of what the fifth batch changed | released 2026-12-31 (every asset matches its published checksum) | T-179 to T-182 |
 | T-185 | - | The stand-in for `bin/gate` in the release-plugin tests ends by itself when its test is gone | merged 2026-12-31 | - |
+| T-186 | core 0.3.12 | The release of the bound on stored git answers | in progress | T-116 |
 
 ## Open after rc.1
 

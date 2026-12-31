@@ -8,7 +8,16 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
-## Unreleased
+## [0.3.12](https://github.com/ElsiKora/Gate/compare/v0.3.11...v0.3.12) (2026-12-31)
+
+The plugin interface stays `gate:plugin@0.3.0`. No plugin is released with it: every plugin keeps its version, and every
+0.3 plugin release still loads in core 0.3.12; `ledger` must be 0.3.3 or later, as with core 0.3.4.
+
+To upgrade, set `[gate] version = "0.3.12"` and run `gate lock` and `gate sync`. No rule reports anything new.
+
+The first run after the upgrade loads every plugin and runs every rule again. A plugin that 0.3.11 has compiled is not
+compiled again. The answers about generated files at past commits are computed once more, so the first run of the
+history rules on a long history is slow.
 
 ### Bug Fixes
 
@@ -20,6 +29,7 @@ Each shared plugin keeps its own changelog next to its code.
   used when the last run of 0.3.11 used the cache, so the first prune removes no more than before, and the
   unused ones go when the bound and a day have passed since. A cached result whose answers went stays; git is
   asked again only when its rule runs again. Without `--older-than` the prune does what it did.
+  ([f5f8092](https://github.com/ElsiKora/Gate/commit/f5f809228bb9c6edd9f6e3df467ffe289b45a74d))
 
 ## [0.3.11](https://github.com/ElsiKora/Gate/compare/v0.3.10...v0.3.11) (2026-12-31)
 
