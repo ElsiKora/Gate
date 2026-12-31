@@ -21,6 +21,17 @@ macOS runners that a release waits for, and were cancelled by hand before the la
 3. What only served task branches goes too: the condition of `cancel-in-progress`, the comments, the text in the documents.
 4. The task file says what a task branch no longer proves, and where a difference shows now.
 
+## The change
+
+- `on: push` of `reproducible.yml` names `main` alone. `workflow_call`, the jobs and the comparison are not
+  touched, so both release workflows build and compare as before.
+- `cancel-in-progress` is `false`: its condition was true for task branches only. The group stays. It keeps
+  two builds of `main` from running at once, and GitHub lets only the newest waiting push wait, as before.
+- The comments of the workflow and the sentence in `docs/architecture.md`, section 12, say when it runs. No
+  other page says it.
+- The dry run of the release-plugin action keeps its `task/**`: it runs only when its own files change, on
+  Ubuntu.
+
 ## What a task branch no longer proves
 
 - A push of a task branch starts no workflow at all. `Gate` runs on a push to `main` and on pull requests. The
@@ -38,4 +49,7 @@ macOS runners that a release waits for, and were cancelled by hand before the la
 
 ## Resume point
 
-The design is short: write it and the change together.
+2026-12-31: the change is written and pushed at `c296fe24`. Some 45 seconds after the push,
+`gh run list --branch task/T-180-reproducible-on-main-and-releases` listed no run of any workflow, while the
+push to `main` before it had started `Gate` and `Reproducible` (run 52871098138). `bin/gate check` of the whole
+tree has not been run yet; the hooks' checks pass. Next: the review.

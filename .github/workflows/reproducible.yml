@@ -5,18 +5,17 @@
 # of its target; plugins are built on the ubuntu-24.04 runner only, the host they are released from
 # (a plugin module differs between the Linux and the macOS host, run 44307223391).
 #
-# It runs on every push to main or to a task branch, for the core and every plugin, and it is the build
-# of both release workflows, which call it with the components they release and publish the first
-# build's files only after the comparison passes. Each runner that built something uploads its first
-# build as the artifact components-<target>: gate-<target>.tar.gz for the core, <directory>.wasm for a
-# plugin of plugins/<directory>.
+# It runs on every push to main, for the core and every plugin, and it is the build of both release
+# workflows, which call it with the components they release and publish the first build's files only
+# after the comparison passes. Each runner that built something uploads its first build as the artifact
+# components-<target>: gate-<target>.tar.gz for the core, <directory>.wasm for a plugin of
+# plugins/<directory>.
 name: Reproducible
 
 on:
   push:
     branches:
       - main
-      - "task/**"
   workflow_call:
     inputs:
       components:
@@ -29,11 +28,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to a task branch cancels the branch's running build; a push to main and a release's
-# build (a tag ref) always run to their end.
+# A build that has started always runs to its end, of a push to main as of a release (a tag ref).
+# While one runs, the newest push to main waits and takes the place of an older one that waited.
 concurrency:
   group: reproducible-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/task/') }}
+  cancel-in-progress: false
 
 jobs:
   build:

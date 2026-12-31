@@ -636,7 +636,7 @@ all = ["lint", "unit"]
   sha256, so a plugin's pin is reproducible on an x86_64 Linux host with that runner image. Both
   release workflows build through `reproducible.yml`, which builds each component twice, in a second
   path with a second cargo home, and fails unless both builds have the same sha256; only then is the
-  first build released. It also runs on every push to `main` and to a task branch: on each runner for
+  first build released. It also runs on every push to `main`, not on a task branch: on each runner for
   its core, and on `ubuntu-24.04` for every plugin.
 
 ## 13. This repository
