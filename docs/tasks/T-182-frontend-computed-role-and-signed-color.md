@@ -70,7 +70,8 @@ Read from the code of 0.4.4.
   `made` today. It is the same line of code (question 2).
 - **Not for `color(`.** Its first argument is a color space, which has no sign. `color-mix(-` counts already.
 - **Finding.** Aspect `made`, target `<path>#hsl(-…`, message `<path> makes the color hsl(-… from another one; colors stand in <values>`.
-  No key of a present finding changes, because these forms give none today.
+  No key of a present finding changes, because these forms give none today, except where such a color holds another
+  made one: the outer is then reported in place of the inner.
 - **Without the option** nothing changes: `made_colors` is called only with it, and the helper leaves the answers of `number()` as they
   are.
 

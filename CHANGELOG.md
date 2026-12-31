@@ -15,7 +15,12 @@ their versions. Every 0.3 plugin release still loads in core 0.3.11; `ledger` mu
 0.3.4.
 
 To upgrade, set `[gate] version = "0.3.11"`, move the pin of `frontend` if you use it, and run `gate lock` and `gate
-sync`. The first run after the upgrade compiles every plugin again.
+sync`. Read the changelog of `frontend` first: `frontend/native-controls`, and `frontend/colors` with
+`forbid-made-colors`, can report what they passed over before.
+
+The first run after the upgrade loads every plugin and runs every rule again. A plugin that 0.3.10 has compiled is not
+compiled again. The answers about generated files at past commits are computed once more, so the first run of the
+history rules on a long history is slow.
 
 Some lines of `gate check`, `gate sync` and `gate sync --check` change: in the text format and in the GitHub
 format, a finding without a file names its project or the repository. The one seen most is what a `commit-msg`

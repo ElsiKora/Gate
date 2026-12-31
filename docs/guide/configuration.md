@@ -1305,7 +1305,7 @@ with one key or both, each above 0, and `fail-after` above `warn-after`.
 | `--fail-fast` | stops at the first error finding |
 
 Compiling does not count toward `--warn-after` and `--fail-after`. A plugin is compiled the first
-time it loads under a core: after a clone, a core upgrade or a plugin bump. That holds for a plugin
+time it loads: after a clone, a plugin bump, or an upgrade to a core that compiles plugins another way. That holds for a plugin
 only an older commit pins too, which `git/main-history` may need there. If the run compiles such a
 plugin while another plugin's rules run, that time is left out for both. A run that compiled
 says so in its `gate/budget` message, `the run took <n> ms, not counting <m> ms compiling <k>

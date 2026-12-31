@@ -15,7 +15,7 @@ before what is computed, `` `hsl(-${turn}deg 50% 50%)` ``, or a sign before a va
 
 A finding of these two rules that is there stays as it is, with one rare exception under `forbid-made-colors`: where such a color holds another made
 one, the outer is now reported in place of the inner, as for every made color. `hsl(-$turn, 50%, lightness(rgba($main, 1)))` gave
-`rgba($main, 1)` and now gives the whole.
+`rgba($main, 1)` and now gives the whole. An exception or a baseline entry for the inner one then matches nothing: replace it.
 
 **In a project with the pack `nextjs`**, a finding of `frontend/env-access#outside` goes: the literal `process.env.NEXT_RUNTIME` in
 the `instrumentation.ts` at the project root. A project that accepted that finding has an entry that may

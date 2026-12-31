@@ -49,4 +49,8 @@ macOS runners that a release waits for, and were cancelled by hand before the la
 
 ## Resume point
 
-2026-12-31: merged. Nothing is left.
+2026-12-31: merged. Some 45 seconds after the push of `c296fe24`,
+`gh run list --branch task/T-180-reproducible-on-main-and-releases` listed no run of any workflow, while the push to `main`
+before it had started `Gate` and `Reproducible` (run 52871098138).
+
+The whole-tree `bin/gate check` exits 0 on the release branch.
