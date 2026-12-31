@@ -378,12 +378,17 @@ fn holds_css(template: &TemplateLiteral<'_>) -> bool {
 pub enum Reach {
     /// What the expression may be: a string, a template, either side of a choice.
     Choice,
-    /// Also what a list of classes is put together from: the arguments of a call, the elements of a
-    /// list, the keys of an object, what a function returns.
+    /// Also the values of an object or a list that is written out where a key takes one of them:
+    /// `{ open: "dialog", shut: "group" }[state]`.
+    Keyed,
+    /// What the expression may be, and what a list of classes is put together from: the arguments of a
+    /// call, the elements of a list, the keys of an object, what a function returns.
     Classes,
-    /// Also what a call gets: its arguments, the elements of a list and the values of an object among
-    /// them.
+    /// What the expression may be, and what a call gets: its arguments, the elements of a list and the
+    /// values of an object among them.
     Calls,
+    /// `Keyed` and `Calls` together, also one inside the other.
+    KeyedCalls,
 }
 
 /// The texts of `value`, in source order. A condition, a comparison, a computed key and what a
@@ -455,8 +460,13 @@ impl Reader {
             }
             other => match self.reach {
                 Reach::Choice => true,
+                Reach::Keyed => self.keyed(other, cut),
                 Reach::Classes => self.classes(other, cut),
                 Reach::Calls => self.given(other, cut),
+                Reach::KeyedCalls => match other {
+                    Expression::ComputedMemberExpression(_) => self.keyed(other, cut),
+                    _ => self.given(other, cut),
+                },
             },
         }
     }
@@ -490,6 +500,37 @@ impl Reader {
         cut
     }
 
+    /// The texts a key in brackets takes one of. It may also take none, so that what follows never
+    /// stands apart.
+    fn keyed(&mut self, expression: &Expression<'_>, cut: bool) -> bool {
+        if let Expression::ComputedMemberExpression(member) = expression {
+            self.values(unwrap(&member.object), cut);
+        }
+        true
+    }
+
+    /// The elements of a list and the values of an object that are written out, each as `cut` as the
+    /// whole; not what is spread into them.
+    fn values(&mut self, expression: &Expression<'_>, cut: bool) {
+        match expression {
+            Expression::ArrayExpression(list) => {
+                for item in &list.elements {
+                    if let Some(item) = item.as_expression() {
+                        self.expression(item, cut);
+                    }
+                }
+            }
+            Expression::ObjectExpression(object) => {
+                for property in &object.properties {
+                    if let ObjectPropertyKind::ObjectProperty(property) = property {
+                        self.expression(&property.value, cut);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// The texts a call gets. A list or an object counts only inside one.
     fn given(&mut self, expression: &Expression<'_>, cut: bool) -> bool {
         match expression {
@@ -499,20 +540,7 @@ impl Reader {
                     self.call(call, cut);
                 }
             }
-            Expression::ArrayExpression(list) if self.calls > 0 => {
-                for item in &list.elements {
-                    if let Some(item) = item.as_expression() {
-                        self.expression(item, false);
-                    }
-                }
-            }
-            Expression::ObjectExpression(object) if self.calls > 0 => {
-                for property in &object.properties {
-                    if let ObjectPropertyKind::ObjectProperty(property) = property {
-                        self.expression(&property.value, false);
-                    }
-                }
-            }
+            other if self.calls > 0 => self.values(other, false),
             _ => {}
         }
         true

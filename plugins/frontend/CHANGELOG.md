@@ -5,16 +5,34 @@ versioning; a rule id, aspect, option or finding message that changes is a break
 
 ## Unreleased
 
-With the pack `nextjs`, a finding of `frontend/env-access#outside` goes: the literal `process.env.NEXT_RUNTIME` in
-the `instrumentation.ts` at the project root. No finding is new. **A project that accepted that finding** has an entry that may
+**In a project that has `frontend/native-controls` on**, a role is now read that a key takes from an object or a list written there,
+`role={{ open: "dialog", shut: "group" }[state]}`. The rule passed it over before.
+
+**In a project that sets `forbid-made-colors` of `frontend/colors`**, a made color is now also reported when a sign or a dot stands
+before what is computed, `` `hsl(-${turn}deg 50% 50%)` ``, or a sign before a variable of any kind, `hsl(-$turn, 50%, 50%)`, `hsl(-var(--turn) 50% 50%)`.
+
+A finding of these two rules that is there stays as it is, with one rare exception under `forbid-made-colors`: where such a color holds another made
+one, the outer is now reported in place of the inner, as for every made color. `hsl(-$turn, 50%, lightness(rgba($main, 1)))` gave
+`rgba($main, 1)` and now gives the whole.
+
+**In a project with the pack `nextjs`**, a finding of `frontend/env-access#outside` goes: the literal `process.env.NEXT_RUNTIME` in
+the `instrumentation.ts` at the project root. A project that accepted that finding has an entry that may
 now match nothing, and the check fails with an error that names it:
 
 - `gate/exceptions` for an exception with the target `instrumentation.ts#process.env`: remove it from `gate.exceptions.toml`.
   It accepts every read of `process.env` in that file. If it still accepts another one, it is not reported, and stays.
 - `gate/baseline` for an entry of `gate/baseline.json`: run `bin/gate baseline prune`, which removes it.
 
+### Features
+
+- `frontend/native-controls` takes the option `roles-in-calls`, off by default: a role counts in what a call gets too,
+  `role={pick("button")}`.
+
 ### Bug Fixes
 
+- `frontend/native-controls` reads a role chosen by key.
+- `frontend/colors` with `forbid-made-colors` reads a color whose first number is computed after a sign or a dot, and one
+  with a sign before its variable.
 - `frontend/env-access` accepts `process.env.NEXT_RUNTIME` in Next.js's `instrumentation.ts`, where Next.js's guide reads it.
   For the same key in most other forms there, the help now says to read it as `process.env.NEXT_RUNTIME`. It sent the key to
   an environment module before. A help is no part of a finding's key, so exceptions and baselines hold.

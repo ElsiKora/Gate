@@ -294,9 +294,8 @@ fn is_made(function: &str, arguments: &str, continued: bool) -> bool {
     let mut arguments = arguments;
     for _ in 0..DEPTH {
         let first = unspaced(arguments);
-        let computed = first.is_empty() && continued;
         if function == "color-mix" {
-            return computed
+            return (first.is_empty() && continued)
                 || first.starts_with(|next: char| {
                     next.is_ascii_alphanumeric() || "$@#-".contains(next)
                 });
@@ -309,13 +308,15 @@ fn is_made(function: &str, arguments: &str, continued: bool) -> bool {
         let from = first
             .strip_prefix("from")
             .is_some_and(|rest| rest.starts_with(|next: char| next.is_whitespace() || next == '_'));
-        if computed || from {
+        // `hsl(-${turn}deg …)`; a color space starts with no sign.
+        let unsigned = if wide { first } else { past_sign(first) };
+        if (unsigned.is_empty() && continued) || from {
             return true;
         }
         if wide {
             return false;
         }
-        if variable(first) {
+        if variable(first) || variable(unsigned) {
             return true;
         }
         let end = word_end(first.as_bytes(), 0);
@@ -473,13 +474,15 @@ fn holds_value(function: &str, arguments: &str) -> bool {
     false
 }
 
+/// `text` without what stands before the first digit of a number: a sign, a dot, or both.
+fn past_sign(text: &str) -> &str {
+    let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
+    unsigned.strip_prefix('.').unwrap_or(unsigned)
+}
+
 /// Whether `text` starts with a number, `none` or `calc(`.
 fn number(text: &str) -> bool {
-    let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
-    unsigned
-        .strip_prefix('.')
-        .unwrap_or(unsigned)
-        .starts_with(|character: char| character.is_ascii_digit())
+    past_sign(text).starts_with(|character: char| character.is_ascii_digit())
         || text.starts_with("none")
         || text.starts_with("calc(")
 }
@@ -654,6 +657,10 @@ mod tests {
             "rgba(my_theme.$main, 0.5)",
             "rgba(hsl($h, 50%, 50%), 0.5)",
             "rgba(rgba(rgba(var(--main), 1), 1), 1)",
+            "hsl(-$turn, 50%, 50%)",
+            "hsl(-@turn, 50%, 50%)",
+            "hsl( +#{$turn}deg 50% 50%)",
+            "rgba(hsl(-$turn, 50%, 50%), 0.5)",
             "rgba(color-mix(in srgb, var(--a), var(--b)), 0.5)",
         ] {
             assert_eq!(of(text, false), [text], "{text}");
@@ -668,6 +675,20 @@ mod tests {
         );
         assert_eq!(of("hsl(", true), ["hsl("]);
         assert_eq!(of("color-mix(", true), ["color-mix("]);
+        // What starts a number before the computed rest of it.
+        for text in [
+            "hsl(-",
+            "hsl(+",
+            "oklch(.",
+            "lab(-.",
+            "bg-[hsl(_-",
+            "rgba(hsl(-",
+        ] {
+            assert_eq!(of(text, true), [text.trim_start_matches("bg-[")], "{text}");
+            assert_eq!(of(text, false), Vec::<&str>::new(), "{text}");
+        }
+        assert_eq!(of("color(-", true), Vec::<&str>::new());
+        assert_eq!(of("hsl(- ", true), Vec::<&str>::new());
         for text in [
             "hsl(0 100% 50%)",
             "hsl(calc(var(--h) + 1) 50% 50%)",

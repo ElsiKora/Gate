@@ -27,7 +27,7 @@ A consumer dropped its own checks for the rules of 0.4.4 and keeps selectors for
 
 ## Design
 
-Read from the code of 0.4.4 as the writer's branch has it (856b52f9). Nothing was run or measured yet.
+Read from the code of 0.4.4.
 
 ### 1. A role chosen by key: read without an option
 
@@ -79,7 +79,7 @@ Read from the code of 0.4.4 as the writer's branch has it (856b52f9). Nothing wa
 | File | Change |
 | --- | --- |
 | `src/elements.rs` | `Reach` gets two variants: `Keyed` (as `Choice`, and what a key takes from a written object or list) and `KeyedCalls` (the same, and what a call gets). The loops over a list and an object move from `given()` into one method that both use. |
-| `src/rules/native_controls.rs` | The option `roles-in-calls`; `role()` asks `Keyed`, then with the option `KeyedCalls`. |
+| `src/rules/native_controls.rs` | The option `roles-in-calls`; `role()` asks `Choice`, then `Keyed`, then with the option `KeyedCalls`. |
 | `src/colors.rs` | The helper for the start of a number, used in `number()` and `is_made()`. |
 
 `Choice`, `Classes` and `Calls` keep their meaning on purpose. `colors` asks `Choice` and `Calls` for the places of colors and
@@ -128,13 +128,17 @@ First, as the one thing that can come without a new setting: `native-controls` r
 The component of the pushed tip against 0.4.4 on the exports of both consumers: without the new option, with `roles-in-calls`, and with
 `forbid-made-colors`. Each difference is looked at, and counts alone are written down. The forms are also planted in a copy.
 
-### Open questions
+### The lead's answers
 
-1. Key without an option, call with the option `roles-in-calls`: yes? The writer recommends it.
-2. The dot before a cut and the sign before a variable of SCSS or Less, beside the sign that was asked for: take them along? Recommended,
-   since it is one helper. They too appear only with `forbid-made-colors`.
-3. An element's name chosen by key in `createElement`: leave it unseen? Recommended: nobody asked, and it changes what `kit-look`
-   sees too.
+Yes to the design and to its three questions:
+
+1. A role chosen by key is read without an option, one in a call with `roles-in-calls`, default `false`.
+2. The dot before a cut and the sign before a variable of SCSS or Less are taken along. The changelog names them for projects that
+   have `forbid-made-colors` on.
+3. An element's name chosen by key in `createElement` stays unseen, and the page says so.
+
+One point of the code goes further than the design: the role is looked for in three steps, a plain choice, then a key, then with the
+option a call. So the update changes no key of a present finding either, as in `role={open ? { a: "tab" }[kind] : "dialog"}`.
 
 ## Done when
 
@@ -144,4 +148,5 @@ The component of the pushed tip against 0.4.4 on the exports of both consumers: 
 
 ## Resume point
 
-The design is written and waits for the lead's answers to its three questions. No code yet.
+Code, tests, pages and changelog are written on `task/T-182-frontend-computed-role-and-signed-color`. Next: the first run on
+the farm, then the counts on the consumers' trees once the lead frees the Mac for them, then the review.
