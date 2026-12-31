@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | released 2026-12-31 |
 | Release | core 0.3.12 |
 | Writer | the lead |
 | Reviewer | an independent review session |
@@ -28,6 +28,12 @@ Release T-116. No plugin changes, and the plugin interface stays as it is.
 - **The independent review** of the joined code and of the changelog: no finding.
 - `scripts/release-check.sh 0.3.12`, with `--keep` for each plugin, exits 0: 147 places agree.
 
+## Released
+
+The tag stands on `df8416f2`, whose two workflows on `main` passed. The release run succeeded, and each downloaded asset
+matches its published checksum. `v0.3.12` is the latest release. Gate checks itself with it: `gate lock`, `gate sync`,
+`gate sync --check` and `gate check` exit 0, and sync writes no file.
+
 ## Resume point
 
-2026-12-31: ready to tag. Next: the workflows on `main`, the tag, the check of the assets, Gate's own check with 0.3.12.
+2026-12-31: done.

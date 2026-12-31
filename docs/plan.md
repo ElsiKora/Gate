@@ -210,7 +210,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-182 | frontend 0.4.5 | `native-controls` reads a role chosen by key, and in a call with an option; `colors` reads a sign before a cut | merged 2026-12-31 | T-177 |
 | T-183 | core 0.3.11, frontend 0.4.5 | The release of what the fifth batch changed | released 2026-12-31 (every asset matches its published checksum) | T-179 to T-182 |
 | T-185 | - | The stand-in for `bin/gate` in the release-plugin tests ends by itself when its test is gone | merged 2026-12-31 | - |
-| T-186 | core 0.3.12 | The release of the bound on stored git answers | in progress | T-116 |
+| T-186 | core 0.3.12 | The release of the bound on stored git answers | released 2026-12-31 (every asset matches its published checksum) | T-116 |
 
 ## Open after rc.1
 

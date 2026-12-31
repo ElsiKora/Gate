@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | merged 2026-12-31 (found in T-113) |
+| Status | released 2026-12-31 in core 0.3.12 (found in T-113) |
 | Release | core 0.3.12 |
 | Writer | a writer session on `task/T-116-cache-git-answers-bound` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
