@@ -8599,6 +8599,86 @@ fn used_days_ago(path: &Path, days: u64) {
 }
 
 #[test]
+fn a_stored_git_answer_no_run_uses_is_pruned_and_asked_again_when_it_is_needed() {
+    let both = r#"[["HEAD~2", "HEAD~1"], ["HEAD~1", "HEAD"]]"#;
+    let one = r#"[["HEAD~1", "HEAD"]]"#;
+    let rule = |pairs: &str| {
+        format!(r#""probe/git" = {{ level = "error", options = {{ changed_paths = {pairs} }} }}"#)
+    };
+    let repo = probe_repo(&rule(both));
+    for message in ["first", "second", "third"] {
+        repo.write("apps/one/a.txt", &format!("{message}\n"));
+        repo.commit(message);
+    }
+    let config = std::fs::read_to_string(repo.path().join("gate.toml")).expect("gate.toml");
+    // Each run runs the rule: only the stored git answers carry over.
+    let run = |pairs: &str| {
+        repo.write("gate.toml", &config.replace(&rule(both), &rule(pairs)));
+        let _gone = std::fs::remove_dir_all(repo.cache.path().join("results"));
+        let (messages, _, stderr) = probe_timings(&repo);
+        (messages, timing(&stderr, "timings: git answers: "))
+    };
+    let counted =
+        |asked: usize, stored: usize| Some(format!("{asked} asked, {stored} from the cache"));
+    let answers = || -> Vec<String> {
+        files_below(&repo.cache.path().join("git/answers"))
+            .iter()
+            .flat_map(|path| {
+                let text = std::fs::read_to_string(path).expect("an answer file");
+                text.lines().map(str::to_owned).collect::<Vec<_>>()
+            })
+            .collect()
+    };
+    let prune = |arguments: &[&str]| {
+        let mut all = vec!["cache", "prune"];
+        all.extend_from_slice(arguments);
+        let output = repo.gate(&all);
+        assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+        text(&output.stdout)
+    };
+
+    let (first, asked) = run(both);
+    assert_eq!(asked, counted(2, 0));
+    assert_eq!(answers().len(), 2);
+
+    // Both answers were last used 40 days ago, then a run uses one of them.
+    for path in files_below(&repo.cache.path().join("git/answers")) {
+        let aged = std::fs::read_to_string(&path)
+            .expect("an answer file")
+            .lines()
+            .map(|line| {
+                let mut line: serde_json::Value = serde_json::from_str(line).expect("json");
+                let used = line["used"].as_u64().expect("a mark");
+                line["used"] = serde_json::json!(used - 40 * 24 * 60 * 60);
+                format!("{line}\n")
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        std::fs::write(&path, aged).expect("age the marks");
+    }
+    let (narrow, asked) = run(one);
+    assert_eq!(asked, counted(0, 1));
+    assert_eq!(narrow.len(), 1, "{narrow:?}");
+
+    // Without the bound, and without --yes, every answer stays.
+    prune(&["--yes"]);
+    let listing = prune(&["--older-than", "30"]);
+    assert!(
+        listing.contains(
+            "1 of 2 answers, last used more than 30 days ago; the file stays with the others"
+        ),
+        "{listing}"
+    );
+    assert_eq!(answers().len(), 2);
+    prune(&["--older-than", "30", "--yes"]);
+    assert_eq!(answers().len(), 1);
+
+    // The used answer is still there; the other is asked again when a rule needs it.
+    assert_eq!(run(one), (narrow, counted(0, 1)));
+    assert_eq!(run(both), (first, counted(1, 1)));
+}
+
+#[test]
 fn a_used_result_survives_older_than_and_a_pruned_one_is_computed_again() {
     let repo = probe_repo(
         r#""probe/git" = { level = "error", options = { read_at = [["HEAD~1", "a.txt"]] } }"#,

@@ -8,6 +8,19 @@ none, because the public history starts at a fresh root at 0.1.0.
 Each shared plugin keeps its own changelog next to its code.
 -->
 
+## Unreleased
+
+### Bug Fixes
+
+- **host:** `gate cache prune --older-than <days>` removes the stored git answers that no run has used for that
+  long, and a day more. Until now each run counted every stored answer as used, so the cache of a CI job kept
+  each answer it ever stored. Now every answer has its own last use. A run writes it at most once a day, in one
+  file that takes the place of those it read, also when it learned nothing. A cache of 0.3.11 is read as
+  it is and nothing is asked again because of the upgrade: its answers count as used when the last run of 0.3.11
+  used the cache, so the first prune removes no more than before, and the unused ones go when the bound and a day
+  have passed since. A cached result whose answers went stays; git is asked again only when its rule runs
+  again. Without `--older-than` the prune does what it did.
+
 ## [0.3.11](https://github.com/ElsiKora/Gate/compare/v0.3.10...v0.3.11) (2026-12-31)
 
 The plugin interface stays `gate:plugin@0.3.0`. One plugin is released with it, `frontend` at 0.4.5; the other twelve keep

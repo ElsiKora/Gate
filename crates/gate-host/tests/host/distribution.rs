@@ -1085,6 +1085,137 @@ fn removed(plan: &gate_host::cache::Plan) -> Vec<(PathBuf, Reason)> {
         .collect()
 }
 
+/// The text of an answer file: for each of `marks`, the tree of a commit of its own, last used that
+/// many days before `now`.
+fn trees(marks: &[u64], now: SystemTime) -> String {
+    let second = now
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_secs();
+    marks.iter().fold(String::new(), |text, days| {
+        format!(
+            "{text}{{\"answer\":{{\"tree\":\"{}\"}},\"kind\":\"tree\",\"of\":[\"{days:040}\"],\"used\":{}}}\n",
+            "a".repeat(40),
+            second - days * 24 * 60 * 60
+        )
+    })
+}
+
+/// Writes [`trees`] of `marks` as an answer file last used `days` days ago, and returns its path.
+fn put_trees(cache: &Cache, marks: &[u64], now: SystemTime, days: u64) -> PathBuf {
+    let text = trees(marks, now);
+    let path = cache.answer("answers/1", &sum(&sha256(text.as_bytes())));
+    put(&path, &text, now, days);
+    path
+}
+
+#[test]
+fn older_than_takes_the_unused_answers_out_of_a_file_that_stays() {
+    let (_directory, cache) = tagged_cache();
+    let now = SystemTime::now();
+    let mixed = put_trees(&cache, &[5, 40, 29, 50], now, 2);
+    let unused = put_trees(&cache, &[41, 51], now, 2);
+    let old = put_trees(&cache, &[42], now, 42);
+    let used = put_trees(&cache, &[3, 4], now, 3);
+    let none = BTreeSet::new();
+    let bounds = |older_than| PruneBounds {
+        older_than,
+        max_size: None,
+    };
+
+    // Without the bound no answer is looked at.
+    let plan = cache.plan(&none, &none, &bounds(None)).expect("plan");
+    assert!(plan.entries.is_empty(), "{:?}", plan.entries);
+
+    let plan = cache.plan(&none, &none, &bounds(Some(30))).expect("plan");
+    let answers = Reason::OlderAnswers {
+        removed: 2,
+        of: 4,
+        days: 30,
+    };
+    let mut expected = vec![
+        (mixed.clone(), answers),
+        (unused.clone(), Reason::Older(30)),
+        (old.clone(), Reason::Older(30)),
+    ];
+    expected.sort_by(|left, right| left.0.cmp(&right.0));
+    assert_eq!(removed(&plan), expected);
+    let kept = trees(&[5, 29], now);
+    let used_text = trees(&[3, 4], now);
+    let size = |text: &str| text.len() as u64;
+    assert_eq!(plan.left, size(&kept) + size(&used_text) + TAG_BYTES);
+
+    // Between the plan and the removal one run merged the unused file and wrote another: only what
+    // was planned goes.
+    std::fs::remove_file(&unused).expect("merged");
+    let merged = put_trees(&cache, &[0, 41, 51], now, 0);
+    cache.remove(&plan.entries).expect("remove");
+    assert!(!mixed.exists() && !old.exists() && used.exists());
+    assert_eq!(
+        std::fs::read_to_string(&merged).expect("read"),
+        trees(&[0, 41, 51], now)
+    );
+    let trimmed = cache.answer("answers/1", &sum(&sha256(kept.as_bytes())));
+    assert_eq!(std::fs::read_to_string(&trimmed).expect("read"), kept);
+    let time = std::fs::metadata(&trimmed)
+        .and_then(|metadata| metadata.modified())
+        .expect("time");
+    assert!(
+        now.duration_since(time).expect("before now") > Duration::from_hours(47),
+        "the file keeps the time of the one it stands for"
+    );
+    assert_eq!(files(&cache.git()).len(), 3);
+}
+
+#[test]
+fn a_file_that_loses_answers_and_goes_by_size_too_is_one_entry_and_counted_once() {
+    let (_directory, cache) = tagged_cache();
+    let now = SystemTime::now();
+    let mixed = put_trees(&cache, &[5, 40], now, 4);
+    // What stays of the first file is what the second holds, and that one goes by size as well.
+    let same = put_trees(&cache, &[5], now, 3);
+    let used = put_trees(&cache, &[1, 2], now, 1);
+    let none = BTreeSet::new();
+    let bytes = |marks: &[u64]| trees(marks, now).len() as u64;
+    let plan = |max: u64| {
+        let bounds = PruneBounds {
+            older_than: Some(30),
+            max_size: Some(max),
+        };
+        cache.plan(&none, &none, &bounds).expect("plan")
+    };
+
+    // Without the unused answer the cache fits: the file stays in part.
+    let fits = TAG_BYTES + 2 * bytes(&[5]) + bytes(&[1, 2]);
+    let trimmed = plan(fits);
+    let answers = Reason::OlderAnswers {
+        removed: 1,
+        of: 2,
+        days: 30,
+    };
+    assert_eq!(removed(&trimmed), [(mixed.clone(), answers)]);
+    assert_eq!(trimmed.left, fits);
+
+    // One byte less: the file goes whole, once, with all its bytes.
+    let whole = plan(fits - 1);
+    assert_eq!(
+        removed(&whole),
+        [(mixed.clone(), Reason::OverSize(fits - 1))]
+    );
+    assert_eq!(whole.entries[0].bytes, bytes(&[5, 40]));
+    assert_eq!(whole.left, fits - bytes(&[5]));
+
+    // What stays of a file is written after the files that go whole, so it is there at the end even
+    // when one of them had its content.
+    let mut entries = trimmed.entries;
+    let mut gone = entries[0].clone();
+    gone.path.clone_from(&same);
+    gone.keeps = None;
+    entries.push(gone);
+    cache.remove(&entries).expect("remove");
+    assert!(same.exists() && !mixed.exists() && used.exists());
+}
+
 #[test]
 fn prune_removes_derived_entries_nothing_can_use_and_bounds_never_remove_a_pinned_download() {
     let (_directory, cache) = tagged_cache();

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waiting for the lead's yes (found in T-113) |
+| Status | written, waiting for a run on the farm (found in T-113) |
 | Release | core 0.3.12 |
 | Writer | a writer session on `task/T-116-cache-git-answers-bound` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
@@ -21,13 +21,14 @@ stored.
 
 1. An answer that no run has used within the prune's age bound is removed by that prune. An answer
    a run used stays.
-2. A run reads and writes no more git answer files than it does today to keep this working.
+2. A run reads no more git answer files than it does today, and the times it sets and the files it writes
+   are together no more than today. A run that learned nothing writes at most one file a day.
 3. A removed answer is asked again of git. It is never served wrong.
 4. Nothing changes for a cache that is pruned without `--older-than`.
 
 ## Design
 
-Proposed, read from the source at `7b6d864c`. No code is written.
+Approved by the lead at `cf05379a`, with the conditions below. Read from the source at `7b6d864c`.
 
 ### Today
 
@@ -71,17 +72,19 @@ With `--older-than <days>`:
 1. A file whose own time is past the bound goes whole, as today. So `--older-than 0` still removes every file.
 2. In the others, a line whose last use is more than the bound and one day ago goes. The day is what a mark may
    lag behind: an answer can stay up to a day too long, and never goes too early.
-3. For the files that lose lines, the prune writes one file with the lines that stay, their marks unchanged,
-   gives it the newest time of those files, and then removes them.
+3. For each file that loses lines, the prune writes one with the lines that stay, their marks unchanged, gives
+   it the time of the file, and then removes that file. A file of the same content that is there already
+   keeps its time when that is later.
 
-The list and the total name such a file with the bytes it loses: `git/answers/...: 12 of 340 answers last used
-more than 30 days ago`. Without `--yes`, nothing is written.
+The list and the total name such a file with the bytes it loses: `12 of 340 answers, last used more than 30 days
+ago; the file stays with the others`. Without `--yes`, nothing is written.
 
 A content under `git/blobs/` that only removed answers named goes as today: by its own age, or in a later prune
 as one that no answer names.
 
 Without `--older-than` nothing changes: no line is looked at. `--max-size` still takes whole files by their
-time, which says when a run last asked git anything, as today.
+time, which says when a run last asked git anything, as today. A file that loses lines and is then taken by
+its size is one entry, removed whole.
 
 ### The first prune after an upgrade from 0.3.11
 
@@ -112,6 +115,8 @@ In no case is an answer served that git did not give for that very question.
 - A run that ends before its report, by an error or a signal, marks nothing. Today it has set the times by then.
 - A run whose results all come from the result cache asks no question and marks nothing, as today. The answers
   behind such results can go, and are asked again when a rule runs again.
+- When one rule's result comes from the cache and another rule asks git, the answers of the first are not marked,
+  where today their file was. They can go too, and are asked again.
 
 ### Tests
 
@@ -129,12 +134,17 @@ In no case is an answer served that git did not give for that very question.
 6. `crates/gate/tests/plugins.rs`, the proof of this task: runs that ask different questions, some answers aged, the
    prune, and a next run with the same findings that asks git for the removed answers only when it needs them.
 
-### Questions for the lead
+### The lead's conditions
 
-1. Outcome 2 says "writes no more git answer files". By the table, time sets and writes together do not grow, but a
-   run that learned nothing now writes one file a day. Is that within it? Without any write in such a run, an
-   unused answer beside a used one can never be told apart, so I see no way around it.
-2. The extra day in the prune, so that a used answer never goes early: fine?
+1. A mark is housekeeping: a run that learned nothing and cannot write its mark reports nothing, sets the times as
+   far as it can and removes no file. A run that learned something reports a failed write as before.
+2. The file just written is never removed, in the mark, the merge and the prune: its name is the digest of its
+   content, so it can be the name of a file that was read.
+3. The prune's new file makes no file of the same content older.
+4. A file that `--older-than` trims and `--max-size` takes is one entry, and its bytes count once.
+5. The removal writes what was planned. A planned file that is gone was merged or pruned by another process, and
+   nothing is written for it; a file that came since is not looked at.
+6. The guide and the changelog say what an answer's last use is and what changes for a cache of 0.3.11.
 
 ## Proof
 
@@ -145,5 +155,5 @@ In no case is an answer served that git did not give for that very question.
 
 ## Resume point
 
-2026-12-31: the design is written, no code. Next: the lead's yes, then `answers.rs`, the plan and the removal in
-`cache/mod.rs`, the printing in `distribution.rs`, the documents.
+2026-12-31: approved and written: code, tests, guide, architecture, changelog. Not compiled yet. Next: the short run
+of `gate-host` and `gate` on the farm.

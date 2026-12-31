@@ -801,7 +801,8 @@ mod tests {
         }
         assert_eq!(run(&cache, "ae", "", later), (1, 0, 4), "one file for four");
         let marked = |digit| (question(digit), answer());
-        let [(path, _, lines)] = &stored(&cache)[..] else {
+        let files = stored(&cache);
+        let [(path, _, lines)] = &files[..] else {
             panic!("one file is left");
         };
         assert_eq!(
@@ -972,7 +973,8 @@ mod tests {
 
         let file = put(&cache, whole(), old);
         replace(&cache, &file, &keeps).expect("replace");
-        let [(path, time, lines)] = &stored(&cache)[..] else {
+        let files = stored(&cache);
+        let [(path, time, lines)] = &files[..] else {
             panic!("one file is left");
         };
         assert_eq!((*time, lines.len()), (old, 1));

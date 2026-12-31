@@ -1213,15 +1213,16 @@ under another `gate.lock`, so the job saves under the current lock and the next 
 The prune removes what the current `gate.lock` no longer pins: the downloads, declarations and results
 of plugins whose pins moved, and the previous core's download. With `--older-than 30` it also removes
 each result, declaration and stored file content that no run has used for 30 days, including what a
-previous core left. A run sets the time of each such file it uses, and `actions/cache` keeps file
-times through a save and a restore. Without the prune, an entry would carry every earlier pin and core
+previous core left, and each stored git answer that no run has used for that long. A run sets the time of
+each such file it uses, and `actions/cache` keeps file times through a save and a restore. Without the prune, an entry would carry every earlier pin and core
 forward.
 
 What the prune keeps:
 - `modules/` stays whole while `gate.lock` pins any plugin, because its files do not say which plugin
   they came from. Gate removes it only when no plugin is pinned.
-- The answer files under `git/` count as used whenever a run asks git a question, since a run reads
-  them all, so the bound does not shrink them.
+- A git answer can stay one day longer than the bound. A file under `git/answers/` holds many answers, each
+  with its own last use, which a run writes at most once a day. The prune takes the unused answers out
+  and leaves the file with the others. A removed answer is asked of git again when a rule needs it.
 
 A cache the prune cannot handle fails the step. The core says what is wrong and how to fix it on a
 machine, and the step adds the CI fix: delete the job's entries.
@@ -1236,9 +1237,9 @@ entries: the prune works on the job's own copy of the cache, before the save.
 Each job restores the newest entry and saves what it leaves under the next commit's key, so an entry
 that went bad (a broken compiled module, a wrong git answer) is carried forward, also across a change
 to `gate.lock`, and a rerun of the commit finds its own entry and saves nothing. For the same reason an
-entry keeps the compiled modules of pins that have moved on, and the answers under `git/`. Deleting the
-job's entries is the only way to clear a bad entry. Delete them on the default branch as well as on the branch, since every
-branch reads the default branch's:
+entry keeps the compiled modules of pins that have moved on, and the answers under `git/` that runs still
+use. Deleting the job's entries is the only way to clear a bad entry. Delete them on the default branch as
+well as on the branch, since every branch reads the default branch's:
 
 ```bash
 gh cache list --key gate/ --ref refs/heads/main
