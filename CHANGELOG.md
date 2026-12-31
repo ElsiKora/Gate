@@ -23,7 +23,8 @@ hook prints for a bad message: `error[git/commit-message#type-empty] repository:
   commit that a project-scope rule reports is `commit 1a2b3c4, project web`. The GitHub format adds the line
   `scope: project web` or `scope: repository` to the message. What a generator reports names its project too,
   or the repository for one of the root's `[generate]`. A finding with a file, a commit of a repository-scope
-  rule and the core's own findings about the run, such as `gate/budget`, are printed as before. Fingerprints, baselines and exceptions do not change.
+  rule and the core's own findings about the run, such as `gate/budget`, are printed as before. Fingerprints,
+  baselines and exceptions do not change.
 
 ## [0.3.10](https://github.com/ElsiKora/Gate/compare/v0.3.9...v0.3.10) (2026-12-30)
 

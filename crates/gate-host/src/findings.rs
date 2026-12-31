@@ -170,7 +170,8 @@ impl Finding {
     #[must_use]
     pub fn scope(&self) -> Option<String> {
         // What a generator reports comes under a rule of the core, with the generator's
-        // `<plugin>/<name>` as its aspect. No aspect of the core's own has that form.
+        // `<plugin>/<name>` as its aspect. The core's own finding with such an aspect is about a
+        // file that the generator writes, and its path says where it is.
         let by_generator = || RuleId::parse(&self.aspect).is_ok();
         match &self.project {
             Some(project) => Some(format!("project {project}")),
