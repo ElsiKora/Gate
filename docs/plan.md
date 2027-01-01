@@ -213,7 +213,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-186 | core 0.3.12 | The release of the bound on stored git answers | released 2026-12-31 (every asset matches its published checksum) | T-116 |
 | T-188 | core 0.3.13 | A configuration that asks for another core version says so before any other configuration error | merged 2026-12-31 | - |
 | T-189 | core 0.3.13 | The release of the version check before the configuration error | released 2026-12-31 (every asset matches its published checksum) | T-188 |
-| T-190 | git 0.4.0, nestjs 0.3.10 | The release of the removed `release-all-pins` and of the check of static message arguments | in progress | T-093, T-096 |
+| T-190 | git 0.4.0, nestjs 0.3.10 | The release of the removed `release-all-pins` and of the check of static message arguments | released 2027-01-01 (every asset matches its published checksum) | T-093, T-096 |
 
 ## Open after rc.1
 

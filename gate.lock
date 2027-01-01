@@ -19,9 +19,9 @@ sha256 = "91013b7dd55568111c11a6ba063a49321477beaf6429a0ce98ae000c6a3ba3a7"
 url = "https://github.com/ElsiKora/Gate/releases/download/plugin-ci-v0.3.1/ci.wasm"
 sha256 = "a4987d01488664ca66ac86cafbbce85ca9c7d7a253cca95e66e954b3dc947e5d"
 
-[plugins."ElsiKora/Gate:git@0.3.3"]
-url = "https://github.com/ElsiKora/Gate/releases/download/plugin-git-v0.3.3/git.wasm"
-sha256 = "657ca4734353e1fb2b6c05bbb25e646295027cb5e782b1316c77b12edf652a3e"
+[plugins."ElsiKora/Gate:git@0.4.0"]
+url = "https://github.com/ElsiKora/Gate/releases/download/plugin-git-v0.4.0/git.wasm"
+sha256 = "80e1e738b47f771f1102cb33e2bc21bfe990bd4bfd3b481693ebf505bdcabe0f"
 
 [plugins."ElsiKora/Gate:markdown@0.3.2"]
 url = "https://github.com/ElsiKora/Gate/releases/download/plugin-markdown-v0.3.2/markdown.wasm"

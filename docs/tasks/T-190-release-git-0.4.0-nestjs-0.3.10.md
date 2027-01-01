@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in progress |
+| Status | done: released 2027-01-01 |
 | Release | `git` 0.4.0; `nestjs` 0.3.10 |
 | Writer | the lead |
 | Reviewer | an independent review session |
@@ -33,6 +33,12 @@ plugin interface stays as it is.
 - **The independent review**: release, with four small points in the texts. All are taken in.
 - `scripts/release-check.sh 0.3.13`, with `--keep` for each plugin, exits 0: 147 places agree.
 
+## Released
+
+The tags stand on `9c617d33`, whose two workflows on `main` passed. Both release runs succeeded. Each downloaded plugin matches its
+published checksum and equals the farm's build of `868f7f3d` byte for byte. `v0.3.13` stays the latest release. Gate checks itself
+with `git` 0.4.0: `gate lock`, `gate sync`, `gate sync --check` and `gate check` exit 0.
+
 ## Resume point
 
-2027-01-01: main moves to this commit; next the two tags, once its workflows pass.
+2027-01-01: done.
