@@ -290,5 +290,5 @@ marks done names its merge commit on `main`, from `git log --merges`; T-001 to T
 merged before the public root (`59fb163`, `v0.1.0`).
 
 Under the `v0.3.0` tag, merged after `v0.2.1`: T-044, T-048, T-052, T-053, T-055, T-057, T-059, T-061, T-062, T-063, T-064, T-065, T-066, T-066b, T-067, T-068, T-069, T-071, T-071b, T-072, T-073, T-074, T-075, T-076, T-077, T-077b, T-078, T-079, T-079b, T-080, T-080b, T-081, T-082, T-083, T-084, T-085, T-086, T-087, T-088, T-088b, T-089 and T-090. After
-it: T-091 done (merged at `9b7bdfd`); T-094 done (documents only); T-092 open; T-093 and T-096 done (2027-01-01). The `nestjs` and `ledger` lines of the second
+it: T-091 done (merged at `9b7bdfd`); T-094 done (documents only); T-092 done; T-093 and T-096 done (2027-01-01). The `nestjs` and `ledger` lines of the second
 consumer's list stay backlog after `v0.3.0`. The task table above is the state.

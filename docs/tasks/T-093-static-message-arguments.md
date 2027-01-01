@@ -283,3 +283,5 @@ The review of 91fe3710 said: merge after fixes, and nothing changes with the opt
 ## Resume point
 
 The fix round is done. Next: the full farm round on the tip, then the lead merges.
+
+2027-01-01: merged; the release is T-190.

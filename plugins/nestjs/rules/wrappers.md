@@ -144,7 +144,7 @@ Reported although the value is fixed, because the rule does not follow it:
 - a property of an object literal that comes from a spread, or that a spread, a numeric key or a computed key follows;
 - a built-in class, such as `Date`.
 
-Write such a value out as a literal, or add an exception.
+Write such a value out as a literal; for a built-in class, add an exception.
 
 What stays unseen:
 

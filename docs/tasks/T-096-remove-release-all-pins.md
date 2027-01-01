@@ -169,3 +169,5 @@ runs on the writer's machine. Next: the farm run (clippy and the tests of the gi
 2027-01-01T07:47:31+00:00: done. The farm run of `a3b73cf5` is green: clippy 0, the git plugin's 23 unit and 112 integration tests, and the
 `gate` tests with the git filter 0. The review says merge, with no fault in the code; its two points on the text (the page's
 sentence holds with `release-plugin`, and when to add the exception) are mended. Next: the lead merges.
+
+2027-01-01: merged; the release is T-190.
