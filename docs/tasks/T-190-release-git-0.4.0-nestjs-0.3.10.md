@@ -23,6 +23,16 @@ plugin interface stays as it is.
 - The workflows on `main` pass for the tagged commit itself, the two tags are pushed, and every published asset matches its
   checksum.
 
+## Results
+
+- **The round on `868f7f3d`**, on the farm (2027-01-01): fmt, clippy, `cargo deny`, the release build, the components of all 13
+  plugins and every test of the workspace exit 0; tests passed 2336 failed 0 ignored 7. After it only documents and one
+  comment changed.
+- **T-093 on trees in use**: with the option off the findings of `nestjs/wrappers` equal those of 0.3.9 on three trees. With it on,
+  20 of the new findings were looked at, and each was true. A chain of 3000 constants through the built plugin ends in an answer.
+- **The independent review**: release, with four small points in the texts. All are taken in.
+- `scripts/release-check.sh 0.3.13`, with `--keep` for each plugin, exits 0: 147 places agree.
+
 ## Resume point
 
-2027-01-01: the versions and changelogs are moved.
+2027-01-01: main moves to this commit; next the two tags, once its workflows pass.
