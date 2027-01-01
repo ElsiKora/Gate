@@ -2,6 +2,42 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:git@<version>`.
 
+## Unreleased
+
+No rule id, aspect or finding key changes. One option of `git/main-history` is removed; without it in your `gate.toml`
+nothing changes for you.
+
+### Breaking Changes
+
+- `git/main-history` no longer takes `release-all-pins`. A release commit may move the pin of `release-plugin` and no
+  other, as it did without the option. The option was made for a core release that changes the plugin interface, and it
+  stayed open in every release commit after that one.
+
+  You are affected only if a `gate.toml` sets it, to `false` too. Every check then stops with a configuration error,
+  `unknown key release-all-pins`, the commit hook's included:
+
+  - Remove `release-all-pins` from the options of `git/main-history` in the change that moves this plugin's version.
+  - From then on, move the core's pin and the other plugins' on a branch and merge it, as the guide describes in
+    [Adopting a Core Release That Changes the Plugin Interface](../../docs/guide/writing-a-plugin.md#adopting-a-core-release-that-changes-the-plugin-interface).
+    If your release job moves them, change it before the next release.
+
+  A release commit already on main that moved other pins is now reported for each file it did so in, as
+  `gate.toml#beyond-pin` and `gate.lock#beyond-pin`: `release commit <id> changes gate.toml beyond the pin of <plugin>`.
+  History is not rewritten, so give the commit an exception in `gate.exceptions.toml`. One entry covers both files:
+
+  ```toml
+  [[exception]]
+  rule = "git/main-history#release"
+  target = "<the full id of the commit>"
+  reason = "moved every pin for a plugin interface change, when release-all-pins allowed it"
+  ```
+
+  The entry is wide: it also accepts any other `release` finding of that commit, such as a file outside
+  `release-files`. Read what the commit is reported for before you write it.
+
+  A `#beyond-pin` finding that a repository with the option already had ended in `beyond its pins`. It now ends in
+  `beyond the pin of <plugin>`, under the same key.
+
 ## [0.3.3](https://github.com/ElsiKora/Gate/compare/plugin-git-v0.3.2...plugin-git-v0.3.3) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.9.

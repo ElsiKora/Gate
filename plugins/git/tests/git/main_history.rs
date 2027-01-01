@@ -842,7 +842,6 @@ fn moved_pins() -> (String, String) {
 
 const RELEASE_PLUGIN: &str =
     r#"{"release-files": ["CHANGELOG.md"], "release-plugin": "acme/rules:product"}"#;
-const RELEASE_ALL_PINS: &str = r#"{"release-files": ["CHANGELOG.md"], "release-plugin": "acme/rules:product", "release-all-pins": true}"#;
 
 /// The findings of one commit on a main line whose files hold the pins, with `options`.
 fn pinned(message: &str, changes: &[(&str, Option<&str>)], options: &str) -> Vec<String> {
@@ -941,7 +940,7 @@ fn a_release_may_move_its_plugin_s_pin_and_nothing_else_in_each_pin_file() {
 }
 
 #[test]
-fn another_plugin_s_pin_or_the_core_moves_only_with_release_all_pins() {
+fn another_plugin_s_pin_or_the_core_never_moves_in_a_release() {
     let (config, lock) = moved_pins();
     let second = config.replace("git@0.2.0", "git@0.3.0");
     let second_lock = lock
@@ -961,10 +960,6 @@ fn another_plugin_s_pin_or_the_core_moves_only_with_release_all_pins() {
         pinned(RELEASE, &second_plugin, RELEASE_PLUGIN),
         [beyond("gate.lock"), beyond("gate.toml")]
     );
-    assert_eq!(
-        pinned(RELEASE, &second_plugin, RELEASE_ALL_PINS),
-        Vec::<String>::new()
-    );
 
     let core = second.replace("version = \"0.2.0\"", "version = \"0.3.0\"");
     let core_lock = second_lock
@@ -979,16 +974,12 @@ fn another_plugin_s_pin_or_the_core_moves_only_with_release_all_pins() {
         pinned(RELEASE, &interface, RELEASE_PLUGIN),
         [beyond("gate.lock"), beyond("gate.toml")]
     );
-    assert_eq!(
-        pinned(RELEASE, &interface, RELEASE_ALL_PINS),
-        Vec::<String>::new()
-    );
 
-    // Options, rules and a plugin added or removed stay outside the pins.
+    // A plugin removed is no move of a pin.
     let removed = config.replace("[plugins.git]\nsource = \"ElsiKora/Gate:git@0.2.0\"\n", "");
     assert_eq!(
-        pinned(RELEASE, &[("gate.toml", Some(&removed))], RELEASE_ALL_PINS),
-        ["release commit:TIP release commit TIP changes gate.toml beyond its pins"]
+        pinned(RELEASE, &[("gate.toml", Some(&removed))], RELEASE_PLUGIN),
+        [beyond("gate.toml")]
     );
 }
 
@@ -999,7 +990,7 @@ fn a_pin_moved_outside_a_release_is_judged_as_its_form_judges_it() {
         pinned(
             "fix: move the pin",
             &[("gate.toml", Some(&config))],
-            RELEASE_ALL_PINS
+            RELEASE_PLUGIN
         ),
         [
             "direct commit:TIP direct commit TIP changes code path gate.toml; code reaches main through a branch merge"
@@ -1013,10 +1004,6 @@ fn release_pins_that_cannot_work_are_configuration_errors() {
     let root = repo.commit(&[], "init", &[("gate.toml", Some(PIN_CONFIG))]);
     repo.set_ref("refs/remotes/origin/main", &root);
     for (options, expected) in [
-        (
-            r#"{"release-all-pins": true}"#,
-            "git/main-history release-all-pins needs release-plugin",
-        ),
         (
             r#"{"release-plugin": "acme/rules:product@1.2.0"}"#,
             "git/main-history release-plugin \"acme/rules:product@1.2.0\" is not a plugin source \
@@ -1033,5 +1020,39 @@ fn release_pins_that_cannot_work_are_configuration_errors() {
             .expect_err(options);
         assert!(error.message().contains(expected), "{options}: {error}");
         assert!(error.is_config(), "a configuration error: {options}");
+    }
+}
+
+#[test]
+fn release_all_pins_is_an_unknown_option() {
+    // The host refuses a key the schema does not have, before the rule runs.
+    let info = gate_sdk::describe(&git::PLUGIN);
+    let rule = info
+        .rules
+        .iter()
+        .find(|rule| rule.name == "main-history")
+        .expect("declared");
+    let schema: serde_json::Value =
+        serde_json::from_str(&rule.options_schema).expect("the schema is JSON");
+    let validator = jsonschema::validator_for(&schema).expect("a schema");
+    assert!(validator.is_valid(&serde_json::json!({ "release-plugin": "acme/rules:product" })));
+
+    let mut repo = Repo::default();
+    let root = repo.commit(&[], "init", &[("gate.toml", Some(PIN_CONFIG))]);
+    repo.set_ref("refs/remotes/origin/main", &root);
+    for value in [true, false] {
+        let options = serde_json::json!({
+            "release-plugin": "acme/rules:product",
+            "release-all-pins": value,
+        });
+        assert!(!validator.is_valid(&options), "{options}");
+        let error = repo
+            .check("main-history", &settings(&root), &options.to_string())
+            .expect_err("an unknown option");
+        assert!(
+            error.message().contains("unknown field `release-all-pins`"),
+            "{error}"
+        );
+        assert!(error.is_config(), "a configuration error: {error}");
     }
 }

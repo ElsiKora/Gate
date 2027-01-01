@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waiting for the lead |
+| Status | written, waiting for the farm run and the review |
 | Release | the next release of the `git` plugin |
 | Writer | a writer session on `task/T-096-remove-release-all-pins` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
@@ -114,13 +114,13 @@ nothing changes for you.
   other, as it did without the option. The option was made for a core release that changes the plugin interface, and it
   stayed open in every release commit after that one.
 
-  You are affected only if a `gate.toml` sets it, to `false` too. Every run then stops with a configuration error,
-  `unknown key release-all-pins`. In the change that moves this plugin's version:
+  You are affected only if a `gate.toml` sets it, to `false` too. Every check then stops with a configuration error,
+  `unknown key release-all-pins`, the commit hook's included:
 
-  1. Remove `release-all-pins` from the options of `git/main-history`.
-  2. Move the core's pin and the other plugins' on a branch and merge it, as the guide describes in
-     [Adopting a Core Release That Changes the Plugin Interface](../../docs/guide/writing-a-plugin.md#adopting-a-core-release-that-changes-the-plugin-interface).
-     If your release job moves them, change it before the next release.
+  - Remove `release-all-pins` from the options of `git/main-history` in the change that moves this plugin's version.
+  - From then on, move the core's pin and the other plugins' on a branch and merge it, as the guide describes in
+    [Adopting a Core Release That Changes the Plugin Interface](../../docs/guide/writing-a-plugin.md#adopting-a-core-release-that-changes-the-plugin-interface).
+    If your release job moves them, change it before the next release.
 
   A release commit already on main that moved other pins is now reported for each file it did so in, as
   `gate.toml#beyond-pin` and `gate.lock#beyond-pin`: `release commit <id> changes gate.toml beyond the pin of <plugin>`.
@@ -132,17 +132,25 @@ nothing changes for you.
   target = "<the full id of the commit>"
   reason = "moved every pin for a plugin interface change, when release-all-pins allowed it"
   ```
+
+  The entry is wide: it also accepts any other `release` finding of that commit, such as a file outside
+  `release-files`. Read what the commit is reported for before you write it.
+
+  A `#beyond-pin` finding that a repository with the option already had ended in `beyond its pins`. It now ends in
+  `beyond the pin of <plugin>`, under the same key.
 ```
 
 One entry is enough because both findings have the aspect `release` and the commit's id as their target (`matches` in
 `crates/gate-host/src/findings.rs`). It also accepts any other `release` finding of that commit.
 
-### Open questions for the lead
+### The lead's answer
 
-1. The version. An option goes, and a repository that sets it stops until it edits a line. Proposed: 0.4.0, as
-   `frontend` 0.4.0 did for a change that needs an edit.
-2. Whether the page names the removed option. Outcome 1 takes it off the page; outcome 2 lets the page say what to do.
-   Proposed: the page says where the other pins move and does not name the option; the changelog alone names it.
+2027-01-01: yes to the design.
+
+1. The version is 0.4.0. The heading stays `## Unreleased`; the lead sets the number, the date and the crate's version at
+   the release.
+2. The page says where the other pins move and does not name the removed option.
+3. The changelog says that the exception also accepts any other `release` finding of that commit.
 
 ## Proof
 
@@ -152,5 +160,7 @@ One entry is enough because both findings have the aspect `release` and the comm
 
 ## Resume point
 
-2027-01-01T07:42:13+00:00: the design is written on `task/T-096-remove-release-all-pins`, cut from `main` at `ad9ec6b6`; no
-product code yet. Next: the lead answers the open questions and says yes, then code, tests, page and changelog.
+2027-01-01T07:42:13+00:00: the design is written on `task/T-096-remove-release-all-pins`, cut from `main` at `ad9ec6b6`.
+
+2027-01-01T07:44:48+00:00: the lead said yes; code, tests, page and changelog are written. Not compiled: no build
+runs on the writer's machine. Next: the farm run (clippy and the tests of the git plugin) and the review, then one fix round.
