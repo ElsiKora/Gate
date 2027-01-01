@@ -295,7 +295,7 @@ projects = "pnpm"                     # discover from pnpm-workspace.yaml; or a 
 ignore = ["samples/**"]
 
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.3"
+source = "ElsiKora/Gate:git@0.4.0"
 options = { main = ["refs/remotes/origin/main"], activation = "<the output of git rev-parse HEAD>", release-subject = '^chore\(release\): (\d+\.\d+\.\d+)$' }
 
 [plugins.markdown]
@@ -329,7 +329,7 @@ extends = ["nestjs/recommended", "ledger/recommended"]
 
 [plugins]
 typescript = { source = "ElsiKora/Gate:typescript@0.3.6" }
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.9", options-file = "gate/options/nestjs.json" }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.10", options-file = "gate/options/nestjs.json" }
 ledger = { source = "ElsiKora/Gate:ledger@0.3.7" }
 agents = { source = "ElsiKora/Gate:agents@0.3.2" }
 

@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | reviewed and mended, waits for the last farm round |
-| Release | the next release of the `nestjs` plugin |
+| Status | merged 2027-01-01 |
+| Release | `nestjs` 0.3.10 |
 | Writer | a writer session on `task/T-093-static-message-arguments` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
 | Depends on | - |

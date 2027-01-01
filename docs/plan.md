@@ -118,10 +118,10 @@ reference for every ported rule is the reference implementation, outside this re
 | T-090 | v0.3.0 | Version 0.3.0 for the core and every plugin, and its changelog headings | done (merged at `3e285e1`) | T-089 |
 | T-091 | - | Gate checks itself with the released 0.3.0; the plan says what `v0.3.0` holds | done (merged at `9b7bdfd`) | T-090 |
 | T-092 | - | A rule option that fails a `oneOf` prints the validator's raw text (`... is not valid under any of the schemas listed in the 'oneOf' keyword`, seen on `"git/branch-name"` with `options = {}`); the same class as trial finding 5, which T-085 fixed for enums | done (reviewed, one fix round, gates green on `93ec2e1`; merged for the next core release) | none |
-| T-093 | [file](tasks/T-093-static-message-arguments.md) | `nestjs/wrappers`: the arguments of a message-factory call that is a Nest exception's message are static (a literal, an enum member or a class identifier, followed through the rule's provenance), so no error code is built from runtime data; a justified case is a rule exception | open, the next release of the `nestjs` plugin | none |
+| T-093 | [file](tasks/T-093-static-message-arguments.md) | `nestjs/wrappers`: the arguments of a message-factory call that is a Nest exception's message are static (a literal, an enum member or a class identifier, followed through the rule's provenance), so no error code is built from runtime data; a justified case is a rule exception | merged 2027-01-01, `nestjs` 0.3.10 | none |
 | T-094 | - | The guide says how a repository that pins a plugin of its own adopts a core release that changes the plugin interface (an upgrade branch with a pre-release build); the hooks text says `--commit-message` checks only the message | done (documents only, merged on `main` after `v0.3.0`) | none |
 | T-095 | v0.3.1 | A `[ci.github.jobs.<id>]` job runs after other generated jobs: `needs` and `when = "succeeded" \| "completed"`, written as GitHub `needs:` and `if:`; additive, the plugin interface stays `gate:plugin@0.3.0` | done (reviewed, one fix round; gates green on `21bdc78`; includes `url` 2.5.9 for RUSTSEC-2026-0592) | none |
-| T-096 | [file](tasks/T-096-remove-release-all-pins.md) | `git/main-history`: remove `release-all-pins` in a future release; the upgrade-branch path of T-094 covers an interface change, and the option admits the wide form in every release commit | open, the next release of the `git` plugin | T-094 |
+| T-096 | [file](tasks/T-096-remove-release-all-pins.md) | `git/main-history`: remove `release-all-pins` in a future release; the upgrade-branch path of T-094 covers an interface change, and the option admits the wide form in every release commit | merged 2027-01-01, `git` 0.4.0 | T-094 |
 | T-097 | v0.3.1 | Version 0.3.1 for the core and its changelog; every plugin stays at 0.3.0 and the plugin interface at `gate:plugin@0.3.0` | done (gates green on `38bd6fe`; the `v0.3.1` tag) | T-095 |
 | T-098 | next plugin release | A cold check without history under the first consumer's hook bound with a margin (at most 4000 ms counted, against 6973 ms on 0.3.0): each file read once per call, faster regex engines, ledger and TypeScript call state shared by a call's rules, nestjs hot spots; findings unchanged | done (reviewed, one fix round, gates green on `a15a3180`; 4075 ms counted at the median of eight cold runs; merged for the next release) | T-097 |
 | T-099 | next | The generated CI can keep the Gate cache between runs (`[ci.github] cache = true`, opt-in; the core and tools never cached, plugins verified by sha256), cancels superseded runs of every ref but the default branch, and takes `[ci.github] aggregate-name`; a plugin kept in the repository it checks is published before its pin | done (reviewed, one fix round, gates green on `08d1c7f`; merged for the next release) | none |
@@ -213,6 +213,7 @@ reference for every ported rule is the reference implementation, outside this re
 | T-186 | core 0.3.12 | The release of the bound on stored git answers | released 2026-12-31 (every asset matches its published checksum) | T-116 |
 | T-188 | core 0.3.13 | A configuration that asks for another core version says so before any other configuration error | merged 2026-12-31 | - |
 | T-189 | core 0.3.13 | The release of the version check before the configuration error | released 2026-12-31 (every asset matches its published checksum) | T-188 |
+| T-190 | git 0.4.0, nestjs 0.3.10 | The release of the removed `release-all-pins` and of the check of static message arguments | in progress | T-093, T-096 |
 
 ## Open after rc.1
 
@@ -289,5 +290,5 @@ marks done names its merge commit on `main`, from `git log --merges`; T-001 to T
 merged before the public root (`59fb163`, `v0.1.0`).
 
 Under the `v0.3.0` tag, merged after `v0.2.1`: T-044, T-048, T-052, T-053, T-055, T-057, T-059, T-061, T-062, T-063, T-064, T-065, T-066, T-066b, T-067, T-068, T-069, T-071, T-071b, T-072, T-073, T-074, T-075, T-076, T-077, T-077b, T-078, T-079, T-079b, T-080, T-080b, T-081, T-082, T-083, T-084, T-085, T-086, T-087, T-088, T-088b, T-089 and T-090. After
-it: T-091 done (merged at `9b7bdfd`); T-094 done (documents only); T-092 open; T-093 and T-096 open. The `nestjs` and `ledger` lines of the second
+it: T-091 done (merged at `9b7bdfd`); T-094 done (documents only); T-092 open; T-093 and T-096 done (2027-01-01). The `nestjs` and `ledger` lines of the second
 consumer's list stay backlog after `v0.3.0`. The task table above is the state.

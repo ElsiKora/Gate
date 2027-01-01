@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | done, waiting for the merge |
-| Release | the next release of the `git` plugin |
+| Status | merged 2027-01-01 |
+| Release | `git` 0.4.0 |
 | Writer | a writer session on `task/T-096-remove-release-all-pins` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
 | Depends on | T-094 |

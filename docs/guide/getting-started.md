@@ -50,7 +50,7 @@ version = "0.3.13"
 markdown = { source = "ElsiKora/Gate:markdown@0.3.2" }
 
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.3"
+source = "ElsiKora/Gate:git@0.4.0"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]

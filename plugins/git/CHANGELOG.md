@@ -2,7 +2,9 @@
 
 The plugin is versioned on its own; its source is `ElsiKora/Gate:git@<version>`.
 
-## Unreleased
+# [0.4.0](https://github.com/ElsiKora/Gate/compare/plugin-git-v0.3.3...plugin-git-v0.4.0) (2027-01-01)
+
+Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.13.
 
 No rule id, aspect or finding key changes. One option of `git/main-history` is removed; without it in your `gate.toml`
 nothing changes for you.
@@ -11,7 +13,7 @@ nothing changes for you.
 
 - `git/main-history` no longer takes `release-all-pins`. A release commit may move the pin of `release-plugin` and no
   other, as it did without the option. The option was made for a core release that changes the plugin interface, and it
-  stayed open in every release commit after that one.
+  stayed open in every release commit after that one. ([f3f683b](https://github.com/ElsiKora/Gate/commit/f3f683bfef12c4a3149774efd4de2ceca32f6d65))
 
   You are affected only if a `gate.toml` sets it, to `false` too. Every check then stops with a configuration error,
   `unknown key release-all-pins`, the commit hook's included:

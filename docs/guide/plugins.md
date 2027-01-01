@@ -10,7 +10,7 @@ configuration says about the rule and where.
 
 ```toml
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.3"
+source = "ElsiKora/Gate:git@0.4.0"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]
@@ -25,7 +25,7 @@ bin/gate lock
 The key (`git`) is the prefix of the plugin's rule ids. The value is a table whose `source` is
 `<owner>/<repo>:<plugin>@<version>`, with optional `options` shared by the plugin's rules, `options-file`
 and `reads` ([configuration.md](configuration.md#plugins)). A source names the asset `<plugin>.wasm` of the release tagged `plugin-<plugin>-v<version>` of that repository: here
-`git.wasm` of `plugin-git-v0.3.3` in `ElsiKora/Gate`. `gate lock` resolves it to a URL and a sha256 and
+`git.wasm` of `plugin-git-v0.4.0` in `ElsiKora/Gate`. `gate lock` resolves it to a URL and a sha256 and
 writes them to `gate.lock`. A plugin is one `.wasm` file for every platform.
 
 Project-scope rules are configured in a project's `gate.toml` or in a `[[profiles]]` entry of the root
@@ -86,7 +86,7 @@ commit message in `commit-msg`, the pushed range in `pre-push` and in CI. `git/r
 
 ```toml
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.3"
+source = "ElsiKora/Gate:git@0.4.0"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]
@@ -311,7 +311,7 @@ name = "server"
 
 [plugins]
 typescript = { source = "ElsiKora/Gate:typescript@0.3.6", reads = ["tsconfig.base.json"] }
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.9", options = { layout = { source-root = "src" } }, reads = ["tsconfig.base.json"] }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.10", options = { layout = { source-root = "src" } }, reads = ["tsconfig.base.json"] }
 
 [rules]
 "nestjs/barrel-exports" = "error"

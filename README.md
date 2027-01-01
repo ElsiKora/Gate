@@ -15,8 +15,8 @@
 
 > [!NOTE]
 > `v0.3.13` is the current release: the core, the plugin runtime, the Rust SDK, the launcher and
-> 13 shared plugins, `frontend` at 0.4.5, `nestjs` at 0.3.9, `ledger` at 0.3.7, `typescript` at 0.3.6,
-> `cdk` and `git` at 0.3.3, `agents`, `markdown`, `node` and `repository` at 0.3.2 and the others at 0.3.1. What changes from one release to the next is in the
+> 13 shared plugins, `frontend` at 0.4.5, `git` at 0.4.0, `nestjs` at 0.3.10, `ledger` at 0.3.7, `typescript` at 0.3.6,
+> `cdk` at 0.3.3, `agents`, `markdown`, `node` and `repository` at 0.3.2 and the others at 0.3.1. What changes from one release to the next is in the
 > [changelog](CHANGELOG.md).
 
 ## 💡 Highlights
@@ -260,7 +260,7 @@ version = "0.3.13"
 markdown = { source = "ElsiKora/Gate:markdown@0.3.2" }
 
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.3"
+source = "ElsiKora/Gate:git@0.4.0"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]
@@ -317,7 +317,7 @@ projects = "pnpm"                 # from pnpm-workspace.yaml; or a list of globs
 ignore = ["samples/**"]
 
 [plugins.git]
-source = "ElsiKora/Gate:git@0.3.3"
+source = "ElsiKora/Gate:git@0.4.0"
 
 [plugins.git.options]
 main = ["refs/remotes/origin/main", "refs/heads/main"]
@@ -341,7 +341,7 @@ typescript = { source = "ElsiKora/Gate:typescript@0.3.6" }
 name = "server"
 
 [plugins]
-nestjs = { source = "ElsiKora/Gate:nestjs@0.3.9" }
+nestjs = { source = "ElsiKora/Gate:nestjs@0.3.10" }
 
 [rules."nestjs/import-direction"]
 level = "error"
