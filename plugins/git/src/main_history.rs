@@ -41,9 +41,6 @@ pub struct Options {
     /// plugin's `source`, moved to the release's version, and the root `gate.lock` only in that
     /// plugin's entries.
     pub release_plugin: Option<String>,
-    /// Whether that release commit may also move every other pin: the core's (`[gate] version`
-    /// and `gate.lock`'s `[core]`) and each other plugin's. Needs `release-plugin`.
-    pub release_all_pins: bool,
     /// The directory of the agent rule files whose Enforcement/Status lines a direct commit may
     /// not change.
     pub rules_directory: String,
@@ -57,7 +54,6 @@ impl Default for Options {
                 .map(str::to_owned)
                 .to_vec(),
             release_plugin: None,
-            release_all_pins: false,
             rules_directory: "docs/agents/rules".to_owned(),
         }
     }
@@ -191,11 +187,7 @@ impl<'r> Policy<'r> {
     /// a release form with a subject), a pattern or glob does not compile, a key the forms read
     /// is absent from `[plugins.git] options`, or the release pins are not coherent.
     fn new(git: Git<'r>, settings: &Settings, options: &'r Options) -> Result<Self> {
-        let pins = Pins::new(
-            options.release_plugin.as_deref(),
-            options.release_all_pins,
-            &options.release_files,
-        )?;
+        let pins = Pins::new(options.release_plugin.as_deref(), &options.release_files)?;
         let release = settings.release()?;
         let forms = settings.forms(release.as_ref())?;
         let mut branches = None;
@@ -606,18 +598,11 @@ fn pin_finding(
 ) -> (&'static str, String, String) {
     let plugin = pins.plugin();
     match problem {
-        Problem::Beyond => {
-            let pinned = if pins.all() {
-                "its pins".to_owned()
-            } else {
-                format!("the pin of {plugin}")
-            };
-            (
-                "release",
-                format!("release commit {short} changes {file} beyond {pinned}"),
-                format!("{file}#beyond-pin"),
-            )
-        }
+        Problem::Beyond => (
+            "release",
+            format!("release commit {short} changes {file} beyond the pin of {plugin}"),
+            format!("{file}#beyond-pin"),
+        ),
         Problem::Version(moved) => (
             "release",
             format!("release commit {short} moves {plugin} to {moved} in {file}, not {version}"),
