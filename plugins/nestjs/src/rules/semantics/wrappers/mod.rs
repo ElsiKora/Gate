@@ -1,12 +1,14 @@
 //! `nestjs/wrappers`: no function, method or field only forwards its parameters to one call or only
 //! throws or returns one plain or Nest error construction, and no Nest exception is constructed
-//! without a message of the message factory.
+//! without a message of the message factory. With an option, no message of a Nest exception is given
+//! a value that is not static.
 //!
 //! The rule reads every tracked `.ts` file below `layout.source-root` (not `.d.ts`); a file without
 //! a syntax tree is skipped, because `typescript/parse` reports it. Values are followed across the
 //! files below the source root through `const` bindings, destructuring, property reads, imports and
 //! re-exports; imports of the known packages resolve through the package export table.
 
+mod arguments;
 mod exception;
 mod guard;
 mod packages;
@@ -32,13 +34,14 @@ use gate_typescript::oxc_span::{GetSpan, Span};
 use gate_typescript::oxc_syntax::node::NodeId;
 use gate_typescript::value::unwrap;
 
-use self::exception::{factory_message, nest_exception};
+use self::arguments::Arguments;
+use self::exception::{Message, factory_message, nest_exception};
 use self::packages::Packages;
 use self::provenance::Provenance;
 use self::shape::{
     expression_call, forwarding_call, framework_boundary, intrinsic_alias, statement_call,
 };
-use self::target::Exemptions;
+use self::target::{Exemptions, call_target};
 use self::throw_only::{Body, Constructions, Exit, exhaustiveness_guard};
 use crate::layout::PluginOptions;
 use crate::shared::{project, syntax, tree};
@@ -61,6 +64,8 @@ pub struct MessageFactory {
     pub package: Option<String>,
     /// The factory's export name.
     pub name: String,
+    /// Whether every value given to the factory for the message of a Nest exception must be static.
+    pub static_arguments: bool,
 }
 
 impl Default for MessageFactory {
@@ -68,6 +73,7 @@ impl Default for MessageFactory {
         Self {
             package: None,
             name: "ErrorString".to_owned(),
+            static_arguments: false,
         }
     }
 }
@@ -230,6 +236,7 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
     const TITLE: &'static str = "No forwarding or throw-only wrappers and no raw Nest exceptions";
     const LANGUAGES: &'static [&'static str] = &["typescript"];
     const ASPECTS: &'static [&'static str] = &[
+        "dynamic-message-argument",
         "intrinsic-alias",
         "one-call-forwarding",
         "raw-nest-exception",
@@ -261,6 +268,11 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
             let exemptions = Exemptions::new(run.exceptions());
             let typescript = shared.typescript()?;
             let provenance = Provenance::new(typescript, &packages, &layout.source_root);
+            let arguments = config
+                .options
+                .message_factory
+                .static_arguments
+                .then(|| Arguments::new(typescript, &packages, &layout.source_root));
             let paths = syntax::typescript_sources(tree::files(
                 typescript.source(),
                 &layout.source_root,
@@ -280,6 +292,7 @@ impl gate_sdk::Rule<crate::Nest> for Rule {
                 FileCheck {
                     file: &file,
                     constructions: &constructions,
+                    arguments: arguments.as_ref(),
                     comments: file
                         .program()
                         .comments
@@ -387,11 +400,13 @@ enum Owner<'a> {
 struct FileCheck<'c, 'p, 't, 'a> {
     file: &'c Rc<SourceFile<'a>>,
     constructions: &'c Constructions<'p, 't, 'a>,
+    /// Judges the arguments of messages; `None` when the option is off.
+    arguments: Option<&'c Arguments<'t, 'a>>,
     /// The start and end of each comment of the file, in source order.
     comments: Vec<(usize, usize)>,
 }
 
-impl<'a> FileCheck<'_, '_, '_, 'a> {
+impl<'t, 'a> FileCheck<'_, '_, 't, 'a> {
     fn run(&self, report: &mut Report) -> Result<()> {
         let semantic = self.file.semantic();
 
@@ -565,13 +580,16 @@ impl<'a> FileCheck<'_, '_, '_, 'a> {
             return Ok(());
         };
 
-        if factory_message(
+        if let Some(message) = factory_message(
             self.config(),
             constructions.provenance,
             self.file,
             construction,
         )? {
-            return Ok(());
+            return match self.arguments {
+                Some(arguments) => self.message(arguments, &message, report),
+                None => Ok(()),
+            };
         }
 
         let path = self.file.path();
@@ -602,6 +620,39 @@ impl<'a> FileCheck<'_, '_, '_, 'a> {
                 "pass a {factory} message as the exception's first argument"
             ))
             .key(constructor);
+        Ok(())
+    }
+
+    /// Checks the arguments of the message of a Nest exception, where the message is written.
+    fn message(
+        &self,
+        arguments: &Arguments<'t, 'a>,
+        message: &Message<'a>,
+        report: &mut Report,
+    ) -> Result<()> {
+        let names = arguments.dynamic(message)?;
+
+        if names.is_empty() {
+            return Ok(());
+        }
+
+        let names = names.join(", ");
+        let path = message.file.path();
+        let line = message.file.line(message.call.span.start);
+        let factory = &self.config().options.message_factory.name;
+        let (scope, target) = call_target(&message.file, message.call, factory);
+
+        report
+            .finding(
+                "dynamic-message-argument",
+                Location::line(path, line_number(line)),
+                format!(
+                    "{path}:{line} {factory} is called with non-static {names}; use a literal, an enum member or a class for each"
+                ),
+            )
+            .target(target)
+            .help("write the values where the exception is constructed; a conditional between static values is static")
+            .key(format!("{}: {names}", scope.as_ref().unwrap_or(factory)));
         Ok(())
     }
 

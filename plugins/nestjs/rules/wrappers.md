@@ -2,6 +2,7 @@
 
 No function, method or field only forwards its parameters to one call or only throws or returns one
 error construction, and no Nest exception is constructed without a message of the message factory.
+With an option, no such message is given a value that is not static.
 
 ## What it checks and why
 
@@ -87,6 +88,67 @@ A construction outside such a scope, or whose arguments read another binding loc
 (a local variable; a defaulted, reassigned, destructured or redeclared parameter; `arguments`), has
 the target `<path>:<line>: <construction>`.
 
+### `dynamic-message-argument`
+
+Off until `message-factory` has `static-arguments = true`:
+
+```toml
+[rules]
+"nestjs/wrappers" = { level = "error", options = { message-factory = { static-arguments = true } } }
+```
+
+The message factory builds an error code from what it is given. `ErrorString({ entity: Book, property: field, type })` with
+`field` and `type` from a request builds a code that stands nowhere in the source, so no catalogue of codes can list it. This aspect
+judges every argument of a factory call that is the message of a Nest exception, as `raw-nest-exception` finds it: each value must be
+static.
+
+| Form | Static |
+| --- | --- |
+| a string, number, boolean, `null`, bigint or regular expression literal, a number with a sign, a template without a substitution, `undefined` | yes |
+| an enum member, `EBook.LOST` or `EBook["LOST"]`; a class by its name; a class expression | yes |
+| an object or array literal, a spread, `Object.freeze(x)` | when everything in it is, the computed keys too |
+| a name or a property read, `SHELF.FIELD`, `...SHELF.FIELD.LOST` | when what it leads to is, through constants, imports and re-exports |
+| `a ? b : c` | when `b` and `c` are |
+| `a ?? b`, `a \|\| b`, `a && b` | when both sides are |
+| a parameter, a `let`, a call, `new`, a function, `this` and its properties, a static property of a class | no |
+| a template with a substitution, a sum and every other operator, also over literals | no |
+| a choice by a key that is not a literal, `SHELF[kind]` | no |
+| what the rule cannot follow, also a cycle of constants and a chain of more than about sixty | no |
+
+Parentheses, `as`, `satisfies`, `<T>x` and `x!` change nothing: `field as EField` is what `field` is. A constant is read whether or not it is
+frozen.
+
+A conditional between two static values passes because both codes are written in the source, and a catalogue can list them. A choice by key
+does not: the key may be missing, and then the code is built from `undefined`. A sum or a template over constants does not either: a search
+for its text finds nothing.
+
+An import that the rule cannot open is a package, a file outside the source root, or a file that is not a `.ts` source. `Name` and
+`Name.MEMBER` of it are static, because they cannot be told from a class and an enum member; `Name.FIELD.LOST` is not.
+
+There is one finding for a call, on the line where the call is written, and it names every value that is not static: `property`,
+`entity.name`, `argument 2`, `fields[0]`, `...source`. A message kept in a constant is reported once, in the constant's file, however many
+exceptions use it.
+
+The finding's target has the form of `raw-nest-exception` with the call in canonical form in place of the construction:
+
+```text
+src/modules/book/service.ts: BookService.reject parameters field: ErrorString({ entity: Book, property: field, type: EBook.LOST })
+```
+
+For a call in the value of a top-level `const`, `<scope>` is the constant's name. A call that reads a local variable has a target with a line,
+`<path>:<line>: <call>`, which changes when lines above it move; moving the value into a parameter or a constant gives a target that stays.
+
+What stays unseen:
+
+- a factory call that is not the message of a Nest exception the rule knows: one that is logged, returned, passed to a helper, or given
+  to an exception class of the project;
+- a property of a package's object that changes at run time: `settings.field` of a package passes, as `Name.MEMBER` does;
+- a constant object that is changed after it is declared;
+- whether the enum has the member, and whether a catalogue lists the code.
+
+A throw helper that takes the whole message, `fail(message: string)`, is a `raw-nest-exception`, and what its callers pass is not judged. One
+that takes a part of it, `fail(field: string)`, is reported here, also when every caller passes a literal.
+
 ## Options
 
 Path options are relative to the project root and in normal form (`src/book`, not `./src/book/`); any
@@ -96,7 +158,7 @@ other form is an options error that shows the normal form.
 | --- | --- | --- | --- |
 | `exception-packages` | array of string | `["@nestjs/common", "@nestjs/throttler"]` | The packages whose exceptions are Nest exceptions. |
 | `exception-suffix` | string | `"Exception"` | The suffix of a Nest exception's export name. |
-| `message-factory` | `{ package, name }` | `{ name = "ErrorString" }`, `package` absent: the layout's package (`layout.automator-package`) | The message factory. The name appears in the message. |
+| `message-factory` | `{ package, name, static-arguments }` | `{ name = "ErrorString", static-arguments = false }`, `package` absent: the layout's package (`layout.automator-package`) | The message factory. The name appears in the message. `static-arguments` turns on `dynamic-message-argument`. |
 | `plain-errors` | array of string | `["AggregateError", "Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"]` | The built-in errors. |
 | `intrinsic-calls` | array of `[object, method]` | `[["JSON", "stringify"], ["Object", "freeze"]]` | The built-in calls of `intrinsic-alias`. |
 | `lifecycle-methods` | array of string | `["beforeApplicationShutdown", "onApplicationBootstrap", "onApplicationShutdown", "onModuleDestroy", "onModuleInit"]` | Boundary methods in every class. |
@@ -165,3 +227,6 @@ error nestjs/wrappers#one-call-forwarding src/modules/book/service.ts:4
 - `throw-only-error`: construct the complete error where the failure is decided.
 - `raw-nest-exception`: pass a message of the message factory as the exception's first argument,
   or add an exception naming the construction's target when the response must be another shape.
+- `dynamic-message-argument`: write each value as a literal, an enum member or a class where the exception is constructed. When there
+  are a few possible values, choose between them with a conditional or throw in separate branches. Add an exception with the finding's
+  target when the value must come from outside.

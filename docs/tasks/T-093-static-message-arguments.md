@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | design, waits for the lead |
+| Status | written, waits for a farm run |
 | Release | the next release of the `nestjs` plugin |
 | Writer | a writer session on `task/T-093-static-message-arguments` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
@@ -23,7 +23,8 @@ factory. It does not look at what the factory is given. `ErrorString({ entity: B
    plugin are the same as in 0.3.9. Code in use has such calls, and an update must not bring findings nobody asked for.
 3. Static is: a literal (a template without a substitution too), an enum member, a class identifier, and an object
    or array literal of static values, each also when reached through what the rule follows today (`const` bindings,
-   imports, re-exports, frozen object literals). A spread is static when what it spreads is. A conditional
+   imports, re-exports, frozen object literals) and, for a value inside the message, through object literals that are
+   not frozen. A spread is static when what it spreads is. A conditional
    expression whose two results are static names a closed set of codes, and the design says whether it passes.
 4. Everything else is not static: a parameter, a `let`, a call, a property of `this`, a template with a substitution.
    A value the rule cannot follow is not called static, and the finding says which argument it is about.
@@ -247,7 +248,7 @@ In `canonical.rs`: a printed call read back gives the same text.
 Nothing changes until the option is set. The changelog's entry says that the aspect is new and off, how to turn it on, and that a
 project which turns it on should expect findings in code that passes today.
 
-### Open questions
+### Open questions, as they were asked
 
 1. Names: `dynamic-message-argument` and `message-factory.static-arguments`. Yes?
 2. An import that cannot be opened: `Name` and `Name.MEMBER` pass for every package. The stricter form passes only the factory's package and
@@ -257,7 +258,18 @@ project which turns it on should expect findings in code that passes today.
    exception for one must be renewed when lines move. I recommend to keep one grammar for both and not to name local variables.
 5. One finding for a call, not one for each value. I recommend it: one exception for one call.
 
+### The lead's answer
+
+Yes to the design, to its five questions, to the scope of a top-level `const` and to conditionals. With it:
+
+1. The page says under what stays unseen that `settings.field` of a package passes, and gives the reason why a conditional passes.
+2. Required outcome 3 now says that constants which are not frozen are read.
+3. The page says that a call which reads a local variable has a target with a line, and that a parameter or a constant gives one that stays.
+4. Off means equal: the rows are compared with the option absent, `false` and `true`.
+5. A cycle or a very deep chain of constants ends in an answer. The code says what bounds the depth, and a cycle of two constants in two
+   files is tested.
+
 ## Resume point
 
-The design is written and waits for the lead's answer to its open questions. Next, after the yes: code in the order of section 10, tests,
-the page and the changelog. No product code is written.
+The code, the tests, the page and the changelog are written. Nothing is compiled yet: the next step is a farm run of the `nestjs` plugin
+(clippy, `--test wrappers`, `--test canonical` and the unit tests), then the review.

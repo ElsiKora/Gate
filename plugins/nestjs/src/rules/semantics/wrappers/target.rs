@@ -19,21 +19,29 @@
 //! function's `arguments`. A construction outside a named scope, or one that reads another name,
 //! such as a local variable or a reassigned parameter, has the target
 //! `<path>:<line>: <construction>`.
+//!
+//! The target of a message factory call has the same form with the call in place of the
+//! construction, and one scope more: the top-level `const` whose value holds the call.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use gate_typescript::SourceFile;
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
-    BindingPattern, Expression, FormalParameters, IdentifierReference, NewExpression,
+    Argument, BindingPattern, CallExpression, Expression, FormalParameters, IdentifierReference,
+    NewExpression, VariableDeclarationKind,
 };
 use gate_typescript::oxc_ast_visit::Visit;
 use gate_typescript::oxc_span::{GetSpan, Span};
+use gate_typescript::oxc_syntax::node::NodeId;
 use gate_typescript::oxc_syntax::scope::ScopeId;
 use gate_typescript::syntax::key_name;
 
 use super::provenance::Provenance;
-use crate::canonical::{canonical_construction, canonical_target, print_construction, target_text};
+use crate::canonical::{
+    canonical_call_target, canonical_construction, canonical_target, print_call,
+    print_construction, target_text,
+};
 
 /// The targets of the rule's exceptions, in canonical form.
 #[derive(Debug)]
@@ -114,27 +122,15 @@ fn target(file: &SourceFile<'_>, construction: &NewExpression<'_>, name: &str) -
             file.line(construction.span.start)
         ))
     };
-    let Some(scope) = scope(file, construction) else {
+    let Some(scope) = scope(file, construction.node_id.get(), false) else {
         return unnamed();
     };
-
-    if scope.class.is_none() && class_names(file).contains(scope.member.as_str()) {
-        return unnamed();
-    }
-
-    let functions: Vec<&Parameters> = scope.own.iter().chain(&scope.function).collect();
-    let Some(parameters) = Reads::parameters(file, construction.span, &functions, |reads| {
-        for argument in &construction.arguments {
-            reads.visit_argument(argument);
-        }
-    }) else {
+    let Some(parameters) = scope.parameters(file, construction.span, &construction.arguments)
+    else {
         return unnamed();
     };
     let parameters: Vec<&str> = parameters.iter().map(String::as_str).collect();
-    let scope_text = match &scope.class {
-        Some(class) => format!("{class}.{}", scope.member),
-        None => scope.member.clone(),
-    };
+    let scope_text = scope.text();
     let named =
         |text: String| (canonical_target(&text).as_deref() == Some(text.as_str())).then_some(text);
     let Some(own) = named(target_text(
@@ -176,6 +172,30 @@ fn target(file: &SourceFile<'_>, construction: &NewExpression<'_>, name: &str) -
     }
 }
 
+/// The name of the scope that holds the message factory call `call` of `file`, if one does, and
+/// the call's target; `factory` is the factory's export name.
+pub fn call_target(
+    file: &SourceFile<'_>,
+    call: &CallExpression<'_>,
+    factory: &str,
+) -> (Option<String>, String) {
+    let path = file.path();
+    let printed = print_call(file.source(), factory, call);
+    let scope = scope(file, call.node_id.get(), true);
+    let named = scope.as_ref().and_then(|scope| {
+        let parameters = scope.parameters(file, call.span, &call.arguments)?;
+        let parameters: Vec<&str> = parameters.iter().map(String::as_str).collect();
+        let text = target_text(path, &scope.text(), scope.in_catch, &parameters, &printed);
+
+        (canonical_call_target(&text).as_deref() == Some(text.as_str())).then_some(text)
+    });
+
+    (
+        scope.map(|scope| scope.text()),
+        named.unwrap_or_else(|| format!("{path}:{}: {printed}", file.line(call.span.start))),
+    )
+}
+
 /// The names of the classes `file` declares, at any depth.
 fn class_names<'f>(file: &'f SourceFile<'_>) -> BTreeSet<&'f str> {
     let scoping = file.semantic().scoping();
@@ -197,6 +217,37 @@ struct Scope {
     in_catch: bool,
     own: Option<Parameters>,
     function: Option<Parameters>,
+}
+
+impl Scope {
+    /// The scope as a target names it.
+    fn text(&self) -> String {
+        match &self.class {
+            Some(class) => format!("{class}.{}", self.member),
+            None => self.member.clone(),
+        }
+    }
+
+    /// The parameters that `arguments` of the construction or call spanning `within` read; `None`
+    /// when the scope has the name of a class of the file, or when they read another local binding.
+    fn parameters(
+        &self,
+        file: &SourceFile<'_>,
+        within: Span,
+        arguments: &[Argument<'_>],
+    ) -> Option<Vec<String>> {
+        if self.class.is_none() && class_names(file).contains(self.member.as_str()) {
+            return None;
+        }
+
+        let functions: Vec<&Parameters> = self.own.iter().chain(&self.function).collect();
+
+        Reads::parameters(file, within, &functions, |reads| {
+            for argument in arguments {
+                reads.visit_argument(argument);
+            }
+        })
+    }
 }
 
 /// The plain parameters of a function, those bound to an identifier without a default value or a
@@ -278,18 +329,15 @@ impl Functions {
     }
 }
 
-/// The class and member or the top-level function of a construction, its `catch` position, the
-/// scope's own function and the innermost function within that scope holding it; `None` outside
-/// both.
-fn scope(file: &SourceFile<'_>, construction: &NewExpression<'_>) -> Option<Scope> {
+/// The class and member or the top-level function of a construction or call, its `catch` position,
+/// the scope's own function and the innermost function within that scope holding it; `None` outside
+/// both. With `constants`, a top-level `const` whose value holds it is a scope too.
+fn scope(file: &SourceFile<'_>, node: NodeId, constants: bool) -> Option<Scope> {
     let mut in_catch = false;
     let mut member: Option<String> = None;
     let mut functions = Functions::default();
     let mut declaration: Option<String> = None;
-    let mut ancestors = file
-        .semantic()
-        .nodes()
-        .ancestor_kinds(construction.node_id.get());
+    let mut ancestors = file.semantic().nodes().ancestor_kinds(node);
     let value_span =
         |value: Option<&Expression<'_>>| value.map(|value| value.get_inner_expression().span());
 
@@ -319,6 +367,18 @@ fn scope(file: &SourceFile<'_>, construction: &NewExpression<'_>) -> Option<Scop
                     arrow.span,
                     Parameters::of(&arrow.params, arrow.scope_id.get()),
                 );
+            }
+            AstKind::VariableDeclarator(declarator)
+                if constants
+                    && member.is_none()
+                    && declaration.is_none()
+                    && top_level_constant(ancestors.clone()) =>
+            {
+                let BindingPattern::BindingIdentifier(id) = &declarator.id else {
+                    return None;
+                };
+                declaration = Some(id.name.to_string());
+                functions.scope(value_span(declarator.init.as_ref()));
             }
             AstKind::MethodDefinition(method) if member.is_none() => {
                 member = Some(key_name(&method.key, method.computed)?);
@@ -368,6 +428,15 @@ fn top_level<'a>(mut ancestors: impl Iterator<Item = AstKind<'a>>) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether the ancestors of a variable declarator, from its parent up, make it a `const` at the top
+/// level of the file.
+fn top_level_constant<'a>(mut ancestors: impl Iterator<Item = AstKind<'a>>) -> bool {
+    matches!(
+        ancestors.next(),
+        Some(AstKind::VariableDeclaration(list)) if list.kind == VariableDeclarationKind::Const
+    ) && top_level(ancestors)
 }
 
 /// The names the visited syntax reads: the plain parameters of `functions` it reads, and whether it

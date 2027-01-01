@@ -954,3 +954,522 @@ fn files_in_skipped_folders_are_still_read() {
         ["src/dist/book.ts", "src/generated/book.ts"]
     );
 }
+
+/// The option that makes the rule judge the arguments of messages.
+const STATIC_ARGUMENTS: &str = r#"{ "message-factory": { "static-arguments": true } }"#;
+
+/// The files the arguments in the tests below are read from.
+const SHELVES: [(&str, &str); 6] = [
+    (
+        "src/modules/book/shared/index.ts",
+        "export * from \"./book.entity\";\n\
+         export { EBook } from \"./book.enum\";\n\
+         export * from \"./book.constant\";\n\
+         export * from \"@vendor/books\";\n",
+    ),
+    (
+        "src/modules/book/shared/book.entity.ts",
+        "export interface Book { id: string }\n\
+         export class Book {}\n",
+    ),
+    (
+        "src/modules/book/shared/book.enum.ts",
+        "export enum EBook { LOST = \"LOST\", SHUT = \"SHUT\" }\n\
+         export namespace EBook { export type Key = string; }\n",
+    ),
+    (
+        "src/modules/book/shared/book.constant.ts",
+        "import { EBook } from \"./book.enum\";\n\
+         export const PLAIN = { FIELD: \"shelf\", PART: { LOST: { property: \"shelf\", type: EBook.LOST } } };\n\
+         export const ASSERTED = { FIELD: \"shelf\" } as const;\n\
+         export const FROZEN = Object.freeze({ FIELD: \"shelf\", PART: Object.freeze({ LOST: { property: \"shelf\" } }) });\n\
+         export const MADE = Object.freeze({ FIELD: make(), PART: \"shelf\" });\n\
+         export const SPREAD = Object.freeze({ FIELD: \"shelf\", ...PLAIN });\n\
+         export let moving = \"shelf\";\n",
+    ),
+    (
+        "src/modules/book/shelf.entity.ts",
+        "export default class Shelf {}\n",
+    ),
+    ("test/outside.ts", "export enum EOutside { A = \"A\" }\n"),
+];
+
+/// The line of the call in [`thrower`].
+const THROWN: u32 = 17;
+
+/// A service that throws one exception whose message is a factory call with `arguments`.
+fn thrower(arguments: &str) -> String {
+    format!(
+        "import {{ BadRequestException }} from \"@nestjs/common\";\n\
+         import {{ EErrorStringAction, ErrorString }} from \"@elsikora/nestjs-crud-automator\";\n\
+         import * as automator from \"@elsikora/nestjs-crud-automator\";\n\
+         import {{ EVendor, VendorBook }} from \"@vendor/books\";\n\
+         import {{ EOutside }} from \"../../../test/outside\";\n\
+         import {{ ASSERTED, Book, EBook, FROZEN, MADE, moving, PLAIN, SPREAD }} from \"./shared\";\n\
+         import * as shared from \"./shared\";\n\
+         import Shelf from \"./shelf.entity\";\n\
+         enum ELocal {{ A = \"A\" }}\n\
+         class Local {{}}\n\
+         export class BookService {{\n\
+          reject(field: string, type: EBook, flag: boolean, data: Data): void {{\n\
+           const fixed = \"shelf\";\n\
+           const {{ FIELD }} = PLAIN;\n\
+           let moved = \"shelf\";\n\
+           moved = field;\n\
+           throw new BadRequestException(ErrorString({arguments}));\n\
+          }}\n\
+         }}\n"
+    )
+}
+
+/// The findings about the arguments `arguments` of a factory call.
+fn judged(options: &str, arguments: &str) -> Vec<Row> {
+    let text = thrower(arguments);
+    let mut files: Vec<(&str, &str)> = SHELVES.to_vec();
+    files.push((SERVICE, &text));
+
+    check(RULE, options, &files)
+}
+
+fn dynamic(path: &str, line: u32, values: &str) -> Row {
+    row(
+        "dynamic-message-argument",
+        path,
+        Some(line),
+        &format!(
+            "{path}:{line} ErrorString is called with non-static {values}; use a literal, an enum member or a class for each"
+        ),
+    )
+}
+
+const STATIC: [&str; 31] = [
+    "",
+    r#"{ entity: Book, property: "shelf", type: EBook.LOST }"#,
+    "{ entity: Shelf, type: EErrorStringAction.NOT_FOUND }",
+    r#"{ entity: shared.Book, type: automator.EErrorStringAction.NOT_FOUND, kind: shared.EBook["LOST"] }"#,
+    "{ entity: VendorBook, type: EVendor.LOST }",
+    "{ type: EOutside.A }",
+    "{ entity: Local, type: ELocal.A }",
+    r#"{ entity: { name: "BOOK" }, type: EBook.LOST }"#,
+    "{ entity: { name: FROZEN.FIELD } }",
+    "{ entity: { name: ASSERTED.FIELD } }",
+    "{ entity: { name: PLAIN.FIELD } }",
+    "{ property: MADE.PART }",
+    "{ entity: Book, ...PLAIN.PART.LOST }",
+    "{ entity: Book, ...FROZEN.PART.LOST }",
+    "{ type: flag ? EBook.LOST : EBook.SHUT }",
+    "{ type: flag ? EBook.LOST : field ? EBook.SHUT : ELocal.A }",
+    "{ type: null ?? EBook.LOST }",
+    r#"{ property: "" || "shelf", kind: "a" && "b" }"#,
+    "{ a: -1, b: 1n, c: true, d: null, e: undefined, f: /x/, g: `plain` }",
+    r#""shelf", EBook.LOST"#,
+    r#"...["shelf", EBook.LOST]"#,
+    r#"[, "shelf", ...["lost"]]"#,
+    r#"{ [EBook.LOST]: "x", ["key"]: "y" }"#,
+    "{ entity: class {} }",
+    r#"{ property: ("shelf" as const) satisfies string }"#,
+    "{ type: EBook.LOST! }",
+    "{ type: <EBook>EBook.LOST }",
+    r#"{ entity: Object.freeze({ name: "BOOK" }) }"#,
+    "{ property: fixed }",
+    "{ property: FIELD }",
+    "FROZEN",
+];
+
+const DYNAMIC: [(&str, &str); 42] = [
+    ("{ entity: Book, property: field, type }", "property, type"),
+    ("{ type: type as EBook.LOST }", "type"),
+    ("{ property: moved }", "property"),
+    ("{ property: moving }", "property"),
+    ("{ property: make() }", "property"),
+    ("{ entity: new Book() }", "entity"),
+    ("{ property: tag`x` }", "property"),
+    (r#"{ property: () => "x" }"#, "property"),
+    (r#"{ read() { return "x"; } }"#, "read"),
+    (r#"{ get read() { return "x"; } }"#, "read"),
+    ("{ entity: this }", "entity"),
+    ("{ property: this.name }", "property"),
+    ("{ property: data?.name }", "property"),
+    ("{ property: data?.read() }", "property"),
+    ("{ property: Book.TABLE }", "property"),
+    ("{ property: `${PLAIN.FIELD}` }", "property"),
+    (r#"{ property: "a" + "b" }"#, "property"),
+    ("{ property: !flag }", "property"),
+    ("{ property: PLAIN[field] }", "property"),
+    ("{ type: EBook[field] }", "type"),
+    ("{ type: EBook }", "type"),
+    ("{ type: flag ? EBook.LOST : type }", "type"),
+    ("{ type: flag ? type : field }", "type"),
+    (r#"{ property: field ?? "shelf" }"#, "property"),
+    (r#"{ property: flag && "shelf" }"#, "property"),
+    ("{ property: VendorBook.FIELD.NAME }", "property"),
+    ("{ property: shared }", "property"),
+    ("{ property: unknown }", "property"),
+    ("{ property: MADE.FIELD }", "property"),
+    ("{ property: PLAIN.MISSING }", "property"),
+    ("{ property: SPREAD.FIELD }", "property"),
+    ("{ ...MADE }", "...MADE"),
+    ("{ ...data }", "...data"),
+    ("{ ...(flag ? data : {}) }", "...(flag ? data : {})"),
+    ("...data", "...data"),
+    (r#"{ entity: { name: field, id: "x" } }"#, "entity.name"),
+    ("field, { name: field }", "argument 1, argument 2.name"),
+    (r#"{ fields: ["x", field] }"#, "fields[1]"),
+    ("[field]", "argument 1[0]"),
+    (r#"{ [field]: "x" }"#, "[field]"),
+    ("{ entity: { [field]: field } }", "entity[field]"),
+    (r#"{ "a-b": field }"#, r#""a-b""#),
+];
+
+#[test]
+fn static_arguments_pass() {
+    for arguments in STATIC {
+        assert_eq!(judged(STATIC_ARGUMENTS, arguments), [], "{arguments}");
+    }
+}
+
+#[test]
+fn each_argument_that_is_not_static_is_named() {
+    for (arguments, values) in DYNAMIC {
+        assert_eq!(
+            judged(STATIC_ARGUMENTS, arguments),
+            [dynamic(SERVICE, THROWN, values)],
+            "{arguments}"
+        );
+    }
+}
+
+#[test]
+fn arguments_are_not_judged_until_the_option_is_on() {
+    for (arguments, _) in DYNAMIC {
+        for options in [
+            "{}",
+            r#"{ "message-factory": {} }"#,
+            r#"{ "message-factory": { "static-arguments": false } }"#,
+        ] {
+            assert_eq!(judged(options, arguments), [], "{arguments}");
+        }
+    }
+}
+
+const MESSAGE_PATH: &str = "src/modules/book/message.constant.ts";
+const MESSAGE: &str = "import { ErrorString } from \"@elsikora/nestjs-crud-automator\";\n\
+                       class Book {}\n\
+                       let shelf = \"shelf\";\n\
+                       export const BOOK_MESSAGE = Object.freeze({\n\
+                        LOST: ErrorString({ entity: Book, property: shelf }),\n\
+                        SHUT: ErrorString({ property: \"shelf\" }),\n\
+                       });\n";
+
+/// A service that throws the shared message twice.
+fn sharer(name: &str) -> String {
+    format!(
+        "import {{ BadRequestException }} from \"@nestjs/common\";\n\
+         import {{ BOOK_MESSAGE }} from \"./message.constant\";\n\
+         export class {name} {{\n\
+          reject(flag: boolean): void {{\n\
+           if (flag) throw new BadRequestException(BOOK_MESSAGE.LOST);\n\
+           throw new BadRequestException(BOOK_MESSAGE.LOST);\n\
+          }}\n\
+         }}\n"
+    )
+}
+
+#[test]
+fn a_shared_message_is_reported_once_where_it_is_written() {
+    let (first, second) = (sharer("BookService"), sharer("ShelfService"));
+    let files = [
+        ("src/modules/book/a.service.ts", first.as_str()),
+        ("src/modules/book/z.service.ts", second.as_str()),
+        (MESSAGE_PATH, MESSAGE),
+    ];
+    let target =
+        format!("{MESSAGE_PATH}: BOOK_MESSAGE: ErrorString({{ entity: Book, property: shelf }})");
+
+    assert_eq!(
+        check(RULE, STATIC_ARGUMENTS, &files),
+        [dynamic(MESSAGE_PATH, 5, "property")]
+    );
+    assert_eq!(
+        located_targets(STATIC_ARGUMENTS, &[], &files),
+        [at("dynamic-message-argument", 5, Some(&target))]
+    );
+}
+
+const SCOPES: &str = "import { BadRequestException } from \"@nestjs/common\";\n\
+import { ErrorString } from \"@elsikora/nestjs-crud-automator\";\n\
+export class BookService {\n\
+ reject(field: string): void {\n\
+  check();\n\
+  throw new BadRequestException(ErrorString( { property : field, } ));\n\
+ }\n\
+ recover(field: string): void {\n\
+  try { check(); } catch { throw new BadRequestException(ErrorString({ property: field })); }\n\
+ }\n\
+ local(): void {\n\
+  const field = read(); check();\n\
+  throw new BadRequestException(ErrorString({ property: field }));\n\
+ }\n\
+}\n\
+export function fail(field: string): void {\n\
+ check();\n\
+ throw new BadRequestException(ErrorString({ property: field }));\n\
+}\n\
+export const make = (field: string): Error => { check(); return new BadRequestException(ErrorString({ property: field })); };\n";
+
+#[test]
+fn a_message_target_names_its_scope_and_its_call() {
+    let call = "ErrorString({ property: field })";
+    let named = |scope: &str| format!("{SERVICE}: {scope} parameters field: {call}");
+    let targets = |text: &str| -> Vec<Option<String>> {
+        located_targets(STATIC_ARGUMENTS, &[], &[(SERVICE, text)])
+            .into_iter()
+            .map(|(_, _, target)| target)
+            .collect()
+    };
+    let expected = |local: u32| {
+        [
+            named("BookService.reject"),
+            named("BookService.recover catch"),
+            format!("{SERVICE}:{local}: {call}"),
+            named("fail"),
+            named("make"),
+        ]
+        .map(Some)
+    };
+
+    assert_eq!(targets(SCOPES), expected(13));
+    // A line added above moves only the target that reads a local variable.
+    let moved = SCOPES.replacen('\n', "\n// A line added above.\n", 1);
+    assert_eq!(targets(&moved), expected(14));
+}
+
+#[test]
+fn a_message_key_names_its_scope_and_values() {
+    let keys = |text: &str| -> Vec<Option<String>> {
+        run_with(
+            RULE,
+            &Request {
+                options: STATIC_ARGUMENTS,
+                ..Request::default()
+            },
+            &[(SERVICE, text)],
+        )
+        .expect("the rule runs")
+        .into_iter()
+        .map(|finding| finding.key)
+        .collect()
+    };
+    let top = "import { BadRequestException } from \"@nestjs/common\";\n\
+               import { ErrorString } from \"@elsikora/nestjs-crud-automator\";\n\
+               throw new BadRequestException(ErrorString({ entity: read(), property: read() }));\n";
+
+    assert_eq!(
+        keys(SCOPES)[2].as_deref(),
+        Some("BookService.local: property")
+    );
+    assert_eq!(
+        keys(top),
+        [Some("ErrorString: entity, property".to_owned())]
+    );
+}
+
+#[test]
+fn throw_helpers_are_judged_at_their_own_construction() {
+    let text = "import { BadRequestException } from \"@nestjs/common\";\n\
+                import { ErrorString } from \"@elsikora/nestjs-crud-automator\";\n\
+                export function failWith(message: string): never { throw new BadRequestException(message); }\n\
+                export function failFor(field: string): never { throw new BadRequestException(ErrorString({ property: field })); }\n\
+                export function reject(field: string): void {\n\
+                 check();\n\
+                 failWith(ErrorString({ property: field }));\n\
+                 failFor(\"shelf\");\n\
+                }\n";
+    let target = format!("{SERVICE}: failFor parameters field: ErrorString({{ property: field }})");
+    let expected = sorted(vec![
+        row(
+            "raw-nest-exception",
+            SERVICE,
+            Some(3),
+            &raw(SERVICE, 3, "BadRequestException"),
+        ),
+        row(
+            "throw-only-error",
+            SERVICE,
+            Some(3),
+            &throw_only(SERVICE, 3, "failWith"),
+        ),
+        dynamic(SERVICE, 4, "property"),
+        row(
+            "throw-only-error",
+            SERVICE,
+            Some(4),
+            &throw_only(SERVICE, 4, "failFor"),
+        ),
+    ]);
+
+    assert_eq!(
+        sorted(check(RULE, STATIC_ARGUMENTS, &[(SERVICE, text)])),
+        expected
+    );
+    // An exception names the message by its target, and takes no other finding away.
+    let found = located_targets(STATIC_ARGUMENTS, &[&target], &[(SERVICE, text)]);
+    assert!(
+        found.contains(&at("dynamic-message-argument", 4, Some(&target))),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&at("throw-only-error", 4, None)),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn the_other_aspects_are_the_same_with_the_option_on_and_off() {
+    let thrown = thrower("{ property: field }");
+    let mut files: Vec<(&str, &str)> = SHELVES.to_vec();
+    files.extend([
+        (SERVICE, thrown.as_str()),
+        (LIBRARY, LIBRARY_TEXT),
+        (MESSAGE_PATH, MESSAGE),
+        (
+            "src/modules/book/raw.service.ts",
+            "import { BadRequestException } from \"@nestjs/common\";\n\
+             import { Book, EBook, FROZEN } from \"./shared\";\n\
+             import { BookException } from \"@vendor/books\";\n\
+             export class RawService {\n\
+              load(id: string) { return this.store.load(id); }\n\
+              reject(flag: boolean): void {\n\
+               if (flag) throw new BadRequestException(EBook.LOST);\n\
+               if (!flag) throw new BadRequestException(FROZEN.FIELD);\n\
+               throw new BookException(Book);\n\
+              }\n\
+             }\n",
+        ),
+    ]);
+    let others = |options: &str| -> Vec<_> {
+        run_with(
+            RULE,
+            &Request {
+                options,
+                ..Request::default()
+            },
+            &files,
+        )
+        .expect("the rule runs")
+        .into_iter()
+        .filter(|finding| finding.aspect != "dynamic-message-argument")
+        .map(|finding| (finding.aspect, finding.message, finding.target, finding.key))
+        .collect()
+    };
+    let absent = others("{}");
+
+    assert_eq!(absent.len(), 8, "{absent:?}");
+    assert_eq!(
+        others(r#"{ "message-factory": { "static-arguments": false } }"#),
+        absent
+    );
+    assert_eq!(others(STATIC_ARGUMENTS), absent);
+}
+
+#[test]
+fn a_renamed_factory_is_judged_by_its_name() {
+    let text = "import { BadRequestException } from \"@nestjs/common\";\n\
+                import { Message as message } from \"@library/messages\";\n\
+                export function fail(field: string): void {\n\
+                 check();\n\
+                 throw new BadRequestException(message(field));\n\
+                }\n";
+    let options = r#"{ "message-factory": { "package": "@library/messages", "name": "Message", "static-arguments": true } }"#;
+
+    assert_eq!(
+        check(RULE, options, &[(SERVICE, text)]),
+        [row(
+            "dynamic-message-argument",
+            SERVICE,
+            Some(5),
+            &format!(
+                "{SERVICE}:5 Message is called with non-static argument 1; use a literal, an enum member or a class for each"
+            )
+        )]
+    );
+    assert_eq!(
+        located_targets(options, &[], &[(SERVICE, text)]),
+        [at(
+            "dynamic-message-argument",
+            5,
+            Some(&format!("{SERVICE}: fail parameters field: Message(field)"))
+        )]
+    );
+}
+
+/// The findings about `{ property: <value> }`, where `constants` is the file the value's name is
+/// imported from, and `other` a second file beside it.
+fn followed(name: &str, value: &str, constants: &str, other: &str) -> Vec<Row> {
+    let text = format!(
+        "import {{ BadRequestException }} from \"@nestjs/common\";\n\
+         import {{ ErrorString }} from \"@elsikora/nestjs-crud-automator\";\n\
+         import {{ {name} }} from \"./first.constant\";\n\
+         throw new BadRequestException(ErrorString({{ property: {value} }}));\n"
+    );
+
+    check(
+        RULE,
+        STATIC_ARGUMENTS,
+        &[
+            (SERVICE, &text),
+            ("src/modules/book/first.constant.ts", constants),
+            ("src/modules/book/second.constant.ts", other),
+        ],
+    )
+}
+
+#[test]
+fn a_cycle_of_constants_in_two_files_is_not_static() {
+    let first = |value: &str| {
+        format!("import {{ B }} from \"./second.constant\";\nexport const A = {value};\n")
+    };
+    let second = |value: &str| {
+        format!("import {{ A }} from \"./first.constant\";\nexport const B = {value};\n")
+    };
+    let cases = [
+        ("A", "B", "A"),
+        (
+            "A.NAME",
+            "Object.freeze({ NAME: B.NAME })",
+            "Object.freeze({ NAME: A.NAME })",
+        ),
+        ("A", "{ part: B }", "[A]"),
+        // The properties to read grow on each round, so that no value is met twice.
+        ("A.NAME", "{ NAME: B.NAME.PART }", "{ NAME: A.NAME }"),
+    ];
+
+    for (value, a, b) in cases {
+        assert_eq!(
+            followed("A", value, &first(a), &second(b)),
+            [dynamic(SERVICE, 4, "property")],
+            "{value}: {a}, {b}"
+        );
+    }
+}
+
+#[test]
+fn a_chain_of_constants_is_followed_to_a_bound() {
+    let chain = |length: usize, link: &dyn Fn(usize) -> String| -> String {
+        let links: Vec<String> = (1..=length)
+            .map(|index| format!("export const C{index} = {};\n", link(index - 1)))
+            .collect();
+
+        format!("export const C0 = {{ V: \"shelf\" }};\n{}", links.concat())
+    };
+    let renamed = |previous: usize| format!("C{previous}");
+    let wrapped = |previous: usize| format!("{{ V: C{previous}.V }}");
+
+    for link in [&renamed as &dyn Fn(usize) -> String, &wrapped] {
+        assert_eq!(followed("C20", "C20.V", &chain(20, link), ""), []);
+        assert_eq!(
+            followed("C3000", "C3000.V", &chain(3000, link), ""),
+            [dynamic(SERVICE, 4, "property")]
+        );
+    }
+}

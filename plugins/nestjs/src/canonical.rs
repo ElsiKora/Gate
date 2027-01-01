@@ -24,15 +24,17 @@
 //! A construction may also be named with the call it is passed to first, `f(new X(a), b)`; the
 //! call's other arguments, type arguments and the optional chain are not part of it, so its
 //! canonical form is `f(new X(a))`: the callee, then the construction in parentheses.
+//!
+//! A call of the message factory is printed in the same form, `ErrorString({ type: EBook.LOST })`.
 
 use std::fmt::Write as _;
 
 use gate_typescript::oxc_ast::ast::{
     Argument, ArrayExpressionElement, ArrowFunctionBody, AssignmentTarget, BindingPattern,
-    ChainElement, Expression, FormalParameter, FormalParameters, NewExpression, ObjectPropertyKind,
-    PropertyKey, PropertyKind, SimpleAssignmentTarget, TSLiteral, TSSignature, TSTupleElement,
-    TSType, TSTypeName, TSTypeOperatorOperator, TSTypeParameterInstantiation, TSTypeQueryExprName,
-    TemplateLiteral,
+    CallExpression, ChainElement, Expression, FormalParameter, FormalParameters, NewExpression,
+    ObjectPropertyKind, PropertyKey, PropertyKind, SimpleAssignmentTarget, TSLiteral, TSSignature,
+    TSTupleElement, TSType, TSTypeName, TSTypeOperatorOperator, TSTypeParameterInstantiation,
+    TSTypeQueryExprName, TemplateLiteral,
 };
 use gate_typescript::oxc_span::{GetSpan, Span};
 use gate_typescript::oxc_syntax::identifier::is_identifier_name;
@@ -66,6 +68,20 @@ pub fn canonical_construction(construction: &str) -> Option<String> {
     ))
 }
 
+/// The canonical form of the call `call` of a function named by an identifier, or `None` when it
+/// is not one.
+fn canonical_call(call: &str) -> Option<String> {
+    let allocator = Allocator::default();
+    let Expression::CallExpression(parsed) = parse_expression(&allocator, call)? else {
+        return None;
+    };
+    let Expression::Identifier(callee) = &parsed.callee else {
+        return None;
+    };
+
+    Some(print_call(call, &callee.name, &parsed))
+}
+
 /// The canonical form of a `nestjs/wrappers` raw Nest exception target,
 /// `<path>: <scope>[ catch][ parameters <name>[, <name>]]: <construction>`, or `None` when it is
 /// not one: the same target with its construction in canonical form.
@@ -75,6 +91,18 @@ pub fn canonical_construction(construction: &str) -> Option<String> {
 /// them, so a target that lists them in another order names no finding.
 #[must_use]
 pub fn canonical_target(target: &str) -> Option<String> {
+    respelled(target, canonical_construction)
+}
+
+/// The canonical form of a target that names a call in place of the construction,
+/// `<path>: <scope>[ catch][ parameters <name>[, <name>]]: <call>`, or `None` when it is not one.
+#[must_use]
+pub(crate) fn canonical_call_target(target: &str) -> Option<String> {
+    respelled(target, canonical_call)
+}
+
+/// `target` with what it names after its scope in the form `canonical` gives it.
+fn respelled(target: &str, canonical: impl Fn(&str) -> Option<String>) -> Option<String> {
     let (path, rest) = target.split_once(": ")?;
     let (scope, construction) = rest.split_once(": ")?;
     let (scope, parameters) = match scope.split_once(" parameters ") {
@@ -112,7 +140,7 @@ pub fn canonical_target(target: &str) -> Option<String> {
         member_scope,
         in_catch,
         &parameters,
-        &canonical_construction(construction)?,
+        &canonical(construction)?,
     ))
 }
 
@@ -185,6 +213,38 @@ pub(crate) fn print_construction(
         printer.out.push(')');
     }
 
+    printer.out
+}
+
+/// The canonical form of `call` of the source text `source`, with `callee` as its callee's name:
+/// `<callee><type arguments>(<arguments>)`.
+#[must_use]
+pub(crate) fn print_call(source: &str, callee: &str, call: &CallExpression<'_>) -> String {
+    print(source, |printer| {
+        printer.out.push_str(callee);
+        printer.type_arguments(call.type_arguments.as_deref());
+        printer.arguments(&call.arguments);
+    })
+}
+
+/// The canonical form of `expression` of the source text `source`.
+#[must_use]
+pub(crate) fn print_expression(source: &str, expression: &Expression<'_>) -> String {
+    print(source, |printer| printer.expression(expression))
+}
+
+/// The canonical form of an object key of the source text `source`, a computed one in brackets.
+#[must_use]
+pub(crate) fn print_key(source: &str, key: &PropertyKey<'_>, computed: bool) -> String {
+    print(source, |printer| printer.property_key(key, computed))
+}
+
+fn print(source: &str, print: impl FnOnce(&mut Printer<'_>)) -> String {
+    let mut printer = Printer {
+        source,
+        out: String::new(),
+    };
+    print(&mut printer);
     printer.out
 }
 
@@ -946,5 +1006,34 @@ impl Printer<'_> {
             }
             other => self.verbatim(other.span()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{canonical_call, canonical_call_target};
+
+    // A printed call that is read and printed again stays as it is, which a target relies on.
+    #[test]
+    fn a_call_has_one_canonical_form() {
+        let printed = r#"ErrorString<EBook>({ entity: { name: "BOOK" }, ...data, [key]: [1, -1] }, `x${id}`)"#;
+
+        assert_eq!(
+            canonical_call(
+                "ErrorString<EBook>({entity:{name:'BOOK'}, /* rest */ ...data,\n [key]: [1.0, -1],}, `x${id}`)"
+            )
+            .as_deref(),
+            Some(printed)
+        );
+        assert_eq!(canonical_call(printed).as_deref(), Some(printed));
+    }
+
+    #[test]
+    fn a_call_target_names_a_call_and_nothing_else() {
+        let target = "src/a.ts: BookService.reject catch parameters field: ErrorString(field)";
+
+        assert_eq!(canonical_call_target(target).as_deref(), Some(target));
+        assert_eq!(canonical_call("new ErrorString(field)"), None);
+        assert_eq!(canonical_call("messages.ErrorString(field)"), None);
     }
 }

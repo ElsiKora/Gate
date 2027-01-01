@@ -5,6 +5,9 @@
 //! A value is unresolved when a step cannot be proven, missing when a module provably does not
 //! export a name, or found: an expression with the property path still to read, or a value export
 //! of one of the known [`Packages`].
+//!
+//! [`Provenance::naming`] also says where a name ends that has no value to follow: at a class, at an
+//! enum, or at an import the rule cannot open.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -18,6 +21,7 @@ use gate_typescript::oxc_ast::ast::{
     VariableDeclarationKind,
 };
 use gate_typescript::oxc_span::GetSpan;
+use gate_typescript::oxc_syntax::node::NodeId;
 use gate_typescript::oxc_syntax::symbol::SymbolId;
 use gate_typescript::value::{string_like, unwrap};
 use gate_typescript::{SourceFile, TypeScript};
@@ -47,6 +51,24 @@ pub enum Value<'a> {
         properties: Vec<String>,
         declaration: Option<(String, u32)>,
     },
+    /// A class or an enum that the tracked file `path` declares at `start`, with the properties
+    /// still to read from it; only [`Provenance::naming`] finds it.
+    Declared {
+        kind: Declared,
+        path: String,
+        start: u32,
+        properties: Vec<String>,
+    },
+    /// An export of a module the rule cannot open, with the properties still to read from it; only
+    /// [`Provenance::naming`] finds it.
+    Closed { properties: Vec<String> },
+}
+
+/// A declaration that has a name and no value to follow.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Declared {
+    Class,
+    Enum,
 }
 
 impl Value<'_> {
@@ -65,7 +87,19 @@ impl Value<'_> {
                 properties.clone(),
                 declaration.clone(),
             ),
+            Self::Declared {
+                path,
+                start,
+                properties,
+                ..
+            } => (path.clone(), *start, properties.clone(), None),
+            Self::Closed { properties } => (String::new(), u32::MAX, properties.clone(), None),
         }
+    }
+
+    /// Whether the value comes from a file that was read, not from a module known by name alone.
+    fn is_read(&self) -> bool {
+        matches!(self, Self::Expression { .. } | Self::Declared { .. })
     }
 }
 
@@ -78,6 +112,11 @@ pub struct Provenance<'t, 'a> {
     packages: &'t Packages,
     /// The source root with a trailing `/`: only its `.ts` sources are followed.
     sources: String,
+    /// Whether classes, enums and imports that cannot be opened are found, not unresolved.
+    naming: bool,
+    /// The most bindings and exports one reference is followed through; a longer chain is
+    /// unresolved.
+    steps: usize,
     exports: RefCell<HashMap<ExportKey, Resolution<'a>>>,
 }
 
@@ -87,7 +126,55 @@ impl<'t, 'a> Provenance<'t, 'a> {
             typescript,
             packages,
             sources: crate::layout::folder_prefix(source_root),
+            naming: false,
+            steps: usize::MAX,
             exports: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// The resolver that also finds classes, enums and imports it cannot open, and follows a
+    /// reference through at most `steps` bindings and exports, which bounds the stack.
+    pub fn naming(
+        typescript: &'t TypeScript<'a>,
+        packages: &'t Packages,
+        source_root: &str,
+        steps: usize,
+    ) -> Self {
+        Self {
+            naming: true,
+            steps,
+            ..Self::new(typescript, packages, source_root)
+        }
+    }
+
+    /// A class or an enum declared in `file` at `start`.
+    fn declaration(
+        &self,
+        kind: Declared,
+        file: &SourceFile<'_>,
+        start: u32,
+        properties: &[String],
+    ) -> Resolution<'a> {
+        if self.naming {
+            Resolution::Found(Value::Declared {
+                kind,
+                path: file.path().to_owned(),
+                start,
+                properties: properties.to_vec(),
+            })
+        } else {
+            Resolution::Unresolved
+        }
+    }
+
+    /// An export of a module that cannot be opened.
+    fn closed(&self, properties: &[String]) -> Resolution<'a> {
+        if self.naming {
+            Resolution::Found(Value::Closed {
+                properties: properties.to_vec(),
+            })
+        } else {
+            Resolution::Unresolved
         }
     }
 
@@ -193,13 +280,20 @@ impl<'t, 'a> Provenance<'t, 'a> {
     ) -> Result<Resolution<'a>> {
         let key = format!("{}#symbol:{}", file.path(), symbol.index());
 
-        if active.contains(&key) {
+        if active.contains(&key) || active.len() >= self.steps {
             return Ok(Resolution::Unresolved);
         }
 
         let semantic = file.semantic();
         let nodes = semantic.nodes();
         let declarations: Vec<_> = semantic.scoping().symbol_declarations(symbol).collect();
+
+        if self.naming
+            && let Some((kind, start)) = declared_name(file, &declarations)
+        {
+            return Ok(self.declaration(kind, file, start, properties));
+        }
+
         let [declaration] = declarations.as_slice() else {
             return Ok(Resolution::Unresolved);
         };
@@ -322,7 +416,7 @@ impl<'t, 'a> Provenance<'t, 'a> {
                     name: member.to_owned(),
                 }));
             }
-            Export::Found => return Ok(Resolution::Unresolved),
+            Export::Found => return Ok(self.closed(remaining)),
             Export::Unknown => {}
         }
 
@@ -335,7 +429,7 @@ impl<'t, 'a> Provenance<'t, 'a> {
                     && !typescript_sources(std::iter::once(target.as_str())).is_empty()
             })
         else {
-            return Ok(Resolution::Unresolved);
+            return Ok(self.closed(remaining));
         };
         let Some(target) = project::parsed(self.typescript, &target)? else {
             return Ok(Resolution::Unresolved);
@@ -354,7 +448,7 @@ impl<'t, 'a> Provenance<'t, 'a> {
     ) -> Result<Resolution<'a>> {
         let key = format!("{}#export:{name}", file.path());
 
-        if active.contains(&key) {
+        if active.contains(&key) || active.len() >= self.steps {
             return Ok(Resolution::Unresolved);
         }
 
@@ -444,9 +538,16 @@ impl<'t, 'a> Provenance<'t, 'a> {
                 Statement::ExportDefaultDeclaration(export) if name == "default" => {
                     match &export.declaration {
                         ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => {}
-                        ExportDefaultDeclarationKind::FunctionDeclaration(_)
-                        | ExportDefaultDeclarationKind::ClassDeclaration(_) => {
+                        ExportDefaultDeclarationKind::FunctionDeclaration(_) => {
                             return Ok(Resolution::Unresolved);
+                        }
+                        ExportDefaultDeclarationKind::ClassDeclaration(class) => {
+                            return Ok(self.declaration(
+                                Declared::Class,
+                                file,
+                                class.span.start,
+                                properties,
+                            ));
                         }
                         kind => {
                             if let Some(expression) = kind.as_expression() {
@@ -495,7 +596,8 @@ impl<'t, 'a> Provenance<'t, 'a> {
                     None => None,
                 }
             }
-            // A class, function, enum or namespace of a source file has no value to follow.
+            // A class, function, enum or namespace of a source file has no value to follow. A
+            // namespace may be merged with a class or an enum that the file declares after it.
             Declaration::FunctionDeclaration(function)
                 if function.id.as_ref().is_some_and(|id| id.name == name) =>
             {
@@ -504,12 +606,14 @@ impl<'t, 'a> Provenance<'t, 'a> {
             Declaration::ClassDeclaration(class)
                 if class.id.as_ref().is_some_and(|id| id.name == name) =>
             {
-                Some(Resolution::Unresolved)
+                Some(self.declaration(Declared::Class, file, class.span.start, properties))
             }
             Declaration::TSEnumDeclaration(declaration) if declaration.id.name == name => {
-                Some(Resolution::Unresolved)
+                Some(self.declaration(Declared::Enum, file, declaration.span.start, properties))
             }
-            Declaration::TSNamespaceDeclaration(declaration) if declaration.id.name == name => {
+            Declaration::TSNamespaceDeclaration(declaration)
+                if declaration.id.name == name && !self.naming =>
+            {
                 Some(Resolution::Unresolved)
             }
             _ => None,
@@ -536,6 +640,16 @@ impl<'t, 'a> Provenance<'t, 'a> {
             }
         }
 
+        // A module known by name alone answers for every name. What a read file exports goes before
+        // it, and of two such modules either may have the name.
+        if self.naming {
+            if candidates.iter().any(Value::is_read) {
+                candidates.retain(Value::is_read);
+            } else {
+                candidates.truncate(1);
+            }
+        }
+
         let Some(first) = candidates.first() else {
             return Ok(Resolution::Missing);
         };
@@ -552,6 +666,22 @@ impl<'t, 'a> Provenance<'t, 'a> {
             },
         )
     }
+}
+
+/// The class or the enum among the declarations of one name, with its start. It may be merged with
+/// an interface or a namespace.
+fn declared_name(file: &SourceFile<'_>, declarations: &[NodeId]) -> Option<(Declared, u32)> {
+    let nodes = file.semantic().nodes();
+
+    declarations
+        .iter()
+        .find_map(|declaration| match nodes.kind(*declaration) {
+            AstKind::Class(class) => Some((Declared::Class, class.span.start)),
+            AstKind::TSEnumDeclaration(declaration) => {
+                Some((Declared::Enum, declaration.span.start))
+            }
+            _ => None,
+        })
 }
 
 /// The name of a module export.
