@@ -200,8 +200,8 @@ that is not UTF-8 TOML at the parent or at the commit as `<file>#unreadable`. Th
 compared as parsed TOML, as `package.json` is compared as JSON, so a change of layout or comments
 alone is not seen. They are read at the parent and at the commit through the host's git interface.
 
-A release commit never moves the core's pin or another plugin's. Move those on a branch and merge it:
-the merge is judged by its form, not by the pins it brings in.
+With `release-plugin`, a release commit never moves the core's pin or another plugin's. Move those on
+a branch and merge it: the merge is judged by its form, not by the pins it brings in.
 
 A core release that changes the plugin interface loads only plugins built for it, so the core's
 pin and every plugin's must move together. A repository adopts it on one upgrade branch that moves

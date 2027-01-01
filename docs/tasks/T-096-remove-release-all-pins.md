@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waiting for the farm run and the review |
+| Status | done, waiting for the merge |
 | Release | the next release of the `git` plugin |
 | Writer | a writer session on `task/T-096-remove-release-all-pins` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
@@ -124,7 +124,8 @@ nothing changes for you.
 
   A release commit already on main that moved other pins is now reported for each file it did so in, as
   `gate.toml#beyond-pin` and `gate.lock#beyond-pin`: `release commit <id> changes gate.toml beyond the pin of <plugin>`.
-  History is not rewritten, so give the commit an exception in `gate.exceptions.toml`. One entry covers both files:
+  History is not rewritten, so give the commit an exception in `gate.exceptions.toml`, in the same change that moves
+  this plugin's version: before that the entry matches nothing and is itself reported. One entry covers both files:
 
   ```toml
   [[exception]]
@@ -164,3 +165,7 @@ One entry is enough because both findings have the aspect `release` and the comm
 
 2027-01-01T07:44:48+00:00: the lead said yes; code, tests, page and changelog are written. Not compiled: no build
 runs on the writer's machine. Next: the farm run (clippy and the tests of the git plugin) and the review, then one fix round.
+
+2027-01-01T07:47:31+00:00: done. The farm run of `a3b73cf5` is green: clippy 0, the git plugin's 23 unit and 112 integration tests, and the
+`gate` tests with the git filter 0. The review says merge, with no fault in the code; its two points on the text (the page's
+sentence holds with `release-plugin`, and when to add the exception) are mended. Next: the lead merges.

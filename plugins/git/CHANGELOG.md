@@ -23,7 +23,8 @@ nothing changes for you.
 
   A release commit already on main that moved other pins is now reported for each file it did so in, as
   `gate.toml#beyond-pin` and `gate.lock#beyond-pin`: `release commit <id> changes gate.toml beyond the pin of <plugin>`.
-  History is not rewritten, so give the commit an exception in `gate.exceptions.toml`. One entry covers both files:
+  History is not rewritten, so give the commit an exception in `gate.exceptions.toml`, in the same change that moves
+  this plugin's version: before that the entry matches nothing and is itself reported. One entry covers both files:
 
   ```toml
   [[exception]]
