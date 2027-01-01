@@ -1,12 +1,12 @@
-//! Nest exception and plain error constructions, and whether a message is a value of the message
-//! factory.
+//! Nest exception and plain error constructions, and the message of the message factory that an
+//! exception is given.
 
 use std::rc::Rc;
 
 use gate_sdk::Result;
 use gate_typescript::SourceFile;
 use gate_typescript::oxc_ast::ast::{
-    CallExpression, Expression, NewExpression, ObjectPropertyKind, PropertyKind,
+    CallExpression, Expression, NewExpression, ObjectExpression, ObjectPropertyKind, PropertyKind,
 };
 use gate_typescript::oxc_span::GetSpan;
 use gate_typescript::value::unwrap;
@@ -50,24 +50,65 @@ pub fn plain_error(
     )
 }
 
-/// Whether the first argument of a construction is a message of the message factory.
+/// A message of the message factory: the factory's call and the file it is written in.
+pub struct Message<'a> {
+    pub file: Rc<SourceFile<'a>>,
+    pub call: &'a CallExpression<'a>,
+}
+
+/// The message of the message factory that is the first argument of a construction, if it is one.
 pub fn factory_message<'a>(
     config: &Config,
     provenance: &Provenance<'_, 'a>,
     file: &Rc<SourceFile<'a>>,
     construction: &'a NewExpression<'a>,
-) -> Result<bool> {
+) -> Result<Option<Message<'a>>> {
     match construction
         .arguments
         .first()
         .and_then(|argument| argument.as_expression())
     {
         Some(message) => canonical(config, provenance, file, message, &[], &mut Vec::new()),
-        None => Ok(false),
+        None => Ok(None),
     }
 }
 
-/// Whether `expression` read through `properties` is a call of the message factory, kept directly
+/// What a call freezes: the one argument of the built-in `Object.freeze`, which no local binding
+/// shadows.
+pub fn frozen<'a>(
+    file: &SourceFile<'_>,
+    invocation: &'a CallExpression<'a>,
+) -> Option<&'a Expression<'a>> {
+    let (owner, access) = member(unwrap(&invocation.callee))?;
+    let built_in = matches!(
+        unwrap(owner),
+        Expression::Identifier(owner) if owner.name == "Object" && Provenance::symbol(file, owner).is_none()
+    );
+
+    match invocation.arguments.as_slice() {
+        [argument] if built_in && access.as_deref() == Some("freeze") => argument.as_expression(),
+        _ => None,
+    }
+}
+
+/// The value of the last property of an object literal named `name`; `None` when it has none, when
+/// a later spread or computed key may replace it, or when it is a method or an accessor.
+pub fn field<'a>(literal: &'a ObjectExpression<'a>, name: &str) -> Option<&'a Expression<'a>> {
+    for property in literal.properties.iter().rev() {
+        let ObjectPropertyKind::ObjectProperty(property) = property else {
+            return None;
+        };
+
+        if static_name(&property.key, property.computed)? == name {
+            return (!property.method && property.kind == PropertyKind::Init)
+                .then_some(&property.value);
+        }
+    }
+
+    None
+}
+
+/// The call of the message factory that `expression` read through `properties` is, kept directly
 /// or as a field of a frozen object literal.
 fn canonical<'a>(
     config: &Config,
@@ -76,7 +117,7 @@ fn canonical<'a>(
     expression: &'a Expression<'a>,
     properties: &[String],
     active: &mut Vec<(String, u32, u32)>,
-) -> Result<bool> {
+) -> Result<Option<Message<'a>>> {
     let Resolution::Found(Value::Expression {
         file: found,
         expression: node,
@@ -84,17 +125,17 @@ fn canonical<'a>(
         ..
     }) = provenance.reference(file, expression, properties)?
     else {
-        return Ok(false);
+        return Ok(None);
     };
     let span = node.span();
     let key = (found.path().to_owned(), span.start, span.end);
 
     if active.contains(&key) {
-        return Ok(false);
+        return Ok(None);
     }
 
     let Some(invocation) = call(node) else {
-        return Ok(false);
+        return Ok(None);
     };
     active.push(key);
     let result = canonical_call(config, provenance, &found, invocation, &remaining, active);
@@ -109,48 +150,25 @@ fn canonical_call<'a>(
     invocation: &'a CallExpression<'a>,
     properties: &[String],
     active: &mut Vec<(String, u32, u32)>,
-) -> Result<bool> {
+) -> Result<Option<Message<'a>>> {
     let Some((property, remaining)) = properties.split_first() else {
-        return Ok(matches!(
+        let is_factory = matches!(
             provenance.reference(file, &invocation.callee, &[])?,
             Resolution::Found(Value::Package { module, name })
                 if module == config.factory_package && name == config.options.message_factory.name
-        ));
+        );
+
+        return Ok(is_factory.then(|| Message {
+            file: file.clone(),
+            call: invocation,
+        }));
     };
-    // A field of a built-in `Object.freeze` of an object literal.
-    let Some((owner, Some(access))) = member(unwrap(&invocation.callee)) else {
-        return Ok(false);
-    };
-    let built_in = matches!(
-        unwrap(owner),
-        Expression::Identifier(owner) if owner.name == "Object" && Provenance::symbol(file, owner).is_none()
-    );
-    let ([argument], true, "freeze") = (invocation.arguments.as_slice(), built_in, access.as_str())
-    else {
-        return Ok(false);
-    };
-    let Some(Expression::ObjectExpression(literal)) = argument.as_expression().map(unwrap) else {
-        return Ok(false);
+    let Some(Expression::ObjectExpression(literal)) = frozen(file, invocation).map(unwrap) else {
+        return Ok(None);
     };
 
-    for field in literal.properties.iter().rev() {
-        let ObjectPropertyKind::ObjectProperty(field) = field else {
-            return Ok(false);
-        };
-        let Some(name) = static_name(&field.key, field.computed) else {
-            return Ok(false);
-        };
-
-        if name != *property {
-            continue;
-        }
-
-        if field.method || field.kind != PropertyKind::Init {
-            return Ok(false);
-        }
-
-        return canonical(config, provenance, file, &field.value, remaining, active);
+    match field(literal, property) {
+        Some(value) => canonical(config, provenance, file, value, remaining, active),
+        None => Ok(None),
     }
-
-    Ok(false)
 }

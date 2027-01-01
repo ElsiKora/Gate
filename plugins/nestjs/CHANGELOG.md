@@ -3,6 +3,19 @@
 All notable changes to the `nestjs` plugin are recorded here. The plugin follows semantic versioning;
 a rule id, aspect, option or finding message that changes is a breaking change.
 
+## Unreleased
+
+Nothing changes until a project sets the new option.
+
+### Features
+
+- `nestjs/wrappers` has a new aspect, `dynamic-message-argument`, that is off by default. With
+  `message-factory = { static-arguments = true }` in the rule's options it reports a message factory call, the message of a Nest
+  exception, that is given a value which is not static: a parameter, a variable, a call or a template with a substitution. Such a
+  value builds an error code that stands nowhere in the source. Literals, enum members, classes, constants made of them and a
+  conditional between them pass. A project that turns it on should expect findings in code that passes today; the
+  [page of the rule](rules/wrappers.md#dynamic-message-argument) lists each form and the target for an exception.
+
 ## [0.3.9](https://github.com/ElsiKora/Gate/compare/plugin-nestjs-v0.3.8...plugin-nestjs-v0.3.9) (2026-12-30)
 
 Built for the plugin interface `gate:plugin@0.3.0`; it loads in any 0.3 core, 0.3.0 to 0.3.10.
