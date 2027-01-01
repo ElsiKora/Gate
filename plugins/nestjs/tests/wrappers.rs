@@ -1453,23 +1453,172 @@ fn a_cycle_of_constants_in_two_files_is_not_static() {
     }
 }
 
+/// Constants `C0` to `C<length>`, each but the first made of the one before by `link`.
+fn chain(length: usize, link: &dyn Fn(usize) -> String) -> String {
+    let links: Vec<String> = (1..=length)
+        .map(|index| format!("export const C{index} = {};\n", link(index - 1)))
+        .collect();
+
+    format!("export const C0 = {{ V: \"shelf\" }};\n{}", links.concat())
+}
+
 #[test]
 fn a_chain_of_constants_is_followed_to_a_bound() {
-    let chain = |length: usize, link: &dyn Fn(usize) -> String| -> String {
-        let links: Vec<String> = (1..=length)
-            .map(|index| format!("export const C{index} = {};\n", link(index - 1)))
-            .collect();
-
-        format!("export const C0 = {{ V: \"shelf\" }};\n{}", links.concat())
-    };
     let renamed = |previous: usize| format!("C{previous}");
     let wrapped = |previous: usize| format!("{{ V: C{previous}.V }}");
+    // Each constant reads the one before twice: reading all of it again would never end.
+    let doubled = |previous: usize| format!("{{ V: [C{previous}.V, C{previous}.V] }}");
 
-    for link in [&renamed as &dyn Fn(usize) -> String, &wrapped] {
+    for link in [&renamed as &dyn Fn(usize) -> String, &wrapped, &doubled] {
         assert_eq!(followed("C20", "C20.V", &chain(20, link), ""), []);
         assert_eq!(
             followed("C3000", "C3000.V", &chain(3000, link), ""),
             [dynamic(SERVICE, 4, "property")]
         );
     }
+}
+
+#[test]
+fn a_value_is_judged_alike_whatever_was_asked_before() {
+    let wrapped = |previous: usize| format!("{{ V: C{previous}.V }}");
+    let constants = chain(100, &wrapped);
+    let service = |name: &str| {
+        format!(
+            "import {{ BadRequestException }} from \"@nestjs/common\";\n\
+             import {{ ErrorString }} from \"@elsikora/nestjs-crud-automator\";\n\
+             import {{ {name} }} from \"./chain.constant\";\n\
+             throw new BadRequestException(ErrorString({{ property: {name}.V }}));\n"
+        )
+    };
+    let (deep, near) = (service("C100"), service("C50"));
+    let (first, last) = (
+        "src/modules/book/a.service.ts",
+        "src/modules/book/z.service.ts",
+    );
+
+    // The way from the deep end passes the nearer constant and stops before the chain's start.
+    assert_eq!(
+        check(
+            RULE,
+            STATIC_ARGUMENTS,
+            &[
+                (first, &deep),
+                (last, &near),
+                ("src/modules/book/chain.constant.ts", &constants),
+            ]
+        ),
+        [dynamic(first, 4, "property")]
+    );
+}
+
+#[test]
+fn a_constant_that_shares_its_name_with_a_type_is_followed() {
+    let value = "export const Field = { NAME: \"name\" } as const;\n";
+    let types = [
+        "export type Field = (typeof Field)[keyof typeof Field];\n",
+        "export interface Field { NAME: string }\n",
+        "export namespace Field { export type Key = string; }\n",
+    ];
+
+    for declared in types {
+        for constants in [
+            format!("{value}{declared}"),
+            format!("{declared}{value}"),
+        ] {
+            assert_eq!(
+                followed("Field", "Field.NAME", &constants, ""),
+                [],
+                "{constants}"
+            );
+        }
+    }
+
+    let variable = "export let Field = { NAME: \"name\" };\nexport type Field = string;\n";
+    assert_eq!(
+        followed("Field", "Field.NAME", variable, ""),
+        [dynamic(SERVICE, 4, "property")]
+    );
+}
+
+#[test]
+fn a_name_that_the_package_exports_file_leaves_out_is_not_static() {
+    let text = thrower("{ entity: Book, type: EErrorStringAction.NOT_FOUND }");
+    let mut files: Vec<(&str, &str)> = SHELVES.to_vec();
+    files.push((SERVICE, &text));
+    let options = r#"{ "package-exports-file": "tools/packages.rs", "message-factory": { "static-arguments": true } }"#;
+    let listed = TABLE.replace(
+        "[&str; 1] = [\"ErrorString\"]",
+        "[&str; 2] = [\"ErrorString\", \"EErrorStringAction\"]",
+    );
+
+    for (table, expected) in [
+        (TABLE, vec![dynamic(SERVICE, THROWN, "type")]),
+        (listed.as_str(), Vec::new()),
+    ] {
+        let mut files = files.clone();
+        files.push(("tools/packages.rs", table));
+
+        assert_eq!(check(RULE, options, &files), expected, "{table}");
+    }
+}
+
+#[test]
+fn local_bindings_are_not_taken_for_what_they_are_named_like() {
+    let text = "import { BadRequestException } from \"@nestjs/common\";\n\
+                import { ErrorString } from \"@elsikora/nestjs-crud-automator\";\n\
+                import { EBook } from \"./shared\";\n\
+                export class BookService {\n\
+                 named(EBook: Kinds, { field }: Query): void {\n\
+                  check();\n\
+                  throw new BadRequestException(ErrorString({ type: EBook.LOST, property: field }));\n\
+                 }\n\
+                 frozen(): void {\n\
+                  const Object = { freeze: read };\n\
+                  check();\n\
+                  throw new BadRequestException(ErrorString({ entity: Object.freeze({ name: \"BOOK\" }), type: EBook.LOST }));\n\
+                 }\n\
+                 each(list: Array<string>): void {\n\
+                  for (const item of list) { throw new BadRequestException(ErrorString({ property: item })); }\n\
+                  try { check(); } catch (error) { throw new BadRequestException(ErrorString({ property: error.name })); }\n\
+                 }\n\
+                }\n";
+    let mut files: Vec<(&str, &str)> = SHELVES.to_vec();
+    files.push((SERVICE, text));
+
+    assert_eq!(
+        check(RULE, STATIC_ARGUMENTS, &files),
+        [
+            dynamic(SERVICE, 7, "type, property"),
+            dynamic(SERVICE, 12, "entity"),
+            dynamic(SERVICE, 15, "property"),
+            dynamic(SERVICE, 16, "property"),
+        ]
+    );
+}
+
+#[test]
+fn renamed_default_and_namespace_exports_are_followed() {
+    let text = "import { BadRequestException } from \"@nestjs/common\";\n\
+                import { ErrorString } from \"@elsikora/nestjs-crud-automator\";\n\
+                import ELost from \"./lost.enum\";\n\
+                import { shelves } from \"./shelves\";\n\
+                throw new BadRequestException(ErrorString({ type: ELost.A, kind: shelves.EBook.LOST, name: shelves.PLAIN.FIELD }));\n\
+                throw new BadRequestException(ErrorString({ type: ELost, name: shelves.MADE.FIELD }));\n";
+    let mut files: Vec<(&str, &str)> = SHELVES.to_vec();
+    files.extend([
+        (SERVICE, text),
+        (
+            "src/modules/book/lost.enum.ts",
+            "enum ELocal { A = \"A\" }\nexport { ELocal as default };\n",
+        ),
+        (
+            "src/modules/book/shelves.ts",
+            "export * as shelves from \"./shared\";\n",
+        ),
+    ]);
+
+    assert_eq!(
+        check(RULE, STATIC_ARGUMENTS, &files),
+        [dynamic(SERVICE, 6, "type, name")]
+    );
 }

@@ -116,7 +116,7 @@ static.
 | what the rule cannot follow, also a cycle of constants and a chain of more than about sixty | no |
 
 Parentheses, `as`, `satisfies`, `<T>x` and `x!` change nothing: `field as EField` is what `field` is. A constant is read whether or not it is
-frozen.
+frozen, also when a type or an interface has its name.
 
 A conditional between two static values passes because both codes are written in the source, and a catalogue can list them. A choice by key
 does not: the key may be missing, and then the code is built from `undefined`. A sum or a template over constants does not either: a search
@@ -138,12 +138,21 @@ src/modules/book/service.ts: BookService.reject parameters field: ErrorString({ 
 For a call in the value of a top-level `const`, `<scope>` is the constant's name. A call that reads a local variable has a target with a line,
 `<path>:<line>: <call>`, which changes when lines above it move; moving the value into a parameter or a constant gives a target that stays.
 
+Reported although the value is fixed, because the rule does not follow it:
+
+- an element of an array read by its index, `FIELDS[0]`;
+- a property of an object literal that comes from a spread, or that a spread, a numeric key or a computed key follows;
+- a built-in class, such as `Date`.
+
+Name such a value in a constant of its own, or add an exception.
+
 What stays unseen:
 
 - a factory call that is not the message of a Nest exception the rule knows: one that is logged, returned, passed to a helper, or given
   to an exception class of the project;
 - a property of a package's object that changes at run time: `settings.field` of a package passes, as `Name.MEMBER` does;
 - a constant object that is changed after it is declared;
+- a value of a TypeScript namespace that is merged with an enum, `EBook.field`, or that a file exports beside an `export *` of a package;
 - whether the enum has the member, and whether a catalogue lists the code.
 
 A throw helper that takes the whole message, `fail(message: string)`, is a `raw-nest-exception`, and what its callers pass is not judged. One

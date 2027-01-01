@@ -9,7 +9,7 @@
 //! [`Provenance::naming`] also says where a name ends that has no value to follow: at a class, at an
 //! enum, or at an import the rule cannot open.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -17,8 +17,8 @@ use gate_sdk::Result;
 use gate_typescript::oxc_ast::AstKind;
 use gate_typescript::oxc_ast::ast::{
     BindingPattern, ChainElement, Declaration, ExportDefaultDeclarationKind, Expression,
-    IdentifierReference, ImportOrExportKind, ModuleExportName, PropertyKey, Statement,
-    VariableDeclarationKind,
+    IdentifierReference, ImportOrExportKind, ModuleExportName, ObjectPattern, PropertyKey,
+    Statement, VariableDeclarationKind,
 };
 use gate_typescript::oxc_span::GetSpan;
 use gate_typescript::oxc_syntax::node::NodeId;
@@ -117,6 +117,8 @@ pub struct Provenance<'t, 'a> {
     /// The most bindings and exports one reference is followed through; a longer chain is
     /// unresolved.
     steps: usize,
+    /// Whether `steps` ended the last reference.
+    cut: Cell<bool>,
     exports: RefCell<HashMap<ExportKey, Resolution<'a>>>,
 }
 
@@ -128,6 +130,7 @@ impl<'t, 'a> Provenance<'t, 'a> {
             sources: crate::layout::folder_prefix(source_root),
             naming: false,
             steps: usize::MAX,
+            cut: Cell::new(false),
             exports: RefCell::new(HashMap::new()),
         }
     }
@@ -185,7 +188,25 @@ impl<'t, 'a> Provenance<'t, 'a> {
         expression: &'a Expression<'a>,
         properties: &[String],
     ) -> Result<Resolution<'a>> {
+        self.cut.set(false);
         self.expression(file, expression, properties, &mut Vec::new())
+    }
+
+    /// Whether the last reference is unresolved because it leads through too many bindings and
+    /// exports.
+    pub fn is_cut(&self) -> bool {
+        self.cut.get()
+    }
+
+    /// Whether a reference that was followed through `active` is followed no further.
+    fn ends(&self, active: &[String]) -> bool {
+        let ends = active.len() >= self.steps;
+
+        if ends {
+            self.cut.set(true);
+        }
+
+        ends
     }
 
     /// The symbol an identifier reference of `file` resolves to; `None` for a global name.
@@ -270,6 +291,23 @@ impl<'t, 'a> Provenance<'t, 'a> {
         }
     }
 
+    /// The declarations of a name of `file`. [`Provenance::naming`] leaves out those that are types
+    /// alone, such as the `type EField` beside a `const EField`.
+    fn declarations(&self, file: &SourceFile<'_>, symbol: SymbolId) -> Vec<NodeId> {
+        let scoping = file.semantic().scoping();
+        let merged = scoping.symbol_redeclarations(symbol);
+
+        if self.naming && !merged.is_empty() {
+            merged
+                .iter()
+                .filter(|declaration| declaration.flags.is_value())
+                .map(|declaration| declaration.declaration)
+                .collect()
+        } else {
+            scoping.symbol_declarations(symbol).collect()
+        }
+    }
+
     /// The value a binding of `file` denotes.
     fn binding(
         &self,
@@ -280,13 +318,13 @@ impl<'t, 'a> Provenance<'t, 'a> {
     ) -> Result<Resolution<'a>> {
         let key = format!("{}#symbol:{}", file.path(), symbol.index());
 
-        if active.contains(&key) || active.len() >= self.steps {
+        if active.contains(&key) || self.ends(active) {
             return Ok(Resolution::Unresolved);
         }
 
         let semantic = file.semantic();
         let nodes = semantic.nodes();
-        let declarations: Vec<_> = semantic.scoping().symbol_declarations(symbol).collect();
+        let declarations = self.declarations(file, symbol);
 
         if self.naming
             && let Some((kind, start)) = declared_name(file, &declarations)
@@ -358,20 +396,7 @@ impl<'t, 'a> Provenance<'t, 'a> {
                     }
                     // A top-level property of an object destructuring without a default.
                     (BindingPattern::ObjectPattern(pattern), Some(init)) => {
-                        let property =
-                            pattern
-                                .properties
-                                .iter()
-                                .find_map(|property| match &property.value {
-                                    BindingPattern::BindingIdentifier(binding)
-                                        if binding.symbol_id.get() == Some(symbol) =>
-                                    {
-                                        static_name(&property.key, property.computed)
-                                    }
-                                    _ => None,
-                                });
-
-                        match property {
+                        match destructured(pattern, symbol) {
                             Some(property) => {
                                 let mut path = vec![property];
                                 path.extend(properties.iter().cloned());
@@ -448,7 +473,7 @@ impl<'t, 'a> Provenance<'t, 'a> {
     ) -> Result<Resolution<'a>> {
         let key = format!("{}#export:{name}", file.path());
 
-        if active.contains(&key) || active.len() >= self.steps {
+        if active.contains(&key) || self.ends(active) {
             return Ok(Resolution::Unresolved);
         }
 
@@ -679,6 +704,22 @@ fn declared_name(file: &SourceFile<'_>, declarations: &[NodeId]) -> Option<(Decl
             AstKind::Class(class) => Some((Declared::Class, class.span.start)),
             AstKind::TSEnumDeclaration(declaration) => {
                 Some((Declared::Enum, declaration.span.start))
+            }
+            _ => None,
+        })
+}
+
+/// The name of the property that an object pattern binds to `symbol` at its top level, without a
+/// default.
+fn destructured(pattern: &ObjectPattern<'_>, symbol: SymbolId) -> Option<String> {
+    pattern
+        .properties
+        .iter()
+        .find_map(|property| match &property.value {
+            BindingPattern::BindingIdentifier(binding)
+                if binding.symbol_id.get() == Some(symbol) =>
+            {
+                static_name(&property.key, property.computed)
             }
             _ => None,
         })

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | written, waits for a farm run |
+| Status | reviewed and mended, waits for the last farm round |
 | Release | the next release of the `nestjs` plugin |
 | Writer | a writer session on `task/T-093-static-message-arguments` |
 | Reviewer | a session that did not write it; the lead decides after one fix round |
@@ -269,7 +269,17 @@ Yes to the design, to its five questions, to the scope of a top-level `const` an
 5. A cycle or a very deep chain of constants ends in an answer. The code says what bounds the depth, and a cycle of two constants in two
    files is tested.
 
+## Review
+
+The review of 91fe3710 said: merge after fixes, and nothing changes with the option off. In the one fix round:
+
+- `binding` is under the limit of lines again; the reader of a destructured name moved out.
+- A constant that shares its name with a type alias, an interface or a namespace of types is followed. Before, it was reported.
+- An answer that a limit of depth cut short is not remembered, so a value is judged alike whatever was asked before. Once a limit is met,
+  no more of the values above it is read: without the memory a constant that reads another twice would otherwise be read without end.
+- The page lists fixed values that are reported all the same, and two more that stay unseen. None of them is fixed in the code.
+- Tests for these and for the forms the review named.
+
 ## Resume point
 
-The code, the tests, the page and the changelog are written. Nothing is compiled yet: the next step is a farm run of the `nestjs` plugin
-(clippy, `--test wrappers`, `--test canonical` and the unit tests), then the review.
+The fix round is done. Next: the full farm round on the tip, then the lead merges.

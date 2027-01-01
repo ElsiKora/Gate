@@ -51,11 +51,28 @@ struct Place {
     prefix: String,
 }
 
-/// Where the reading of a value stands: how deep, and the values being read on the way.
+/// Where the reading of a value stands.
 #[derive(Default)]
 struct Path {
+    /// How deep the value is.
     depth: usize,
+    /// The values reached through names that are being read on the way to it.
     active: Vec<Key>,
+    /// Whether [`DEPTH`] or [`STEPS`] ended the reading of a value reached through a name. All the
+    /// values being read are then not static, and nothing more of them is read. They may be static
+    /// when they are asked for from less deep, so this answer is not remembered.
+    cut: bool,
+}
+
+impl Path {
+    /// Whether nothing deeper is read, because this value or one before it is too deep.
+    fn ends(&mut self) -> bool {
+        if self.depth >= DEPTH && !self.active.is_empty() {
+            self.cut = true;
+        }
+
+        self.cut || self.depth >= DEPTH
+    }
 }
 
 impl Place {
@@ -152,7 +169,7 @@ impl<'t, 'a> Arguments<'t, 'a> {
         place: &Place,
         path: &mut Path,
     ) -> Result<Vec<String>> {
-        if path.depth >= DEPTH {
+        if path.ends() {
             return Ok(vec![place.own.clone()]);
         }
 
@@ -318,7 +335,10 @@ impl<'t, 'a> Arguments<'t, 'a> {
                     Declared::Class => remaining.is_empty(),
                     Declared::Enum => remaining.len() == 1,
                 },
-                Resolution::Unresolved | Resolution::Missing => false,
+                Resolution::Unresolved | Resolution::Missing => {
+                    path.cut |= self.provenance.is_cut() && !path.active.is_empty();
+                    false
+                }
             },
         )
     }
@@ -340,7 +360,7 @@ impl<'t, 'a> Arguments<'t, 'a> {
         }
 
         // Properties can grow on the way round a cycle, so that no value repeats: the depth ends it.
-        if path.active.contains(&key) || path.depth >= DEPTH {
+        if path.active.contains(&key) || path.ends() {
             return Ok(false);
         }
 
@@ -350,7 +370,16 @@ impl<'t, 'a> Arguments<'t, 'a> {
         path.depth -= 1;
         path.active.pop();
         let is_static = is_static?;
-        self.known.borrow_mut().insert(key, is_static);
+
+        if !path.cut {
+            self.known.borrow_mut().insert(key, is_static);
+        }
+
+        // The next value of the call is read anew.
+        if path.active.is_empty() {
+            path.cut = false;
+        }
+
         Ok(is_static)
     }
 
