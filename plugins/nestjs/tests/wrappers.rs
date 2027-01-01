@@ -1521,10 +1521,7 @@ fn a_constant_that_shares_its_name_with_a_type_is_followed() {
     ];
 
     for declared in types {
-        for constants in [
-            format!("{value}{declared}"),
-            format!("{declared}{value}"),
-        ] {
+        for constants in [format!("{value}{declared}"), format!("{declared}{value}")] {
             assert_eq!(
                 followed("Field", "Field.NAME", &constants, ""),
                 [],
